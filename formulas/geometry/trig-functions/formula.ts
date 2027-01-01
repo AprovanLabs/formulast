@@ -272,7 +272,7 @@ export default defineFormula({
     {
       title: 'Negative angle beyond one turn',
       inputs: { theta: -405 },
-      outputs: { coterminal: 315, reference: 45, sin: -0.7071067812, quadrant: 'Quadrant IV' },
+      outputs: { coterminal: 315, reference: 45, sin: -Math.SQRT1_2, quadrant: 'Quadrant IV' },
     },
     {
       title: 'In radians',

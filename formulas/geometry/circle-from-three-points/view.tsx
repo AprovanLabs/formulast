@@ -11,6 +11,7 @@ import {
   pts,
   Seg,
   Sketch,
+  toward,
 } from '../_shared/sketch';
 
 export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
@@ -26,7 +27,7 @@ export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
       [c[0] - r, c[1] - r],
       [c[0] + r, c[1] + r],
     ],
-    30,
+    36,
   );
   const C = map(c);
   const S = P.map(map);
@@ -50,9 +51,9 @@ export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
           strokeWidth={2}
         />
         <Seg a={C} b={S[0]} color={ACCENT} width={1} />
-        <Dot p={C} label={at(c)} color={ACCENT} below />
+        <Dot p={C} label={at(c)} color={ACCENT} away={toward(S[0], C)} />
         {S.map((s, n) => (
-          <Dot key={n} p={s} label={at(P[n])} />
+          <Dot key={n} p={s} label={at(P[n])} away={toward(C, s)} />
         ))}
       </Sketch>
     </Framed>

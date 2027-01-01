@@ -316,10 +316,10 @@ export default defineFormula({
       inputs: { coefB: 1, coefF: -1 },
       outputs: {
         kind: 'Hyperbola',
-        semiMajor: 1.414213562,
-        semiMinor: 1.414213562,
+        semiMajor: Math.SQRT2,
+        semiMinor: Math.SQRT2,
         focal: 2,
-        eccentricity: 1.414213562,
+        eccentricity: Math.SQRT2,
         rotation: 45,
         center: '(0, 0)',
       },

@@ -11,13 +11,14 @@ import {
   type Pt,
   Seg,
   Sketch,
+  toward,
   W,
 } from '../_shared/sketch';
 
 export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
   const toDeg = (v: number) =>
     i.units === 'deg' ? v : i.units === 'rad' ? (v * 180) / Math.PI : v * 180;
-  const R = 105;
+  const R = 100;
   const C: Pt = [W / 2, H / 2];
   const on = (d: number, r = R): Pt => [
     C[0] + r * Math.cos((d * Math.PI) / 180),
@@ -49,7 +50,12 @@ export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
         {other !== undefined && (
           <>
             <Seg a={C} b={on(other)} color={MUTED} dashed />
-            <Dot p={on(other)} color={MUTED} label={`${brief(other)}°`} />
+            <Dot
+              p={on(other)}
+              color={MUTED}
+              label={`${brief(other)}°`}
+              away={toward(C, on(other))}
+            />
           </>
         )}
         {!inverse && (
@@ -64,7 +70,7 @@ export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
           color={ACCENT}
           r={4.5}
           label={inverse ? `${brief(t)}°` : `(${brief(o.cos)}, ${brief(o.sin)})`}
-          below={p[1] > C[1]}
+          away={toward(C, p)}
         />
       </Sketch>
     </Framed>

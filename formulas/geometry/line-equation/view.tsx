@@ -3,6 +3,7 @@ import {
   ACCENT,
   Axes,
   at,
+  clearest,
   Dot,
   Framed,
   frame,
@@ -40,6 +41,7 @@ export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
     { text: 'Perpendicular', color: MUTED, dashed: true },
   ];
   if (other) legend.push({ text: 'Parallel', color: MUTED, dashed: false });
+  const gap = (v: Pt) => clearest(map(v), at(v), flip(d));
   return (
     <Framed spec={spec} outputs={o} inputs={i} head="slopeIntercept">
       <Sketch label={`Graph of ${o.slopeIntercept}`} legend={legend}>
@@ -47,9 +49,9 @@ export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
         <Through p={map(other ?? p)} d={flip(n)} color={MUTED} dashed />
         {other && <Through p={map(other)} d={flip(d)} color={MUTED} />}
         <Through p={map(p)} d={flip(d)} color={ACCENT} width={2.5} />
-        <Dot p={map(p)} label={at(p)} color={ACCENT} />
-        {q && <Dot p={map(q)} label={at(q)} color={ACCENT} />}
-        {other && <Dot p={map(other)} label={at(other)} color={MUTED} below />}
+        <Dot p={map(p)} label={at(p)} color={ACCENT} away={gap(p)} />
+        {q && <Dot p={map(q)} label={at(q)} color={ACCENT} away={gap(q)} />}
+        {other && <Dot p={map(other)} label={at(other)} color={MUTED} away={gap(other)} />}
       </Sketch>
     </Framed>
   );

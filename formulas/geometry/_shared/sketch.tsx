@@ -207,29 +207,83 @@ export function Through({
   );
 }
 
+type Anchor = 'start' | 'middle' | 'end';
+
+function place(p: Pt, label: string, away: Pt) {
+  const l = Math.hypot(away[0], away[1]) || 1;
+  const [ux, uy] = [away[0] / l, away[1] / l];
+  const wide = label.length * 6.5;
+  const anchor: Anchor = ux > 0.35 ? 'start' : ux < -0.35 ? 'end' : 'middle';
+  const x = p[0] + ux * 11;
+  const y = p[1] + uy * 13 + 4;
+  const left = anchor === 'start' ? x : anchor === 'end' ? x - wide : x - wide / 2;
+  const shift = Math.max(0, 4 - left) - Math.max(0, left + wide - (W - 4));
+  return { x: x + shift, y, anchor, left, wide, shift };
+}
+
+/** Of the gaps between two crossing perpendicular lines, the one where a label fits best. */
+export function clearest(p: Pt, label: string, d: Pt): Pt {
+  const l = Math.hypot(d[0], d[1]) || 1;
+  const u: Pt = [d[0] / l, d[1] / l];
+  const score = (g: Pt) => {
+    const { y, left, wide, shift } = place(p, label, g);
+    const corners = [left - p[0], left + wide - p[0]].flatMap((cx) =>
+      [y - 10 - p[1], y + 2 - p[1]].map((cy): Pt => [cx, cy]),
+    );
+    const room = (nx: number, ny: number) => {
+      const ds = corners.map(([cx, cy]) => cx * nx + cy * ny);
+      const [lo, hi] = [Math.min(...ds), Math.max(...ds)];
+      return lo > 0 ? lo : hi < 0 ? -hi : Math.max(lo, -hi);
+    };
+    const clear = Math.min(room(u[1], -u[0]), room(u[0], u[1]));
+    return shift || y < 14 || y > H - 6 ? clear - 1000 : clear;
+  };
+  const options: Pt[] = [1, -1].flatMap((a) =>
+    [1, -1].map((b): Pt => [a * u[0] - b * u[1], a * u[1] + b * u[0]]),
+  );
+  return options.reduce((best, g) => (score(g) > score(best) ? g : best));
+}
+
 export function Dot({
   p,
   label,
   color = INK,
   r = 3.5,
   below,
+  away,
 }: {
   p: Pt;
   label?: string;
   color?: string;
   r?: number;
   below?: boolean;
+  /** Screen direction in which to push the label. */
+  away?: Pt;
 }) {
   const right = p[0] > W * 0.7;
+  const spot: { x: number; y: number; anchor: Anchor } =
+    away && label
+      ? place(p, label, away)
+      : {
+          x: p[0] + (right ? -8 : 8),
+          y: p[1] + (below ? 16 : -8),
+          anchor: right ? 'end' : 'start',
+        };
   return (
     <g>
       <circle cx={p[0]} cy={p[1]} r={r} style={{ fill: color }} />
       {label && (
         <text
-          x={p[0] + (right ? -8 : 8)}
-          y={Math.min(H - 6, Math.max(14, p[1] + (below ? 16 : -8)))}
-          textAnchor={right ? 'end' : 'start'}
-          style={{ fill: INK, paintOrder: 'stroke', stroke: 'var(--paper, #fff)', strokeWidth: 3 }}
+          x={spot.x}
+          y={Math.min(H - 6, Math.max(14, spot.y))}
+          textAnchor={spot.anchor}
+          style={{
+            fill: INK,
+            paintOrder: 'stroke',
+            stroke: 'var(--card, #fff)',
+            strokeWidth: 3,
+            strokeLinejoin: 'round',
+          }}
         >
           {label}
         </text>
@@ -237,5 +291,8 @@ export function Dot({
     </g>
   );
 }
+
+/** Direction from one point toward another. */
+export const toward = (from: Pt, to: Pt): Pt => [to[0] - from[0], to[1] - from[1]];
 
 export const pts = (ps: Pt[]) => ps.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join(' ');

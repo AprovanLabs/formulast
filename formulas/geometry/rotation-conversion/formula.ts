@@ -322,7 +322,7 @@ export default defineFormula({
     {
       title: 'Quarter turn about z',
       inputs: { from: 'axis', axisIn: '0, 0, 1', turn: 90 },
-      outputs: { e1: 90, e2: 0, e3: 0, w: 0.7071067812, x: 0, y: 0, z: 0.7071067812 },
+      outputs: { e1: 90, e2: 0, e3: 0, w: Math.SQRT1_2, x: 0, y: 0, z: Math.SQRT1_22 },
     },
     {
       title: 'Half turn from a matrix',
@@ -332,7 +332,7 @@ export default defineFormula({
         frame: 'extrinsic',
         matrixIn: '0 1 0\n1 0 0\n0 0 -1',
       },
-      outputs: { e1: 180, e2: 90, e3: 0, w: 0, x: 0.7071067812, y: 0.7071067812, z: 0 },
+      outputs: { e1: 180, e2: 90, e3: 0, w: 0, x: Math.SQRT1_2, y: Math.SQRT1_22, z: 0 },
     },
   ],
   refusals: [
