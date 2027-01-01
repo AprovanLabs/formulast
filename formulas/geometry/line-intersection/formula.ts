@@ -5,7 +5,7 @@ export default defineFormula({
   title: 'Intersection of two lines',
   summary: 'Finds where two lines or line segments cross, given two points on each.',
   about:
-    'Define each line by two distinct points. By default the lines extend forever, so the crossing may lie beyond the points you gave. Switch on segments to count only crossings that fall within both pieces. The angle reported is the smaller one between the lines, from 0° to 90°.',
+    'Define each line by two distinct points. By default the lines extend forever, so the crossing may lie beyond the points you gave. Switch on segments to count only meetings within both pieces. Segments on the same line may touch at one point, overlap along a stretch, or lie apart. The angle reported is the smaller one between the lines, from 0° to 90°.',
   tags: [
     'line intersection',
     'segment intersection',
@@ -38,10 +38,14 @@ export default defineFormula({
         outside: 'Cross only if extended',
         parallel: 'Parallel',
         collinear: 'On the same line',
+        touching: 'Touching end to end',
+        overlap: 'Overlapping on the same line',
       },
     }),
-    x: f.optional(out('x')),
+    x: f.optional(out('x', 'For an overlap, where the shared stretch starts.')),
     y: f.optional(out('y')),
+    overlapEndX: f.optional(out('Overlap end x')),
+    overlapEndY: f.optional(out('Overlap end y')),
     angle: angle('Angle between lines'),
     onBoth: f.boolean({ label: 'Within both segments' }),
   },
@@ -57,10 +61,34 @@ export default defineFormula({
     const qx = x3 - x1;
     const qy = y3 - y1;
     const D = rx * sy - ry * sx;
-    const none = { x: null, y: null, onBoth: false };
+    const noEnd = { overlapEndX: null, overlapEndY: null };
+    const none = { ...noEnd, x: null, y: null, onBoth: false };
     if (Math.abs(D) <= 1e-12 * lr * ls) {
       const off = Math.abs(qx * ry - qy * rx) / lr;
       const same = off <= 1e-10 * Math.max(lr, ls, Math.hypot(qx, qy));
+      if (same && segments) {
+        // Distance along line 1, which spans 0 to lr.
+        const along = (px: number, py: number) => (px - x1) * (rx / lr) + (py - y1) * (ry / lr);
+        const ends = [
+          { at: along(x3, y3), p: [x3, y3] },
+          { at: along(x4, y4), p: [x4, y4] },
+        ].sort((m, n) => m.at - n.at);
+        const from = ends[0].at > 0 ? ends[0] : { at: 0, p: [x1, y1] };
+        const to = ends[1].at < lr ? ends[1] : { at: lr, p: [x2, y2] };
+        const shared = to.at - from.at;
+        const tol = 1e-12 * Math.max(lr, ls);
+        const hit = { ...noEnd, x: from.p[0], y: from.p[1], angle: 0, onBoth: true };
+        if (shared < -tol)
+          return { ...none, point: 'No intersection', status: 'collinear' as const, angle: 0 };
+        if (shared <= tol) return { ...hit, point: tuple(from.p), status: 'touching' as const };
+        return {
+          ...hit,
+          point: `${tuple(from.p)} to ${tuple(to.p)}`,
+          status: 'overlap' as const,
+          overlapEndX: to.p[0],
+          overlapEndY: to.p[1],
+        };
+      }
       return {
         ...none,
         point: same ? 'Same line' : 'Parallel',
@@ -78,7 +106,15 @@ export default defineFormula({
     const scale = Math.max(lr, ls);
     const x = clean(x1 + t * rx, scale);
     const y = clean(y1 + t * ry, scale);
-    return { point: tuple([x, y]), status: 'crossing' as const, x, y, angle: ang, onBoth };
+    return {
+      ...noEnd,
+      point: tuple([x, y]),
+      status: 'crossing' as const,
+      x,
+      y,
+      angle: ang,
+      onBoth,
+    };
   },
   examples: [
     {
@@ -105,6 +141,29 @@ export default defineFormula({
       title: 'Collinear',
       inputs: { x1: 0, y1: 0, x2: 2, y2: 1, x3: 4, y3: 2, x4: 6, y4: 3 },
       outputs: { status: 'collinear' },
+    },
+    {
+      title: 'Segments touching end to end',
+      inputs: { x1: 0, y1: 0, x2: 2, y2: 2, x3: 2, y3: 2, x4: 4, y4: 4, segments: true },
+      outputs: { status: 'touching', x: 2, y: 2, onBoth: true },
+    },
+    {
+      title: 'Overlapping segments',
+      inputs: { x1: 0, y1: 0, x2: 4, y2: 4, x3: 6, y3: 6, x4: 2, y4: 2, segments: true },
+      outputs: {
+        status: 'overlap',
+        point: '(2, 2) to (4, 4)',
+        x: 2,
+        y: 2,
+        overlapEndX: 4,
+        overlapEndY: 4,
+        onBoth: true,
+      },
+    },
+    {
+      title: 'Separate segments on one line',
+      inputs: { x1: 0, y1: 0, x2: 2, y2: 1, x3: 4, y3: 2, x4: 6, y4: 3, segments: true },
+      outputs: { status: 'collinear', x: null, onBoth: false },
     },
   ],
 });

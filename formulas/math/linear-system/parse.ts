@@ -5,7 +5,8 @@ export interface System {
   rows: number[][];
 }
 
-const NUM = '(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?';
+const PLAIN = '(?:\\d+\\.?\\d*|\\.\\d+)';
+const NUM = `${PLAIN}(?:e[-+]?\\d+)?`;
 
 function number(s: string): number {
   const [a, b] = s.split('/');
@@ -20,7 +21,8 @@ function number(s: string): number {
 
 /** Adds the terms of one side into `into`, times `side`. The constant lives under ''. */
 function side(text: string, sign: number, into: Map<string, number>, line: string) {
-  const term = new RegExp(`([+-]?)(${NUM}(?:/${NUM})?)?\\*?([a-z]\\d?)?`, 'y');
+  // In equations an e is always an unknown, so exponents are left out.
+  const term = new RegExp(`([+-]?)(${PLAIN}(?:/${PLAIN})?)?\\*?([a-z]\\d?)?`, 'y');
   let at = 0;
   check(text.length > 0, `“${line}” is missing one side of the equals sign.`, 'equations');
   while (at < text.length) {

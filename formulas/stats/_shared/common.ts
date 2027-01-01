@@ -1,4 +1,4 @@
-import { check, f, formatNumber, mean, stdev } from 'formulast';
+import { check, f, formatNumber, mean, type Spec, stdev } from 'formulast';
 import { tIsf, tSf } from './dist';
 
 export const BIG = 1e12;
@@ -63,12 +63,18 @@ export function tailP(stat: number, sf: (x: number) => number, tail: Tail): numb
   return Math.min(1, 2 * sf(Math.abs(stat)));
 }
 
-export function describe(xs: number[], field: string) {
+/** Count, mean, and sample standard deviation, with rounding dust in the spread read as 0. */
+export function moments(xs: number[]) {
   const m = mean(xs);
   const s = stdev(xs);
   const scale = Math.max(Math.abs(m), 1e-300);
-  check(s > scale * 1e-13, 'These values have no spread. Enter values that vary.', field);
-  return { n: xs.length, m, s };
+  return { n: xs.length, m, s: s > scale * 1e-13 ? s : 0 };
+}
+
+export function describe(xs: number[], field: string) {
+  const { n, m, s } = moments(xs);
+  check(s > 0, 'These values have no spread. Enter values that vary.', field);
+  return { n, m, s };
 }
 
 /** t statistic, p-value, critical value, and a two-sided interval at 1 − α. */
@@ -137,4 +143,67 @@ export function readNumbers(text: string, field: string): number[] {
     check(Math.abs(v) <= BIG, 'Keep every number between −1e12 and 1e12.', field);
     return v;
   });
+}
+
+/**
+ * Decimal places for showing percentages or percentage points. Keeps `least` unless a
+ * nonzero size is small, then adds places to show about three significant digits of it.
+ */
+export function places(sizes: number[], least = 2): number {
+  let d = least;
+  for (const s of sizes) {
+    const a = Math.abs(s);
+    if (a > 0 && a < 10 ** (1 - least)) d = Math.max(d, 2 - Math.floor(Math.log10(a)));
+  }
+  return Math.min(d, 20);
+}
+
+/** Distance of a percentage from the nearer of 0 and 100, ignoring rounding dust. */
+export function fromEdge(v: number): number {
+  const a = Math.min(Math.abs(v), Math.abs(100 - v));
+  return v > 50 && a < 1e-10 ? 0 : a;
+}
+
+/**
+ * The results layout with extra decimals on percentages and percentage points that would
+ * otherwise round away. `groups` gives several fields one precision, set by `sizes`.
+ * Values too small for eight places come back as text in scientific notation.
+ */
+export function precise<S extends { outputs: Record<string, Spec> }>(
+  spec: S,
+  outputs: Record<string, any>,
+  groups: { keys: string[]; sizes: number[] }[] = [],
+) {
+  const rate = (s: Spec) => s.format === 'percent' || s.unit === 'pts';
+  const size = (s: Spec, v: number | null) =>
+    v === null ? 0 : s.format === 'percent' ? fromEdge(v) : v;
+  const widen = (s: Spec, sizes: number[]): Spec => {
+    const least = s.decimals ?? 2;
+    const d = places(sizes, least);
+    return d > least ? { ...s, decimals: d } : s;
+  };
+  const next = { ...spec.outputs };
+  for (const [k, s] of Object.entries(spec.outputs)) {
+    if (rate(s)) next[k] = widen(s, [size(s, outputs[k])]);
+    else if (s.columns) {
+      const columns = { ...s.columns };
+      for (const [c, col] of Object.entries(s.columns))
+        if (rate(col))
+          columns[c] = widen(col, [
+            Math.max(0, ...outputs[k].map((r: Record<string, number>) => size(col, r[c]))),
+          ]);
+      next[k] = { ...s, columns };
+    }
+  }
+  for (const g of groups) for (const k of g.keys) next[k] = widen(spec.outputs[k], g.sizes);
+  const values = { ...outputs };
+  for (const [k, s] of Object.entries(next)) {
+    const v = outputs[k];
+    if (rate(s) && (s.decimals ?? 0) > 8 && v !== null && v !== 0 && Math.abs(v) < 1e-6) {
+      const n = v.toExponential(2).replace(/\.?0+e/, 'e');
+      values[k] = s.format === 'percent' ? `${n}%` : `${n} ${s.unit}`;
+      next[k] = { kind: 'text', label: s.label, help: s.help };
+    }
+  }
+  return { spec: { ...spec, outputs: next }, outputs: values };
 }

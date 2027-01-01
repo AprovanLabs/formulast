@@ -1,12 +1,20 @@
 import { check, defineFormula, f } from 'formulast';
 import { finite, out } from '../_shared/num';
 
-/** Exact integer power as text when it fits in a reasonable length. */
+/** The whole number a double stands for in decimal, so 1e23 reads as 1 followed by 23 zeros. */
+function whole(b: number): bigint {
+  if (Number.isSafeInteger(b)) return BigInt(b);
+  const [mantissa, exp] = Math.abs(b).toExponential().split('e+');
+  const digits = mantissa.replace('.', '');
+  const v = BigInt(digits + '0'.repeat(Number(exp) + 1 - digits.length));
+  return b < 0 ? -v : v;
+}
+
+/** Exact integer power as text. */
 function exact(b: number, e: number): string | null {
   if (!Number.isInteger(b) || !Number.isInteger(e) || e < 0) return null;
-  if (Math.abs(b) > 1 && e * Math.log10(Math.abs(b)) > 1500) return null;
   if (Math.abs(b) <= 1) return String(b ** e);
-  return String(BigInt(b) ** BigInt(e));
+  return String(whole(b) ** BigInt(e));
 }
 
 function root(x: number, n: number): number {
@@ -22,7 +30,7 @@ export default defineFormula({
   title: 'Exponents and roots',
   summary: 'Raises a number to a power or takes its square, cube, or nth root.',
   about:
-    'Choose a power to compute xʸ, or a root to compute the yth root of x. Whole-number powers also come back digit for digit, up to about 1,500 digits. Odd whole roots of negative numbers are real; even roots and fractional powers of negatives have no real value and are declined. Results beyond roughly 10³⁰⁸ are out of range.',
+    'Choose a power to compute xʸ, or a root to compute the yth root of x. Whole-number powers also come back digit for digit. Bases above about 9 × 10¹⁵ are read as their shortest decimal form, so 1e23 counts as 1 followed by 23 zeros. Odd whole roots of negative numbers are real; even roots and fractional powers of negatives have no real value and are declined. Results beyond roughly 10³⁰⁸ are out of range.',
   tags: [
     'power',
     'exponent',
@@ -104,6 +112,11 @@ export default defineFormula({
       title: 'Cube root of a negative',
       inputs: { mode: 'root', x: -27, y: 3 },
       outputs: { result: -3 },
+    },
+    {
+      title: 'Square of a very large base',
+      inputs: { x: 1e23, y: 2 },
+      outputs: { result: 1e46, exact: `1${'0'.repeat(46)}`, digits: 47 },
     },
   ],
   refusals: [

@@ -1,5 +1,6 @@
 import { check, defineFormula, f } from 'formulast';
 import { clean, coefficient, complex, out, quadraticRoots, show } from '../_shared/num';
+import { solveCubic } from './solve';
 
 export default defineFormula({
   title: 'Cubic equation',
@@ -42,79 +43,7 @@ export default defineFormula({
       'a',
     );
     const F = (x: number) => ((a * x + b) * x + c) * x + d;
-    const dF = (x: number) => (3 * a * x + 2 * b) * x + c;
-    const polish = (x: number) => {
-      for (let i = 0; i < 4; i++) {
-        const s = dF(x);
-        if (s === 0) break;
-        const next = x - F(x) / s;
-        if (!(Math.abs(F(next)) < Math.abs(F(x)))) break;
-        x = next;
-      }
-      return x;
-    };
-    const B = b / a;
-    const C = c / a;
-    const D = d / a;
-    const shift = B / 3;
-    const pScale = Math.max(Math.abs(C), (B * B) / 3);
-    const p = clean(C - (B * B) / 3, pScale);
-    const qScale = Math.max(Math.abs(D), Math.abs((B * C) / 3), (2 * Math.abs(B) ** 3) / 27);
-    const q = clean((2 * B ** 3) / 27 - (B * C) / 3 + D, qScale);
-    const terms = [
-      18 * a * b * c * d,
-      -4 * b ** 3 * d,
-      b * b * c * c,
-      -4 * a * c ** 3,
-      -27 * a * a * d * d,
-    ];
-    const discriminant = clean(
-      terms.reduce((s, t) => s + t, 0),
-      Math.max(...terms.map(Math.abs)),
-    );
-    const xScale = Math.max(
-      Math.abs(shift),
-      Math.sqrt(Math.abs(p)),
-      Math.cbrt(Math.abs(q)),
-      1e-300,
-    );
-    const tidy = (x: number) => clean(x, xScale);
-
-    const half = q / 2;
-    const third = p / 3;
-    const disc = clean(half * half + third ** 3, Math.max(half * half, Math.abs(third) ** 3));
-    let real: number[];
-    let pair: [number, number][] = [];
-    let nature: string;
-    if (p === 0 && q === 0) {
-      real = [tidy(-shift)];
-      nature = 'One triple real root';
-    } else if (disc === 0) {
-      const u = Math.cbrt(half);
-      real = [tidy(-2 * u - shift), tidy(u - shift)].sort((m, n) => m - n);
-      nature = 'Three real roots, two equal';
-    } else if (disc < 0) {
-      const r = 2 * Math.sqrt(-third);
-      const phi = Math.acos(Math.max(-1, Math.min(1, (3 * q) / (p * r)))) / 3;
-      real = [0, 1, 2].map((k) => tidy(polish(r * Math.cos(phi - (2 * Math.PI * k) / 3) - shift)));
-      real.sort((m, n) => m - n);
-      nature = 'Three distinct real roots';
-    } else {
-      const u = Math.cbrt(-half - (half < 0 ? -1 : 1) * Math.sqrt(disc));
-      const t = u - third / u;
-      const x = tidy(polish(t - shift));
-      real = [x];
-      // Deflate to x² + (B + x)x + (C + (B + x)x).
-      const s = B + x;
-      const k = Math.abs(x) > xScale * 1e-3 ? -D / x : C + s * x;
-      const re = clean(-s / 2, xScale);
-      const im = Math.sqrt(Math.max(0, k - (s * s) / 4));
-      pair = [
-        [re, -im],
-        [re, im],
-      ];
-      nature = 'One real and two complex roots';
-    }
+    const { real, pair, nature, discriminant, shift, q, qScale } = solveCubic(a, b, c, d);
     const crit = b * b - 3 * a * c;
     let turning = 'None';
     if (clean(crit, Math.max(b * b, Math.abs(3 * a * c))) > 0) {
@@ -166,6 +95,29 @@ export default defineFormula({
       title: 'Negative leading coefficient',
       inputs: { a: -1, b: 2, c: -5, d: 10 },
       outputs: { realRoots: [2], solution: 'x = 2, -2.236067977i, 2.236067977i' },
+    },
+    {
+      title: 'One root far from the others',
+      inputs: { a: 1, b: 10000, c: 1, d: 0 },
+      outputs: {
+        nature: 'Three distinct real roots',
+        realRoots: [-9999.9999, -0.000100000001, 0],
+        discriminant: 99999996,
+      },
+    },
+    {
+      title: 'Nearly a quadratic',
+      inputs: { a: 1e-8, b: 1, c: 1, d: 1 },
+      outputs: {
+        nature: 'One real and two complex roots',
+        realRoots: [-99999999],
+        discriminant: -2.99999986,
+      },
+    },
+    {
+      title: 'Double root at zero',
+      inputs: { a: 1, b: -5, c: 0, d: 0 },
+      outputs: { realRoots: [0, 5], nature: 'Three real roots, two equal' },
     },
   ],
 });

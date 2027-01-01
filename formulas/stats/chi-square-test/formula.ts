@@ -30,7 +30,7 @@ export default defineFormula({
   inputs: {
     counts: f.text({
       label: 'Observed counts',
-      help: 'One row per line, counts separated by commas or spaces. A single row runs a goodness-of-fit test.',
+      help: 'Separate rows with new lines or semicolons, and counts with commas or spaces. A single row runs a goodness-of-fit test.',
       multiline: true,
       maxLength: 4000,
     }),
@@ -71,7 +71,7 @@ export default defineFormula({
   },
   compute: ({ counts, expected, yates, alpha }) => {
     const rows = counts
-      .split(/\n|\|/)
+      .split(/[\n|;]/)
       .map((line) => readNumbers(line, 'counts'))
       .filter((r) => r.length);
     check(rows.length > 0, 'Enter some counts.', 'counts');
@@ -183,6 +183,11 @@ export default defineFormula({
       title: '2×2 table with Yates’ correction',
       inputs: { counts: '10, 20\n18, 12', yates: true },
       outputs: { statistic: 3.28125, pValue: 0.07007553859 },
+    },
+    {
+      title: 'Rows separated by a semicolon',
+      inputs: { counts: '10, 20; 30, 40' },
+      outputs: { test: 'Independence', statistic: 0.7936507937, df: 1, pValue: 0.3729984836 },
     },
   ],
   refusals: [

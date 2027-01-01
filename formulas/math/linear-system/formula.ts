@@ -7,7 +7,7 @@ export default defineFormula({
   title: 'System of linear equations',
   summary: 'Solves simultaneous linear equations in up to six unknowns.',
   about:
-    'Write one equation per line, such as 2x + 3y = 12. Unknowns are single letters, optionally followed by a digit, and may appear on either side. Fractions like 1/2x work too. You can instead give bare coefficients with the constant last. The solver uses Gauss–Jordan elimination and reports whether there is one solution, none, or infinitely many. With infinitely many, it shows the general solution in terms of the free unknowns.',
+    'Write one equation per line, such as 2x + 3y = 12. Unknowns are single letters, optionally followed by a digit, and may appear on either side. Fractions like 1/2x work too. You can instead give bare coefficients with the constant last, which also accepts exponents such as 1e3. The solver uses Gauss–Jordan elimination and reports whether there is one solution, none, or infinitely many. With infinitely many, it shows the general solution in terms of the free unknowns.',
   tags: [
     'simultaneous equations',
     'linear equations',
@@ -121,6 +121,16 @@ export default defineFormula({
       title: 'Parallel lines',
       inputs: { equations: 'x + y = 4\nx + y = 5' },
       outputs: { status: 'none' },
+    },
+    {
+      title: 'Unknown named e',
+      inputs: { equations: '3e + 2f = 10\ne - f = 1' },
+      outputs: { solution: 'e = 2.4, f = 1.4' },
+    },
+    {
+      title: 'Numbered unknown e1',
+      inputs: { equations: '2e1 + x = 5\ne1 - x = 1' },
+      outputs: { solution: 'e1 = 2, x = 1' },
     },
   ],
   refusals: [{ inputs: { equations: 'x^2 = 4' }, message: 'Couldn’t read' }],

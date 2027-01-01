@@ -1,9 +1,9 @@
-import { defineFormula, f } from 'formulast';
+import { check, defineFormula, f } from 'formulast';
 import {
   alpha,
-  describe,
   intervalHigh,
   intervalLow,
+  moments,
   out,
   sample,
   tails,
@@ -53,8 +53,13 @@ export default defineFormula({
     effect: out('Cohen’s d'),
   },
   compute: ({ first, second, tail, equalVariance, alpha }) => {
-    const a = describe(first, 'first');
-    const b = describe(second, 'second');
+    const a = moments(first);
+    const b = moments(second);
+    check(
+      a.s > 0 || b.s > 0,
+      'Neither group has any spread. Enter values that vary in at least one group.',
+      'first',
+    );
     const pooled = ((a.n - 1) * a.s ** 2 + (b.n - 1) * b.s ** 2) / (a.n + b.n - 2);
     const va = a.s ** 2 / a.n;
     const vb = b.s ** 2 / b.n;
@@ -117,5 +122,11 @@ export default defineFormula({
         pValue: 0.7889011443,
       },
     },
+    {
+      title: 'One group with no spread',
+      inputs: { first: [5, 5, 5, 5], second: [6, 7, 8, 6] },
+      outputs: { t: -3.655630775, df: 3, pValue: 0.035352847 },
+    },
   ],
+  refusals: [{ inputs: { first: [0.1, 0.1, 0.1], second: [2, 2, 2] }, message: 'Neither group' }],
 });

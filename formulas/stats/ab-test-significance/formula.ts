@@ -111,6 +111,11 @@ export default defineFormula({
       inputs: { visitorsA: 100, conversionsA: 0, visitorsB: 100, conversionsB: 6 },
       outputs: { lift: null, pValue: 0.01287964265 },
     },
+    {
+      title: 'Rare conversions at scale',
+      inputs: { visitorsA: 10000000, conversionsA: 2000, visitorsB: 10000000, conversionsB: 2300 },
+      outputs: { rateA: 0.02, rateB: 0.023, difference: 0.003, z: 4.575448997 },
+    },
   ],
   refusals: [
     {

@@ -1,6 +1,7 @@
 import { formatNumber, formatValue } from 'formulast';
-import { Figures, Headline, type ViewProps } from 'formulast/ui';
+import { Figures, Headline, Results, type ViewProps } from 'formulast/ui';
 import type { ReactNode } from 'react';
+import { precise } from './common';
 
 export const INK = '#18181b';
 export const MUTED = '#8a8a93';
@@ -162,4 +163,14 @@ export function Scatter({
       ))}
     </Figure>
   );
+}
+
+/** The standard results, keeping small percentages readable. */
+export function Precise({
+  spec,
+  outputs,
+  groups,
+}: Pick<ViewProps, 'spec' | 'outputs'> & { groups?: Parameters<typeof precise>[2] }) {
+  const shown = precise(spec, outputs, groups);
+  return <Results spec={shown.spec} outputs={shown.outputs} />;
 }

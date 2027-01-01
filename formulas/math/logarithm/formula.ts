@@ -38,10 +38,16 @@ export default defineFormula({
         ten: '10 (common log)',
         e: 'e (natural log)',
         two: '2 (binary log)',
-        custom: 'Custom base',
       },
     }),
-    customBase: f.optional(f.number({ label: 'Custom base', min: 1e-300, max: 1e300 })),
+    customBase: f.optional(
+      f.number({
+        label: 'Custom base',
+        help: 'When filled in, this replaces the base chosen above.',
+        min: 1e-300,
+        max: 1e300,
+      }),
+    ),
   },
   outputs: {
     result: out('Result'),
@@ -52,12 +58,12 @@ export default defineFormula({
   },
   compute: ({ mode, x, base, customBase }) => {
     let b = base === 'ten' ? 10 : base === 'e' ? Math.E : 2;
-    if (base === 'custom') {
-      check(customBase !== null, 'Enter a custom base.', 'customBase');
+    const natural = base === 'e' && customBase === null;
+    if (customBase !== null) {
       check(customBase !== 1, 'The base can’t be 1.', 'customBase');
       b = customBase;
     }
-    const name = base === 'e' ? 'e' : String(b);
+    const name = natural ? 'e' : String(b);
     let v: number;
     let result: number;
     let expression: string;
@@ -65,7 +71,7 @@ export default defineFormula({
       check(x > 0, 'The logarithm needs a number above zero.', 'x');
       v = x;
       result = log(x, b);
-      expression = base === 'e' ? `ln(${x})` : `log base ${name} of ${x}`;
+      expression = natural ? `ln(${x})` : `log base ${name} of ${x}`;
     } else {
       result = finite(b ** x, 'x');
       check(result > 0, 'The result is too small to represent.', 'x');
@@ -87,7 +93,7 @@ export default defineFormula({
     },
     {
       title: 'Custom base 3',
-      inputs: { x: 81, base: 'custom', customBase: 3 },
+      inputs: { x: 81, customBase: 3 },
       outputs: { result: 4 },
     },
     {
@@ -95,9 +101,14 @@ export default defineFormula({
       inputs: { mode: 'antilog', x: 2, base: 'e' },
       outputs: { result: 7.389056099, ln: 2 },
     },
+    {
+      title: 'Custom base over natural log',
+      inputs: { x: 125, base: 'e', customBase: 5 },
+      outputs: { result: 3, expression: 'log base 5 of 125' },
+    },
   ],
   refusals: [
     { inputs: { x: 0 }, message: 'above zero' },
-    { inputs: { x: 5, base: 'custom', customBase: 1 }, message: 'can’t be 1' },
+    { inputs: { x: 5, customBase: 1 }, message: 'can’t be 1' },
   ],
 });

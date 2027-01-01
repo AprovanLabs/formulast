@@ -40,8 +40,8 @@ export default defineFormula({
     }),
     level: confidence,
     proportion: f.percent({
-      label: 'Expected or baseline proportion',
-      help: 'Used for estimating or comparing proportions.',
+      label: 'Expected proportion',
+      help: 'For estimating a proportion. 50% gives the largest, safest sample.',
       min: 0.1,
       max: 99.9,
       default: 50,
@@ -53,6 +53,14 @@ export default defineFormula({
       max: 50,
       default: 5,
     }),
+    baseline: f.optional(
+      f.percent({
+        label: 'Baseline proportion',
+        help: 'For comparing two proportions: the current rate.',
+        min: 0.1,
+        max: 99.9,
+      }),
+    ),
     target: f.optional(
       f.percent({
         label: 'Proportion to detect',
@@ -85,8 +93,9 @@ export default defineFormula({
   compute: (i) => {
     const a = 1 - i.level / 100;
     const z = normIsf(a / 2);
-    const p = i.proportion / 100;
     if (i.goal === 'compare') {
+      check(i.baseline !== null, 'Enter the baseline proportion for the comparison.', 'baseline');
+      const p = i.baseline / 100;
       check(i.target !== null, 'Enter the proportion you want to detect.', 'target');
       const q = i.target / 100;
       check(
@@ -101,6 +110,7 @@ export default defineFormula({
       const size = up((s * s) / ((p - q) * (p - q)));
       return { size, applies: 'Per group', total: 2 * size, critical: za };
     }
+    const p = i.proportion / 100;
     let n0: number;
     if (i.goal === 'mean') {
       check(i.sd !== null, 'Enter the expected standard deviation.', 'sd');
@@ -136,7 +146,7 @@ export default defineFormula({
       title: 'A/B test from 10% to 12%',
       inputs: {
         goal: 'compare',
-        proportion: 10,
+        baseline: 10,
         target: 12,
         margin: 5,
         sd: null,
@@ -148,7 +158,7 @@ export default defineFormula({
       title: 'One-sided comparison, 90% power',
       inputs: {
         goal: 'compare',
-        proportion: 30,
+        baseline: 30,
         target: 20,
         power: 90,
         oneSided: true,
@@ -160,6 +170,7 @@ export default defineFormula({
     },
   ],
   refusals: [
-    { inputs: { goal: 'compare', proportion: 20, target: 20 }, message: 'away from the baseline' },
+    { inputs: { goal: 'compare', target: 12 }, message: 'Enter the baseline' },
+    { inputs: { goal: 'compare', baseline: 20, target: 20 }, message: 'away from the baseline' },
   ],
 });

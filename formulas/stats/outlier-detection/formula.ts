@@ -1,4 +1,4 @@
-import { check, defineFormula, f, mean, median, quantile } from 'formulast';
+import { check, defineFormula, f, formatNumber, mean, median, quantile } from 'formulast';
 import { alpha, describe, out, sample } from '../_shared/common';
 import { tIsf } from '../_shared/dist';
 
@@ -8,7 +8,7 @@ export default defineFormula({
   title: 'Outlier detection',
   summary: 'Flags unusual values in a list using Tukey fences, z-scores, or Grubbs’ test.',
   about:
-    'Tukey’s fences mark values more than 1.5 interquartile ranges beyond the quartiles and work well for a first look. The modified z-score relies on the median, so several outliers can’t hide one another; its usual cutoff is 3.5. The plain z-score (cutoff 3) is easily distorted by the outliers themselves. Grubbs’ test checks only the single most extreme value and assumes otherwise normal data. A flagged value deserves investigation and isn’t automatically an error.',
+    'Tukey’s fences mark values more than 1.5 interquartile ranges beyond the quartiles and work well for a first look. The modified z-score relies on the median, so several outliers can’t hide one another; its usual cutoff is 3.5. The plain z-score (cutoff 3) is easily distorted by the outliers themselves and can’t exceed (n − 1)/√n, so it needs at least 11 values at the usual cutoff. Grubbs’ test checks only the single most extreme value and assumes otherwise normal data. A flagged value deserves investigation and isn’t automatically an error.',
   tags: [
     'outliers',
     'tukey',
@@ -104,7 +104,15 @@ export default defineFormula({
       if (method === 'grubbs') {
         const t = tIsf(alpha / (2 * n), n - 2);
         cutoff = ((n - 1) / Math.sqrt(n)) * Math.sqrt((t * t) / (n - 2 + t * t));
-      } else cutoff = threshold ?? DEFAULTS.z;
+      } else {
+        cutoff = threshold ?? DEFAULTS.z;
+        const most = (n - 1) / Math.sqrt(n);
+        check(
+          cutoff < most * (1 - 1e-12),
+          `With ${n} values the largest possible z-score is ${formatNumber(most, { decimals: 2 })}, so a cutoff of ${cutoff} finds nothing. Try the modified z-score or Grubbs’ test.`,
+          'method',
+        );
+      }
       lower = m - cutoff * s;
       upper = m + cutoff * s;
       score = (x) => (x - m) / s;
@@ -162,6 +170,12 @@ export default defineFormula({
         threshold: 2,
       },
       outputs: { count: 1, outliers: [{ score: 2.830164576 }] },
+    },
+  ],
+  refusals: [
+    {
+      inputs: { values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 1000], method: 'z' },
+      message: 'largest possible z-score is 2.85',
     },
   ],
 });

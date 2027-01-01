@@ -1,5 +1,5 @@
 import { check, defineFormula, f, formatNumber } from 'formulast';
-import { confidence, out, spread, value } from '../_shared/common';
+import { confidence, fromEdge, out, places, spread, value } from '../_shared/common';
 import { binomTails, normIsf, tIsf } from '../_shared/dist';
 
 /** The p at which a rising tail probability reaches target. */
@@ -108,13 +108,24 @@ export default defineFormula({
       lower *= 100;
       upper *= 100;
     }
-    const show = (v: number) => (isMean ? formatNumber(v) : `${formatNumber(v, { decimals: 2 })}%`);
+    const half = (upper - lower) / 2;
+    // A narrow interval around a large mean needs more places than the usual format gives.
+    const narrow = isMean && Math.abs(estimate) < 1e15 && half < Math.abs(estimate) * 1e-3;
+    const decimals = isMean
+      ? Math.min(20, 2 - Math.floor(Math.log10(Math.max(half, Math.abs(estimate) * 1e-14))))
+      : places([half, fromEdge(lower), fromEdge(upper)]);
+    const show = (v: number) =>
+      !isMean
+        ? `${formatNumber(v, { decimals })}%`
+        : narrow
+          ? formatNumber(v, { decimals: Math.max(0, decimals) })
+          : formatNumber(v);
     return {
       interval: `${show(lower)} to ${show(upper)}`,
       lower,
       upper,
       estimate,
-      margin: (upper - lower) / 2,
+      margin: half,
       scale: isMean ? 'Same units as the mean' : 'Percent',
     };
   },
@@ -148,6 +159,16 @@ export default defineFormula({
       title: 'Wald interval',
       inputs: { method: 'wald', n: 400, successes: 180, mean: null, sd: null },
       outputs: { lower: 40.12465115, upper: 49.87534885 },
+    },
+    {
+      title: 'Rare event in a large sample',
+      inputs: { method: 'wilson', n: 1000000, successes: 10 },
+      outputs: { interval: '0.000543% to 0.001841%', lower: 0.000543199484, upper: 0.00184093724 },
+    },
+    {
+      title: 'Tightly measured mean',
+      inputs: { method: 'z', n: 100, mean: 50000, sd: 1 },
+      outputs: { interval: '49,999.804 to 50,000.196' },
     },
   ],
   refusals: [{ inputs: { method: 'wilson', n: 10, successes: 11 }, message: 'exceed' }],

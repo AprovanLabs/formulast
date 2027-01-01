@@ -126,5 +126,10 @@ export default defineFormula({
       inputs: { people: 8, days: 7 },
       outputs: { shared: 100 },
     },
+    {
+      title: 'A hundred 32-bit hashes',
+      inputs: { people: 100, days: 4294967296 },
+      outputs: { shared: 0.0001152511031 },
+    },
   ],
 });

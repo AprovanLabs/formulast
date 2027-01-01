@@ -33,7 +33,18 @@ export default function View({ spec, outputs: o, inputs: i }: ViewProps) {
             </g>
           );
         })}
-        {m && <circle cx={m[0]} cy={m[1]} r={5} fill={ACCENT} />}
+        {m && o.overlapEndX !== null ? (
+          <line
+            x1={m[0]}
+            y1={m[1]}
+            x2={map([o.overlapEndX, o.overlapEndY])[0]}
+            y2={map([o.overlapEndX, o.overlapEndY])[1]}
+            stroke={ACCENT}
+            strokeWidth={6}
+          />
+        ) : (
+          m && <circle cx={m[0]} cy={m[1]} r={5} fill={ACCENT} />
+        )}
       </Figure>
     </Layout>
   );
