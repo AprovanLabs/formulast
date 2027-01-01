@@ -1,6 +1,22 @@
 import { type Follows, f } from 'formulast';
 
-const CODES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CNY', 'JPY', 'INR', 'MXN', 'BRL', 'CHF', 'SEK', 'SGD', 'AED', 'ZAR'];
+const CODES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'CAD',
+  'AUD',
+  'CNY',
+  'JPY',
+  'INR',
+  'MXN',
+  'BRL',
+  'CHF',
+  'SEK',
+  'SGD',
+  'AED',
+  'ZAR',
+];
 
 export const currencyInput = f.choice({
   label: 'Currency',
@@ -20,3 +36,5 @@ export const fee = (label: string, help?: string, advanced?: boolean) =>
   f.number({ label, help, ...tag, min: 0, max: 1e11, step: 0.01, default: 0, advanced });
 export const cashOut = (label: string, help?: string) =>
   f.number({ label, help, ...tag, decimals: 2 });
+export const either = (label: string, min: number, help: string) =>
+  f.optional(f.number({ label, help, ...tag, min, max: 1e8, step: 0.01 }));
