@@ -50,12 +50,7 @@ const show = (spec: Shown, outputs: Values, k: string, head?: string) => {
   const t = formatValue(s, outputs[k]);
   const lines = k === head && s.kind === 'text' && t.trim().includes('\n');
   return (
-    <span
-      data-output={k}
-      data-lines={lines || undefined}
-      data-long={(k === head && t.length > 18) || undefined}
-      data-longer={(k === head && t.length > 26 && s.kind === 'number') || undefined}
-    >
+    <span data-output={k} data-lines={lines || undefined}>
       {t}
     </span>
   );
@@ -79,6 +74,28 @@ function Items({ spec, items }: { spec: Spec; items: Value[] }) {
 }
 
 const RunInputs = createContext<Values>({});
+
+/** How many inputs and secondary results a compact widget shows. */
+const COMPACT = { inputs: 4, figures: 2 };
+
+/** The leading result and a couple more, for a compact widget. */
+function Glance({ spec, outputs, inputs }: { spec: Shown; outputs: Values; inputs: Values }) {
+  const { head, keys } = present(spec, outputs, inputs);
+  const single = keys.filter((k) => isScalar(spec.outputs[k]));
+  if (!single.length) return <Results spec={spec} outputs={outputs} inputs={inputs} />;
+  const lead = head ?? single[0];
+  return (
+    <>
+      <Headline label={spec.outputs[lead].label} value={show(spec, outputs, lead, lead)} />
+      <Figures
+        items={single
+          .filter((k) => k !== lead && formatValue(spec.outputs[k], outputs[k]).length <= 24)
+          .slice(0, COMPACT.figures)
+          .map((k) => ({ label: spec.outputs[k].label, value: show(spec, outputs, k) }))}
+      />
+    </>
+  );
+}
 
 /** The standard results for any formula. Empty outputs are left out. */
 export function Results({
@@ -243,13 +260,14 @@ export function FormulaWidget({
     return result && !result.ok && result.field === k ? result.error : undefined;
   };
 
-  const basic = keys.filter((k) => !form[k].advanced);
-  const extra = keys.filter((k) => form[k].advanced);
+  let basic = keys.filter((k) => !form[k].advanced);
+  let extra = keys.filter((k) => form[k].advanced);
   const group = spec.solve;
+  const compact = !!start.compact;
   const field = (k: string) => (
     <FieldInput
       key={k}
-      spec={form[k]}
+      spec={compact ? { ...form[k], help: undefined } : form[k]}
       value={values[k]}
       onChange={(v) => set(k, v)}
       error={errorOf(k)}
@@ -264,17 +282,23 @@ export function FormulaWidget({
     : spec.chart || View || Object.values(spec.outputs).some((s) => cols(s) > 4)
       ? 'narrow'
       : undefined;
+  if (compact) {
+    const few = basic.slice(0, Math.max(COMPACT.inputs, group?.inputs.length ?? 0));
+    // An input left out comes back when it needs attention.
+    basic = keys.filter((k) => few.includes(k) || errorOf(k));
+    extra = [];
+  }
   const failed = !ready.ok
     ? 'Check the highlighted input.'
     : result && !result.ok
-      ? result.field && keys.includes(result.field)
+      ? result.field && (compact ? basic : keys).includes(result.field)
         ? 'Check the highlighted input.'
         : result.error
       : null;
   const extraOpen = open || extra.some((k) => errorOf(k));
 
   return (
-    <div className="fx" data-wide={wide}>
+    <div className="fx" data-wide={compact ? undefined : wide} data-compact={compact || undefined}>
       {start.titled && <h2 className="fx-title">{spec.title}</h2>}
       <div className="fx-body">
         <form className="fx-form" onSubmit={(e) => e.preventDefault()} noValidate>
@@ -305,7 +329,9 @@ export function FormulaWidget({
           {!good && !failed && <p className="fx-muted">Calculating…</p>}
           {good && (
             <div className="fx-out" data-stale={failed ? true : undefined}>
-              {View ? (
+              {compact ? (
+                <Glance spec={shown} {...good} />
+              ) : View ? (
                 <RunInputs.Provider value={good.inputs}>
                   <View
                     inputs={good.inputs}

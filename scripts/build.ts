@@ -37,7 +37,7 @@ function licenses(inputs: string[]) {
   dirs.add(from(req, 'react'));
   dirs.add(react);
   dirs.add(from(createRequire(join(react, 'x')), 'scheduler'));
-  dirs.add(from(req, '@fontsource-variable/inter'));
+  dirs.add(from(req, '@fontsource-variable/bricolage-grotesque'));
   dirs.add(from(createRequire(req.resolve('@aprovan/rules-sandbox/package.json')), 'quickjs-wasi'));
   const seen = new Set<string>();
   const parts: string[] = [];
