@@ -9,7 +9,7 @@ export default defineFormula({
   summary:
     'Adds up a chain of dimensions to find the worst-case and statistical range of a gap or assembly.',
   about:
-    'List each dimension along one axis and say whether it opens or closes the gap. The worst-case result assumes every part lands at its limit together, which guarantees fit but is costly to hold. The root sum square (RSS) result assumes independent, centered, normally distributed parts whose tolerances each span the same number of standard deviations, usually three. Unequal tolerances are first shifted to the middle of their range. The modified RSS applies a safety multiplier, 1.5 being a common choice from Bender, to allow for processes that drift off center, capped at the worst case. Use one unit of length throughout.',
+    'List each dimension along one axis and say whether it opens or closes the gap. The worst-case result assumes every part lands at its limit together, which guarantees fit but is costly to hold. The root sum square (RSS) result assumes independent, centered, normally distributed parts whose tolerances each span the same number of standard deviations, usually three. Unequal tolerances are first shifted to the middle of their range. The modified RSS applies a safety multiplier, 1.5 being a common choice from Bender, to allow for processes that drift off center, capped at the worst case. Enter Minus as the amount below nominal, so −0.1 on a drawing is 0.1 here. A negative entry puts that limit on the other side of nominal: a fit of −0.02/−0.05 is Plus −0.02 and Minus 0.05. Use one unit of length throughout.',
   tags: [
     'tolerance stack up',
     'tolerance analysis',
@@ -30,7 +30,7 @@ export default defineFormula({
   inputs: {
     dims: f.table({
       label: 'Dimensions',
-      help: 'Enter tolerances as positive amounts. Leave Minus empty for an equal ± tolerance.',
+      help: 'Enter Minus as a positive amount below nominal: ±0.1 is 0.1 and 0.1, or leave Minus empty. Use a negative value only for an offset fit, so −0.02/−0.05 is Plus −0.02, Minus 0.05.',
       min: 1,
       max: 100,
       columns: {
@@ -93,10 +93,23 @@ export default defineFormula({
       'max',
     );
     const rows = dims.map((d) => {
+      const name = d.name || 'a dimension';
+      check(
+        d.minus !== null || d.plus >= 0,
+        `Enter a positive tolerance for ${name}, or fill in Minus for an offset fit.`,
+        'dims',
+      );
       const minus = d.minus ?? d.plus;
       check(
-        d.plus + minus >= 0,
-        `The tolerance range for ${d.name || 'a dimension'} is upside down.`,
+        !(d.plus > 0 && minus < 0 && Math.abs(d.plus + minus) < 1e-12),
+        `The tolerances for ${name} cancel to zero. Enter Minus as a positive amount, such as ${d.plus}.`,
+        'dims',
+      );
+      check(
+        d.plus + minus > 0 || (d.plus === 0 && minus === 0),
+        d.plus + minus === 0
+          ? `The tolerances for ${name} cancel to zero. For a fixed size, set both to 0.`
+          : `The tolerance range for ${name} is upside down. Minus is the amount below nominal.`,
         'dims',
       );
       const s = d.dir === 'add' ? 1 : -1;
@@ -194,8 +207,32 @@ export default defineFormula({
         outside: 7152.939218,
       },
     },
+    {
+      title: 'Offset fit on a shaft',
+      inputs: {
+        dims: [
+          { name: 'Bore', nominal: 25, plus: 0.021, minus: 0 },
+          { name: 'Shaft', nominal: 25, plus: -0.02, minus: 0.041, dir: 'sub' },
+        ],
+      },
+      outputs: { mean: 0.041, wc: 0.021, wcMin: 0.02, wcMax: 0.062 },
+    },
   ],
   refusals: [
+    {
+      inputs: {
+        dims: [
+          { name: 'A', nominal: 50, plus: 0.1, minus: -0.1 },
+          { name: 'B', nominal: 49, plus: 0.1, minus: -0.1, dir: 'sub' },
+        ],
+        min: 0.9,
+      },
+      message: 'cancel to zero',
+    },
+    {
+      inputs: { dims: [{ name: 'A', nominal: 1, plus: -0.1 }] },
+      message: 'positive tolerance',
+    },
     {
       inputs: { dims: [{ name: 'A', nominal: 1, plus: -0.5, minus: 0.1 }] },
       message: 'upside down',

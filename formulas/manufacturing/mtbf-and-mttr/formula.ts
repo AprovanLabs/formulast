@@ -7,7 +7,7 @@ export default defineFormula({
   summary:
     'Estimates mean time between failures, mean repair time, and availability from operating records.',
   about:
-    'Maintenance and reliability teams track how long equipment runs between failures (MTBF) and how long each repair takes (MTTR). Count only the hours the equipment was actually operating, summed over every identical unit. Inherent availability is the share of time the equipment is up, ignoring waiting for parts or staff. The confidence interval and the chance of running without failure assume a constant failure rate and observation that ended at a fixed time. With few failures the interval is wide, and with none only a lower bound can be given. Wear-out failures break the constant-rate assumption.',
+    'Maintenance and reliability teams track how long equipment runs between failures (MTBF) and how long each repair takes (MTTR). Count only the hours the equipment was actually operating, summed over every identical unit. Inherent availability is the share of time the equipment is up, ignoring waiting for parts or staff. The confidence interval and the chance of running without failure assume a constant failure rate and observation that ended at a fixed time. With few failures the two-sided interval is wide. With no failures only a lower bound can be given, so it is a one-sided bound at the confidence level you chose. Wear-out failures break the constant-rate assumption.',
   tags: [
     'mtbf',
     'mttr',
@@ -19,7 +19,7 @@ export default defineFormula({
     'maintenance kpi',
   ],
   equation:
-    'MTBF = operating hours ÷ failures\nMTTR = repair hours ÷ failures\navailability = MTBF ÷ (MTBF + MTTR)\nR(t) = e^(−t ÷ MTBF)\nMTBF bounds = 2T ÷ χ²(1 − α/2; 2r + 2) and 2T ÷ χ²(α/2; 2r)',
+    'MTBF = operating hours ÷ failures\nMTTR = repair hours ÷ failures\navailability = MTBF ÷ (MTBF + MTTR)\nR(t) = e^(−t ÷ MTBF)\nMTBF bounds = 2T ÷ χ²(1 − α/2; 2r + 2) and 2T ÷ χ²(α/2; 2r)\nno failures: lower bound = T ÷ −ln α',
   sources: [
     {
       title: 'NIST/SEMATECH e-Handbook: Constant repair rate (HPP/exponential) model',
@@ -65,20 +65,28 @@ export default defineFormula({
     mtbf: f.optional(num('MTBF', 'h', 1)),
     mttr: f.optional(num('MTTR', 'h', 2)),
     availability: f.optional(pct('Inherent availability', 2)),
-    lower: num('MTBF lower bound', 'h', 1),
+    lower: f.optional(num('MTBF lower bound', 'h', 1)),
+    lowerOneSided: f.optional(
+      num(
+        'MTBF lower bound (one-sided)',
+        'h',
+        1,
+        'With no failures, the true MTBF is at least this at the chosen confidence level.',
+      ),
+    ),
     upper: f.optional(num('MTBF upper bound', 'h', 1)),
     rate: num('Failures per 1,000 hours', undefined, 3),
     reliability: f.optional(pct('Chance of no failure in the mission', 2)),
   },
   compute: ({ hours, failures: r, repair, mission, level }) => {
     const a = (1 - level / 100) / 2;
-    const lower = (2 * hours) / chi2Isf(a, 2 * r + 2);
     if (r === 0)
       return {
         mtbf: null,
         mttr: null,
         availability: null,
-        lower,
+        lower: null,
+        lowerOneSided: hours / -Math.log(2 * a),
         upper: null,
         rate: 0,
         reliability: null,
@@ -89,7 +97,8 @@ export default defineFormula({
       mtbf,
       mttr,
       availability: mttr === null ? null : (100 * mtbf) / (mtbf + mttr),
-      lower,
+      lower: (2 * hours) / chi2Isf(a, 2 * r + 2),
+      lowerOneSided: null,
       upper: (2 * hours) / chi2Isf(1 - a, 2 * r),
       rate: 1000 / mtbf,
       reliability: mission === null ? null : 100 * Math.exp(-mission / mtbf),
@@ -117,7 +126,7 @@ export default defineFormula({
     {
       title: 'No failures observed',
       inputs: { hours: 1000, failures: 0, level: 95 },
-      outputs: { mtbf: null, lower: 271.1 },
+      outputs: { mtbf: null, lower: null, lowerOneSided: 333.8 },
       tolerance: 0.05,
     },
   ],

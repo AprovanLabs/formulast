@@ -9,12 +9,17 @@ const tariff = [
   { from: 10000, rate: 45 },
 ];
 
+const TWO = [
+  { from: 0, rate: 100 },
+  { from: 500, rate: 80 },
+];
+
 export default defineFormula({
   title: 'Freight rate break',
   summary:
     'Checks whether billing a shipment at the next weight break costs less than billing its actual weight.',
   about:
-    'Freight tariffs charge a lower rate per 100 pounds, or per kilogram, as shipments get heavier. Just below a break it is cheaper to pay for the full break weight at the lower rate. The difference is called deficit weight, and most carriers apply it automatically. This compares the actual weight with every higher break, applies your discount, and then enforces the minimum charge. It also shows the weight above which the next break wins. The sample tariff is made up, so enter the rates from your own.',
+    'Freight tariffs charge a lower rate per 100 pounds, or per kilogram, as shipments get heavier. Just below a break it is cheaper to pay for the full break weight at the lower rate. The difference is called deficit weight, and most carriers apply it automatically. This applies your discount and the minimum charge to the actual weight and to every higher break, then picks the cheapest. A higher break is used only when it lowers the final charge. It also shows the weight above which a higher break wins. The sample tariff is made up, so enter the rates from your own.',
   tags: [
     'rate break',
     'weight break',
@@ -26,7 +31,7 @@ export default defineFormula({
     'as weight',
   ],
   equation:
-    'charge = billed weight ÷ rate unit × rate × (1 − discount)\nbilled weight = whichever of the actual weight or a higher break is cheapest\nnext break pays off above break weight × next rate ÷ current rate',
+    'charge = max(minimum, billed weight ÷ rate unit × rate × (1 − discount))\nbilled weight = whichever of the actual weight or a higher break is cheapest\na higher break pays off above its charge ÷ cost per unit of weight at the current rate',
   inputs: {
     per: f.choice({
       label: 'Rates are quoted',
@@ -78,7 +83,7 @@ export default defineFormula({
     note: f.text({ label: 'Outcome' }),
     crossover: f.optional(
       f.number({
-        label: 'Next break pays off above',
+        label: 'A higher break pays off above',
         unit: 'lb',
         decimals: 1,
         follows: { per: { kg: { unit: 'kg' }, ckg: { unit: 'kg' } } },
@@ -112,34 +117,42 @@ export default defineFormula({
     const options = t.slice(k).map((r, j) => ({
       weight: j ? r.from : weight,
       rate: r.rate,
-      cost: cost(j ? r.from : weight, r.rate),
+      cost: Math.max(minimum, cost(j ? r.from : weight, r.rate)),
     }));
     let best = options[0];
     for (const o of options) if (o.cost < best.cost - 1e-9) best = o;
-    const charge = Math.max(best.cost, minimum);
-    const floored = minimum > best.cost;
+    const charge = best.cost;
+    const floored = minimum > cost(best.weight, best.rate);
     const next = t[k + 1];
-    const cross = next && t[k].rate > 0 ? (next.from * next.rate) / t[k].rate : null;
+    const each = cost(1, t[k].rate);
+    const cross = next && each > 0 ? Math.min(...options.slice(1).map((o) => o.cost)) / each : null;
     return {
       charge,
       billed: best.weight,
       deficit: best.weight - weight,
       applied: best.rate,
-      saving: Math.max(options[0].cost, minimum) - charge,
+      saving: options[0].cost - charge,
       note: floored
         ? 'The minimum charge applies.'
         : best.weight > weight
           ? 'Billing at a higher weight break is cheaper.'
           : 'Billing the actual weight is cheapest.',
-      crossover: cross !== null && cross < next.from && cross >= t[k].from ? cross : null,
-      options: options.map((o) => ({ ...o, cost: Math.max(o.cost, minimum) })),
+      crossover: cross !== null && cross < next.from - 1e-9 && cross >= t[k].from ? cross : null,
+      options,
     };
   },
   examples: [
     {
       title: 'Just under the 1,000 lb break',
       inputs: { weight: 850, rates: tariff },
-      outputs: { charge: 800, billed: 1000, deficit: 150, saving: 7.5, applied: 80 },
+      outputs: {
+        charge: 800,
+        billed: 1000,
+        deficit: 150,
+        saving: 7.5,
+        applied: 80,
+        crossover: 842.1052632,
+      },
     },
     {
       title: 'With a discount',
@@ -150,6 +163,16 @@ export default defineFormula({
       title: 'Minimum charge',
       inputs: { weight: 200, rates: tariff, discount: 70, minimum: 125 },
       outputs: { charge: 125, billed: 200, saving: 0 },
+    },
+    {
+      title: 'Minimum charge covers every option',
+      inputs: { weight: 450, rates: TWO, minimum: 500 },
+      outputs: { charge: 500, billed: 450, deficit: 0, saving: 0, crossover: null },
+    },
+    {
+      title: 'Minimum charge delays the crossover',
+      inputs: { weight: 480, rates: TWO, minimum: 450 },
+      outputs: { charge: 450, billed: 500, deficit: 20, saving: 30, crossover: 450 },
     },
     {
       title: 'Air freight per kilogram',

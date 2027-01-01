@@ -28,11 +28,17 @@ const SCALE: [number, number][] = [
 ];
 const tier = (d: number) => SCALE.findIndex(([low]) => d >= low - 1e-9);
 
+const MIXED = [
+  { count: 2, length: 48, width: 40, height: 48, weight: 800 },
+  { count: 1, length: 48, width: 48, height: 36, weight: 240 },
+];
+const combined = (label: string) => ({ basis: { combined: { label } } });
+
 export default defineFormula({
   title: 'Freight class',
-  summary: 'Finds the density of a palletized shipment and its class on the 13-tier NMFC scale.',
+  summary: 'Finds the density of each pallet or crate and its class on the 13-tier NMFC scale.',
   about:
-    'Less-than-truckload carriers in the United States price many goods by freight class. Since July 2025 the National Motor Freight Classification has assigned density-based classes on a 13-tier scale, from class 400 below 1 lb/ft³ to class 50 at 50 lb/ft³ and above. Measure each handling unit at its widest points and include the pallet in both size and weight. The overall class uses the combined density of all units. Some commodities have a fixed class, or a higher one because they are hard to handle, stow, or insure, so confirm the NMFC item number with your carrier.',
+    'Less-than-truckload carriers in the United States price many goods by freight class. Since July 2025 the National Motor Freight Classification has assigned density-based classes on a 13-tier scale, from class 400 below 1 lb/ft³ to class 50 at 50 lb/ft³ and above. Measure each handling unit at its widest points and include the pallet in both size and weight. Under NMFC Item 110, density is worked out for each handling unit separately. The combined density of the whole shipment may be used when the shipping papers show only a total weight. Some commodities have a fixed class, or a higher one because they are hard to handle, stow, or insure, so confirm the NMFC item number with your carrier.',
   tags: [
     'freight class',
     'nmfc',
@@ -50,7 +56,12 @@ export default defineFormula({
       title: 'NMFTA: Decoding density',
       url: 'https://nmfta.org/news/decoding-density-the-freight-factor-you-cant-afford-to-overlook/',
     },
+    {
+      title: 'NMFTA Help Center: density of multiple handling units (NMFC Item 110, Sec. 8(d))',
+      url: 'https://help.nmfta.org/hc/en-us/articles/38932020695195-How-to-classify-a-mixed-freight-package-skid-or-crate',
+    },
   ],
+  headline: 'lead',
   inputs: {
     units: unitsInput('us'),
     pieces: f.table({
@@ -66,22 +77,59 @@ export default defineFormula({
         weight: u.size('Weight each', 'kg', 'lb', 0.1, 100000),
       },
     }),
+    basis: f.choice({
+      label: 'Work out density from',
+      default: 'each',
+      options: { each: 'Each handling unit', combined: 'Whole shipment combined' },
+      help: 'Each unit is the NMFC rule. Use the combined figure only if the shipping papers show just a total weight.',
+    }),
   },
   outputs: {
-    freightClass: f.number({ label: 'Freight class' }),
-    density: f.number({ label: 'Density', unit: 'lb/ft³', decimals: 2 }),
-    densityMetric: f.number({ label: 'Density in metric units', unit: 'kg/m³', decimals: 1 }),
-    band: f.text({ label: 'Density band' }),
+    freightClass: f.optional(
+      f.number({ label: 'Freight class', follows: combined('Freight class (combined density)') }),
+    ),
+    classRange: f.optional(
+      f.text({
+        label: 'Freight classes across handling units',
+        help: 'Each handling unit takes its own class, listed in the table.',
+      }),
+    ),
+    density: f.optional(
+      f.number({
+        label: 'Density',
+        unit: 'lb/ft³',
+        decimals: 2,
+        follows: combined('Combined density'),
+      }),
+    ),
+    densityMetric: f.optional(
+      f.number({
+        label: 'Density in metric units',
+        unit: 'kg/m³',
+        decimals: 1,
+        follows: combined('Combined density in metric units'),
+      }),
+    ),
+    band: f.optional(f.text({ label: 'Density band' })),
     totalWeight: u.out('Total weight', 'kg', 'lb', 1),
     volumeFt3: f.number({ label: 'Total volume', unit: 'ft³', decimals: 2 }),
     volumeM3: f.number({ label: 'Total volume in cubic meters', unit: 'm³', decimals: 3 }),
     toNext: f.optional(
       u.out(
-        'Extra weight for the next lower class',
+        'Extra weight per unit for next lower class',
         'kg',
         'lb',
         1,
-        'Weight that would have to be added, at the same size, to reach the next denser band.',
+        'Weight that would have to be added to each unit, at the same size, to reach the next denser band.',
+      ),
+    ),
+    toNextTotal: f.optional(
+      u.out(
+        'Extra total weight for next lower class',
+        'kg',
+        'lb',
+        1,
+        'Weight that would have to be added to the shipment, at the same size, to reach the next denser band.',
       ),
     ),
     nextClass: f.optional(f.number({ label: 'Next lower class' })),
@@ -90,54 +138,77 @@ export default defineFormula({
       columns: {
         row: f.integer({ label: 'Row' }),
         count: f.integer({ label: 'Count' }),
-        volume: f.number({ label: 'Volume each', unit: 'ft³', decimals: 2 }),
-        density: f.number({ label: 'Density', unit: 'lb/ft³', decimals: 2 }),
         freightClass: f.number({ label: 'Class' }),
+        density: f.number({ label: 'Density', unit: 'lb/ft³', decimals: 2 }),
+        volume: f.number({ label: 'Volume each', unit: 'ft³', decimals: 2 }),
+        nextClass: f.optional(f.number({ label: 'Next class' })),
+        toNext: f.optional(u.out('Extra weight each', 'kg', 'lb', 1)),
       },
     }),
+    lead: f.text({ label: 'Leading result' }),
   },
-  compute: ({ units, pieces }) => {
+  compute: ({ units, pieces, basis }) => {
     const c = conv(units);
+    const rate = (lb: number, ft3: number) => {
+      const density = lb / ft3;
+      check(
+        density <= 1500,
+        'That density is higher than any real freight. Check the sizes and weights.',
+        'pieces',
+      );
+      const t = tier(density);
+      const [low, freightClass] = SCALE[t];
+      const next = t > 0 ? SCALE[t - 1] : null;
+      return {
+        density,
+        freightClass,
+        band: !next
+          ? `${formatNumber(low)} lb/ft³ or more`
+          : low === 0
+            ? `Under ${formatNumber(next[0])} lb/ft³`
+            : `${formatNumber(low)} to under ${formatNumber(next[0])} lb/ft³`,
+        toNext: next ? c.mass((next[0] * ft3 - lb) * KG_PER_LB) : null,
+        nextClass: next ? next[1] : null,
+      };
+    };
     const items = pieces.map((p) => {
       const m3 = (c.cm(p.length) * c.cm(p.width) * c.cm(p.height)) / 1e6;
       const kg = c.kg(p.weight);
-      return { count: p.count, m3, kg, ft3: m3 / M3_PER_FT3, lb: kg / KG_PER_LB };
+      const ft3 = m3 / M3_PER_FT3;
+      return { count: p.count, m3, kg, ft3, ...rate(kg / KG_PER_LB, ft3) };
     });
     const m3 = sum(items.map((i) => i.m3 * i.count));
     const kg = sum(items.map((i) => i.kg * i.count));
     const ft3 = m3 / M3_PER_FT3;
-    const lb = kg / KG_PER_LB;
-    const density = lb / ft3;
-    check(
-      density <= 1500,
-      'That density is higher than any real freight. Check the sizes and weights.',
-      'pieces',
-    );
-    const t = tier(density);
-    const [low, freightClass] = SCALE[t];
-    const next = t > 0 ? SCALE[t - 1] : null;
-    const n = (x: number) => formatNumber(x);
+    const first = items[0];
+    const alike = items.every((i) => i.m3 === first.m3 && i.kg === first.kg);
+    const one = basis === 'combined' ? rate(kg / KG_PER_LB, ft3) : alike ? first : null;
+    const classes = items.map((i) => i.freightClass);
+    const lowest = Math.min(...classes);
+    const highest = Math.max(...classes);
+    const shared = one ?? (lowest === highest ? first : null);
     return {
-      freightClass,
-      density,
-      densityMetric: density * KG_M3_PER_LB_FT3,
-      band: next
-        ? low === 0
-          ? `Under ${n(next[0])} lb/ft³`
-          : `${n(low)} to under ${n(next[0])} lb/ft³`
-        : `${n(low)} lb/ft³ or more`,
+      freightClass: shared?.freightClass ?? null,
+      classRange: shared ? null : `${formatNumber(lowest)} to ${formatNumber(highest)}`,
+      density: one?.density ?? null,
+      densityMetric: one ? one.density * KG_M3_PER_LB_FT3 : null,
+      band: shared?.band ?? null,
       totalWeight: c.mass(kg),
       volumeFt3: ft3,
       volumeM3: m3,
-      toNext: next ? c.mass((next[0] * ft3 - lb) * KG_PER_LB) : null,
-      nextClass: next ? next[1] : null,
+      toNext: basis === 'each' ? (one?.toNext ?? null) : null,
+      toNextTotal: basis === 'combined' ? (one?.toNext ?? null) : null,
+      nextClass: one?.nextClass ?? null,
       rows: items.map((i, k) => ({
         row: k + 1,
         count: i.count,
+        freightClass: i.freightClass,
+        density: i.density,
         volume: i.ft3,
-        density: i.lb / i.ft3,
-        freightClass: SCALE[tier(i.lb / i.ft3)][1],
+        nextClass: one ? null : i.nextClass,
+        toNext: one ? null : i.toNext,
       })),
+      lead: shared ? 'freightClass' : 'classRange',
     };
   },
   examples: [
@@ -154,13 +225,23 @@ export default defineFormula({
     },
     {
       title: 'Two pallet sizes',
-      inputs: {
-        pieces: [
-          { count: 2, length: 48, width: 40, height: 48, weight: 800 },
-          { count: 1, length: 48, width: 48, height: 36, weight: 240 },
+      inputs: { pieces: MIXED },
+      outputs: {
+        freightClass: null,
+        classRange: '70 to 175',
+        density: null,
+        toNext: null,
+        totalWeight: 1840,
+        rows: [
+          { freightClass: 70, density: 15, nextClass: 65, toNext: 400 },
+          { freightClass: 175, density: 5, nextClass: 125, toNext: 48 },
         ],
       },
-      outputs: { freightClass: 92.5, density: 11.8965517241, totalWeight: 1840 },
+    },
+    {
+      title: 'Combined density, total weight only',
+      inputs: { pieces: MIXED, basis: 'combined' },
+      outputs: { freightClass: 92.5, density: 11.8965517241, toNextTotal: 16, nextClass: 85 },
     },
     {
       title: 'Euro pallet in metric units',
@@ -173,6 +254,7 @@ export default defineFormula({
         density: 26.01165024,
         densityMetric: 416.6666666667,
         volumeM3: 4.32,
+        toNext: 91.99761776,
       },
     },
   ],
