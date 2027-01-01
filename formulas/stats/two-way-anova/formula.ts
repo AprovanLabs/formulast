@@ -58,7 +58,7 @@ export default defineFormula({
   equation:
     'y = μ + αᵢ + βⱼ + (αβ)ᵢⱼ + ε\nF = (SS_effect ÷ df_effect) ÷ (SS_error ÷ df_error)\ndf: a − 1, b − 1, (a − 1)(b − 1), N − ab\npartial η² = SS_effect ÷ (SS_effect + SS_error)',
   sources: [
-    nist('7.4.3.7 Two-Way Crossed ANOVA', 'prc/section4/prc437'),
+    nist('7.4.3.7 The two-way ANOVA', 'prc/section4/prc437'),
     {
       title:
         'Ø. Langsrud, ANOVA for unbalanced data: Use Type II instead of Type III sums of squares, Statistics and Computing 13 (2003)',
