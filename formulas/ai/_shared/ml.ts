@@ -1,12 +1,20 @@
-import { check, f } from 'formulast';
+import { check, type Follows, f } from 'formulast';
 
 export const vector = (
   label: string,
-  o: { min?: number; max?: number; lo?: number; hi?: number; help?: string } = {},
+  o: {
+    min?: number;
+    max?: number;
+    lo?: number;
+    hi?: number;
+    help?: string;
+    follows?: Follows<number[]>;
+  } = {},
 ) =>
   f.list({
     label,
     help: o.help,
+    follows: o.follows,
     of: f.number({ label: 'Value', min: o.lo ?? -1e12, max: o.hi ?? 1e12 }),
     min: o.min ?? 1,
     max: o.max ?? 1000,
