@@ -50,6 +50,8 @@ const BORE: Record<string, number[]> = {
 };
 
 const circle = (d: number) => (Math.PI / 4) * d * d;
+// Brings every listed area up to at least the NEC Chapter 9 Table 5 value for THHN.
+const GENERIC_ALLOWANCE = 1.06;
 const mm = { units: { mm: { unit: 'mm' } } };
 const mm2 = { units: { mm: { unit: 'mm²' } } };
 
@@ -57,7 +59,7 @@ export default defineFormula({
   title: 'Conduit fill',
   summary: 'Works out how full a conduit is with a mix of wires and the smallest size that fits.',
   about:
-    'Fill is the combined cross-section of the wires, insulation included, as a share of the space inside the conduit. Count grounding wires too, and count a multiconductor cable as one wire of its outside diameter. Listed wires use Southwire’s stranded THHN diameters, which run a little under the NEC’s table values, so fill can come out a few percent low. Listed conduits use Wheatland EMT and Cantex’s minimum PVC bores. For other wire, or to match the code table, enter the diameter. The default limits of 53%, 31%, and 40% are the NEC’s. Many current-carrying wires in one conduit also need derating, which this doesn’t check.',
+    'Fill is the combined cross-section of the wires, insulation included, as a share of the space inside the conduit. Count grounding wires too, and count a multiconductor cable as one wire of its outside diameter. Generic THHN starts from Southwire’s stranded diameters and adds 6% to each area, which puts it at or a little above the NEC’s table values. Choose the Southwire option only for that product and only where actual dimensions are accepted. Listed conduits use Wheatland EMT and Cantex’s minimum PVC bores. For other wire, or to match the code table, enter the diameter. The default limits of 53%, 31%, and 40% are the NEC’s. Many current-carrying wires in one conduit also need derating, which this doesn’t check.',
   tags: [
     'conduit fill',
     'conduit size',
@@ -70,7 +72,7 @@ export default defineFormula({
     'how many wires fit in conduit',
   ],
   equation:
-    'wire area = Σ n × π d² ÷ 4\nfill = wire area ÷ (π D² ÷ 4)\nsmallest bore = √(4 × wire area ÷ (π × limit))\njam ratio = D ÷ d (three equal wires)',
+    'wire area = Σ n × π d² ÷ 4 (× 1.06 for generic THHN)\nfill = wire area ÷ (π D² ÷ 4)\nsmallest bore = √(4 × wire area ÷ (π × limit))\njam ratio = D ÷ d (three equal wires)',
   sources: [
     {
       title: 'Southwire, SIMpull THHN/THWN-2 specification sheet 195',
@@ -118,6 +120,15 @@ export default defineFormula({
           }),
         ),
       },
+    }),
+    sizing: f.choice({
+      label: 'Listed wire sizes',
+      default: 'generic',
+      options: {
+        generic: 'Generic THHN (conservative)',
+        southwire: 'Southwire SIMpull THHN, actual size',
+      },
+      help: 'Applies to listed wires only. Diameters you enter are used as given.',
     }),
     conduit: f.choice({
       label: 'Conduit type',
@@ -188,6 +199,7 @@ export default defineFormula({
     minBore: f.number({ label: 'Smallest inside diameter', unit: 'in', follows: mm }),
     most: f.optional(f.integer({ label: 'Most wires of this size that fit' })),
     jam: f.optional(f.text({ label: 'Jamming' })),
+    note: f.optional(f.text({ label: 'Note' })),
   },
   compute: (x) => {
     const k = x.units === 'mm' ? MM_PER_IN : 1; // output units per inch
@@ -197,7 +209,12 @@ export default defineFormula({
       return DIAMETER[w.wire] * k;
     });
     const count = sum(x.wires.map((w) => w.count));
-    const used = sum(x.wires.map((w, i) => w.count * circle(ds[i])));
+    const listed = x.wires.some((w) => w.diameter === null);
+    const areas = x.wires.map(
+      (w, i) =>
+        circle(ds[i]) * (w.diameter === null && x.sizing === 'generic' ? GENERIC_ALLOWANCE : 1),
+    );
+    const used = sum(x.wires.map((w, i) => w.count * areas[i]));
     const limit = count === 1 ? x.limitOne : count === 2 ? x.limitTwo : x.limitMany;
     const fillOf = (d: number) => (100 * used) / circle(d);
     const fits = (d: number) => fillOf(d) <= limit + 1e-9;
@@ -225,10 +242,10 @@ export default defineFormula({
     }
 
     const fill = fillOf(bore);
-    const same = ds.every((d) => d === ds[0]);
+    const same = areas.every((a) => a === areas[0]);
     let most: number | null = null;
     if (same) {
-      const one = (100 * circle(ds[0])) / circle(bore);
+      const one = (100 * areas[0]) / circle(bore);
       const many = Math.floor(x.limitMany / one + 1e-9);
       most = many >= 3 ? many : 2 * one <= x.limitTwo ? 2 : one <= x.limitOne ? 1 : 0;
     }
@@ -248,13 +265,18 @@ export default defineFormula({
         same && count === 3 && ratio >= 2.8 && ratio <= 3.2
           ? 'Three wires this size can jam side by side in a bend. Consider the next size up.'
           : null,
+      note: !listed
+        ? null
+        : x.sizing === 'generic'
+          ? 'Conservative estimate. Generic THHN areas include a 6% allowance.'
+          : 'Uses one product’s actual size, which can allow more wires than the NEC tables. Confirm that actual dimensions are accepted.',
     };
   },
   examples: [
     {
       title: 'Six 12 AWG wires in EMT',
       inputs: { wires: [{ wire: 'awg12', count: 6 }] },
-      outputs: { fill: 25.4091666, checked: '1/2 in', used: 0.0772077811, most: 9 },
+      outputs: { fill: 26.9337166, checked: '1/2 in', used: 0.0818402479, most: 8 },
     },
     {
       title: 'Feeder with a smaller ground',
@@ -266,12 +288,32 @@ export default defineFormula({
         conduit: 'pvc40',
         trade: 't0_75',
       },
-      outputs: { fill: 34.8330046, used: 0.1664447204, smallest: '3/4 in', most: null },
+      outputs: { fill: 36.9229849, used: 0.1764314036, smallest: '3/4 in', most: null },
     },
     {
       title: 'Two large wires',
       inputs: { wires: [{ wire: 'awg1_0', count: 2 }] },
-      outputs: { fill: 23.5954631, limit: 31, checked: '1-1/4 in' },
+      outputs: { fill: 25.0111909, limit: 31, checked: '1-1/4 in' },
+    },
+    {
+      title: 'Thirteen 14 AWG wires in 1/2 in EMT',
+      inputs: { wires: [{ wire: 'awg14', count: 13 }], trade: 't0_5' },
+      outputs: { fill: 42.3176404, verdict: 'Over the 40% limit', smallest: '3/4 in', most: 12 },
+    },
+    {
+      title: 'Mixed 6 and 10 AWG',
+      inputs: {
+        wires: [
+          { wire: 'awg6', count: 2 },
+          { wire: 'awg10', count: 1 },
+        ],
+      },
+      outputs: { fill: 23.4055961, checked: '3/4 in' },
+    },
+    {
+      title: 'Six 12 AWG wires at actual size',
+      inputs: { wires: [{ wire: 'awg12', count: 6 }], sizing: 'southwire' },
+      outputs: { fill: 25.4091666, checked: '1/2 in', used: 0.0772077811, most: 9 },
     },
     {
       title: 'Three 12 mm cables in a 32 mm duct',
