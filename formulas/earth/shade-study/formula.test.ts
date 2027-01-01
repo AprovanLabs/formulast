@@ -2,7 +2,17 @@ import { dateTimeSeconds } from 'formulast';
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
 import formula from './formula';
-import { azimuthOf, blocker, elevationOf, type Ray, type Scene, scan, sky, total } from './model';
+import {
+  azimuthOf,
+  blocker,
+  elevationOf,
+  type Ray,
+  type Scene,
+  scan,
+  shadowOf,
+  sky,
+  total,
+} from './model';
 
 const base = { latitude: 45, longitude: 0, date: '2027-06-21', zone: 'UTC', height: 3 };
 const wall: Scene = {
@@ -108,4 +118,59 @@ it('keeps the hourly grid consistent with the monthly totals', () => {
 it('refuses impossible input', () => {
   expect(refusal(formula, { ...base, date: '2020-01-01' })).toContain('2025');
   expect(refusal(formula, { ...base, obstacle: 'tree', clear: 5 })).toContain('clearance');
+});
+
+const inside = (poly: [number, number][], [x, y]: [number, number]) => {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [[xi, yi], [xj, yj]] = [poly[i], poly[j]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+};
+
+it('draws the shadow at the height of the spot', () => {
+  const r = run(formula, {
+    latitude: 41.88,
+    longitude: -87.63,
+    date: '2027-03-21',
+    zone: 'America/Chicago',
+    obstacle: 'wall',
+    height: 4,
+    length: 12,
+    east: 0,
+    north: 2,
+    above: 2.5,
+    time: '14:30',
+  });
+  expect(r.now).toContain('In sun');
+  const s: Scene = { ...wall, height: 4, width: 12, above: 2.5 };
+  const sun = ray(r.azimuth, r.elevation);
+  const shadow = shadowOf(s, sun, 100);
+  expect(inside(shadow, [0, 2])).toBe(false);
+  expect(inside(shadowOf({ ...s, above: 0 }, sun, 100), [0, 2])).toBe(true);
+  const [dx, dy] = [shadow[2][0] - shadow[1][0], shadow[2][1] - shadow[1][1]];
+  expect(Math.hypot(dx, dy)).toBeCloseTo(1.5 / Math.tan((r.elevation * Math.PI) / 180), 9);
+  expect(shadowOf({ ...s, above: 4 }, sun, 100)).toEqual([]);
+});
+
+it('draws the same shade the model reports for walls and trees', () => {
+  const tree: Scene = { ...wall, kind: 'tree', height: 10, width: 6, clear: 2 };
+  for (const base of [tree, { ...wall, height: 10, bearing: 60 }])
+    for (const above of [0, 1, 2.5, 4, 6, 8, 9.5])
+      for (const sun of [ray(200, 60), ray(120, 25), ray(250, 8), ray(0, 89.99)]) {
+        const poly = shadowOf({ ...base, above }, sun, 1000);
+        for (let east = -9.13; east < 10; east += 1.7)
+          for (let north = -9.07; north < 14; north += 1.9) {
+            const hit = (de: number, dn: number) =>
+              blocker({ ...base, above, east: east + de, north: north + dn })(sun);
+            const want = hit(0, 0);
+            // Skip points on the edge, where the sampled outline is approximate.
+            if ([0.1, -0.1].some((d) => hit(d, 0) !== want || hit(0, d) !== want)) continue;
+            expect(
+              inside(poly, [east, north]),
+              JSON.stringify([base.kind, above, sun, east, north]),
+            ).toBe(want);
+          }
+      }
 });

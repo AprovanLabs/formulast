@@ -4,10 +4,14 @@ import { ALGORITHMS, type Algorithm, limiter, peak } from './limits';
 
 const MOST = 5000;
 const LOGGED = 1000;
-const LONGEST = 7 * 86400;
+const DAY = 86400;
+const LONGEST = 7 * DAY;
 const ALL = Object.keys(ALGORITHMS) as Algorithm[];
 
-/** Reads timestamps in seconds or as clock times. */
+/**
+ * Reads timestamps in seconds or as clock times. Each clock time falls on the day that puts it
+ * nearest the one before, so a drop of more than 12 hours passes midnight.
+ */
 function readTimes(text: string): number[] {
   const out: number[] = [];
   let clock: boolean | null = null;
@@ -28,10 +32,13 @@ function readTimes(text: string): number[] {
     );
     clock = isClock;
     check(t <= 1e10, 'Timestamps must be below 10,000,000,000 seconds.', 'times');
-    out.push(t);
+    const before = out[out.length - 1];
+    out.push(isClock && before !== undefined ? t + DAY * Math.round((before - t) / DAY) : t);
   }
   check(out.length, 'Give at least one timestamp.', 'times');
-  return out.sort((a, b) => a - b);
+  out.sort((a, b) => a - b);
+  const shift = out[0] < 0 ? DAY * Math.ceil(-out[0] / DAY) : 0;
+  return shift ? out.map((t) => t + shift) : out;
 }
 
 /** A round interval that cuts `span` into at most 30 pieces. */
@@ -51,7 +58,7 @@ export default defineFormula({
   title: 'Rate limit simulation',
   summary: 'Shows which requests a token bucket or window limiter admits and rejects.',
   about:
-    'Try a limit against steady traffic, bursts, or your own timestamps, and compare four algorithms on the same requests. The token bucket starts full and refills continuously at the limit per period. The fixed window counts requests in windows aligned to multiples of the period from time zero. The sliding log counts admitted requests in the last period, excluding one exactly a period old. The sliding counter estimates that from the current window plus a weighted share of the previous one, and admits when the estimate plus one is within the limit. Rejected requests use no allowance and aren’t retried. Random arrivals follow a Poisson process. Even arrivals sit at the middle of equal slots. The comparison gives the token bucket a capacity equal to the limit unless you set one.',
+    'Try a limit against steady traffic, bursts, or your own timestamps, and compare four algorithms on the same requests. The token bucket starts full and refills continuously at the limit per period. The fixed window counts requests in windows aligned to multiples of the period from time zero. The sliding log counts admitted requests in the last period, excluding one exactly a period old. The sliding counter estimates that from the current window plus a weighted share of the previous one, and admits when the estimate plus one is within the limit. Rejected requests use no allowance and aren’t retried. Random arrivals follow a Poisson process. Even arrivals sit at the middle of equal slots. Every comparison uses the bucket capacity you set. Each allowance point shows the lowest since the one before.',
   tags: [
     'rate limiting',
     'token bucket',
@@ -87,11 +94,10 @@ export default defineFormula({
     algorithm: f.choice({ label: 'Algorithm', options: ALGORITHMS, default: 'bucket' }),
     burst: f.optional(
       f.integer({
-        label: 'Bucket capacity',
+        label: 'Token bucket capacity',
         min: 1,
         max: 100000,
-        when: { algorithm: 'bucket' },
-        help: 'The largest burst let through at once. Blank uses the number of requests allowed.',
+        help: 'The largest burst the token bucket lets through at once, also used in the comparison. Blank uses the number of requests allowed.',
       }),
     ),
     traffic: f.choice({
@@ -122,7 +128,7 @@ export default defineFormula({
       label: 'Timestamps',
       maxLength: 50000,
       when: { traffic: 'custom' },
-      help: 'Seconds or clock times such as 09:30:15, separated by spaces, commas, or new lines.',
+      help: 'Seconds or clock times such as 09:30:15, separated by spaces, commas, or new lines. List clock times in order: a drop of more than 12 hours, as from 23:59 to 00:01, means the next day.',
     }),
   },
   outputs: {
@@ -155,7 +161,7 @@ export default defineFormula({
         max: 300,
         columns: {
           at: f.number({ label: 'Time', unit: 's', decimals: 2 }),
-          left: f.number({ label: 'Allowance left', decimals: 1 }),
+          left: f.number({ label: 'Lowest left', decimals: 1 }),
         },
       }),
     ),
@@ -193,7 +199,7 @@ export default defineFormula({
     {
       type: 'line',
       table: 'allowance',
-      title: 'Allowance left',
+      title: 'Lowest allowance left',
       x: 'at',
       y: ['left'],
     },
@@ -267,12 +273,16 @@ export default defineFormula({
     const lim = limiter(i.algorithm, policy);
     const per = bins <= 12 ? 5 : bins <= 30 ? 2 : 1;
     const SAMPLES = bins * per;
-    const allowance: { at: number; left: number }[] = [];
-    let s = 0;
+    const start = base * width;
+    const allowance = [{ at: round(start, 4), left: round(lim.left(start), 3) }];
+    let s = 1;
+    // Allowance falls only when a request is decided, so these hold every low between samples.
+    let low = Infinity;
     const sample = (until: number) => {
       while (s <= SAMPLES && (base + s / per) * width <= until) {
         const at = (base + s / per) * width;
-        allowance.push({ at: round(at, 4), left: round(lim.left(at), 3) });
+        allowance.push({ at: round(at, 4), left: round(Math.min(low, lim.left(at)), 3) });
+        low = Infinity;
         s++;
       }
     };
@@ -283,8 +293,11 @@ export default defineFormula({
     let longestWait: number | null = null;
     for (let k = 0; k < times.length; k++) {
       const t = times[k];
-      sample(t - 1e-12);
+      // The last point stays open for requests that fall exactly on it.
+      if (s < SAMPLES) sample(Math.min(t - 1e-12, (base + (SAMPLES - 0.5) / per) * width));
       const ok = lim.offer(t);
+      const left = lim.left(t);
+      low = Math.min(low, left);
       const bin = intervals[Math.min(bins - 1, Math.max(0, Math.floor(t / width + 1e-9) - base))];
       let retry: number | null = null;
       if (ok) {
@@ -301,7 +314,7 @@ export default defineFormula({
           n: k + 1,
           at: round(t, 4),
           ok,
-          left: round(lim.left(t), 3),
+          left: round(left, 3),
           retry: retry === null ? null : round(retry, 4),
         });
     }

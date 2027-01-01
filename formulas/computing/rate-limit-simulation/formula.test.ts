@@ -86,3 +86,41 @@ it('refuses unusable traffic', () => {
     'no requests',
   );
 });
+
+it('keeps the bucket capacity in the comparison for every algorithm', () => {
+  const inputs = formula.spec.examples[0].inputs as any;
+  const first = run(formula, inputs).compare;
+  expect(first[0].passed).toBe(178);
+  for (const algorithm of ['fixed', 'log', 'counter'])
+    expect(run(formula, { ...inputs, algorithm }).compare).toEqual(first);
+});
+
+it('shows the lowest allowance between samples', () => {
+  const r = run(formula, {
+    limit: 5,
+    period: 1,
+    algorithm: 'fixed',
+    phases: [{ start: 0, length: 60, rate: 10 }],
+  });
+  expect(r.rejected).toBe(300);
+  expect(r.allowance[0].left).toBe(5);
+  expect(r.allowance.slice(1).every((p: any) => p.left === 0)).toBe(true);
+  // Requests exactly on the first and last points still count.
+  const ends = custom('fixed', '0 0 30 30 30', 3, 100);
+  expect(ends.allowance[0].left).toBe(3);
+  expect(ends.allowance[1].left).toBe(1);
+  expect(ends.allowance.at(-1).left).toBe(0);
+});
+
+it('carries clock times past midnight', () => {
+  const r = custom('log', '23:59:58 23:59:59 00:00:01 00:00:02', 2, 10);
+  expect(verdicts(r)).toBe('1100');
+  expect(r.firstDrop).toBe(86401);
+  expect(verdicts(custom('log', '23:59:58 00:00:01 23:59:59 00:00:02', 2, 10))).toBe('1100');
+  expect(verdicts(custom('log', '00:00:01 23:59:59 00:00:02', 2, 10))).toBe('110');
+  expect(verdicts(custom('log', '09:00:02 09:00:00 09:00:01', 2, 10))).toBe('110');
+  const days = Array.from({ length: 30 }, (_, k) => `${String((k * 8) % 24).padStart(2, '0')}:00`);
+  expect(refusal(formula, { limit: 1, traffic: 'custom', times: days.join(' ') })).toContain(
+    'seven days',
+  );
+});

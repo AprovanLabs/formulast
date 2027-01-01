@@ -15,13 +15,16 @@ const NODES = [
 ];
 
 const SUPPLY = { ac: 'AC', dc: 'DC' };
+const VOLTAGES = [12, 24, 48];
+/** Most parallel strings advised for lead-acid. */
+const LEAD_STRINGS = 3;
 
 export default defineFormula({
   title: 'Off-grid solar plan',
   summary:
     'Sizes the solar array, battery bank, and inverter for an off-grid system from your loads.',
   about:
-    'List what you run each day and the peak sun hours of your darkest month of use. Panel output comes from the same loss model as the solar panel output tool. All energy is assumed to pass through the battery, so its round-trip loss applies to everything. The bank covers the chosen days without sun, rounded up to whole strings of batteries. Lithium (LiFePO4) is counted at 12.8 V per nominal 12 V and lead-acid at 12 V. Automatic voltage picks 12 V up to 1.2 kW, 24 V up to 3 kW, and 48 V above, judged by the larger of the inverter size and a fifth of daily watt-hours. The inverter carries the loads running together plus a margin, and its surge rating adds the largest single starting surge. The charge controller rating is array watts ÷ system volts × 1.25. Weather, aging, and string voltages aren’t modeled.',
+    'List what you run each day and the peak sun hours of your darkest month of use. Panel output comes from the same loss model as the solar panel output tool. All energy is assumed to pass through the battery, so its round-trip loss applies to everything. The bank covers the chosen days without sun, rounded up to whole strings of batteries. Lithium (LiFePO4) is counted at 12.8 V per nominal 12 V and lead-acid at 12 V. Automatic voltage picks 12 V up to 1.2 kW, 24 V up to 3 kW, and 48 V above, judged by the larger of the inverter size and a fifth of daily watt-hours, then moves up if your batteries can’t be wired to it. The inverter carries the loads running together plus a margin, and its surge rating adds the largest single starting surge. The charge controller rating is array watts ÷ system volts × 1.25. Weather, aging, and string voltages aren’t modeled.',
   tags: [
     'off grid solar',
     'solar sizing',
@@ -48,6 +51,10 @@ export default defineFormula({
     {
       title: 'IEEE 1562, Recommended Practice for Sizing Stand-Alone Photovoltaic Systems',
     },
+    {
+      title: 'Rolls Battery User Manual (parallel strings)',
+      url: 'https://www.rollsbattery.com/wp-content/uploads/2024/09/Rolls-Battery-User-Manual-V7.4-0824.pdf',
+    },
   ],
   caution:
     'A planning estimate only. Batteries and DC wiring can deliver dangerous currents. Have a qualified installer check fusing, cable sizes, string voltages, and local electrical code.',
@@ -66,7 +73,7 @@ export default defineFormula({
     {
       title: 'Battery',
       inputs: ['days', 'chemistry', 'voltage', 'unitVolts', 'unitAh', 'depth', 'roundTrip', 'cold'],
-      outputs: ['battery', 'layout'],
+      outputs: ['battery', 'layout', 'parallel'],
     },
     {
       title: 'Inverter',
@@ -235,6 +242,7 @@ export default defineFormula({
     panels: f.integer({ label: 'Panels' }),
     battery: f.number({ label: 'Battery bank', unit: 'kWh', decimals: 1 }),
     layout: f.text({ label: 'Battery layout' }),
+    parallel: f.optional(f.text({ label: 'Parallel strings' })),
     batteries: f.integer({ label: 'Number of batteries' }),
     ampHours: f.number({ label: 'Bank capacity', unit: 'Ah', decimals: 0 }),
     systemVolts: f.hidden(f.integer({ label: 'System voltage', unit: 'V' })),
@@ -303,14 +311,18 @@ export default defineFormula({
     const surge = Math.max(inverter, peak + startExtra(ac));
 
     const scale = Math.max(inverter, E / 5);
-    const volts =
-      i.voltage === 'auto'
-        ? scale <= 1200
-          ? 12
-          : scale <= 3000
-            ? 24
-            : 48
-        : Number(i.voltage.slice(1));
+    const usual = scale <= 1200 ? 12 : scale <= 3000 ? 24 : 48;
+    const auto = i.voltage === 'auto';
+    if (auto && i.unitVolts !== null)
+      check(
+        48 % i.unitVolts === 0,
+        `${i.unitVolts} V batteries can’t be wired in series to make a 12, 24, or 48 V system. Choose a battery voltage that divides 48, such as 6 or 12.`,
+        'unitVolts',
+      );
+    // Automatic voltage never drops below the usual one to suit a battery.
+    const volts = auto
+      ? (VOLTAGES.find((v) => v >= usual && v % (i.unitVolts ?? v) === 0) ?? usual)
+      : Number(i.voltage.slice(1));
     const unitVolts = i.unitVolts ?? volts;
     check(
       volts % unitVolts === 0,
@@ -321,7 +333,17 @@ export default defineFormula({
     const usable = (i.depth / 100) * (i.cold / 100);
     const series = volts / unitVolts;
     const perString = volts * real * i.unitAh;
-    const strings = Math.max(1, ceilUnits((E * i.days) / usable, perString));
+    const stored = (E * i.days) / usable;
+    const strings = Math.max(1, ceilUnits(stored, perString));
+    const fewer = ceilUnits(stored, volts * real * LEAD_STRINGS);
+    const parallel =
+      i.chemistry === 'lead' && strings > LEAD_STRINGS
+        ? `${strings} strings in parallel charge unevenly. ${
+            fewer <= 5000
+              ? `Batteries of at least ${formatNumber(fewer)} Ah keep it to ${LEAD_STRINGS} or fewer.`
+              : `Use larger batteries${volts < 48 ? ' or a higher system voltage' : ''} to keep it to ${LEAD_STRINGS} or fewer.`
+          }`
+        : null;
     const bank = strings * perString;
 
     const rt = i.roundTrip / 100;
@@ -394,6 +416,7 @@ export default defineFormula({
       panels,
       battery: bank / 1000,
       layout,
+      parallel,
       batteries: strings * series,
       ampHours: strings * i.unitAh,
       systemVolts: volts,

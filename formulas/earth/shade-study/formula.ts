@@ -166,7 +166,7 @@ export default defineFormula({
     offset: f.hidden(f.number({ label: 'Clock offset from UTC', unit: 's' })),
     shadow: f.optional(
       f.number({
-        label: 'Shadow length at the time shown',
+        label: 'Shadow length on the ground at the time shown',
         unit: 'm',
         decimals: 1,
         follows: { units: { us: { unit: 'ft' } } },

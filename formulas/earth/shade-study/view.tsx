@@ -11,7 +11,7 @@ import {
 } from 'formulast';
 import { Canvas, Handle, Headline, Note, PALETTE, Results, type ViewProps } from 'formulast/ui';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { blocker, halfWall, type Ray, type Scene, scan, sky } from './model';
+import { blocker, halfWall, type Scene, scan, shadowOf, sky } from './model';
 
 type P = [number, number];
 type Box = { x: P; y: P };
@@ -23,36 +23,6 @@ const nice = (v: number) => {
   const m = 10 ** Math.floor(Math.log10(v));
   return [1, 2, 5, 10].map((k) => k * m).find((k) => k >= v * 0.999)!;
 };
-
-/** Outline of the shadow on the ground, around the obstacle's center. */
-function shadowOf(s: Scene, ray: Ray, reach: number): P[] {
-  const flat = Math.hypot(ray[0], ray[1]);
-  if (ray[2] <= 0 || flat < 1e-9) return [];
-  const k = Math.min(flat / ray[2], reach / Math.max(s.height, 1e-9));
-  const ux = -ray[0] / flat;
-  const uy = -ray[1] / flat;
-  if (s.kind === 'wall') {
-    const [wx, wy] = halfWall(s);
-    const dx = ux * k * s.height;
-    const dy = uy * k * s.height;
-    return [
-      [-wx, -wy],
-      [wx, wy],
-      [wx + dx, wy + dy],
-      [-wx + dx, -wy + dy],
-    ];
-  }
-  const a = s.width / 2;
-  const c = (s.height - s.clear) / 2;
-  const mid = (s.clear + c) * k;
-  const along = Math.hypot(a, c * k);
-  return Array.from({ length: 48 }, (_, i): P => {
-    const t = (i / 48) * 2 * Math.PI;
-    const p = mid + along * Math.cos(t);
-    const q = a * Math.sin(t);
-    return [ux * p - uy * q, uy * p + ux * q];
-  });
-}
 
 function fit(s: Scene, o: P, ratio: number): Box {
   const [hx, hy] = s.kind === 'wall' ? halfWall(s).map(Math.abs) : [s.width / 2, s.width / 2];
@@ -460,7 +430,8 @@ export default function View({ inputs, live, outputs, spec, set, update }: ViewP
       </div>
       <Note>
         {writeTime(time)}: {outputs.now}. Drag the spot, the {scene.kind}, or the time. Yellow is
-        sun and gray is shade.
+        sun and gray is shade{scene.above > 0 ? `, drawn ${say(scene.above)} above the ground` : ''}
+        .
       </Note>
       <Results spec={rest} outputs={outputs} inputs={inputs} />
     </>

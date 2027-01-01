@@ -1,4 +1,4 @@
-import { check, defineFormula, f, HOUR, sum, writeDuration } from 'formulast';
+import { check, defineFormula, f, formatNumber, HOUR, sum, writeDuration } from 'formulast';
 import { startExtra, uniqueNames } from '../_shared/w3-systems-power';
 import { APPLIANCES, CHOICES } from './appliances';
 
@@ -10,6 +10,27 @@ const tidy = (hours: number) => {
   const unit = s < 600 ? 1 : s < 3 * 86400 ? 60 : HOUR;
   return Math.round(s / unit) * unit;
 };
+
+const watts = (w: number) => `${formatNumber(Math.ceil(w - 1e-9))} W`;
+
+/** How a supply's ratings compare with the running and surge loads. */
+function judge(running: number, surge: number, rating: number | null, peak: number | null) {
+  if (rating !== null && peak !== null)
+    check(peak >= rating, 'The surge rating can’t be below the continuous rating.', 'surgeRating');
+  const over = (load: number, max: number) => load > max * (1 + 1e-9);
+  const short = `Too little surge: needs ${watts(surge)} at startup`;
+  if (rating === null) {
+    if (peak === null) return null;
+    return over(surge, peak) ? short : `Covers the ${watts(surge)} surge`;
+  }
+  const used = Math.round((running / rating) * 100);
+  if (over(running, rating)) return `Overloaded: ${used}% of its rating`;
+  if (peak !== null)
+    return over(surge, peak) ? short : `Carries the load at ${used}% of its rating`;
+  if (over(surge, rating))
+    return `Runs at ${used}% of its rating; check that it covers the ${watts(surge)} surge`;
+  return `Carries the load at ${used}% of its rating`;
+}
 
 export default defineFormula({
   title: 'Backup power plan',
@@ -51,7 +72,7 @@ export default defineFormula({
     },
     {
       title: 'Supply',
-      inputs: ['source', 'outage', 'starting', 'margin', 'rating'],
+      inputs: ['source', 'outage', 'starting', 'margin', 'rating', 'surgeRating'],
       outputs: ['suggested', 'outageEnergy'],
     },
     {
@@ -127,6 +148,15 @@ export default defineFormula({
         min: 50,
         max: 200000,
         help: 'Optional. Checks whether a supply you own or are considering can carry the load.',
+      }),
+    ),
+    surgeRating: f.optional(
+      f.number({
+        label: 'Surge rating of your supply',
+        unit: 'W',
+        min: 50,
+        max: 600000,
+        help: 'Optional. The peak or starting watts it can supply for a moment.',
       }),
     ),
     margin: f.percent({
@@ -230,8 +260,8 @@ export default defineFormula({
         label: 'Battery charge over time',
         columns: {
           hour: f.number({ label: 'Time into outage', unit: 'h', decimals: 2 }),
-          typical: f.percent({ label: 'Typical use', decimals: 0 }),
-          full: f.percent({ label: 'Everything on', decimals: 0 }),
+          use: f.text({ label: 'Use' }),
+          left: f.percent({ label: 'Charge left', decimals: 0 }),
         },
       }),
     ),
@@ -244,7 +274,8 @@ export default defineFormula({
       table: 'drain',
       title: 'Usable charge remaining',
       x: 'hour',
-      y: ['typical', 'full'],
+      y: ['left'],
+      group: 'use',
       yRange: [0, 100],
       lines: [{ x: 'outageHours', label: 'End of outage' }],
       when: onBattery,
@@ -306,12 +337,7 @@ export default defineFormula({
     const average = sum(items.map((x) => x.energy)) / 24;
     const hours = i.outage / HOUR;
     const suggested = running * (1 + i.margin / 100);
-    const fit =
-      i.rating === null
-        ? null
-        : running > i.rating
-          ? `Overloaded: ${Math.round((running / i.rating) * 100)}% of its rating`
-          : `Carries the load at ${Math.round((running / i.rating) * 100)}% of its rating`;
+    const fit = judge(running, surge, i.rating, i.surgeRating);
 
     const common = {
       running,
@@ -347,10 +373,23 @@ export default defineFormula({
     const life = stored / typical;
     const runtime = tidy(life);
     const gap = tidy(Math.abs(life - hours));
-    const span = Math.max(hours, Math.min(life, hours * 3));
-    const tick = [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 4, 6, 12, 24].find((k) => span / k <= 20) ?? 48;
-    const marks = Array.from({ length: Math.ceil(span / tick - 1e-9) + 1 }, (_, k) => k * tick);
-    const left = (t: number, w: number) => Math.max(0, 100 * (1 - (w * t) / stored));
+    // Run the lines out to a round hour, where the chart's axis ends.
+    const reach = Math.max(hours, Math.min(life, hours * 3));
+    const mag = 10 ** Math.floor(Math.log10(reach / 4));
+    const tick = ([1, 2, 2.5, 5, 10].find((m) => m * mag >= reach / 4) ?? 10) * mag;
+    const span = Math.ceil(reach / tick - 1e-6) * tick;
+    // An even drain is a straight line down to the moment the battery is empty.
+    const line = (use: string, lasts: number) =>
+      lasts < span
+        ? [
+            { hour: 0, use, left: 100 },
+            { hour: lasts, use, left: 0 },
+            { hour: span, use, left: 0 },
+          ]
+        : [
+            { hour: 0, use, left: 100 },
+            { hour: span, use, left: Math.max(0, 100 * (1 - span / lasts)) },
+          ];
 
     return {
       ...common,
@@ -364,7 +403,7 @@ export default defineFormula({
       needed: (typical * hours) / share / 1000,
       fullLoad: tidy(stored / full),
       fuelNeeded: null,
-      drain: marks.map((t) => ({ hour: t, typical: left(t, typical), full: left(t, full) })),
+      drain: [...line('Typical use', life), ...line('Everything on', stored / full)],
     };
   },
   checks: {
@@ -412,10 +451,11 @@ export default defineFormula({
         outage: 86400,
         burn: 0.5,
         rating: 5500,
+        surgeRating: 7000,
       },
       outputs: {
         running: 4240,
-        surge: 5280,
+        surge: 6240,
         suggested: 5088,
         outageEnergy: 15.51,
         fuelNeeded: 12,

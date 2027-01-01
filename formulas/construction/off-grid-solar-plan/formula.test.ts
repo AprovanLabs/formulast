@@ -76,4 +76,31 @@ it('refuses impossible input', () => {
     refusal(formula, { ...ideal, loads: [{ name: 'Pump', watts: 500, hours: 1, surge: 200 }] }),
   ).toContain('Starting watts');
   expect(refusal(formula, { ...ideal, loads: dc(10, 1), unitVolts: 5 })).toContain('divides 12');
+  expect(refusal(formula, { ...ideal, loads: dc(10, 1), voltage: 'auto', unitVolts: 5 })).toContain(
+    'divides 48',
+  );
+});
+
+const fridge = { loads: [{ name: 'Fridge', watts: 150, hours: 8 }], sun: 4 };
+
+it('raises the automatic voltage to suit the batteries', () => {
+  const at = (unitVolts: number) => run(formula, { ...fridge, unitVolts });
+  expect(at(48).layout).toBe('48 V bank: one 48 V 100 Ah battery');
+  expect(at(24).systemVolts).toBe(24);
+  expect(at(8).systemVolts).toBe(24);
+  expect(at(16).systemVolts).toBe(48);
+  expect(at(6).systemVolts).toBe(12);
+});
+
+it('advises larger lead-acid batteries past three parallel strings', () => {
+  const bank = { ...fridge, chemistry: 'lead', unitVolts: 12 };
+  const r = run(formula, bank);
+  expect(r.layout).toBe('12 V bank: 6 × 12 V 100 Ah in parallel');
+  // (1200 / 0.9 + 240) Wh × 2 days ÷ 0.5 ÷ (12 V × 3 strings) = 174.8 Ah.
+  expect(r.parallel).toContain('at least 175 Ah');
+  expect(run(formula, { ...bank, unitAh: 175 }).parallel).toBeNull();
+  expect(run(formula, { ...bank, unitAh: 174 }).parallel).toContain('4 strings');
+  expect(run(formula, { ...fridge, unitVolts: 12, unitAh: 50 }).parallel).toBeNull();
+  const huge = { loads: [{ name: 'Mill', watts: 50000, hours: 24 }], sun: 4, chemistry: 'lead' };
+  expect(run(formula, huge).parallel).toContain('Use larger batteries to');
 });

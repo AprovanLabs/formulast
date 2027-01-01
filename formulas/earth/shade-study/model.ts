@@ -113,6 +113,61 @@ export function blocker(s: Scene): (r: Ray) => boolean {
   };
 }
 
+/**
+ * Outline of the shadow on the level plane at the spot's height, around the obstacle's center.
+ * Only the part of the obstacle above that plane casts it. It is cut off `reach` from the center.
+ */
+export function shadowOf(s: Scene, ray: Ray, reach: number): [number, number][] {
+  const rise = s.height - s.above;
+  if (ray[2] <= 0 || rise <= 1e-9 * s.height) return [];
+  const flat = Math.hypot(ray[0], ray[1]);
+  const k = flat / ray[2];
+  const [ux, uy] = flat > 1e-12 ? [-ray[0] / flat, -ray[1] / flat] : [0, 1];
+  if (s.kind === 'wall') {
+    if (k < 1e-9) return [];
+    const [wx, wy] = halfWall(s);
+    const far = Math.min(k * rise, reach);
+    const [dx, dy] = [ux * far, uy * far];
+    return [
+      [-wx, -wy],
+      [wx, wy],
+      [wx + dx, wy + dy],
+      [-wx + dx, -wy + dy],
+    ];
+  }
+  // In the unit sphere's space, `p` runs away from the sun and `h` is the plane's height.
+  const a = s.width / 2;
+  const c = (s.height - s.clear) / 2;
+  const h = (s.above - (s.clear + c)) / c;
+  const m = (k * c) / a;
+  const long = Math.hypot(1, m);
+  const mid = -h * m;
+  const cut = Math.sqrt(Math.max(0, 1 - h * h));
+  // Where the plane crosses the crown's outline, as a cosine around that outline. Nearer the
+  // sun the cut through the crown bounds the shadow, and farther off the outline does.
+  const cross = m < 1e-12 ? (h < 0 ? -1 : 1) : clamp((h * long) / m, -1, 1);
+  const join = mid + long * cross;
+  const from = cross > -1 ? -cut : mid - long;
+  const to = Math.min(cross < 1 ? mid + long : cut, reach / a);
+  if (to <= from) return [];
+  const half = (p: number) =>
+    Math.sqrt(Math.max(0, p < join ? cut * cut - p * p : 1 - ((p - mid) / long) ** 2));
+  const N = 48;
+  const ps = Array.from(
+    { length: N + 1 },
+    (_, i) => from + ((to - from) * (1 - Math.cos((i / N) * Math.PI))) / 2,
+  );
+  if (join > from && join < to) {
+    ps.push(join);
+    ps.sort((x, y) => x - y);
+  }
+  const put = (p: number, q: number): [number, number] => [
+    (ux * p - uy * q) * a,
+    (uy * p + ux * q) * a,
+  ];
+  return [...ps.map((p) => put(p, half(p))), ...ps.reverse().map((p) => put(p, -half(p)))];
+}
+
 export type State = 0 | 1 | 2; // night, shade, sun
 export interface Span {
   from: number;
