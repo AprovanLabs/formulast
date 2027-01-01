@@ -1,7 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'What will my car lease payment be?',
+  title: 'Car lease payment',
   summary: 'Breaks a monthly car lease payment into depreciation, finance charge, and tax.',
   about:
     'A lease payment covers the value the car is expected to lose during the term plus a finance charge. Dealers quote that charge as a money factor; multiply it by 2,400 for an approximate APR. Fees are rolled into the lease and the down payment reduces it. Tax is applied to each monthly payment, as in many US states. Some places tax the full price up front instead.',
@@ -13,6 +13,7 @@ export default defineFormula({
     'capitalized cost',
     'lease payment',
     'vehicle lease',
+    'how much will my lease cost',
   ],
   equation:
     'cap cost = price + fees − down payment\ndepreciation = (cap cost − residual) ÷ months\nfinance charge = (cap cost + residual) × money factor\nAPR ≈ money factor × 2400',

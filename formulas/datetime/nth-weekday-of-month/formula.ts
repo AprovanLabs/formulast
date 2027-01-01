@@ -10,7 +10,7 @@ import {
 } from '../_shared/calendar';
 
 export default defineFormula({
-  title: 'When is the nth weekday of a month?',
+  title: 'Nth weekday of the month',
   summary: 'Finds dates such as the fourth Thursday of November or the last Monday of May.',
   about:
     'Many holidays, clock changes, and board meetings are set by a rule like “the second Sunday in March”. This finds that date for one year and lists it for the years after. A fifth occurrence exists in only some months, and years without one are marked as skipped.',
@@ -23,6 +23,7 @@ export default defineFormula({
     'floating holiday',
     'calendar',
     'recurring',
+    'when is the last friday',
   ],
   inputs: {
     nth: nthField('Which'),

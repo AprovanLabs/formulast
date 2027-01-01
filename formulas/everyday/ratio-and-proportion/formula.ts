@@ -21,7 +21,7 @@ function simplify(a: number, b: number): string {
 }
 
 export default defineFormula({
-  title: 'How do I solve this ratio or proportion?',
+  title: 'Ratio and proportion',
   summary: 'Solves for the missing term in A:B = C:D and reduces the ratio to its simplest form.',
   about:
     'Fill in three of the four terms and leave the unknown one blank. This is the rule of three, used for scaling maps, mixing, and pricing. Give only A and B to simplify a single ratio. An optional total is split in the same proportion, which helps when dividing a batch or a sum of money.',
@@ -33,6 +33,7 @@ export default defineFormula({
     'simplify ratio',
     'scale',
     'split by ratio',
+    'how to solve a proportion',
   ],
   equation: 'A ÷ B = C ÷ D, so A × D = B × C\nshare of A = total × A ÷ (A + B)',
   inputs: {

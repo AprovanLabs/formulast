@@ -12,7 +12,7 @@ import {
 } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this density in other units?',
+  title: 'Density converter',
   summary: 'Converts density between kg/m³, g/cm³, pounds per cubic foot, and related units.',
   about:
     'Converts mass per unit volume for materials, liquids, and concentrations. Water is close to 1 g/cm³, which equals 1,000 kg/m³ and about 62.4 lb/ft³. Grains per gallon is the unit commonly used for water hardness in the US. Gallons are US liquid gallons unless marked imperial.',
@@ -26,6 +26,7 @@ export default converter({
     'concentration',
     'water hardness',
     'grains per gallon',
+    'how heavy is a cubic foot',
   ],
   label: 'Density',
   units: {

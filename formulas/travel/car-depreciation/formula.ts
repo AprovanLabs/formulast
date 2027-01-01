@@ -1,18 +1,18 @@
 import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'How much value will my car lose?',
+  title: 'Car depreciation',
   summary: 'Projects a car’s resale value year by year and the depreciation cost of owning it.',
   about:
     'New cars usually lose the most value in their first year and a steadier share after that. Each year’s loss is a percentage of the value at the start of that year. Rates differ widely by make, model, mileage, and market, so adjust them to match listings for similar cars. For a used car, set both rates the same.',
   tags: [
-    'car depreciation',
     'resale value',
     'vehicle value',
     'cost of ownership',
     'trade-in',
     'car value',
     'depreciation',
+    'how much value will my car lose',
   ],
   equation:
     'value after year 1 = price × (1 − first-year rate)\nvalue after each later year = previous value × (1 − yearly rate)',

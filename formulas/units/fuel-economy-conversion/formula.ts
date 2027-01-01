@@ -29,7 +29,7 @@ const UNITS = {
 type U = keyof typeof UNITS;
 
 export default defineFormula({
-  title: 'What is this fuel economy in other units?',
+  title: 'Fuel economy converter',
   summary: 'Converts fuel economy between US and UK miles per gallon, L/100 km, and km per liter.',
   about:
     'Some units measure distance per fuel, where higher is better, and others measure fuel per distance, where lower is better. Moving between the two kinds takes a reciprocal, so the value must be above zero. The imperial gallon used in the UK is about 20% larger than the US gallon, which makes UK mpg figures higher for the same car. Liters per 10 km is the “liter per mil” used in Sweden and Norway.',
@@ -42,6 +42,7 @@ export default defineFormula({
     'gas mileage',
     'miles per gallon',
     'imperial mpg',
+    'what is this mpg in l/100km',
   ],
   equation: 'L/100 km = 235.215 ÷ US mpg\nL/100 km = 282.481 ÷ UK mpg\nL/100 km = 100 ÷ km/L',
   sources: [NIST],

@@ -1,13 +1,12 @@
 import { converter } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this data size in other units?',
+  title: 'Data size converter',
   summary:
     'Converts data sizes between bits, bytes, decimal units such as GB, and binary units such as GiB.',
   about:
     'Decimal prefixes (kB, MB, GB, TB) step by 1,000 and are what drive makers and network providers use. Binary prefixes (KiB, MiB, GiB, TiB) step by 1,024. The gap between them is why a 1 TB drive shows up as about 931 GiB. One byte is eight bits.',
   tags: [
-    'data',
     'storage',
     'file size',
     'bytes',
@@ -17,6 +16,7 @@ export default converter({
     'mib',
     'terabytes',
     'bits',
+    'how many mb in a gb',
   ],
   sources: [
     {

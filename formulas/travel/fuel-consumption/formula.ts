@@ -2,12 +2,11 @@ import { check, defineFormula, f, sum } from 'formulast';
 import { KM_PER_MILE, L_PER_GALLON } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What is my car’s real fuel economy?',
+  title: 'Fuel consumption',
   summary: 'Measures actual fuel economy from a log of fill-ups and odometer readings.',
   about:
     'Fill the tank completely, note the odometer, and then record each later fill-up. The fuel added at each stop is what the car burned since the previous one, so the amount on the first row is ignored. The overall figure divides total distance by total fuel, which weights long stretches properly. Several fill-ups give a steadier answer than one.',
   tags: [
-    'fuel consumption',
     'mpg',
     'gas mileage',
     'l/100km',
@@ -15,6 +14,7 @@ export default defineFormula({
     'fill up',
     'odometer',
     'miles per gallon',
+    'what is my real mpg',
   ],
   equation: 'mpg = miles driven ÷ gallons added\nL/100 km = liters added ÷ km driven × 100',
   inputs: {

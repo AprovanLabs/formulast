@@ -38,7 +38,7 @@ const LABELS: Record<string, string> = {
 };
 
 export default defineFormula({
-  title: 'Which package is the better deal?',
+  title: 'Unit price comparison',
   summary: 'Compares the unit price of several products and ranks them from cheapest to dearest.',
   about:
     'List each option with its price and size. Sizes can mix units of the same kind, such as ounces and pounds, and every price is restated in the unit you choose. For multipacks, enter the size of one pack and how many are in it. A lower unit price only saves money if you will use the larger amount.',
@@ -51,6 +51,7 @@ export default defineFormula({
     'shopping',
     'bulk',
     'cost per unit',
+    'which is the better deal',
   ],
   equation: 'unit price = price ÷ (size × packs), with sizes in the same unit',
   inputs: {

@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { BIG } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What is the percentage difference?',
+  title: 'Percent difference',
   summary: 'Compares two values as a percentage of their average, so the order does not matter.',
   about:
     'Use percentage difference when neither value is the reference, such as two quotes for the same job or two measurements of the same thing. The gap is divided by the average of the two. If one value is the original or the accepted true value, use percentage change. Both values must be zero or more.',
@@ -13,6 +13,7 @@ export default defineFormula({
     'compare',
     'percent error',
     'symmetric',
+    'how different are two numbers',
   ],
   equation: 'difference % = |a − b| ÷ ((a + b) ÷ 2) × 100',
   inputs: {

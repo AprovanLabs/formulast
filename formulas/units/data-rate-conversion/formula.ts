@@ -1,7 +1,7 @@
 import { converter } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this data rate in other units?',
+  title: 'Data rate converter',
   summary:
     'Converts transfer speeds between bits per second and bytes per second at every common scale.',
   about:
@@ -15,6 +15,7 @@ export default converter({
     'throughput',
     'gbps',
     'data transfer',
+    'how many mb/s is this in mbps',
   ],
   sources: [
     {

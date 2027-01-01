@@ -4,18 +4,18 @@ const G = 9.80665;
 const GRIP = { dry: 0.7, wet: 0.4, snow: 0.2, ice: 0.1, design: (11.2 * 0.3048) / G };
 
 export default defineFormula({
-  title: 'How far does a car take to stop?',
+  title: 'Stopping distance',
   summary: 'Estimates total stopping distance from speed, reaction time, road grip, and slope.',
   about:
     'Stopping distance is the ground covered while the driver reacts plus the ground covered while braking. Braking distance grows with the square of speed, so doubling speed quadruples it. Grip values for each surface are rough midpoints for a passenger car with good tires. The road design option uses the AASHTO deceleration of 3.4 m/s² (11.2 ft/s²), which is normally paired with a 2.5 s reaction time.',
   tags: [
-    'stopping distance',
     'braking distance',
     'reaction time',
     'thinking distance',
     'road safety',
     'following distance',
     'driving',
+    'how far to stop a car',
   ],
   equation:
     'reaction distance = v × t\nbraking distance = v² ÷ (2 g (μ + grade))\ntotal = reaction distance + braking distance',

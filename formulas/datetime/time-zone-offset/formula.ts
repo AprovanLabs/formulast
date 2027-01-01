@@ -22,7 +22,7 @@ const shiftText = (d: number) =>
           : `${-d} days earlier`;
 
 export default defineFormula({
-  title: 'What time is it in another time zone?',
+  title: 'Time zone converter',
   summary:
     'Converts a date and time between two fixed UTC offsets and lines up the hours of the day.',
   about:
@@ -36,12 +36,13 @@ export default defineFormula({
     'time difference',
     'meeting planner',
     'utc',
+    'what time is it there',
   ],
   equation: 'target time = source time − source offset + target offset',
   inputs: {
     date: f.date({ label: 'Date' }),
     time: f.text({ label: 'Time', maxLength: 12, help: 'Such as 09:30 or 9:30 am.' }),
-    from: offsetField('From'),
+    from: offsetField('From', undefined, false),
     to: offsetField('To'),
   },
   outputs: {

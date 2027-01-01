@@ -11,7 +11,7 @@ const SCALES = {
 type Scale = keyof typeof SCALES;
 
 export default defineFormula({
-  title: 'What is this temperature on another scale?',
+  title: 'Temperature converter',
   summary:
     'Converts a temperature, or a change in temperature, between Celsius, Fahrenheit, and kelvin.',
   about:
@@ -26,6 +26,7 @@ export default defineFormula({
     'centigrade',
     'weather',
     'oven',
+    'what is this in celsius',
   ],
   equation:
     '°F = °C × 1.8 + 32\nK = °C + 273.15\n°R = K × 1.8\ndifference in °F = difference in °C × 1.8',

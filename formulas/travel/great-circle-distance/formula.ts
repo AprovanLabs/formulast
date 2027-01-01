@@ -29,7 +29,7 @@ function bearing(p1: number, l1: number, p2: number, l2: number) {
 }
 
 export default defineFormula({
-  title: 'How far apart are two points on Earth?',
+  title: 'Great-circle distance',
   summary:
     'Finds the shortest distance over the globe between two coordinates, with bearings and midpoint.',
   about:
@@ -43,6 +43,7 @@ export default defineFormula({
     'bearing',
     'latitude longitude',
     'gps',
+    'how far apart are two places',
   ],
   equation:
     'a = sin²(Δφ/2) + cos φ₁ cos φ₂ sin²(Δλ/2)\nd = 2R · atan2(√a, √(1 − a))\nθ = atan2(sin Δλ cos φ₂, cos φ₁ sin φ₂ − sin φ₁ cos φ₂ cos Δλ)',

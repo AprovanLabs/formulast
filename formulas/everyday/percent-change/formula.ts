@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { nonzero, quantity } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What is the percentage change?',
+  title: 'Percent change',
   summary: 'Measures the percentage increase or decrease from an old value to a new one.',
   about:
     'Use this when one value came before the other, such as last year’s price and this year’s. The change is measured against the starting value. It also shows the change needed to get back to where you started, which is why a 50% drop takes a 100% gain to undo. With a negative starting value the size of that value is used, so moving from −10 to −5 counts as an increase.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'percentage',
     'year over year',
     'difference',
+    'how much did it increase',
   ],
   equation: 'change % = (new − old) ÷ |old| × 100\nchange to return % = (old − new) ÷ |new| × 100',
   inputs: { before: quantity('Starting value'), after: quantity('New value') },

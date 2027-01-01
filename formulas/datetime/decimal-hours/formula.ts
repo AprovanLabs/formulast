@@ -2,12 +2,11 @@ import { check, defineFormula, f } from 'formulast';
 import { hms, readDuration } from '../_shared/duration';
 
 export default defineFormula({
-  title: 'How do hours and minutes convert to decimal?',
+  title: 'Decimal hours',
   summary: 'Converts between hours and minutes and the decimal hours used on timesheets.',
   about:
     'Payroll and billing systems often want 7.75 hours where a clock shows 7:45. Type a time with a colon or with units to get decimal hours, or type a plain decimal number to get hours and minutes. Rounding to the nearest 6 or 15 minutes follows common billing and timekeeping increments.',
   tags: [
-    'decimal hours',
     'minutes to decimal',
     'hours to decimal',
     'timesheet',
@@ -15,6 +14,7 @@ export default defineFormula({
     'billable hours',
     'time conversion',
     'hh:mm',
+    'what is 15 minutes in decimal',
   ],
   equation: 'decimal hours = hours + minutes ÷ 60\nminutes = (decimal hours − whole hours) × 60',
   inputs: {

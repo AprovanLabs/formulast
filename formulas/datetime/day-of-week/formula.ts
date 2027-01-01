@@ -4,18 +4,18 @@ import { dayName } from '../_shared/clock';
 const ORD = ['first', 'second', 'third', 'fourth', 'fifth'];
 
 export default defineFormula({
-  title: 'What day of the week is a date?',
+  title: 'Day of the week',
   summary: 'Names the weekday of any date and shows where that date falls in its month and year.',
   about:
     'Find the weekday you were born, check which day a future holiday lands on, or see how far through the year a date is. The Gregorian calendar is extended backward for all dates, so weekdays before a country adopted it (1582 at the earliest, 1752 in Britain and its colonies) will not match records kept in the Julian calendar.',
   tags: [
-    'day of the week',
     'weekday',
     'what day was i born',
     'day of year',
     'leap year',
     'calendar',
     'ordinal date',
+    'what day of the week is it',
   ],
   inputs: { date: f.date({ label: 'Date' }) },
   outputs: {

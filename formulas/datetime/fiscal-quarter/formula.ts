@@ -3,12 +3,11 @@ import { MONTH_KEYS, monthField, shiftMonths, ymd } from '../_shared/calendar';
 import { dateOf } from '../_shared/clock';
 
 export default defineFormula({
-  title: 'Which fiscal quarter is this date in?',
+  title: 'Fiscal quarter',
   summary: 'Finds the fiscal year and quarter for a date, given the month the fiscal year starts.',
   about:
     'Choose the first month of your organization’s fiscal year: October for the US federal government, July for Australia, April in much of the UK and India, February for many retailers. Most organizations name the fiscal year after the calendar year it ends in. Quarters here are three whole calendar months, so 4-4-5 retail calendars and years starting mid-month are not modeled.',
   tags: [
-    'fiscal quarter',
     'fiscal year',
     'financial year',
     'fy',
@@ -16,6 +15,7 @@ export default defineFormula({
     'quarter',
     'budget year',
     'q1',
+    'what quarter is it',
   ],
   inputs: {
     date: f.date({ label: 'Date' }),

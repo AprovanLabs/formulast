@@ -54,7 +54,7 @@ const ORTHODOX_FEASTS: [string, number][] = [
 ];
 
 export default defineFormula({
-  title: 'When is Easter?',
+  title: 'Easter date',
   summary:
     'Finds the date of Western and Orthodox Easter in any year, with the holidays tied to it.',
   about:
@@ -69,6 +69,7 @@ export default defineFormula({
     'holidays',
     'pascha',
     'calendar',
+    'when is easter',
   ],
   sources: [
     { title: 'Jean Meeus, Astronomical Algorithms, 2nd ed., chapter 8: The Date of Easter' },
@@ -82,7 +83,7 @@ export default defineFormula({
     }),
   },
   outputs: {
-    easter: f.date({ label: 'Easter Sunday', help: 'For the tradition chosen.' }),
+    easter: f.date({ label: 'Easter Sunday' }),
     westernEaster: f.date({ label: 'Western Easter' }),
     orthodoxEaster: f.date({ label: 'Orthodox Easter' }),
     gap: f.integer({ label: 'Days between them', unit: 'days' }),

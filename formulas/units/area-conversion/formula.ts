@@ -1,7 +1,7 @@
 import { converter, FOOT, INCH, MILE, YARD } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this area in other units?',
+  title: 'Area converter',
   summary:
     'Converts area between square meters, square feet, acres, hectares, and other square units.',
   about:
@@ -16,6 +16,7 @@ export default converter({
     'land',
     'floor area',
     'square miles',
+    'how many square feet in an acre',
   ],
   label: 'Area',
   units: {

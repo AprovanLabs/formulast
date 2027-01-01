@@ -1,13 +1,12 @@
 import { BTU, converter, FOOT, POUND_FORCE } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this energy in other units?',
+  title: 'Energy converter',
   summary:
     'Converts energy between joules, kilowatt-hours, calories, BTU, therms, and electronvolts.',
   about:
     'Compare electricity, heating fuel, food energy, and mechanical work on one scale. Calories and kilocalories use the thermochemical value of 4.184 J per calorie, and the Calorie on a food label is a kilocalorie. BTU is the International Table value. The therm is the US therm used on gas bills. The tonne of oil equivalent is the conventional 41.868 GJ.',
   tags: [
-    'energy',
     'joules',
     'kwh',
     'calories to joules',
@@ -17,6 +16,7 @@ export default converter({
     'electronvolt',
     'work',
     'heat',
+    'how many joules in a kwh',
   ],
   label: 'Energy',
   units: {

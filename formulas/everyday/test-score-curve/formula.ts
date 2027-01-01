@@ -1,7 +1,7 @@
 import { check, defineFormula, f, mean, median } from 'formulast';
 
 export default defineFormula({
-  title: 'How do scores change after a curve?',
+  title: 'Test score curve',
   summary:
     'Curves a set of test scores by adding points, rescaling, or applying a square-root curve.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'grades',
     'exam',
     'teacher',
+    'how to curve test scores',
   ],
   equation:
     'add: curved = raw + points\nscale: curved = raw × target ÷ reference\nsquare root: curved % = 10 × √(raw %)',

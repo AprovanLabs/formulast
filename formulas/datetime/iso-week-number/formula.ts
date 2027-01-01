@@ -9,11 +9,20 @@ const week1 = (year: number) => {
 };
 
 export default defineFormula({
-  title: 'What week number is this date?',
+  title: 'ISO week number',
   summary: 'Finds the ISO 8601 week number of a date and the Monday-to-Sunday span of that week.',
   about:
     'ISO weeks start on Monday, and week 1 is the week containing the year’s first Thursday. Because of that, the first days of January can belong to the last week of the previous year, and the last days of December to week 1 of the next. Most years have 52 ISO weeks and some have 53. This numbering is standard in Europe and in much business planning.',
-  tags: ['week number', 'iso week', 'calendar week', 'week of year', 'kw', 'iso 8601', 'calendar'],
+  tags: [
+    'week number',
+    'iso week',
+    'calendar week',
+    'week of year',
+    'kw',
+    'iso 8601',
+    'calendar',
+    'what week is it',
+  ],
   sources: [
     {
       title: 'ISO 8601-1:2019, Date and time — Representations for information interchange',

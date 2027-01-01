@@ -1,12 +1,11 @@
 import { converter, FOOT, INCH, UK_GALLON, US_GALLON, YARD } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this volume in other units?',
+  title: 'Volume converter',
   summary: 'Converts volume or capacity between liters, gallons, cups, spoons, and cubic units.',
   about:
     'Covers kitchen measures, fuel and drink containers, and cubic measures used in building. US and imperial (UK) gallons, pints, and fluid ounces are different sizes, so pick the right system. US cups and spoons are the customary sizes based on the gallon. Food labels in the US round the cup to 240 mL, and the metric cup used in Australia and elsewhere is 250 mL.',
   tags: [
-    'volume',
     'capacity',
     'liters to gallons',
     'cups to ml',
@@ -16,6 +15,7 @@ export default converter({
     'pint',
     'quart',
     'tablespoon',
+    'how many cups in a gallon',
   ],
   label: 'Volume',
   units: {

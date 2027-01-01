@@ -3,12 +3,11 @@ import { nthWeekday, shiftMonths } from '../_shared/calendar';
 import { dateOf, dayName, dow } from '../_shared/clock';
 
 export default defineFormula({
-  title: 'What are the dates of a repeating event?',
+  title: 'Recurring dates',
   summary: 'Lists the dates of an event that repeats daily, weekly, monthly, or yearly.',
   about:
     'Plan paydays, rent, classes, or maintenance. The first date is the start date itself, moved forward to Monday for weekday schedules that begin on a weekend. Monthly and yearly dates that fall past the end of a short month use its last day and return to the original day afterward. The weekday pattern keeps the position of the start date in its month, such as the second Tuesday, and treats a fifth occurrence as the last.',
   tags: [
-    'recurring dates',
     'repeat schedule',
     'every two weeks',
     'biweekly',
@@ -16,6 +15,7 @@ export default defineFormula({
     'rrule',
     'recurrence',
     'calendar',
+    'when does this event repeat',
   ],
   inputs: {
     start: f.date({ label: 'First date' }),

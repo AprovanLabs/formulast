@@ -3,18 +3,18 @@ import { defineFormula, f, sum } from 'formulast';
 const PER_YEAR = { once: 1, daily: 0, weekly: 0, biweekly: 0, monthly: 12, quarterly: 4 };
 
 export default defineFormula({
-  title: 'How much does this meeting cost?',
+  title: 'Meeting cost',
   summary: 'Prices a meeting from the time and pay of its attendees, per session and over a year.',
   about:
     'Group attendees by their approximate annual salary. Hourly cost is salary divided by working hours in a year, raised by an overhead percentage for benefits, payroll taxes, and office costs. For a recurring meeting the yearly total shows what the habit costs. It measures the cost of time only and says nothing about whether the meeting is worth it.',
   tags: [
-    'meeting cost',
     'cost of meetings',
     'recurring meeting',
     'person hours',
     'productivity',
     'standup',
     'time is money',
+    'how much does a meeting cost',
   ],
   equation:
     'hourly cost = salary × (1 + overhead) ÷ working hours per year\nmeeting cost = Σ attendees × hourly cost × hours',

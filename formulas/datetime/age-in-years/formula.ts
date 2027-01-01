@@ -3,7 +3,7 @@ import { span, spanText } from '../_shared/calendar';
 import { dayName } from '../_shared/clock';
 
 export default defineFormula({
-  title: 'How old is someone on a given date?',
+  title: 'Age from birth date',
   summary:
     'Works out an exact age in years, months, and days, and the time until the next birthday.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'chronological age',
     'anniversary',
     'days old',
+    'how old am i',
   ],
   inputs: {
     birth: f.date({ label: 'Date of birth' }),

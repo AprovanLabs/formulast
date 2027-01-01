@@ -1,7 +1,7 @@
 import { converter, FOOT, INCH, MILE, NAUTICAL_MILE } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this speed in other units?',
+  title: 'Speed converter',
   summary: 'Converts speed between km/h, mph, meters per second, knots, and feet per second.',
   about:
     'Converts a steady speed for driving, sailing, flying, or physics homework. One knot is one nautical mile per hour. The Mach number is left out because the speed of sound changes with air temperature. For pace in minutes per kilometer or mile, use a running pace tool.',
@@ -14,6 +14,7 @@ export default converter({
     'meters per second',
     'feet per second',
     'wind speed',
+    'how fast is this in mph',
   ],
   label: 'Speed',
   units: {

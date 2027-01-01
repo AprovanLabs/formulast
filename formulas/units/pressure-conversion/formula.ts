@@ -1,13 +1,12 @@
 import { converter, FOOT, GRAVITY, INCH, POUND_FORCE } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this pressure in other units?',
+  title: 'Pressure converter',
   summary:
     'Converts pressure between psi, bar, pascals, atmospheres, and mercury or water column units.',
   about:
     'Handy for tire pressures, weather reports, and engineering data. The conversion keeps the same reference, so a gauge reading stays a gauge reading. Mercury and water columns use their conventional definitions, and one torr is exactly 1/760 of a standard atmosphere. Hectopascals and millibars are the same size.',
   tags: [
-    'pressure',
     'psi to bar',
     'kpa',
     'pascal',
@@ -17,6 +16,7 @@ export default converter({
     'inhg',
     'torr',
     'tire pressure',
+    'how many psi in a bar',
   ],
   label: 'Pressure',
   units: {

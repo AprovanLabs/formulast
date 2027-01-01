@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { duration, economy, fuelFor, fuelPrice, fuelUnit, system } from '../_shared/common';
 
 export default defineFormula({
-  title: 'How much will my road trip cost?',
+  title: 'Road trip cost',
   summary:
     'Estimates fuel, tolls, and other costs for a drive, split among travelers, with driving time.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'petrol',
     'carpool',
     'travel budget',
+    'how much will gas cost',
   ],
   equation:
     'fuel = distance ÷ mpg, or distance × L/100 km ÷ 100\ntotal = fuel × price + tolls + other costs\ntime = distance ÷ average speed',

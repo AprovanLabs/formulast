@@ -2,18 +2,18 @@ import { defineFormula, f } from 'formulast';
 import { economy, fuelFor, fuelPrice, system } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What does my commute really cost?',
+  title: 'Commute cost',
   summary: 'Totals the yearly money and time spent commuting and compares driving with transit.',
   about:
     'Counts fuel, wear on the car, tolls, and parking for every day you travel to work. Wear covers maintenance, tires, and mileage-related depreciation. Putting a price on your time shows the hidden cost of a long commute. Add a transit fare under more options to compare the two.',
   tags: [
-    'commute cost',
     'commuting',
     'cost of driving',
     'transit vs driving',
     'work from home',
     'car expenses',
     'travel time',
+    'what does my commute cost',
   ],
   equation:
     'trips per year = days per week × weeks per year\ndaily cost = round-trip fuel + wear + tolls and parking\nyearly cost = daily cost × trips per year',
@@ -68,7 +68,7 @@ export default defineFormula({
       help: 'In miles or kilometers, matching the units chosen.',
     }),
     withTime: f.money({ label: 'Yearly cost including your time' }),
-    perDaySkipped: f.money({ label: 'Saved yearly by commuting one day less a week' }),
+    perDaySkipped: f.money({ label: 'Yearly saving per day skipped' }),
     transitSaving: f.optional(
       f.money({ label: 'Yearly saving with transit', help: 'Negative when transit costs more.' }),
     ),

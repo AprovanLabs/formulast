@@ -19,7 +19,7 @@ function tire(text: string, field: string) {
 }
 
 export default defineFormula({
-  title: 'How does a new tire size compare?',
+  title: 'Tire size comparison',
   summary:
     'Compares two tire sizes and shows the change in diameter and the effect on the speedometer.',
   about:
@@ -33,6 +33,7 @@ export default defineFormula({
     'tire diameter',
     'aspect ratio',
     'rim',
+    'will these tires fit',
   ],
   equation:
     'sidewall = width × aspect ratio ÷ 100\ndiameter = rim × 25.4 + 2 × sidewall\ntrue speed = indicated speed × new diameter ÷ old diameter',

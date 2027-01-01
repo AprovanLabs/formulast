@@ -1,7 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'How much should I tip and each person pay?',
+  title: 'Tip and bill split',
   summary: 'Works out the tip on a bill and splits the total evenly among a group.',
   about:
     'Enter the bill, choose a tip, and say how many people are sharing. If the bill includes tax and you prefer to tip on the pre-tax amount, enter the tax too. Rounding each share up to a whole amount adds the extra to the tip. The table shows what other common tip rates would cost.',
@@ -13,6 +13,7 @@ export default defineFormula({
     'check',
     'service charge',
     'per person',
+    'how much should i tip',
   ],
   equation: 'tip = (bill − excluded tax) × tip %\neach pays = (bill + tip) ÷ people',
   inputs: {

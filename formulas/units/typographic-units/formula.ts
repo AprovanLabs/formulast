@@ -14,7 +14,7 @@ const UNITS = {
 type U = keyof typeof UNITS;
 
 export default defineFormula({
-  title: 'What is this font size in other units?',
+  title: 'Typographic unit converter',
   summary:
     'Converts type and layout sizes between pixels, rem, em, points, picas, and millimeters.',
   about:
@@ -29,6 +29,7 @@ export default defineFormula({
     'font size',
     'css units',
     'typography',
+    'how many pixels in a rem',
   ],
   equation:
     '1 in = 96 px = 72 pt = 6 pc = 25.4 mm\nrem = px ÷ root font size\nem = px ÷ parent font size',

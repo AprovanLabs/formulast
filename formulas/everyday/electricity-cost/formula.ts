@@ -1,13 +1,12 @@
 import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'How much does it cost to run this appliance?',
+  title: 'Electricity cost',
   summary:
     'Estimates the daily, monthly, and yearly electricity cost of an appliance from its wattage.',
   about:
     'Find the wattage on the appliance label or measure it with a plug-in meter, and take the price per kilowatt-hour from your bill. Heaters, fridges, and air conditioners cycle on and off, so lower the duty cycle to the share of time they actually draw power. A month is counted as one twelfth of a 365-day year. Fixed charges on the bill are not included.',
   tags: [
-    'electricity cost',
     'energy cost',
     'kwh',
     'appliance',
@@ -15,6 +14,7 @@ export default defineFormula({
     'wattage',
     'running cost',
     'utility',
+    'how much does it cost to run',
   ],
   equation: 'kWh per day = watts × count × hours × duty cycle ÷ 1000\ncost = kWh × price per kWh',
   inputs: {

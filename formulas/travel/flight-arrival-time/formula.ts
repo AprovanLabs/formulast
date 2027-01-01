@@ -12,7 +12,7 @@ import {
 import { duration } from '../_shared/common';
 
 export default defineFormula({
-  title: 'When will my flight land in local time?',
+  title: 'Flight arrival time',
   summary: 'Works out the local arrival date and time of a flight across time zones.',
   about:
     'Give the departure in local time, the scheduled flight length, and the UTC offsets at both airports. Offsets are fixed, so choose the one in effect on the travel date, including daylight saving time. Add any layover to the duration to cover a connecting itinerary. Crossing the date line can put arrival two days later or on the day before departure.',
@@ -25,6 +25,7 @@ export default defineFormula({
     'date line',
     'travel',
     'layover',
+    'when will my flight land',
   ],
   equation:
     'arrival (UTC) = departure − origin offset + duration\nlocal arrival = arrival (UTC) + destination offset',
@@ -35,7 +36,7 @@ export default defineFormula({
       maxLength: 12,
       help: 'Local time, such as 18:45 or 6:45 pm.',
     }),
-    from: offsetField('Origin time zone'),
+    from: offsetField('Origin time zone', false),
     to: offsetField('Destination time zone'),
     hours: f.integer({ label: 'Flight hours', unit: 'h', min: 0, max: 96 }),
     minutes: f.integer({ label: 'Flight minutes', unit: 'min', min: 0, max: 59, default: 0 }),

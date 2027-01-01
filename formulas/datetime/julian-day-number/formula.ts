@@ -4,7 +4,7 @@ import { clock24, dayName, FIRST_DAY, LAST_DAY, readClock } from '../_shared/clo
 const EPOCH = 2440588; // Julian day number of 1970-01-01
 
 export default defineFormula({
-  title: 'What is the Julian day of this date?',
+  title: 'Julian day number',
   summary: 'Converts between calendar dates and the Julian day count used in astronomy.',
   about:
     'The Julian day is a continuous count of days used by astronomers. Each Julian day begins at noon, so midnight starts halfway through one. The Julian day number is the whole number for that calendar date, and the modified Julian date starts at midnight on November 17, 1858. Fill in a date, or clear it and fill in a Julian date to convert back. Dates use the Gregorian calendar throughout.',
@@ -17,6 +17,7 @@ export default defineFormula({
     'j2000',
     'astronomy',
     'rata die',
+    'what is the julian day',
   ],
   equation: 'JD = JDN − 0.5 + hours ÷ 24\nMJD = JD − 2400000.5\nJ2000.0 = JD 2451545.0',
   sources: [

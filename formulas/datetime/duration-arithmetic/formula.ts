@@ -2,7 +2,7 @@ import { defineFormula, f, round } from 'formulast';
 import { hms, readDuration, spelled } from '../_shared/duration';
 
 export default defineFormula({
-  title: 'What do these durations add up to?',
+  title: 'Duration arithmetic',
   summary: 'Adds and subtracts lengths of time and can multiply or divide the total.',
   about:
     'Total up race splits, video clips, flight legs, or logged work. Put one duration on each line and start a line with a minus sign to subtract it. Clock form is read as hours:minutes or hours:minutes:seconds, and written units such as 2d 4h 30m work too. A day is always 24 hours. Results are shown to the nearest second.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'duration',
     'elapsed time',
     'time math',
+    'how many hours in total',
   ],
   inputs: {
     durations: f.list({

@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { letterFor } from '../_shared/grades';
 
 export default defineFormula({
-  title: 'What do I need on my final exam?',
+  title: 'Final grade needed',
   summary: 'Finds the score needed on a final exam to reach a target grade in the course.',
   about:
     'Enter your grade so far, the grade you want overall, and how much of the course the final exam is worth. The same arithmetic works for any remaining chunk of coursework. A required score above 100% means the target is out of reach without extra credit, and one at or below 0% means you have already secured it.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'school',
     'college',
     'target grade',
+    'what do i need on my final',
   ],
   equation:
     'needed = (target − current × (1 − w)) ÷ w\ncourse grade = current × (1 − w) + exam × w\nw = weight of the final',

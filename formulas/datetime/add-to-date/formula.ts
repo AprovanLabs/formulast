@@ -5,7 +5,7 @@ import { dateOf, dayName } from '../_shared/clock';
 const amount = (label: string, max: number) => f.integer({ label, min: 0, max, default: 0 });
 
 export default defineFormula({
-  title: 'What date is it after adding or subtracting time?',
+  title: 'Date offset',
   summary:
     'Finds the date a given number of years, months, weeks, and days before or after another.',
   about:
@@ -19,6 +19,7 @@ export default defineFormula({
     'future date',
     'date arithmetic',
     'calendar',
+    'what date is n days from now',
   ],
   inputs: {
     start: f.date({ label: 'Start date' }),

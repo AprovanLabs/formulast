@@ -1,7 +1,7 @@
 import { converter, FOOT, GRAVITY, INCH, POUND_FORCE } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this torque in other units?',
+  title: 'Torque converter',
   summary:
     'Converts torque between newton-meters, pound-feet, pound-inches, and kilogram-force meters.',
   about:
@@ -16,6 +16,7 @@ export default converter({
     'torque wrench',
     'kgf m',
     'moment of force',
+    'how many ft-lb in a nm',
   ],
   label: 'Torque',
   units: {

@@ -1,11 +1,22 @@
 import { converter, FOOT, GRAVITY, POUND, POUND_FORCE } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this force in other units?',
+  title: 'Force converter',
   summary: 'Converts force between newtons, pounds-force, kilograms-force, kips, and dynes.',
   about:
     'Converts a push, pull, or load expressed as a force. Pound-force, kilogram-force, and their relatives are the weight of that mass under standard gravity of 9.80665 m/s². A kip is 1,000 pounds-force. To convert the mass of an object, use the mass converter.',
-  tags: ['force', 'newtons', 'lbf', 'pounds to newtons', 'kgf', 'kilopond', 'kip', 'dyne', 'load'],
+  tags: [
+    'force',
+    'newtons',
+    'lbf',
+    'pounds to newtons',
+    'kgf',
+    'kilopond',
+    'kip',
+    'dyne',
+    'load',
+    'how many newtons in a pound',
+  ],
   label: 'Force',
   units: {
     n: ['Newtons', 'N', 1],

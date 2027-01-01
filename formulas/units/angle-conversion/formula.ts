@@ -15,7 +15,7 @@ const UNITS = {
 type U = keyof typeof UNITS;
 
 export default defineFormula({
-  title: 'What is this angle in other units?',
+  title: 'Angle converter',
   summary:
     'Converts an angle between degrees, radians, gradians, turns, arcminutes, and arcseconds.',
   about:
@@ -30,6 +30,7 @@ export default defineFormula({
     'arcsecond',
     'dms',
     'rotation',
+    'how many degrees in a radian',
   ],
   equation: 'radians = degrees × π ÷ 180\n1 turn = 360° = 2π rad = 400 gon\n1° = 60′ = 3,600″',
   sources: [NIST],

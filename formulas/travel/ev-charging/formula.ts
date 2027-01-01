@@ -2,13 +2,12 @@ import { check, defineFormula, f } from 'formulast';
 import { duration } from '../_shared/common';
 
 export default defineFormula({
-  title: 'How long and how much to charge my EV?',
+  title: 'EV charging',
   summary:
     'Estimates the time, energy, and cost to charge an electric car between two battery levels.',
   about:
     'Charging time is the energy added divided by the power that reaches the battery. Some power is lost as heat, often around 10% on a home charger, and you pay for that too. The estimate assumes steady power. DC fast charging slows sharply above about 80%, so use a lower average power for sessions that go that high.',
   tags: [
-    'ev charging',
     'electric car',
     'charging time',
     'charging cost',
@@ -16,6 +15,7 @@ export default defineFormula({
     'battery',
     'electric vehicle',
     'range',
+    'how long to charge my ev',
   ],
   equation:
     'energy added = capacity × (target − start)\nenergy drawn = energy added ÷ efficiency\ntime = energy drawn ÷ charger power\ncost = energy drawn × price per kWh',

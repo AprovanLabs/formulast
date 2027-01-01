@@ -3,13 +3,12 @@ import { nameOf } from '../_shared/common';
 import { letterFor } from '../_shared/grades';
 
 export default defineFormula({
-  title: 'What is my grade in this class?',
+  title: 'Weighted grade',
   summary:
     'Combines assignment or category scores with their weights into an overall course grade.',
   about:
     'Enter each graded category from your syllabus with your score and its weight. Partway through a term, list only what has been graded: the weights are rescaled so they add up to 100%. Weights can be percentages or plain points. The letter grade follows a common US scale with A− from 90% and B− from 80%.',
   tags: [
-    'weighted grade',
     'grade average',
     'course grade',
     'grades',
@@ -17,6 +16,7 @@ export default defineFormula({
     'syllabus',
     'school',
     'letter grade',
+    'what is my grade',
   ],
   equation: 'grade = Σ (score × weight) ÷ Σ weight',
   inputs: {

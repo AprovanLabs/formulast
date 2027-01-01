@@ -1,7 +1,7 @@
 import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'What do I pay after stacked discounts?',
+  title: 'Stacked discounts',
   summary:
     'Applies several discounts one after another and shows the final price and true total discount.',
   about:
@@ -14,6 +14,7 @@ export default defineFormula({
     'double discount',
     'shopping',
     'percentage',
+    'how much is it after discount',
   ],
   equation:
     'price = original × (1 − d₁) × (1 − d₂) × …\ntotal discount % = (1 − price ÷ original) × 100',

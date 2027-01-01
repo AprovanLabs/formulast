@@ -1,7 +1,7 @@
 import { BTU, converter, FOOT, GRAVITY, POUND_FORCE } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this power in other units?',
+  title: 'Power converter',
   summary:
     'Converts power between watts, kilowatts, horsepower, BTU per hour, and tons of refrigeration.',
   about:
@@ -16,6 +16,7 @@ export default converter({
     'btu/h',
     'ton of refrigeration',
     'engine',
+    'how many kw in a horsepower',
   ],
   label: 'Power',
   units: {

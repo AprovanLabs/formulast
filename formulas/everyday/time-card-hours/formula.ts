@@ -19,7 +19,7 @@ function clock(text: string, row: number): number {
 const hm = (mins: number) => `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
 
 export default defineFormula({
-  title: 'How many hours did I work this week?',
+  title: 'Time card hours',
   summary: 'Adds up the hours on a time card from start and end times, less unpaid breaks.',
   about:
     'Enter when each shift started and ended, in 24-hour or am/pm form, and any unpaid break. A shift that ends earlier than it starts is treated as running past midnight. Add an hourly rate to estimate gross pay. Every hour is paid at the same rate here, so overtime premiums and rounding rules from your employer are not applied.',
@@ -32,6 +32,7 @@ export default defineFormula({
     'payroll',
     'shift',
     'weekly hours',
+    'how many hours did i work',
   ],
   equation: 'hours = (end − start − break) ÷ 60\npay = total hours × hourly rate',
   inputs: {
@@ -88,11 +89,11 @@ export default defineFormula({
       inputs: {
         rate: 22,
         shifts: [
-          { day: 'Monday', start: '08:30', end: '17:00', breakMinutes: 30 },
-          { day: 'Tuesday', start: '08:45', end: '17:15', breakMinutes: 30 },
-          { day: 'Wednesday', start: '09:00', end: '18:00', breakMinutes: 45 },
-          { day: 'Thursday', start: '08:30', end: '16:45', breakMinutes: 30 },
-          { day: 'Friday', start: '08:00', end: '14:30', breakMinutes: 0 },
+          { day: 'Mon', start: '08:30', end: '17:00', breakMinutes: 30 },
+          { day: 'Tue', start: '08:45', end: '17:15', breakMinutes: 30 },
+          { day: 'Wed', start: '09:00', end: '18:00', breakMinutes: 45 },
+          { day: 'Thu', start: '08:30', end: '16:45', breakMinutes: 30 },
+          { day: 'Fri', start: '08:00', end: '14:30', breakMinutes: 0 },
         ],
       },
       // 8 + 8 + 8.25 + 7.75 + 6.5

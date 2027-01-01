@@ -1,7 +1,7 @@
 import { check, defineFormula, f, sum } from 'formulast';
 
 export default defineFormula({
-  title: 'Who owes whom for shared expenses?',
+  title: 'Shared expense split',
   summary: 'Splits group expenses and lists a short set of payments that settles everyone up.',
   about:
     'For trips, shared homes, and group dinners. Name everyone in the group, then list what each person paid for. An expense is shared equally by the whole group unless you name the people it was for. Balances are settled by matching whoever owes the most with whoever is owed the most, which needs fewer payments than there are people. Amounts are settled to the cent.',
@@ -131,7 +131,7 @@ export default defineFormula({
         people: ['Ana', 'Ben', 'Chloe'],
         expenses: [
           { what: 'Cabin', payer: 'Ana', amount: 450, sharedBy: '' },
-          { what: 'Groceries', payer: 'Ben', amount: 120, sharedBy: '' },
+          { what: 'Food', payer: 'Ben', amount: 120, sharedBy: '' },
           { what: 'Fuel', payer: 'Ana', amount: 60, sharedBy: '' },
         ],
       },

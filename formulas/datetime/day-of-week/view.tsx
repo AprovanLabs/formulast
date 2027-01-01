@@ -17,6 +17,7 @@ export default function View({ inputs, outputs, spec }: ViewProps) {
           .slice(2)
           .map((k) => ({
             label: spec.outputs[k].label,
+            help: spec.outputs[k].help,
             value: <span data-output={k}>{formatValue(spec.outputs[k], outputs[k])}</span>,
           }))}
       />

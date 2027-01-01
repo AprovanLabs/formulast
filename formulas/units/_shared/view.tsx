@@ -34,7 +34,7 @@ export default function ConverterView({ inputs, outputs, spec, set }: ViewProps)
           </span>
         }
         note={
-          outputs.factor === undefined
+          outputs.factor === undefined || inputs.value === 1
             ? undefined
             : `${withUnit(1, source)} = ${withUnit(outputs.factor, outputs.unit)}`
         }

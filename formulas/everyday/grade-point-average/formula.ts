@@ -10,20 +10,20 @@ for (const [g, p] of SCALE) {
 }
 
 export default defineFormula({
-  title: 'What is my GPA?',
+  title: 'Grade point average',
   summary:
     'Averages letter grades on the 4.0 scale, weighted by credits, and updates a cumulative GPA.',
   about:
     'Each letter grade becomes grade points, and courses with more credits count for more. This uses the widespread US scale where A and A+ are both 4.0, A− is 3.7, and B+ is 3.3. Add a bonus to a course for honors or advanced weighting. Enter your earlier GPA and credits to see the new cumulative figure. A failing grade earns no bonus. Schools vary, so check your own scale.',
   tags: [
     'gpa',
-    'grade point average',
     'cumulative gpa',
     'weighted gpa',
     'college',
     'grades',
     'semester',
     'school',
+    'what is my gpa',
   ],
   equation: 'GPA = Σ (grade points × credits) ÷ Σ credits',
   inputs: {
@@ -45,7 +45,7 @@ export default defineFormula({
     priorCredits: f.optional(f.number({ label: 'Earlier credits', min: 0, max: 1000 })),
   },
   outputs: {
-    gpa: f.number({ label: 'GPA', decimals: 2, help: 'Cumulative when an earlier GPA is given.' }),
+    gpa: f.number({ label: 'GPA', decimals: 2 }),
     termGpa: f.number({ label: 'GPA for these courses', decimals: 2 }),
     credits: f.number({ label: 'Credits counted' }),
     qualityPoints: f.number({ label: 'Quality points from these courses', decimals: 2 }),

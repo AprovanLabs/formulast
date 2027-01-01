@@ -25,14 +25,15 @@ export default function View({ inputs, outputs: o, spec, set }: ViewProps) {
       <Figures
         items={['converted12', 'dayShift', 'difference', 'utc'].map((k) => ({
           label: spec.outputs[k].label,
+          help: spec.outputs[k].help,
           value: <span data-output={k}>{formatValue(spec.outputs[k], o[k])}</span>,
         }))}
       />
       <Section title="Hour by hour">
         <p className="fx-help" style={{ margin: '0 0 8px' }}>
-          Shaded hours fall between 9:00 and 17:00.{' '}
-          {overlap ? `${overlap} of them overlap.` : 'None of them overlap.'} Pick an hour to try
-          it.
+          Each cell shows the source hour above the target hour. Shaded hours fall between 9:00 and
+          17:00. {overlap ? `${overlap} of them overlap.` : 'None of them overlap.'} Pick an hour to
+          try it.
         </p>
         <div
           style={{

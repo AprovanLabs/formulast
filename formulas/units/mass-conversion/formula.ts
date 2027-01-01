@@ -1,14 +1,13 @@
 import { converter, FOOT, GRAIN, OUNCE, POUND, POUND_FORCE } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this weight in other units?',
+  title: 'Mass and weight converter',
   summary:
     'Converts mass or everyday weight between grams, kilograms, ounces, pounds, stones, and tons.',
   about:
     'Converts the mass of an object, which is what most people mean by its weight. Pounds and ounces are avoirdupois, with one pound fixed at exactly 0.45359237 kg. Precious metals use the heavier troy ounce, and gems use the metric carat of 200 mg. Check which ton you mean: the US short ton, the UK long ton, and the metric tonne all differ.',
   tags: [
     'weight',
-    'mass',
     'kg to lbs',
     'pounds to kilograms',
     'ounces to grams',
@@ -17,6 +16,7 @@ export default converter({
     'tonne',
     'troy ounce',
     'carat',
+    'how many pounds in a kg',
   ],
   label: 'Mass',
   units: {

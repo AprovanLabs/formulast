@@ -5,23 +5,28 @@ import type { ReactNode } from 'react';
 /**
  * Standard results with units that follow the chosen system.
  * `units` maps an output, or `table.column`, to its unit or to other changes.
- * `hide` drops outputs that only name units.
+ * `hide` drops outputs that only name units. Absent optional outputs are dropped too.
  */
 export function withUnits(
   units: (inputs: any) => Record<string, string | Partial<Spec>>,
-  hide: string[] = [],
+  hide: string[] | ((inputs: any) => string[]) = [],
   below?: (p: ViewProps) => ReactNode,
 ) {
   return function View(props: ViewProps) {
     const { inputs, outputs, spec } = props;
     const u = units(inputs);
+    const hidden = typeof hide === 'function' ? hide(inputs) : hide;
     const fix = (k: string, s: Spec): Spec => {
       const c = u[k];
-      return c === undefined ? s : typeof c === 'string' ? { ...s, unit: c } : { ...s, ...c };
+      return c === undefined
+        ? s
+        : typeof c === 'string'
+          ? { ...s, unit: c, help: undefined }
+          : { ...s, ...c };
     };
     const shown = { ...spec, outputs: {} as typeof spec.outputs };
     for (const k of Object.keys(spec.outputs)) {
-      if (hide.includes(k)) continue;
+      if (hidden.includes(k) || outputs[k] === null) continue;
       const s = spec.outputs[k];
       if (s.columns) {
         const columns = { ...s.columns };

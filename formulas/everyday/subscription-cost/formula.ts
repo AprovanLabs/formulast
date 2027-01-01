@@ -4,7 +4,7 @@ import { nameOf } from '../_shared/common';
 const PER_YEAR = { weekly: 52, monthly: 12, quarterly: 4, yearly: 1 };
 
 export default defineFormula({
-  title: 'How much do my subscriptions cost?',
+  title: 'Subscription cost',
   summary:
     'Adds up subscriptions billed on different schedules into monthly, yearly, and multi-year totals.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'monthly expenses',
     'budget',
     'annual cost',
+    'how much do i spend a month',
   ],
   equation: 'yearly = price × charges per year\nmonthly = yearly ÷ 12',
   inputs: {
@@ -28,12 +29,12 @@ export default defineFormula({
         name: f.text({ label: 'Service', maxLength: 60 }),
         price: f.money({ label: 'Price', min: 0, max: 1e7 }),
         billing: f.choice({
-          label: 'Billed',
+          label: 'Billed every',
           options: {
-            monthly: 'Monthly',
-            yearly: 'Yearly',
-            weekly: 'Weekly',
-            quarterly: 'Quarterly',
+            monthly: 'Month',
+            yearly: 'Year',
+            weekly: 'Week',
+            quarterly: 'Quarter',
           },
         }),
       },
@@ -88,7 +89,7 @@ export default defineFormula({
         subscriptions: [
           { name: 'Video', price: 15, billing: 'monthly' },
           { name: 'Music', price: 11, billing: 'monthly' },
-          { name: 'Cloud storage', price: 100, billing: 'yearly' },
+          { name: 'Storage', price: 100, billing: 'yearly' },
           { name: 'Gym', price: 40, billing: 'monthly' },
         ],
       },

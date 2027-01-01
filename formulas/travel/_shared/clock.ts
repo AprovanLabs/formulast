@@ -60,7 +60,7 @@ const ZONES: [number, string][] = [
   [-180, 'São Paulo, Buenos Aires'],
   [-120, 'South Georgia'],
   [-60, 'Azores'],
-  [0, 'UTC, London'],
+  [0, 'London, Accra'],
   [60, 'Paris, Lagos'],
   [120, 'Cairo, Johannesburg'],
   [180, 'Moscow, Nairobi'],
@@ -95,11 +95,13 @@ function offsetText(min: number) {
 const OFFSETS: Record<string, string> = {};
 for (const [m, place] of ZONES) OFFSETS[offsetText(m)] = `${offsetText(m)} · ${place}`;
 
-export const offsetField = (label: string) =>
+export const offsetField = (label: string, hint = true) =>
   f.choice<string>({
     label,
     options: OFFSETS,
-    help: 'Cities are shown at standard time. Add an hour during daylight saving.',
+    help: hint
+      ? 'Cities are shown at standard time. Add an hour during daylight saving.'
+      : undefined,
   });
 
 export function offsetMinutes(key: string) {

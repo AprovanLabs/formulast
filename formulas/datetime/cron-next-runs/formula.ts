@@ -58,7 +58,7 @@ function field(
 }
 
 export default defineFormula({
-  title: 'When will this cron job run next?',
+  title: 'Next cron runs',
   summary: 'Lists the upcoming run times of a five-field cron expression after a given moment.',
   about:
     'Reads standard cron: minute, hour, day of month, month, and day of week. Lists (1,15), ranges (1-5), steps (*/10), month and weekday names, and shortcuts such as @daily are understood. Sunday is 0 or 7. When both day fields are restricted, a day matching either one counts, as in Vixie cron. Times stay in the clock you enter, with no daylight saving shifts. Seconds fields and the L, W, and # extensions are not supported.',
@@ -70,6 +70,7 @@ export default defineFormula({
     'cron parser',
     'next run',
     'job scheduler',
+    'when will this cron job run',
   ],
   sources: [
     {

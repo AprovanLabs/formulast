@@ -3,19 +3,19 @@ import { span, spanText } from '../_shared/calendar';
 import { dateOf, dow } from '../_shared/clock';
 
 export default defineFormula({
-  title: 'How many days are between two dates?',
+  title: 'Date difference',
   summary: 'Measures the time between two dates in days, weeks, months, and years.',
   about:
     'By default the count runs from the start date up to, but not including, the end date, the same way hotel nights are counted. Include the end date when both days count, as for an event or a rental period. Calendar months are counted first and the remainder in days. A month that starts on the 31st ends on the last day of a shorter month.',
   tags: [
     'days between dates',
-    'date difference',
     'days until',
     'countdown',
     'duration',
     'weeks between',
     'months between',
     'calendar',
+    'how many days between dates',
   ],
   inputs: {
     start: f.date({ label: 'Start date' }),

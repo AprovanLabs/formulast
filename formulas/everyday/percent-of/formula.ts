@@ -4,19 +4,19 @@ import { nonzero, quantity } from '../_shared/common';
 const pct = (x: number) => `${formatNumber(x, { format: 'percent' })}%`;
 
 export default defineFormula({
-  title: 'What is a percentage of a number?',
+  title: 'Percentage',
   summary:
     'Finds a percentage of a number, what percent one number is of another, or the original whole.',
   about:
     'Fill in any two of the percentage, the part, and the whole, and leave the one you want blank. This covers “what is 15% of 80”, “12 is what percent of 80”, and “12 is 15% of what”. The last form helps when working backward, such as finding a full price from the deposit.',
   tags: [
-    'percentage',
     'percent',
     'what percent',
     'percent of total',
     'reverse percentage',
     'portion',
     'share',
+    'what is x percent of y',
   ],
   equation:
     'part = percentage ÷ 100 × whole\npercentage = part ÷ whole × 100\nwhole = part ÷ (percentage ÷ 100)',

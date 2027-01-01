@@ -1,13 +1,12 @@
 import { converter, FOOT, INCH, MILE, NAUTICAL_MILE, YARD } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this length in other units?',
+  title: 'Length converter',
   summary:
     'Converts a length or distance between metric, US customary, nautical, and astronomical units.',
   about:
     'Use this for anything from a screw thread to the distance to a star. The inch, foot, yard, and mile follow the 1959 international definition, in which one inch is exactly 25.4 mm. The fathom and the chain are taken as 6 and 66 international feet. The light-year uses a Julian year of 365.25 days.',
   tags: [
-    'length',
     'distance',
     'inches to cm',
     'feet to meters',
@@ -17,6 +16,7 @@ export default converter({
     'imperial',
     'nautical mile',
     'light year',
+    'how many cm in an inch',
   ],
   label: 'Length',
   units: {

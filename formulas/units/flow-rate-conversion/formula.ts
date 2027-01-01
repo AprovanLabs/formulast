@@ -1,14 +1,13 @@
 import { converter, FOOT, INCH, UK_GALLON, US_GALLON } from '../_shared/convert';
 
 export default converter({
-  title: 'What is this flow rate in other units?',
+  title: 'Flow rate converter',
   summary:
     'Converts volumetric flow between liters per minute, gallons per minute, and cubic measures.',
   about:
     'For pumps, taps, ventilation fans, and rivers. Gallons are US liquid gallons unless marked imperial. The conversion is for volume only, so it does not correct gas flows for pressure or temperature.',
   tags: [
     'flow rate',
-    'flow',
     'gpm',
     'cfm',
     'liters per minute',
@@ -17,6 +16,7 @@ export default converter({
     'cubic feet per second',
     'pump',
     'discharge',
+    'how many liters per minute',
   ],
   label: 'Flow rate',
   units: {

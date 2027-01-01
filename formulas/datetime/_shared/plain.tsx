@@ -5,9 +5,17 @@ import { Figures, Headline, type ViewProps } from 'formulast/ui';
 export function ungrouped(plain: string[]) {
   return function View({ outputs, spec }: ViewProps) {
     const [head, ...rest] = Object.keys(spec.outputs).filter((k) => isScalar(spec.outputs[k]));
+    const text = (k: string) => {
+      const t = formatValue(spec.outputs[k], outputs[k]);
+      return plain.includes(k) ? t.replace(/,/g, '') : t;
+    };
     const show = (k: string) => (
-      <span data-output={k} className={plain.includes(k) ? 'fx-mono' : undefined}>
-        {plain.includes(k) ? String(outputs[k]) : formatValue(spec.outputs[k], outputs[k])}
+      <span
+        data-output={k}
+        data-long={(k === head && text(k).length > 18) || undefined}
+        className={plain.includes(k) ? 'fx-mono' : undefined}
+      >
+        {text(k)}
       </span>
     );
     return (

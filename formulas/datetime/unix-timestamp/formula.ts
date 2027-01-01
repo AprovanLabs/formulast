@@ -21,13 +21,12 @@ function iso(ms: number, suffix: string) {
 }
 
 export default defineFormula({
-  title: 'What date is this Unix timestamp?',
+  title: 'Unix timestamp',
   summary:
     'Converts a Unix timestamp to a readable date and time, or a date and time back to a timestamp.',
   about:
     'Unix time counts seconds since midnight UTC on January 1, 1970, ignoring leap seconds. Paste a timestamp or an ISO 8601 date such as 2027-01-15 08:00. Automatic detection reads timestamps of 12 or more digits as milliseconds, 15 or more as microseconds, and 18 or more as nanoseconds. A date without its own offset is read in the chosen time zone. Precision is one millisecond.',
   tags: [
-    'unix timestamp',
     'epoch',
     'epoch converter',
     'posix time',
@@ -35,6 +34,7 @@ export default defineFormula({
     'iso 8601',
     'milliseconds',
     'utc',
+    'what date is this timestamp',
   ],
   equation: 'timestamp = (days since 1970-01-01) × 86,400 + seconds since midnight UTC',
   sources: [
