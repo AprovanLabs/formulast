@@ -16,7 +16,15 @@ function numeric(v: ReactNode, most = 32): boolean {
   );
 }
 
-/** The headline result. */
+/** Roughly how many characters a value shows. */
+function lengthOf(v: ReactNode): number {
+  if (typeof v === 'string' || typeof v === 'number') return String(v).length;
+  if (Array.isArray(v)) return v.reduce((n: number, x) => n + lengthOf(x), 0);
+  if (isValidElement<{ children?: ReactNode }>(v)) return lengthOf(v.props.children);
+  return 0;
+}
+
+/** The headline result. Long values are set smaller so they fit. */
 export function Headline({
   label,
   value,
@@ -26,10 +34,15 @@ export function Headline({
   value: ReactNode;
   note?: ReactNode;
 }) {
+  const n = lengthOf(value);
+  const one = numeric(value, 26);
+  const size = n > 60 ? 'xl' : n > 26 ? 'l' : n > (one ? 13 : 18) ? 'm' : undefined;
   return (
     <div className="fx-headline">
       <div className="fx-label">{label}</div>
-      <div className={numeric(value, 26) ? 'fx-big fx-n' : 'fx-big'}>{value}</div>
+      <div className={one ? 'fx-big fx-n' : 'fx-big'} data-size={size}>
+        {value}
+      </div>
       {note && <div className="fx-muted">{note}</div>}
     </div>
   );
@@ -102,8 +115,8 @@ export function Table({ columns, rows }: { columns: Record<string, Spec>; rows: 
   );
 }
 
-const INKS = ['#18181b', '#2563a8', '#b4532a', '#8a8a93'];
-const MORE_INKS = [...INKS, '#4d7c6f', '#8fb3dc', '#e0a583', '#c9c9cf'];
+const INKS = ['#2340c8', '#e0662a', '#1f8a70', '#8a8fa3'];
+const MORE_INKS = [...INKS, '#f0b400', '#8c4fc4', '#8fa2ee', '#f2a98a'];
 
 function ticks(lo: number, hi: number) {
   if (lo === hi) hi = lo + 1;
@@ -255,7 +268,7 @@ function Plot({
       >
         {ys.map((t, i) => (
           <g key={t}>
-            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === 0 ? '#a1a1aa' : '#ececee'} />
+            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === 0 ? '#a3a6b5' : '#e9e8e2'} />
             <text x={L - 8} y={y(t) + 4} textAnchor="end">
               {marks[i]}
             </text>
@@ -267,6 +280,17 @@ function Plot({
               {t}
             </text>
           ) : null,
+        )}
+        {chart.type === 'line' && chart.y.length === 1 && !log && lo === 0 && (
+          <path
+            fill={INKS[0]}
+            fillOpacity={0.1}
+            d={
+              rows.every((r) => drawn(r[chart.y[0]]))
+                ? `M${x(0)} ${y(0)}${rows.map((r, i) => `L${x(i).toFixed(1)} ${y(r[chart.y[0]] as number).toFixed(1)}`).join('')}L${x(rows.length - 1)} ${y(0)}Z`
+                : ''
+            }
+          />
         )}
         {chart.y.map((k, j) =>
           chart.type === 'bar' ? (
@@ -283,6 +307,7 @@ function Plot({
                     width={Math.max(1, w - (chart.y.length > 1 ? 1 : 0))}
                     y={Math.min(y(v), y(0))}
                     height={Math.max(0.5, Math.abs(y(v) - y(0)))}
+                    rx={Math.min(3, w / 4)}
                   >
                     <title>{`${formatValue(xs, r[chart.x])}: ${formatValue(columns[k], v)}`}</title>
                   </rect>
@@ -294,8 +319,9 @@ function Plot({
               key={k}
               fill="none"
               stroke={INKS[j]}
-              strokeWidth={2}
+              strokeWidth={2.5}
               strokeLinejoin="round"
+              strokeLinecap="round"
               strokeDasharray={j === 3 ? '4 3' : undefined}
               d={rows
                 .map((r, i) =>

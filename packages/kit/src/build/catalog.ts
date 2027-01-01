@@ -14,6 +14,7 @@ import {
   toolName,
 } from '../runtime/catalog';
 import { CATEGORIES } from '../runtime/categories';
+import { previewOf } from '../runtime/curation';
 import { runFormula } from '../runtime/run';
 import { checkFormula } from './check';
 import { buildKit, type Compiled, compileFormula, discover, type Found } from './compile';
@@ -85,7 +86,11 @@ export const describeProblems = (r: Report) =>
 export function writeCatalog(out: string, built: Awaited<ReturnType<typeof buildFormulas>>) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, FILES.each), { recursive: true });
-  const entries: Entry[] = built.compiled.map((c) => entryOf(c.found.id, c.found.category, c.spec));
+  const entries: Entry[] = built.compiled.map((c) => {
+    const e = entryOf(c.found.id, c.found.category, c.spec);
+    const preview = previewOf(c.spec, c.initial);
+    return preview ? { ...e, preview } : e;
+  });
   const search = createSearch(entries);
   const hash = createHash('sha256');
   for (const c of built.compiled) {
