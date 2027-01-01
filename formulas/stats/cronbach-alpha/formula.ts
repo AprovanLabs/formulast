@@ -1,0 +1,237 @@
+import { check, defineFormula, f, mean } from 'formulast';
+import { confidence, out, readNumbers } from '../_shared/common';
+import { fIsf } from '../_shared/dist';
+import { columnsOf, maybe, namesField, namesFor, readGrid } from '../_shared/inference';
+
+export default defineFormula({
+  title: 'Cronbach’s alpha',
+  summary: 'Measures how consistently the items of a questionnaire or test hang together.',
+  about:
+    'Enter one row per respondent and one column per item, with every cell filled in. Alpha near 1 means the items move together; 0.7 is a common, informal threshold for acceptable consistency. A high alpha does not prove the items measure a single thing, and it rises as items are added. Reverse-score negatively worded items first, or list their column numbers with the ends of the scale. The item table shows each item’s correlation with the sum of the others and the alpha that would result from dropping it. The interval follows Feldt’s method, which assumes normally distributed scores.',
+  tags: [
+    'cronbach alpha',
+    'internal consistency',
+    'reliability',
+    'questionnaire',
+    'survey scale',
+    'likert',
+    'item analysis',
+    'psychometrics',
+    'how reliable is my survey',
+  ],
+  equation:
+    'α = k/(k − 1) × (1 − Σ sᵢ² ÷ s²ₜ)\nstandardized α = k r̄ ÷ (1 + (k − 1) r̄)\nFeldt interval: 1 − (1 − α) F, with df (n − 1, (n − 1)(k − 1))',
+  sources: [
+    {
+      title:
+        'L. J. Cronbach, Coefficient alpha and the internal structure of tests, Psychometrika 16 (1951)',
+    },
+    {
+      title:
+        'L. S. Feldt, D. J. Woodruff and F. A. Salih, Statistical inference for coefficient alpha, Applied Psychological Measurement 11 (1987)',
+    },
+  ],
+  inputs: {
+    data: f.text({
+      label: 'Responses',
+      help: 'One row per respondent and one column per item. Separate scores with commas or spaces.',
+      multiline: true,
+      maxLength: 10000,
+    }),
+    names: namesField,
+    reverse: f.optional(
+      f.text({
+        label: 'Items to reverse',
+        help: 'Column numbers of negatively worded items, such as 2, 5.',
+        maxLength: 200,
+        advanced: true,
+      }),
+    ),
+    scaleLow: f.optional(
+      f.number({ label: 'Lowest possible score', min: -1e6, max: 1e6, advanced: true }),
+    ),
+    scaleHigh: f.optional(
+      f.number({ label: 'Highest possible score', min: -1e6, max: 1e6, advanced: true }),
+    ),
+    level: confidence,
+  },
+  outputs: {
+    alpha: out('Cronbach’s alpha'),
+    reading: f.text({ label: 'Reading' }),
+    low: out('Interval lower bound'),
+    high: out('Interval upper bound'),
+    standardized: maybe('Standardized alpha', 'Based on the average correlation between items.'),
+    averageR: maybe('Average inter-item correlation'),
+    respondents: f.integer({ label: 'Respondents' }),
+    itemCount: f.integer({ label: 'Items' }),
+    items: f.table({
+      label: 'Item analysis',
+      columns: {
+        item: f.text({ label: 'Item' }),
+        mean: out('Mean'),
+        sd: out('Std. deviation'),
+        correlation: maybe('Item–rest r'),
+        deleted: maybe('Alpha if deleted'),
+      },
+    }),
+  },
+  compute: ({ data, names, reverse, scaleLow, scaleHigh, level }) => {
+    const grid = readGrid(
+      data,
+      'data',
+      { rows: [3, 500], cols: [2, 50], cells: 5000 },
+      'respondents',
+      'items',
+    );
+    const n = grid.length;
+    const k = grid[0].length;
+    const labels = namesFor(names, k, 'Item');
+    const cols = columnsOf(grid);
+    const rev = reverse === null ? [] : readNumbers(reverse, 'reverse');
+    if (rev.length) {
+      check(
+        scaleLow !== null && scaleHigh !== null,
+        'Give the lowest and highest possible scores to reverse items.',
+        'scaleLow',
+      );
+      check(scaleHigh > scaleLow, 'The highest score must exceed the lowest.', 'scaleHigh');
+      for (const j of new Set(rev)) {
+        check(
+          Number.isInteger(j) && j >= 1 && j <= k,
+          `Item numbers run from 1 to ${k}.`,
+          'reverse',
+        );
+        cols[j - 1] = cols[j - 1].map((v) => {
+          check(
+            v >= scaleLow && v <= scaleHigh,
+            `Item ${j} has a score outside the scale.`,
+            'reverse',
+          );
+          return scaleLow + scaleHigh - v;
+        });
+      }
+    }
+    const means = cols.map((c) => mean(c));
+    const scale = Math.max(...means.map(Math.abs), 1e-300);
+    const dust = (scale * 1e-13) ** 2;
+    const dev = cols.map((c, j) => c.map((v) => v - means[j]));
+    const cov = (a: number[], b: number[]) => {
+      let s = 0;
+      for (let i = 0; i < n; i++) s += a[i] * b[i];
+      return s / (n - 1);
+    };
+    const tot = new Array<number>(n).fill(0);
+    for (const d of dev) for (let i = 0; i < n; i++) tot[i] += d[i];
+    const vars = dev.map((d) => {
+      const v = cov(d, d);
+      return v > dust ? v : 0;
+    });
+    const vt = cov(tot, tot);
+    check(vt > dust, 'Every respondent has the same total score, so alpha is undefined.', 'data');
+    const sumV = vars.reduce((s, v) => s + v, 0);
+    const alpha = (k / (k - 1)) * (1 - sumV / vt);
+    const tail = (1 - level / 100) / 2;
+    const d1 = n - 1;
+    const d2 = (n - 1) * (k - 1);
+    let averageR: number | null = null;
+    if (vars.every((v) => v > 0)) {
+      // Mean correlation from the variance of summed z-scores.
+      const z = new Array<number>(n).fill(0);
+      dev.forEach((d, j) => {
+        const s = Math.sqrt(vars[j]);
+        for (let i = 0; i < n; i++) z[i] += d[i] / s;
+      });
+      averageR = (cov(z, z) - k) / (k * (k - 1));
+    }
+    const items = dev.map((d, j) => {
+      const c = vars[j] > 0 ? cov(d, tot) : 0;
+      const rest = vt + vars[j] - 2 * c;
+      const ok = rest > dust + vt * 1e-12;
+      return {
+        item: labels[j],
+        mean: means[j],
+        sd: Math.sqrt(vars[j]),
+        correlation:
+          ok && vars[j] > 0
+            ? Math.max(-1, Math.min(1, (c - vars[j]) / Math.sqrt(vars[j] * rest)))
+            : null,
+        deleted: ok && k > 2 ? ((k - 1) / (k - 2)) * (1 - (sumV - vars[j]) / rest) : null,
+      };
+    });
+    const reading =
+      alpha >= 0.7
+        ? 'At or above the usual 0.7 threshold'
+        : alpha >= 0
+          ? 'Below the usual 0.7 threshold'
+          : 'Negative: check for items that need reversing';
+    return {
+      alpha,
+      reading,
+      low: 1 - (1 - alpha) * fIsf(tail, d1, d2),
+      high: 1 - (1 - alpha) / fIsf(tail, d2, d1),
+      standardized: averageR === null ? null : (k * averageR) / (1 + (k - 1) * averageR),
+      averageR,
+      respondents: n,
+      itemCount: k,
+      items,
+    };
+  },
+  examples: [
+    {
+      title: 'Four-item satisfaction scale',
+      inputs: {
+        data: '4 5 4 3\n3 3 2 3\n5 5 5 4\n2 3 2 2\n4 4 3 4\n3 4 3 2\n5 4 5 5\n1 2 2 1\n4 3 4 4\n2 2 3 2',
+      },
+      outputs: {
+        alpha: 0.9315799504,
+        low: 0.8199967303,
+        high: 0.9809119932,
+        standardized: 0.9303953822,
+        items: [
+          { correlation: 0.9858963642, deleted: 0.8586448598 },
+          { correlation: 0.721327263, deleted: 0.9466783217 },
+          { correlation: 0.8360247761, deleted: 0.9121621622 },
+          { correlation: 0.8331045957, deleted: 0.9130434783 },
+        ],
+      },
+    },
+    {
+      title: 'One reverse-worded item',
+      inputs: {
+        data: '4 1 4 3\n3 3 2 3\n5 1 5 4\n2 3 2 2\n4 2 3 4\n3 2 3 2\n5 2 5 5\n1 4 2 1\n4 3 4 4\n2 4 3 2',
+        reverse: '2',
+        scaleLow: 1,
+        scaleHigh: 5,
+        level: 90,
+      },
+      outputs: {
+        alpha: 0.9315799504,
+        low: 0.8460458928,
+        high: 0.9762440668,
+        standardized: 0.9303953822,
+        items: [
+          { correlation: 0.9858963642, deleted: 0.8586448598 },
+          { correlation: 0.721327263, deleted: 0.9466783217 },
+          { correlation: 0.8360247761, deleted: 0.9121621622 },
+          { correlation: 0.8331045957, deleted: 0.9130434783 },
+        ],
+      },
+    },
+    {
+      title: 'Loosely related items',
+      inputs: { data: '5, 2, 4\n3, 4, 3\n4, 4, 5\n2, 3, 2\n5, 3, 3\n1, 2, 3\n4, 5, 2' },
+      outputs: {
+        alpha: 0.3604651163,
+        low: -1.384372864,
+        high: 0.880822622,
+        standardized: 0.3160652387,
+        items: [
+          { correlation: 0.4508348173, deleted: -0.4390243902 },
+          { correlation: 0.05973772972, deleted: 0.5154639175 },
+          { correlation: 0.173096929, deleted: 0.3370786517 },
+        ],
+      },
+    },
+  ],
+  refusals: [{ inputs: { data: '1 2\n2 1\n3 0' }, message: 'same total' }],
+});
