@@ -13,13 +13,14 @@
     "./runtime/frame": "./src/runtime/frame.ts",
     "./build": "./src/build/index.ts",
     "./test": "./src/build/testing.ts",
-    "./kit.css": "./src/ui/kit.css"
+    "./kit.css": "./src/ui/kit.css",
+    "./tokens.css": "./src/ui/tokens.css"
   },
   "dependencies": {
     "@aprovan/docs": "0.1.0",
     "@aprovan/patchwork": "0.4.0",
     "@aprovan/rules-sandbox": "0.2.0",
-    "@fontsource-variable/inter": "^5.2.0",
+    "@fontsource-variable/bricolage-grotesque": "^5.2.0",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "typescript": "5.9.3"

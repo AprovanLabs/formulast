@@ -1,6 +1,7 @@
 import { changesOf, type Spec } from '../core/fields';
 import type { Outcome, Specs } from '../core/formula';
 import { categoryOf } from './categories';
+import type { Preview } from './curation';
 
 /** What the catalog lists for each formula. */
 export interface Entry {
@@ -12,6 +13,8 @@ export interface Entry {
   tags: string[];
   /** Words from the labels of inputs, outputs, and their options, for search. */
   terms: string;
+  /** The first example and its result, for lists. */
+  preview?: Preview;
 }
 
 export interface Catalog {
