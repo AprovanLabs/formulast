@@ -207,13 +207,17 @@ export function siName(d: Dims): string {
 
 /** A compound unit such as `km/h`, `m^2`, `kg·m/s2`, or `W/(m2 K)`, or null. */
 export function parseUnit(text: string): Unit | null {
+  return compound(text, unitNamed);
+}
+
+function compound(text: string, named: (n: string) => Unit | null): Unit | null {
   const t = text
     .trim()
     .replace(/²/g, '^2')
     .replace(/³/g, '^3')
     .replace(/[·*]/g, ' ')
     .replace(/\s+per\s+/g, '/');
-  const whole = unitNamed(t);
+  const whole = named(t);
   if (whole) return whole;
   const toks = t.match(/[A-Za-zµμΩ°$]+|\^?-?\d+|[/()]|\S/g) ?? [];
   let i = 0;
@@ -224,7 +228,7 @@ export function parseUnit(text: string): Unit | null {
       u = many(depth + 1);
       if (toks[i++] !== ')') return null;
     } else if (tok === '1') u = { factor: 1, dims: noDims() };
-    else if (tok) u = unitNamed(tok);
+    else if (tok) u = named(tok);
     if (!u) return null;
     if (/^\^?-?\d+$/.test(toks[i] ?? '')) {
       const k = Number(toks[i++].replace('^', ''));
@@ -253,14 +257,27 @@ export function parseUnit(text: string): Unit | null {
 const words = (t: string) => t.match(/[A-Za-zµμΩ°$]+/g) ?? [];
 const TURN = 2 * Math.PI;
 
+const spinWord = (w: string): 'cycles' | 'angle' | undefined =>
+  w === 'hertz' || (w.endsWith('Hz') && unitNamed(w))
+    ? 'cycles'
+    : /^(rpm|rad|radians?|deg|degrees?|°|rev|turns?)$/.test(w)
+      ? 'angle'
+      : undefined;
+
 /** Whether a unit counts cycles (`Hz`) or turns (`rpm`, `rev`, `rad/s`). */
 export function spinOf(text: string): 'cycles' | 'angle' | undefined {
   let found: 'cycles' | 'angle' | undefined;
-  for (const w of words(text)) {
-    if (w === 'hertz' || (w.endsWith('Hz') && unitNamed(w))) found = 'cycles';
-    else if (/^(rpm|rad|radians?|deg|degrees?|°|rev|turns?)$/.test(w)) found = 'angle';
-  }
+  for (const w of words(text)) found = spinWord(w) ?? found;
   return found;
+}
+
+/** The power of the part of a unit that spins: 1 for `rpm`, -1 for `W/Hz`, 2 for `Hz^2`. */
+export function spinPower(text: string): number {
+  if (!spinOf(text)) return 0;
+  const u = compound(text, (n) =>
+    unitNamed(n) ? { factor: 1, dims: BASE.map((_, i) => (i === 0 && spinWord(n) ? 1 : 0)) } : null,
+  );
+  return u ? u.dims[0] : 1;
 }
 
 /** `degrees` marks a plain number of degrees from inverse trigonometry. */
@@ -268,10 +285,12 @@ export type Spin = 'cycles' | 'angle' | 'degrees';
 
 /**
  * The factor between the bases of two units. It is 1 except between cycles and angles,
- * where one cycle is a full turn.
+ * where one cycle is a full turn. `power` is the `spinPower` of the units.
  */
-export const spinFactor = (a?: Spin, b?: Spin) =>
-  !a || !b || a === b || a === 'degrees' || b === 'degrees' ? 1 : a === 'cycles' ? TURN : 1 / TURN;
+export const spinFactor = (a?: Spin, b?: Spin, power = 1) =>
+  !a || !b || a === b || a === 'degrees' || b === 'degrees'
+    ? 1
+    : TURN ** (a === 'cycles' ? power : -power);
 
 /** Converts between units written as text: `convert(5, 'mi', 'km')`. Refuses mismatches. */
 export function convert(x: number, from: string, to: string, field?: string): number {
@@ -283,7 +302,7 @@ function shift(x: number, from: string, to: string, field: string | undefined, g
   const b = parseUnit(to) ?? refuse(`Unknown unit "${to.slice(0, 30)}".`, field);
   if (!sameDims(a.dims, b.dims))
     refuse(`Can't convert ${from.slice(0, 30)} to ${to.slice(0, 30)}.`, field);
-  const turn = spinFactor(spinOf(from), spinOf(to));
+  const turn = spinFactor(spinOf(from), spinOf(to), spinPower(from));
   const off = gap ? 0 : (a.offset ?? 0) - (b.offset ?? 0);
   return (x * a.factor * turn + off) / b.factor;
 }
