@@ -20,7 +20,8 @@ export default defineFormula({
     'memory bandwidth',
     'is cl30 faster than cl36',
   ],
-  equation: 'cycle time (ns) = 2000 ÷ MT/s\nlatency (ns) = cycles × 2000 ÷ MT/s\nbandwidth (GB/s) = MT/s × 8 × channels ÷ 1000',
+  equation:
+    'cycle time (ns) = 2000 ÷ MT/s\nlatency (ns) = cycles × 2000 ÷ MT/s\nbandwidth (GB/s) = MT/s × 8 × channels ÷ 1000',
   inputs: {
     rate: f.number({
       label: 'Data rate',
@@ -47,7 +48,12 @@ export default defineFormula({
       f.number({ label: 'Access to a closed row', unit: 'ns', decimals: 2, help: 'tRCD + CL.' }),
     ),
     conflict: f.optional(
-      f.number({ label: 'Access after a row conflict', unit: 'ns', decimals: 2, help: 'tRP + tRCD + CL.' }),
+      f.number({
+        label: 'Access after a row conflict',
+        unit: 'ns',
+        decimals: 2,
+        help: 'tRP + tRCD + CL.',
+      }),
     ),
     bandwidth: f.number({ label: 'Peak bandwidth', unit: 'GB/s', decimals: 1 }),
   },
@@ -69,7 +75,15 @@ export default defineFormula({
     {
       title: 'DDR5-6000 CL30',
       inputs: { rate: 6000, cl: 30, trcd: 36, trp: 36, tras: 76 },
-      outputs: { latency: 10, rcd: 12, rp: 12, closed: 22, conflict: 34, bandwidth: 96, clock: 3000 },
+      outputs: {
+        latency: 10,
+        rcd: 12,
+        rp: 12,
+        closed: 22,
+        conflict: 34,
+        bandwidth: 96,
+        clock: 3000,
+      },
     },
     {
       title: 'DDR4-3200 CL16',

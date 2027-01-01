@@ -13,7 +13,9 @@ function readMac(text: string): number[] {
     /^([0-9a-f]{12}|[0-9a-f]{16})$/i.test(t);
   check(ok, 'Enter a MAC address such as 00:1a:2b:3c:4d:5e.', 'mac');
   const hex = t.replace(/[:.-]/g, '');
-  return Array.from({ length: hex.length / 2 }, (_, i) => parseInt(hex.slice(2 * i, 2 * i + 2), 16));
+  return Array.from({ length: hex.length / 2 }, (_, i) =>
+    parseInt(hex.slice(2 * i, 2 * i + 2), 16),
+  );
 }
 
 const toBig = (b: number[]) => b.reduce((v, x) => (v << 8n) | BigInt(x), 0n);
@@ -39,10 +41,17 @@ export default defineFormula({
     'ipv6',
     'networking',
   ],
-  equation: 'aa:bb:cc:dd:ee:ff → (aa ⊕ 02):bb:cc:ff:fe:dd:ee:ff\naddress = 64-bit prefix ‖ interface identifier',
+  equation:
+    'aa:bb:cc:dd:ee:ff → (aa ⊕ 02):bb:cc:ff:fe:dd:ee:ff\naddress = 64-bit prefix ‖ interface identifier',
   sources: [
-    { title: 'RFC 4291, IP Version 6 Addressing Architecture, appendix A', url: 'https://www.rfc-editor.org/rfc/rfc4291#appendix-A' },
-    { title: 'RFC 2464, Transmission of IPv6 Packets over Ethernet Networks', url: 'https://www.rfc-editor.org/rfc/rfc2464' },
+    {
+      title: 'RFC 4291, IP Version 6 Addressing Architecture, appendix A',
+      url: 'https://www.rfc-editor.org/rfc/rfc4291#appendix-A',
+    },
+    {
+      title: 'RFC 2464, Transmission of IPv6 Packets over Ethernet Networks',
+      url: 'https://www.rfc-editor.org/rfc/rfc2464',
+    },
   ],
   inputs: {
     direction: f.choice({
@@ -85,13 +94,23 @@ export default defineFormula({
       id = toBig(eui);
       const [head, len, ...rest] = i.prefix.trim().split('/');
       const p = parseV6(head);
-      if (p === null || rest.length) refuse('Enter an IPv6 prefix such as 2001:db8:1::/64.', 'prefix');
+      if (p === null || rest.length)
+        refuse('Enter an IPv6 prefix such as 2001:db8:1::/64.', 'prefix');
       check(len === undefined || len === '64', 'EUI-64 needs a /64 prefix.', 'prefix');
-      check((p & ((1n << 64n) - 1n)) === 0n, 'The lower 64 bits of the prefix must be zero.', 'prefix');
+      check(
+        (p & ((1n << 64n) - 1n)) === 0n,
+        'The lower 64 bits of the prefix must be zero.',
+        'prefix',
+      );
       full = p | id;
     } else {
       check(i.ipv6 !== null, 'Enter an IPv6 address.', 'ipv6');
-      const a = parseV6(i.ipv6.trim().replace(/\/\d{1,3}$/, '').replace(/%.*$/, ''));
+      const a = parseV6(
+        i.ipv6
+          .trim()
+          .replace(/\/\d{1,3}$/, '')
+          .replace(/%.*$/, ''),
+      );
       if (a === null) refuse('Enter an IPv6 address such as fe80::21a:2bff:fe3c:4d5e.', 'ipv6');
       full = a;
       id = a & ((1n << 64n) - 1n);

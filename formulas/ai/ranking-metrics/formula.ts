@@ -3,7 +3,8 @@ import { numbers } from '../_shared/evalkit';
 
 export default defineFormula({
   title: 'Ranking metrics',
-  summary: 'Scores a ranked list of search results with NDCG, reciprocal rank, precision, and recall at k.',
+  summary:
+    'Scores a ranked list of search results with NDCG, reciprocal rank, precision, and recall at k.',
   about:
     'List the relevance of each result in the order the system returned it. Any grade above zero counts as relevant. NDCG compares the discounted gain of the list with the best possible order, so a strong result near the top matters most. Reciprocal rank looks only at the first relevant result; average it over many queries to get MRR, and do the same for average precision to get MAP. If some relevant items were never retrieved, enter the total number that exist so recall and NDCG account for them. Precision divides by k even when the list is shorter.',
   tags: [
@@ -27,7 +28,6 @@ export default defineFormula({
     },
     {
       title: 'Manning, Raghavan, and Schütze, Introduction to Information Retrieval, chapter 8',
-      url: 'https://nlp.stanford.edu/IR-book/html/htmledition/evaluation-of-ranked-retrieval-results-1.html',
     },
   ],
   inputs: {
@@ -75,8 +75,16 @@ export default defineFormula({
     const g = (r: number) => (gain === 'exp' ? 2 ** r - 1 : r);
     const found = grades.filter((r) => r > 0);
     const total = relevant ?? found.length;
-    check(total > 0, 'No result is relevant. Enter the total number of relevant items.', 'relevant');
-    check(total >= found.length, `The list already has ${found.length} relevant results.`, 'relevant');
+    check(
+      total > 0,
+      'No result is relevant. Enter the total number of relevant items.',
+      'relevant',
+    );
+    check(
+      total >= found.length,
+      `The list already has ${found.length} relevant results.`,
+      'relevant',
+    );
     const extra = Math.min(total - found.length, k);
     const best = found.map(g);
     for (let n = 0; n < extra; n++) best.push(g(missing));
@@ -107,6 +115,51 @@ export default defineFormula({
       ideal,
     };
   },
-  examples: [{"title": "Graded search results", "inputs": {"grades": [3, 2, 3, 0, 1, 2, 0, 1], "k": 6}, "outputs": {"ndcg": 0.9151582616, "rr": 1, "precision": 83.33333333, "recall": 83.33333333, "ap": 0.7722222222, "dcg": 6.861126689, "ideal": 7.497202371}}, {"title": "Retrieval with missed items", "inputs": {"grades": [0, 1, 1, 0, 1, 0, 0, 0, 1, 0], "k": 10, "relevant": 8}, "outputs": {"ndcg": 0.4600553639, "rr": 0.5, "precision": 40, "recall": 50, "ap": 0.2763888889, "dcg": 1.818812556, "ideal": 3.953464516}}, {"title": "Exponential gain", "inputs": {"grades": [3, 2, 3, 0, 1, 2, 0, 1], "k": 5, "gain": "exp"}, "outputs": {"ndcg": 0.8755943764, "rr": 1, "precision": 80, "recall": 66.66666667, "ap": 0.76, "dcg": 12.77964207, "ideal": 14.59539076}}, {"title": "No hits within k", "inputs": {"grades": [0, 0, 0, 1], "k": 3}, "outputs": {"ndcg": 0, "rr": 0, "precision": 0, "recall": 0, "ap": 0, "dcg": 0, "ideal": 1, "hit": false}}],
+  examples: [
+    {
+      title: 'Graded search results',
+      inputs: { grades: [3, 2, 3, 0, 1, 2, 0, 1], k: 6 },
+      outputs: {
+        ndcg: 0.9151582616,
+        rr: 1,
+        precision: 83.33333333,
+        recall: 83.33333333,
+        ap: 0.7722222222,
+        dcg: 6.861126689,
+        ideal: 7.497202371,
+      },
+    },
+    {
+      title: 'Retrieval with missed items',
+      inputs: { grades: [0, 1, 1, 0, 1, 0, 0, 0, 1, 0], k: 10, relevant: 8 },
+      outputs: {
+        ndcg: 0.4600553639,
+        rr: 0.5,
+        precision: 40,
+        recall: 50,
+        ap: 0.2763888889,
+        dcg: 1.818812556,
+        ideal: 3.953464516,
+      },
+    },
+    {
+      title: 'Exponential gain',
+      inputs: { grades: [3, 2, 3, 0, 1, 2, 0, 1], k: 5, gain: 'exp' },
+      outputs: {
+        ndcg: 0.8755943764,
+        rr: 1,
+        precision: 80,
+        recall: 66.66666667,
+        ap: 0.76,
+        dcg: 12.77964207,
+        ideal: 14.59539076,
+      },
+    },
+    {
+      title: 'No hits within k',
+      inputs: { grades: [0, 0, 0, 1], k: 3 },
+      outputs: { ndcg: 0, rr: 0, precision: 0, recall: 0, ap: 0, dcg: 0, ideal: 1, hit: false },
+    },
+  ],
   refusals: [{ inputs: { grades: [0, 0] }, message: 'No result is relevant' }],
 });

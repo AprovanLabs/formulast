@@ -17,19 +17,28 @@ export default defineFormula({
     'tokenizer',
     'how many tokens is 1000 words',
   ],
-  equation: 'tokens ≈ characters ÷ 4\ntokens ≈ words ÷ 0.75\nwindows needed = ⌈tokens ÷ (window − reserved)⌉',
+  equation:
+    'tokens ≈ characters ÷ 4\ntokens ≈ words ÷ 0.75\nwindows needed = ⌈tokens ÷ (window − reserved)⌉',
   sources: [
     {
       title: 'OpenAI Help Center, Understanding and counting tokens',
       url: 'https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens',
     },
-    { title: 'Gemini API, Understand and count tokens', url: 'https://aistudio.google.com/docs/tokens' },
+    {
+      title: 'Gemini API, Understand and count tokens',
+      url: 'https://aistudio.google.com/docs/tokens',
+    },
   ],
   inputs: {
     from: f.choice({
       label: 'Estimate from',
       default: 'text',
-      options: { text: 'Pasted text', words: 'Word count', chars: 'Character count', pages: 'Page count' },
+      options: {
+        text: 'Pasted text',
+        words: 'Word count',
+        chars: 'Character count',
+        pages: 'Page count',
+      },
     }),
     text: f.text({
       label: 'Text',
@@ -60,7 +69,13 @@ export default defineFormula({
       when: { from: 'pages' },
       help: 'About 500 for a single-spaced page and 250 for double-spaced.',
     }),
-    contextWindow: f.integer({ label: 'Context window', unit: 'tokens', min: 16, max: 1e10, default: 128000 }),
+    contextWindow: f.integer({
+      label: 'Context window',
+      unit: 'tokens',
+      min: 16,
+      max: 1e10,
+      default: 128000,
+    }),
     reserved: f.integer({
       label: 'Tokens kept free',
       unit: 'tokens',
@@ -97,7 +112,12 @@ export default defineFormula({
     capacity: f.integer({
       label: 'Words that fit',
       unit: 'words',
-      follows: { from: { text: { label: 'Characters that fit', unit: 'characters' }, chars: { label: 'Characters that fit', unit: 'characters' } } },
+      follows: {
+        from: {
+          text: { label: 'Characters that fit', unit: 'characters' },
+          chars: { label: 'Characters that fit', unit: 'characters' },
+        },
+      },
     }),
     characters: f.optional(f.integer({ label: 'Characters counted' })),
     words: f.optional(f.number({ label: 'Words counted', decimals: 0 })),
@@ -129,6 +149,29 @@ export default defineFormula({
       words,
     };
   },
-  examples: [{"title": "A short paragraph", "inputs": {"text": "The committee met on Tuesday to review the budget for next year. Members agreed to fund two new reading rooms and to extend weekend opening hours at every branch library."}, "outputs": {"tokens": 43, "characters": 170, "words": 30, "fits": true, "left": 127957}}, {"title": "1,500 words", "inputs": {"from": "words", "amount": 1500}, "outputs": {"tokens": 2000, "capacity": 96000}}, {"title": "A 300-page book", "inputs": {"from": "pages", "amount": 300, "perPage": 300, "reserved": 8000}, "outputs": {"tokens": 120000, "fits": true, "left": 0, "windows": 1}}, {"title": "Too long for one window", "inputs": {"from": "chars", "amount": 100000, "contextWindow": 8192}, "outputs": {"tokens": 25000, "fits": false, "windows": 4, "left": null}}],
+  examples: [
+    {
+      title: 'A short paragraph',
+      inputs: {
+        text: 'The committee met on Tuesday to review the budget for next year. Members agreed to fund two new reading rooms and to extend weekend opening hours at every branch library.',
+      },
+      outputs: { tokens: 43, characters: 170, words: 30, fits: true, left: 127957 },
+    },
+    {
+      title: '1,500 words',
+      inputs: { from: 'words', amount: 1500 },
+      outputs: { tokens: 2000, capacity: 96000 },
+    },
+    {
+      title: 'A 300-page book',
+      inputs: { from: 'pages', amount: 300, perPage: 300, reserved: 8000 },
+      outputs: { tokens: 120000, fits: true, left: 0, windows: 1 },
+    },
+    {
+      title: 'Too long for one window',
+      inputs: { from: 'chars', amount: 100000, contextWindow: 8192 },
+      outputs: { tokens: 25000, fits: false, windows: 4, left: null },
+    },
+  ],
   refusals: [{ inputs: { from: 'text', text: ' ' }, message: 'Paste some text' }],
 });

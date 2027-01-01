@@ -3,7 +3,8 @@ import { up } from '../_shared/systems';
 
 export default defineFormula({
   title: 'Connection pool size',
-  summary: 'Sizes a database connection pool for a query rate and totals connections across instances.',
+  summary:
+    'Sizes a database connection pool for a query rate and totals connections across instances.',
   about:
     'By Little’s law, the connections busy at any moment equal the query rate times how long each query holds a connection. Size each instance’s pool above that so bursts do not queue. A bigger pool does not make the database faster: the HikariCP guidance suggests keeping active connections near twice the database’s physical cores plus its effective spindle count. Count every instance, including those added during a rolling deploy, against the server’s connection limit.',
   tags: [
@@ -26,7 +27,12 @@ export default defineFormula({
     },
   ],
   inputs: {
-    rate: f.number({ label: 'Peak query rate, all instances', unit: 'queries/s', min: 0.001, max: 1e9 }),
+    rate: f.number({
+      label: 'Peak query rate, all instances',
+      unit: 'queries/s',
+      min: 0.001,
+      max: 1e9,
+    }),
     hold: f.number({
       label: 'Time each query holds a connection',
       unit: 'ms',
@@ -36,7 +42,13 @@ export default defineFormula({
     }),
     instances: f.integer({ label: 'Application instances', min: 1, max: 100000, default: 4 }),
     utilization: f.percent({ label: 'Target pool utilization', min: 5, max: 100, default: 70 }),
-    minimum: f.integer({ label: 'Smallest pool per instance', min: 1, max: 10000, default: 2, advanced: true }),
+    minimum: f.integer({
+      label: 'Smallest pool per instance',
+      min: 1,
+      max: 10000,
+      default: 2,
+      advanced: true,
+    }),
     limit: f.integer({
       label: 'Database connection limit',
       min: 1,

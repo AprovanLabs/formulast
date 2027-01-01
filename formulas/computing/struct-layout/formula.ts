@@ -13,9 +13,16 @@ function types(model: Model): Record<string, [number, number]> {
     for (const n of names.split(',')) t[n] = [size, align];
   };
   add('char,signed char,unsigned char,bool,_Bool,int8_t,uint8_t,byte,i8,u8,BYTE', 1);
-  add('short,short int,signed short,unsigned short,unsigned short int,int16_t,uint16_t,i16,u16,char16_t', 2);
+  add(
+    'short,short int,signed short,unsigned short,unsigned short int,int16_t,uint16_t,i16,u16,char16_t',
+    2,
+  );
   add('int,signed,signed int,unsigned,unsigned int,int32_t,uint32_t,float,i32,u32,f32,char32_t', 4);
-  add('long long,long long int,signed long long,unsigned long long,unsigned long long int,int64_t,uint64_t,double,i64,u64,f64', 8, a8);
+  add(
+    'long long,long long int,signed long long,unsigned long long,unsigned long long int,int64_t,uint64_t,double,i64,u64,f64',
+    8,
+    a8,
+  );
   add('long,long int,signed long,unsigned long,unsigned long int', long);
   add('size_t,ssize_t,ptrdiff_t,intptr_t,uintptr_t,usize,isize,pointer', ptr);
   return t;
@@ -56,7 +63,10 @@ function parse(text: string, model: Model): Member[] {
     body = body.slice(open + 1, close);
   }
   check(!/[{}]/.test(body), 'Nested structs and unions are not supported.', 'fields');
-  const decls = body.split(/[;\n]/).map((d) => d.trim()).filter(Boolean);
+  const decls = body
+    .split(/[;\n]/)
+    .map((d) => d.trim())
+    .filter(Boolean);
   check(decls.length > 0, 'Enter at least one field, such as int count;', 'fields');
   check(decls.length <= 60, 'Keep the struct to 60 fields or fewer.', 'fields');
   return decls.map((d) => {
@@ -65,12 +75,19 @@ function parse(text: string, model: Model): Member[] {
     check(!d.includes(','), `Declare one field per statement: “${shown}”.`, 'fields');
     check(d.length <= 120, `This declaration is too long: “${shown}”.`, 'fields');
     const m = /^([A-Za-z_][\w\s*]*?)([\s*]+)([A-Za-z_]\w*)\s*((?:\[\s*\d{1,7}\s*\]\s*)*)$/.exec(d);
-    if (!m) refuse(`Could not read “${shown}”. Write fields like int count; or char name[16];`, 'fields');
-    const words = m[1].split(/[\s*]+/).filter((w) => w && !['const', 'volatile', 'struct', 'enum', 'restrict', 'mut'].includes(w));
+    if (!m)
+      refuse(`Could not read “${shown}”. Write fields like int count; or char name[16];`, 'fields');
+    const words = m[1]
+      .split(/[\s*]+/)
+      .filter((w) => w && !['const', 'volatile', 'struct', 'enum', 'restrict', 'mut'].includes(w));
     const pointer = (m[1] + m[2]).includes('*');
     const base = words.join(' ');
     const spec = pointer ? table.pointer : Object.hasOwn(table, base) ? table[base] : null;
-    if (!spec) refuse(`Unknown type “${base.slice(0, 40)}”. Use a standard C integer, float, double, bool, or pointer.`, 'fields');
+    if (!spec)
+      refuse(
+        `Unknown type “${base.slice(0, 40)}”. Use a standard C integer, float, double, bool, or pointer.`,
+        'fields',
+      );
     let count = 1;
     const dims = m[4].match(/\d+/g) ?? [];
     for (const n of dims) {
@@ -120,13 +137,16 @@ export default defineFormula({
     'abi',
     'what is the size of this struct',
   ],
-  equation: 'offset = round up(end of previous field, alignment)\nsize = round up(end of last field, largest alignment)',
+  equation:
+    'offset = round up(end of previous field, alignment)\nsize = round up(end of last field, largest alignment)',
   sources: [
     {
       title: 'Eric S. Raymond, The Lost Art of Structure Packing',
-      url: 'https://www.catb.org/esr/structure-packing/',
     },
-    { title: 'System V Application Binary Interface, AMD64 Architecture Processor Supplement', url: 'https://gitlab.com/x86-psABIs/x86-64-ABI' },
+    {
+      title: 'System V Application Binary Interface, AMD64 Architecture Processor Supplement',
+      url: 'https://gitlab.com/x86-psABIs/x86-64-ABI',
+    },
   ],
   inputs: {
     fields: f.text({
@@ -204,7 +224,8 @@ export default defineFormula({
     {
       title: 'Record with wasted padding',
       inputs: {
-        fields: 'struct record {\n  char tag;\n  int32_t id;\n  char flag;\n  double value;\n  int16_t code;\n};',
+        fields:
+          'struct record {\n  char tag;\n  int32_t id;\n  char flag;\n  double value;\n  int16_t code;\n};',
       },
       outputs: {
         size: 32,
@@ -214,13 +235,22 @@ export default defineFormula({
         tail: 6,
         best: 16,
         order: 'value, id, code, tag, flag',
-        layout: [{ offset: 0 }, { offset: 4, padding: 3 }, { offset: 8 }, { offset: 16, padding: 7 }, { offset: 24 }],
+        layout: [
+          { offset: 0 },
+          { offset: 4, padding: 3 },
+          { offset: 8 },
+          { offset: 16, padding: 7 },
+          { offset: 24 },
+        ],
       },
     },
     {
       title: 'Arrays and a pointer',
       inputs: { fields: 'char name[10];\nvoid *next;\nbool on;\nuint16_t vals[3];' },
-      outputs: { size: 32, layout: [{ offset: 0 }, { offset: 16 }, { offset: 24 }, { offset: 26 }] },
+      outputs: {
+        size: 32,
+        layout: [{ offset: 0 }, { offset: 16 }, { offset: 24 }, { offset: 26 }],
+      },
     },
     {
       title: 'Fully packed',

@@ -5,10 +5,23 @@ export default defineFormula({
   summary: 'Merges several ranked lists into one using reciprocal rank fusion or a Borda count.',
   about:
     'Rank fusion combines results from systems whose scores aren’t comparable, such as keyword and vector search. Reciprocal rank fusion gives each item 1 ÷ (k + rank) from every list it appears in. The usual k of 60 keeps any single top hit from dominating; smaller values favor top positions. A Borda count instead awards points by how many items in the list rank below. Items missing from a list get nothing from it, repeats within a list count once, and ties go to the item with the better single rank.',
-  tags: ['reciprocal rank fusion', 'rrf', 'hybrid search', 'rank aggregation', 'borda count', 'ensemble ranking', 'rag', 'how to combine search results'],
+  tags: [
+    'reciprocal rank fusion',
+    'rrf',
+    'hybrid search',
+    'rank aggregation',
+    'borda count',
+    'ensemble ranking',
+    'rag',
+    'how to combine search results',
+  ],
   equation: 'RRF(d) = Σ wᵢ ÷ (k + rankᵢ(d))\nBorda(d) = Σ wᵢ × (lengthᵢ − rankᵢ(d) + 1)',
   sources: [
-    { title: 'Cormack, Clarke, and Büttcher, Reciprocal rank fusion outperforms Condorcet and individual rank learning methods (2009)', url: 'https://doi.org/10.1145/1571941.1572114' },
+    {
+      title:
+        'Cormack, Clarke, and Büttcher, Reciprocal rank fusion outperforms Condorcet and individual rank learning methods (2009)',
+      url: 'https://doi.org/10.1145/1571941.1572114',
+    },
   ],
   inputs: {
     lists: f.text({
@@ -59,8 +72,15 @@ export default defineFormula({
       .filter((l) => l.length);
     check(parsed.length > 0, 'Enter at least one ranked list.', 'lists');
     check(parsed.length <= 50, 'Use at most 50 lists.', 'lists');
-    check(!weights.length || weights.length === parsed.length, `Give ${parsed.length} weights or none.`, 'weights');
-    const all = new Map<string, { item: string; score: number; n: number; best: number; at: string[] }>();
+    check(
+      !weights.length || weights.length === parsed.length,
+      `Give ${parsed.length} weights or none.`,
+      'weights',
+    );
+    const all = new Map<
+      string,
+      { item: string; score: number; n: number; best: number; at: string[] }
+    >();
     parsed.forEach((l, j) => {
       const w = weights.length ? weights[j] : 1;
       l.forEach((item, r) => {
@@ -93,5 +113,56 @@ export default defineFormula({
       })),
     };
   },
-  examples: [{"title": "Hybrid search over three retrievers", "inputs": {"lists": "doc3, doc1, doc7, doc2\ndoc1, doc5, doc3, doc9\ndoc3, doc5, doc1"}, "outputs": {"winner": "doc3", "items": 6, "fused": [{"item": "doc3", "score": 0.04865990112}, {"item": "doc1", "score": 0.04839549075}, {"item": "doc5", "score": 0.03225806452}, {"item": "doc7", "score": 0.01587301587}, {"item": "doc2", "score": 0.015625}, {"item": "doc9", "score": 0.015625}]}}, {"title": "Weighted lists with k = 10", "inputs": {"lists": "doc3, doc1, doc7, doc2\ndoc1, doc5, doc3, doc9\ndoc3, doc5, doc1", "k": 10, "weights": [2, 1, 0.5]}, "outputs": {"winner": "doc3", "items": 6, "fused": [{"item": "doc3", "score": 0.3041958042}, {"item": "doc1", "score": 0.296037296}, {"item": "doc7", "score": 0.1538461538}, {"item": "doc2", "score": 0.1428571429}, {"item": "doc5", "score": 0.125}, {"item": "doc9", "score": 0.07142857143}]}}, {"title": "Borda count", "inputs": {"lists": "a, b, c\nb, c, a\nc, b, d", "method": "borda"}, "outputs": {"winner": "b", "items": 4, "fused": [{"item": "b", "score": 7}, {"item": "c", "score": 6}, {"item": "a", "score": 4}, {"item": "d", "score": 1}]}}],
+  examples: [
+    {
+      title: 'Hybrid search over three retrievers',
+      inputs: { lists: 'doc3, doc1, doc7, doc2\ndoc1, doc5, doc3, doc9\ndoc3, doc5, doc1' },
+      outputs: {
+        winner: 'doc3',
+        items: 6,
+        fused: [
+          { item: 'doc3', score: 0.04865990112 },
+          { item: 'doc1', score: 0.04839549075 },
+          { item: 'doc5', score: 0.03225806452 },
+          { item: 'doc7', score: 0.01587301587 },
+          { item: 'doc2', score: 0.015625 },
+          { item: 'doc9', score: 0.015625 },
+        ],
+      },
+    },
+    {
+      title: 'Weighted lists with k = 10',
+      inputs: {
+        lists: 'doc3, doc1, doc7, doc2\ndoc1, doc5, doc3, doc9\ndoc3, doc5, doc1',
+        k: 10,
+        weights: [2, 1, 0.5],
+      },
+      outputs: {
+        winner: 'doc3',
+        items: 6,
+        fused: [
+          { item: 'doc3', score: 0.3041958042 },
+          { item: 'doc1', score: 0.296037296 },
+          { item: 'doc7', score: 0.1538461538 },
+          { item: 'doc2', score: 0.1428571429 },
+          { item: 'doc5', score: 0.125 },
+          { item: 'doc9', score: 0.07142857143 },
+        ],
+      },
+    },
+    {
+      title: 'Borda count',
+      inputs: { lists: 'a, b, c\nb, c, a\nc, b, d', method: 'borda' },
+      outputs: {
+        winner: 'b',
+        items: 4,
+        fused: [
+          { item: 'b', score: 7 },
+          { item: 'c', score: 6 },
+          { item: 'a', score: 4 },
+          { item: 'd', score: 1 },
+        ],
+      },
+    },
+  ],
 });

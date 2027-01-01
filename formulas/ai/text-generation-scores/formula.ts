@@ -28,7 +28,7 @@ const split = (s: string) => s.split(/\s+/).filter((t) => t);
 const bleuTokens = (s: string) =>
   split(
     ` ${s} `
-      .replace(/([{-~[-` -&(-+\:-@/])/g, ' $1 ')
+      .replace(/([{-~[-` -&(-+:-@/])/g, ' $1 ')
       .replace(/([^0-9])([.,])/g, '$1 $2 ')
       .replace(/([.,])([^0-9])/g, ' $1 $2')
       .replace(/([0-9])(-)/g, '$1 $2 '),
@@ -72,14 +72,36 @@ export default defineFormula({
   summary: 'Scores generated text against reference texts with BLEU, ROUGE, or chrF.',
   about:
     'These metrics measure surface overlap between a candidate and one or more references, so a good paraphrase can score low. BLEU, built for translation, combines clipped n-gram precisions with a penalty for short output. Smoothing and the effective order follow the usual sentence-level settings; corpus BLEU pools counts over many sentences and will differ. ROUGE, built for summaries, reports F1 for unigrams, bigrams, and the longest common subsequence, without stemming. chrF compares character n-grams and copes better with inflected languages. With several references, BLEU pools them and the others take the best match.',
-  tags: ['bleu', 'rouge', 'chrf', 'rouge-l', 'machine translation', 'summarization', 'nlg evaluation', 'how to calculate bleu score'],
+  tags: [
+    'bleu',
+    'rouge',
+    'chrf',
+    'rouge-l',
+    'machine translation',
+    'summarization',
+    'nlg evaluation',
+    'how to calculate bleu score',
+  ],
   equation:
     'BLEU = BP · exp(mean of ln pₙ), BP = min(1, exp(1 − r ÷ c))\nROUGE F1 = 2PR ÷ (P + R)\nchrF = (1 + β²)PR ÷ (β²P + R) over averaged character n-gram P and R',
   sources: [
-    { title: 'Papineni et al., BLEU: a Method for Automatic Evaluation of Machine Translation (2002)', url: 'https://aclanthology.org/P02-1040/' },
-    { title: 'Lin, ROUGE: A Package for Automatic Evaluation of Summaries (2004)', url: 'https://aclanthology.org/W04-1013/' },
-    { title: 'Popović, chrF: character n-gram F-score for automatic MT evaluation (2015)', url: 'https://aclanthology.org/W15-3049/' },
-    { title: 'Post, A Call for Clarity in Reporting BLEU Scores (2018)', url: 'https://aclanthology.org/W18-6319/' },
+    {
+      title:
+        'Papineni et al., BLEU: a Method for Automatic Evaluation of Machine Translation (2002)',
+      url: 'https://aclanthology.org/P02-1040/',
+    },
+    {
+      title: 'Lin, ROUGE: A Package for Automatic Evaluation of Summaries (2004)',
+      url: 'https://aclanthology.org/W04-1013/',
+    },
+    {
+      title: 'Popović, chrF: character n-gram F-score for automatic MT evaluation (2015)',
+      url: 'https://aclanthology.org/W15-3049/',
+    },
+    {
+      title: 'Post, A Call for Clarity in Reporting BLEU Scores (2018)',
+      url: 'https://aclanthology.org/W18-6319/',
+    },
   ],
   inputs: {
     metric: f.choice({
@@ -94,16 +116,38 @@ export default defineFormula({
       maxLength: 4000,
       help: 'One reference per line, up to five.',
     }),
-    order: f.integer({ label: 'Longest n-gram', min: 1, max: 6, default: 4, when: { metric: 'bleu' } }),
+    order: f.integer({
+      label: 'Longest n-gram',
+      min: 1,
+      max: 6,
+      default: 4,
+      when: { metric: 'bleu' },
+    }),
     smooth: f.boolean({
       label: 'Smooth zero counts',
       default: true,
       when: { metric: 'bleu' },
       help: 'Gives partial credit when a longer n-gram has no match.',
     }),
-    beta: f.number({ label: 'Beta', min: 0.1, max: 10, default: 2, when: { metric: 'chrf' }, help: 'Above 1 favors recall.' }),
-    plus: f.boolean({ label: 'Add word n-grams (chrF++)', default: false, when: { metric: 'chrf' } }),
-    lower: f.boolean({ label: 'Ignore case', default: false, advanced: true, when: { metric: ['bleu', 'chrf'] } }),
+    beta: f.number({
+      label: 'Beta',
+      min: 0.1,
+      max: 10,
+      default: 2,
+      when: { metric: 'chrf' },
+      help: 'Above 1 favors recall.',
+    }),
+    plus: f.boolean({
+      label: 'Add word n-grams (chrF++)',
+      default: false,
+      when: { metric: 'chrf' },
+    }),
+    lower: f.boolean({
+      label: 'Ignore case',
+      default: false,
+      advanced: true,
+      when: { metric: ['bleu', 'chrf'] },
+    }),
   },
   outputs: {
     bleu: f.optional(f.number({ label: 'BLEU (0–100)', decimals: 2 })),
@@ -137,9 +181,12 @@ export default defineFormula({
   },
   headline: { metric: { bleu: 'bleu', rouge: 'rougeL', chrf: 'chrf' } },
   compute: (i) => {
-    const fold = (s: string) => (i.lower ? s.toLowerCase() : s).replace(/\u0001/g, ' ');
+    const fold = (s: string) => (i.lower ? s.toLowerCase() : s).replaceAll('\u0001', ' ');
     const cand = fold(i.candidate.trim());
-    const refs = i.references.split('\n').map((s) => fold(s.trim())).filter((s) => s);
+    const refs = i.references
+      .split('\n')
+      .map((s) => fold(s.trim()))
+      .filter((s) => s);
     check(cand, 'Enter the candidate text.', 'candidate');
     check(refs.length, 'Enter at least one reference.', 'references');
     check(refs.length <= 5, 'Use at most five references.', 'references');
@@ -197,14 +244,27 @@ export default defineFormula({
       const h = rougeTokens(cand);
       check(h.length, 'The candidate has no words.', 'candidate');
       const rs = refs.map(rougeTokens);
-      check(rs.every((r) => r.length), 'Every reference needs at least one word.', 'references');
+      check(
+        rs.every((r) => r.length),
+        'Every reference needs at least one word.',
+        'references',
+      );
       const work = rs.reduce((s, r) => s + r.length * h.length, 0);
-      check(work <= 150000, 'These texts are too long for ROUGE-L. Shorten them or use fewer references.', 'references');
-      const best = (fn: (r: string[]) => PRF) =>
-        rs.map(fn).reduce((a, b) => (b.f > a.f ? b : a));
+      check(
+        work <= 150000,
+        'These texts are too long for ROUGE-L. Shorten them or use fewer references.',
+        'references',
+      );
+      const best = (fn: (r: string[]) => PRF) => rs.map(fn).reduce((a, b) => (b.f > a.f ? b : a));
       const ng = (n: number) => {
         const hg = grams(h, n);
-        return best((r) => prf(overlap(hg, grams(r, n)), Math.max(0, h.length - n + 1), Math.max(0, r.length - n + 1)));
+        return best((r) =>
+          prf(
+            overlap(hg, grams(r, n)),
+            Math.max(0, h.length - n + 1),
+            Math.max(0, r.length - n + 1),
+          ),
+        );
       };
       const all: [string, PRF][] = [
         ['ROUGE-1', ng(1)],
@@ -219,10 +279,12 @@ export default defineFormula({
       const prep = (s: string) => {
         const cs = Array.from(s.replace(/\s+/g, ''));
         const list: { n: string; g: Counts; t: number }[] = [];
-        for (let n = 1; n <= 6; n++) list.push({ n: `${n} char`, g: grams(cs, n), t: Math.max(0, cs.length - n + 1) });
+        for (let n = 1; n <= 6; n++)
+          list.push({ n: `${n} char`, g: grams(cs, n), t: Math.max(0, cs.length - n + 1) });
         if (i.plus) {
           const ws = chrfWords(s);
-          for (let n = 1; n <= 2; n++) list.push({ n: `${n} word`, g: grams(ws, n), t: Math.max(0, ws.length - n + 1) });
+          for (let n = 1; n <= 2; n++)
+            list.push({ n: `${n} word`, g: grams(ws, n), t: Math.max(0, ws.length - n + 1) });
         }
         return list;
       };
@@ -231,7 +293,9 @@ export default defineFormula({
       let top = -1;
       for (const ref of refs) {
         const r = prep(ref);
-        let p = 0, q = 0, used = 0;
+        let p = 0,
+          q = 0,
+          used = 0;
         const rows = h.map((x, j) => {
           const m = overlap(x.g, r[j].g);
           if (x.t && r[j].t) {
@@ -257,5 +321,72 @@ export default defineFormula({
     }
     return out;
   },
-  examples: [{"title": "BLEU for a translation", "inputs": {"candidate": "The committee approved the new budget on Tuesday, after a long debate.", "references": "On Tuesday the committee approved the new budget after a lengthy debate."}, "outputs": {"bleu": 34.98761149, "brevity": 1, "candLength": 14, "refLength": 13}}, {"title": "BLEU with two references, no smoothing", "inputs": {"candidate": "The committee approved the new budget on Tuesday, after a long debate.", "references": "On Tuesday the committee approved the new budget after a lengthy debate.\nAfter a long debate, the committee passed the new budget on Tuesday.", "smooth": false, "order": 3}, "outputs": {"bleu": 70.9491706, "brevity": 1, "candLength": 14, "refLength": 14}}, {"title": "Shortened candidate", "inputs": {"candidate": "the cat sat on the mat", "references": "the cat is sitting on the mat by the door"}, "outputs": {"bleu": 19.50563243, "brevity": 0.513417119, "candLength": 6, "refLength": 10}}, {"title": "ROUGE for a headline", "inputs": {"metric": "rouge", "candidate": "police killed the gunman", "references": "police kill the gunman"}, "outputs": {"rouge1": 0.75, "rouge2": 0.3333333333, "rougeL": 0.75}}, {"title": "ROUGE with two references", "inputs": {"metric": "rouge", "candidate": "The committee approved the new budget on Tuesday, after a long debate.", "references": "On Tuesday the committee approved the new budget after a lengthy debate.\nAfter a long debate, the committee passed the new budget on Tuesday."}, "outputs": {"rouge1": 0.9166666667, "rouge2": 0.7272727273, "rougeL": 0.75}}, {"title": "chrF", "inputs": {"metric": "chrf", "candidate": "The committee approved the new budget on Tuesday, after a long debate.", "references": "On Tuesday the committee approved the new budget after a lengthy debate.\nAfter a long debate, the committee passed the new budget on Tuesday."}, "outputs": {"chrf": 76.53591615}}, {"title": "chrF++", "inputs": {"metric": "chrf", "candidate": "Israeli officials are responsible for airport security", "references": "Israeli officials responsibility of airport safety", "plus": true}, "outputs": {"chrf": 55.87292921}}],
+  examples: [
+    {
+      title: 'BLEU for a translation',
+      inputs: {
+        candidate: 'The committee approved the new budget on Tuesday, after a long debate.',
+        references: 'On Tuesday the committee approved the new budget after a lengthy debate.',
+      },
+      outputs: { bleu: 34.98761149, brevity: 1, candLength: 14, refLength: 13 },
+    },
+    {
+      title: 'BLEU with two references, no smoothing',
+      inputs: {
+        candidate: 'The committee approved the new budget on Tuesday, after a long debate.',
+        references:
+          'On Tuesday the committee approved the new budget after a lengthy debate.\nAfter a long debate, the committee passed the new budget on Tuesday.',
+        smooth: false,
+        order: 3,
+      },
+      outputs: { bleu: 70.9491706, brevity: 1, candLength: 14, refLength: 14 },
+    },
+    {
+      title: 'Shortened candidate',
+      inputs: {
+        candidate: 'the cat sat on the mat',
+        references: 'the cat is sitting on the mat by the door',
+      },
+      outputs: { bleu: 19.50563243, brevity: 0.513417119, candLength: 6, refLength: 10 },
+    },
+    {
+      title: 'ROUGE for a headline',
+      inputs: {
+        metric: 'rouge',
+        candidate: 'police killed the gunman',
+        references: 'police kill the gunman',
+      },
+      outputs: { rouge1: 0.75, rouge2: 0.3333333333, rougeL: 0.75 },
+    },
+    {
+      title: 'ROUGE with two references',
+      inputs: {
+        metric: 'rouge',
+        candidate: 'The committee approved the new budget on Tuesday, after a long debate.',
+        references:
+          'On Tuesday the committee approved the new budget after a lengthy debate.\nAfter a long debate, the committee passed the new budget on Tuesday.',
+      },
+      outputs: { rouge1: 0.9166666667, rouge2: 0.7272727273, rougeL: 0.75 },
+    },
+    {
+      title: 'chrF',
+      inputs: {
+        metric: 'chrf',
+        candidate: 'The committee approved the new budget on Tuesday, after a long debate.',
+        references:
+          'On Tuesday the committee approved the new budget after a lengthy debate.\nAfter a long debate, the committee passed the new budget on Tuesday.',
+      },
+      outputs: { chrf: 76.53591615 },
+    },
+    {
+      title: 'chrF++',
+      inputs: {
+        metric: 'chrf',
+        candidate: 'Israeli officials are responsible for airport security',
+        references: 'Israeli officials responsibility of airport safety',
+        plus: true,
+      },
+      outputs: { chrf: 55.87292921 },
+    },
+  ],
 });

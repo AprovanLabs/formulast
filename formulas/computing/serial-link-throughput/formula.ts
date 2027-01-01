@@ -3,7 +3,8 @@ import { spanText, up } from '../_shared/systems';
 
 export default defineFormula({
   title: 'Serial link throughput',
-  summary: 'Works out the usable data rate and transfer time of a UART or other framed serial link.',
+  summary:
+    'Works out the usable data rate and transfer time of a UART or other framed serial link.',
   about:
     'A UART wraps every character in a start bit, an optional parity bit, and one or more stop bits, so the common 8N1 setting spends 10 bit times on 8 data bits. At 115,200 baud that is 11,520 bytes per second. For synchronous links such as SPI or CAN, choose a framed link and give the share of bits left after line coding. Packet headers, gaps between packets, and protocol acknowledgments can be added on top. One symbol is taken as one bit.',
   tags: [
@@ -97,10 +98,21 @@ export default defineFormula({
     packets: f.optional(f.integer({ label: 'Packets' })),
   },
   compute: (i) => {
-    check(i.packet !== null || (i.header === 0 && i.gap === 0), 'Give a payload per packet to count packet overhead.', 'packet');
+    check(
+      i.packet !== null || (i.header === 0 && i.gap === 0),
+      'Give a payload per packet to count packet overhead.',
+      'packet',
+    );
     const uart = i.kind === 'uart';
     const stop = { one: 1, oneHalf: 1.5, two: 2 }[i.stopBits];
-    const code = { none: 1, b8b10: 8 / 10, b4b5: 4 / 5, b64b66: 64 / 66, b128b130: 128 / 130, manchester: 0.5 }[i.coding];
+    const code = {
+      none: 1,
+      b8b10: 8 / 10,
+      b4b5: 4 / 5,
+      b64b66: 64 / 66,
+      b128b130: 128 / 130,
+      manchester: 0.5,
+    }[i.coding];
     const bits = uart ? 1 + i.dataBits + (i.parity ? 1 : 0) + stop : 8 / code;
     const useful = uart ? i.dataBits : 8;
     const perChar = bits / i.rate;

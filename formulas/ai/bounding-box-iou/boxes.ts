@@ -19,7 +19,18 @@ export const cross = (p: Box, q: Box): Box => [
 export function compare(p: Box, q: Box) {
   const inter = area(cross(p, q));
   const union = area(p) + area(q) - inter;
-  const hull = area([Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])]);
+  const hull = area([
+    Math.min(p[0], q[0]),
+    Math.min(p[1], q[1]),
+    Math.max(p[2], q[2]),
+    Math.max(p[3], q[3]),
+  ]);
   const iou = inter / union;
-  return { inter, union, iou, giou: iou - (hull - union) / hull, dice: (2 * inter) / (union + inter) };
+  return {
+    inter,
+    union,
+    iou,
+    giou: iou - (hull - union) / hull,
+    dice: (2 * inter) / (union + inter),
+  };
 }

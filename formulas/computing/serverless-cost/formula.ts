@@ -3,7 +3,8 @@ import { up } from '../_shared/systems';
 
 export default defineFormula({
   title: 'Serverless cost',
-  summary: 'Estimates the monthly bill for serverless functions from requests, run time, and memory.',
+  summary:
+    'Estimates the monthly bill for serverless functions from requests, run time, and memory.',
   about:
     'Function platforms bill for each request and for compute measured in gigabyte-seconds: allocated memory times run time. The default prices and free allowance are AWS Lambda’s x86 list prices in US East (N. Virginia) as of January 2027. Replace them with the prices for your provider, region, and processor. One GB is 1,024 MB here, as in Lambda billing. The estimate uses a single flat price, so volume discounts, provisioned concurrency, extra disk, and network charges are left out unless you add them as fixed fees.',
   tags: [
@@ -74,7 +75,10 @@ export default defineFormula({
     monthly: f.money({ label: 'Monthly cost' }),
     computeCost: f.money({ label: 'Compute' }),
     requestCost: f.money({ label: 'Requests' }),
-    perMillion: f.money({ label: 'Cost per million requests', help: 'Before the free allowance and fixed fees.' }),
+    perMillion: f.money({
+      label: 'Cost per million requests',
+      help: 'Before the free allowance and fixed fees.',
+    }),
     yearly: f.money({ label: 'Yearly cost' }),
     gbSeconds: f.number({ label: 'Compute used', unit: 'GB-s', decimals: 0 }),
     billed: f.number({ label: 'Billed compute', unit: 'GB-s', decimals: 0 }),
@@ -106,7 +110,13 @@ export default defineFormula({
     {
       title: 'Mobile app backend (AWS example)',
       inputs: { requests: 3000000, duration: 120, memory: 1536 },
-      outputs: { gbSeconds: 540000, billed: 140000, computeCost: 2.33, requestCost: 0.4, monthly: 2.73 },
+      outputs: {
+        gbSeconds: 540000,
+        billed: 140000,
+        computeCost: 2.33,
+        requestCost: 0.4,
+        monthly: 2.73,
+      },
       tolerance: 0.005,
     },
     {

@@ -4,7 +4,8 @@ const YEAR = 8760;
 
 export default defineFormula({
   title: 'Storage durability',
-  summary: 'Estimates the yearly chance of losing data kept as replicas or as erasure-coded fragments.',
+  summary:
+    'Estimates the yearly chance of losing data kept as replicas or as erasure-coded fragments.',
   about:
     'Data survives until more copies or fragments fail than the scheme can spare before repair finishes. This uses a continuous-time Markov chain for one group: each surviving device fails independently at a constant rate, and a repair restores the whole group after an exponentially distributed time. The annual failure rate is the share of devices that fail in a year. Real losses are usually dominated by correlated failures, software bugs, and operator error, which the model leaves out, so treat the result as a way to compare schemes.',
   tags: [
@@ -22,7 +23,8 @@ export default defineFormula({
     'λ = −ln(1 − AFR) ÷ 8760 h, μ = 1 ÷ repair time\nWith i of n devices down: fail at (n − i)λ, repair all at μ\nloss per year = 1 − e^(−8760 ÷ MTTDL)\nnines = −log₁₀(loss per year)',
   sources: [
     {
-      title: 'Greenan, Plank, and Wylie, Mean Time to Meaningless: MTTDL, Markov Models, and Storage System Reliability (HotStorage 2010)',
+      title:
+        'Greenan, Plank, and Wylie, Mean Time to Meaningless: MTTDL, Markov Models, and Storage System Reliability (HotStorage 2010)',
       url: 'https://www.usenix.org/legacy/event/hotstorage10/tech/full_papers/Greenan.pdf',
     },
   ],
@@ -33,7 +35,13 @@ export default defineFormula({
       default: 'replicas',
       options: { replicas: 'Full replicas', erasure: 'Erasure coding' },
     }),
-    copies: f.integer({ label: 'Copies', min: 1, max: 10, default: 3, when: { scheme: 'replicas' } }),
+    copies: f.integer({
+      label: 'Copies',
+      min: 1,
+      max: 10,
+      default: 3,
+      when: { scheme: 'replicas' },
+    }),
     data: f.integer({
       label: 'Data fragments (k)',
       min: 1,
@@ -48,7 +56,13 @@ export default defineFormula({
       default: 3,
       when: { scheme: 'erasure' },
     }),
-    afr: f.percent({ label: 'Annual failure rate per device', min: 0.01, max: 90, step: 0.5, default: 2 }),
+    afr: f.percent({
+      label: 'Annual failure rate per device',
+      min: 0.01,
+      max: 90,
+      step: 0.5,
+      default: 2,
+    }),
     repair: f.number({ label: 'Mean repair time', unit: 'h', min: 0.1, max: 8760, default: 24 }),
     groups: f.integer({
       label: 'Independent groups',
@@ -89,7 +103,11 @@ export default defineFormula({
     const hours = (1 / (n * lambda) + a) / reach;
     const yearly = YEAR / hours;
     const p = -Math.expm1(-yearly);
-    check(p > 1e-100, 'The modeled chance of loss is below 10⁻¹⁰⁰, far beyond what this model can meaningfully say.', 'parity');
+    check(
+      p > 1e-100,
+      'The modeled chance of loss is below 10⁻¹⁰⁰, far beyond what this model can meaningfully say.',
+      'parity',
+    );
     return {
       loss: p * 100,
       nines: -Math.log10(p),
@@ -104,7 +122,13 @@ export default defineFormula({
     {
       title: 'Three replicas',
       inputs: { copies: 3, afr: 2, repair: 24 },
-      outputs: { loss: 3.712359356e-8, nines: 9.43034999, mttdl: 2693704741.42, tolerated: 2, overhead: 3 },
+      outputs: {
+        loss: 3.712359356e-8,
+        nines: 9.43034999,
+        mttdl: 2693704741.42,
+        tolerated: 2,
+        overhead: 3,
+      },
     },
     {
       title: 'Reed-Solomon 6+3',

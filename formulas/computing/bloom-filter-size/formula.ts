@@ -5,7 +5,8 @@ const rate = (n: number, m: number, k: number) => (-Math.expm1((-k * n) / m)) **
 
 export default defineFormula({
   title: 'Bloom filter size',
-  summary: 'Sizes a Bloom filter for a target false positive rate, or rates a filter of a given size.',
+  summary:
+    'Sizes a Bloom filter for a target false positive rate, or rates a filter of a given size.',
   about:
     'A Bloom filter answers “definitely not in the set” or “probably in the set” with a few bits per item. Each item sets k bits chosen by k hash functions. Size a new filter from the number of items and the false positive rate you can accept, or check how an existing filter behaves as it fills. Rounding k to a whole number can leave the actual rate slightly above the target. The formulas assume independent, uniform hashes and no deletions.',
   tags: [
@@ -17,8 +18,7 @@ export default defineFormula({
     'system design',
     'how big should a bloom filter be',
   ],
-  equation:
-    'm = −n ln p ÷ (ln 2)²\nk = (m ÷ n) ln 2\np = (1 − e^(−kn/m))^k',
+  equation: 'm = −n ln p ÷ (ln 2)²\nk = (m ÷ n) ln 2\np = (1 − e^(−kn/m))^k',
   sources: [
     {
       title: 'Broder and Mitzenmacher, Network Applications of Bloom Filters: A Survey (2004)',
@@ -82,7 +82,7 @@ export default defineFormula({
       k = givenHashes ?? Math.min(64, Math.max(1, Math.round((m / items) * Math.LN2)));
     }
     const best = Math.max(1, Math.round((m / items) * Math.LN2));
-    const capacity = Math.floor(((-m / k) * Math.log1p(-(limit ** (1 / k)))) * (1 + 1e-12));
+    const capacity = Math.floor((-m / k) * Math.log1p(-(limit ** (1 / k))) * (1 + 1e-12));
     return {
       size: byteText(Math.ceil(m / 8), true),
       actual: rate(items, m, k) * 100,

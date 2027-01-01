@@ -36,7 +36,8 @@ function cvt(w: number, h: number, hz: number, v2: boolean) {
 
 export default defineFormula({
   title: 'Display bandwidth',
-  summary: 'Works out the data rate a display mode needs and which HDMI and DisplayPort links carry it.',
+  summary:
+    'Works out the data rate a display mode needs and which HDMI and DisplayPort links carry it.',
   about:
     'The data rate of a video signal is its pixel clock times the bits sent per pixel. The pixel clock includes blanking intervals around each frame, estimated here with the VESA reduced blanking formulas that most monitors follow. Televisions often use wider CEA-861 timings, so enter a known pixel clock when you have one. Link capacities are the usable rates after line coding. Error correction and packet overhead take a few percent more on newer links, so a mode right at the limit may not work. HDMI 1.4 and 2.0 send 4:2:2 video at the 8-bit 4:4:4 rate.',
   tags: [
@@ -57,7 +58,10 @@ export default defineFormula({
       title: 'VESA Coordinated Video Timings (CVT) Standard, version 1.2',
       url: 'https://vesa.org/vesa-standards/',
     },
-    { title: 'Tom Verbeure, Video Timings Calculator', url: 'https://tomverbeure.github.io/video_timings_calculator' },
+    {
+      title: 'Tom Verbeure, Video Timings Calculator',
+      url: 'https://tomverbeure.github.io/video_timings_calculator',
+    },
   ],
   inputs: {
     width: f.integer({ label: 'Width', unit: 'px', min: 320, max: 16384 }),
@@ -66,7 +70,12 @@ export default defineFormula({
     depth: f.choice({
       label: 'Color depth',
       default: 'b8',
-      options: { b6: '6 bits per channel', b8: '8 bits per channel', b10: '10 bits per channel', b12: '12 bits per channel' },
+      options: {
+        b6: '6 bits per channel',
+        b8: '8 bits per channel',
+        b10: '10 bits per channel',
+        b12: '12 bits per channel',
+      },
     }),
     chroma: f.choice({
       label: 'Color format',
@@ -84,7 +93,13 @@ export default defineFormula({
       },
     }),
     knownClock: f.optional(
-      f.number({ label: 'Pixel clock', unit: 'MHz', min: 1, max: 100000, when: { timing: 'custom' } }),
+      f.number({
+        label: 'Pixel clock',
+        unit: 'MHz',
+        min: 1,
+        max: 100000,
+        when: { timing: 'custom' },
+      }),
     ),
     dsc: f.optional(
       f.number({
@@ -132,14 +147,21 @@ export default defineFormula({
       const need = n < 2 && i.chroma === 'c422' && i.dsc === null ? (clock * 24) / 1000 : rate;
       return { link, capacity, use: (need / capacity) * 100, fits: need <= capacity + 1e-9 };
     });
-    const first = (p: string) => links.find((l) => l.link.startsWith(p) && l.fits)?.link ?? 'None without compression';
+    const first = (p: string) =>
+      links.find((l) => l.link.startsWith(p) && l.fits)?.link ?? 'None without compression';
     return { rate, clock, bpp, totals, hdmi: first('HDMI'), dp: first('DisplayPort'), links };
   },
   examples: [
     {
       title: '1440p at 144 Hz',
       inputs: { width: 2560, height: 1440, refresh: 144 },
-      outputs: { clock: 586.586, rate: 14.078064, totals: '2640 × 1543', hdmi: 'HDMI 2.0', dp: 'DisplayPort 1.2 (HBR2)' },
+      outputs: {
+        clock: 586.586,
+        rate: 14.078064,
+        totals: '2640 × 1543',
+        hdmi: 'HDMI 2.0',
+        dp: 'DisplayPort 1.2 (HBR2)',
+      },
     },
     {
       title: '4K at 60 Hz, reduced blanking v1',

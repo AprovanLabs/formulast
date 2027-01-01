@@ -15,9 +15,9 @@ export default function View({ inputs, outputs, spec }: ViewProps) {
   const y0 = Math.min(...all.map((b) => b[1]));
   const w = Math.max(...all.map((b) => b[2])) - x0;
   const h = Math.max(...all.map((b) => b[3])) - y0;
-  const W = 480;
+  const W = 560;
   const pad = 24;
-  const s = Math.min((W - 2 * pad) / w, 320 / h);
+  const s = Math.min((W - 2 * pad) / w, 260 / h);
   const H = Math.max(120, h * s + 2 * pad);
   const ox = (W - w * s) / 2;
   const oy = (H - h * s) / 2;
@@ -30,7 +30,7 @@ export default function View({ inputs, outputs, spec }: ViewProps) {
   const single = T.length === 1 && P.length === 1;
   const lead = outputs.lead as string;
   // A table first keeps the standard results from adding a second headline.
-  const rest = { matches: spec.outputs.matches, ...spec.outputs };
+  const rest: typeof spec.outputs = { matches: spec.outputs.matches, ...spec.outputs };
   delete rest[lead];
   delete rest.lead;
   const swatch = (color: string, dash?: string) => (
@@ -49,13 +49,21 @@ export default function View({ inputs, outputs, spec }: ViewProps) {
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-label="Ground-truth and predicted boxes drawn to scale"
-          style={{ width: '100%', display: 'block', border: '1px solid var(--line, #e4e4e7)' }}
+          style={{
+            width: '100%',
+            maxWidth: 640,
+            display: 'block',
+            boxSizing: 'border-box',
+            border: '1px solid var(--line, #e4e4e7)',
+          }}
         >
           {P.map((p, j) => {
             const t = single ? 0 : matches[j].target === null ? -1 : matches[j].target! - 1;
             if (t < 0) return null;
             const c = cross(p, T[t]);
-            return area(c) > 0 ? <rect key={j} {...rect(c)} fill={ACCENT} fillOpacity={0.18} /> : null;
+            return area(c) > 0 ? (
+              <rect key={j} {...rect(c)} fill={ACCENT} fillOpacity={0.18} />
+            ) : null;
           })}
           {T.map((b, j) => {
             const r = rect(b);
@@ -63,7 +71,7 @@ export default function View({ inputs, outputs, spec }: ViewProps) {
               <g key={j}>
                 <rect {...r} fill="none" stroke={INK} strokeWidth={1.5} />
                 {!single && (
-                  <text x={r.x} y={r.y - 5} fontSize={12} fill={INK}>
+                  <text x={r.x} y={r.y - 5} fontSize={13} fill={INK}>
                     T{j + 1}
                   </text>
                 )}
@@ -77,7 +85,13 @@ export default function View({ inputs, outputs, spec }: ViewProps) {
               <g key={j}>
                 <rect {...r} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="6 4" />
                 {!single && (
-                  <text x={r.x + 4} y={r.y + r.height - 5} fontSize={12} fill={color}>
+                  <text
+                    x={r.x + r.width}
+                    y={r.y + r.height + 14}
+                    textAnchor="end"
+                    fontSize={13}
+                    fill={color}
+                  >
                     P{j + 1}
                   </text>
                 )}

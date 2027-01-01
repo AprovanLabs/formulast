@@ -7,15 +7,33 @@ export default defineFormula({
   summary: 'Ranks documents against a query with Okapi BM25 and shows what each term contributes.',
   about:
     'BM25 is the classic ranking function behind keyword search. Rare query terms weigh more, repeated terms give diminishing returns controlled by k1, and b sets how strongly long documents are penalized. The documents you enter form the whole collection, so scores from a handful of them differ from those of a large index. Text is lowercased and split into words without stemming or stop-word removal. The smoothed IDF used by Lucene never goes negative. The original Robertson IDF does for terms in more than half the documents. Lucene also drops the constant factor k1 + 1, which scales every score equally.',
-  tags: ['bm25', 'okapi bm25', 'tf-idf', 'keyword search', 'relevance score', 'information retrieval', 'lucene', 'how is bm25 calculated'],
+  tags: [
+    'bm25',
+    'okapi bm25',
+    'tf-idf',
+    'keyword search',
+    'relevance score',
+    'information retrieval',
+    'lucene',
+    'how is bm25 calculated',
+  ],
   equation:
     'score = Σ IDF(t) · f(t, d)(k1 + 1) ÷ (f(t, d) + k1(1 − b + b·|d| ÷ avgdl))\nIDF = ln(1 + (N − n + 0.5) ÷ (n + 0.5))\nRobertson IDF = ln((N − n + 0.5) ÷ (n + 0.5))',
   sources: [
-    { title: 'Robertson and Zaragoza, The Probabilistic Relevance Framework: BM25 and Beyond (2009)', url: 'https://doi.org/10.1561/1500000019' },
+    {
+      title:
+        'Robertson and Zaragoza, The Probabilistic Relevance Framework: BM25 and Beyond (2009)',
+      url: 'https://doi.org/10.1561/1500000019',
+    },
   ],
   inputs: {
     query: f.text({ label: 'Query', maxLength: 200 }),
-    docs: f.text({ label: 'Documents', multiline: true, maxLength: 10000, help: 'One document per line.' }),
+    docs: f.text({
+      label: 'Documents',
+      multiline: true,
+      maxLength: 10000,
+      help: 'One document per line.',
+    }),
     k1: f.number({ label: 'Term saturation k1', min: 0, max: 10, step: 0.1, default: 1.2 }),
     b: f.number({ label: 'Length normalization b', min: 0, max: 1, step: 0.05, default: 0.75 }),
     idf: f.choice({
@@ -96,9 +114,79 @@ export default defineFormula({
       bestDoc: top + 1,
       avgLength: avg,
       ranking,
-      terms: terms.map((term, j) => ({ term, df: df[j], weight: w[j], tf: tf[top][j], part: part(top, j) })),
+      terms: terms.map((term, j) => ({
+        term,
+        df: df[j],
+        weight: w[j],
+        tf: tf[top][j],
+        part: part(top, j),
+      })),
     };
   },
-  examples: [{"title": "Searching short sentences", "inputs": {"query": "quick fox", "docs": "The quick brown fox jumps over the lazy dog\nA quick brown dog outpaces a quick fox\nThe lazy cat sleeps all day in the sun\nFoxes and dogs are both canines\nNever jump over a sleeping dog in the garden\nBrown bears eat fish in the river"}, "outputs": {"best": 2.445346116, "bestDoc": 2, "avgLength": 8, "ranking": [{"doc": 2, "score": 2.445346116}, {"doc": 1, "score": 1.959059648}, {"doc": 3, "score": 0}, {"doc": 4, "score": 0}, {"doc": 5, "score": 0}, {"doc": 6, "score": 0}]}}, {"title": "Original IDF with k1 = 1.5", "inputs": {"query": "lazy dog", "docs": "The quick brown fox jumps over the lazy dog\nA quick brown dog outpaces a quick fox\nThe lazy cat sleeps all day in the sun\nFoxes and dogs are both canines\nNever jump over a sleeping dog in the garden\nBrown bears eat fish in the river", "k1": 1.5, "idf": "classic"}, "outputs": {"best": 0.5564844165, "bestDoc": 1, "avgLength": 8, "ranking": [{"doc": 1, "score": 0.5564844165}, {"doc": 3, "score": 0.5564844165}, {"doc": 2, "score": 0}, {"doc": 4, "score": 0}, {"doc": 5, "score": 0}, {"doc": 6, "score": 0}]}}, {"title": "No length normalization", "inputs": {"query": "river fish", "docs": "The quick brown fox jumps over the lazy dog\nA quick brown dog outpaces a quick fox\nThe lazy cat sleeps all day in the sun\nFoxes and dogs are both canines\nNever jump over a sleeping dog in the garden\nBrown bears eat fish in the river", "b": 0}, "outputs": {"best": 3.080890082, "bestDoc": 6, "avgLength": 8, "ranking": [{"doc": 6, "score": 3.080890082}, {"doc": 1, "score": 0}, {"doc": 2, "score": 0}, {"doc": 3, "score": 0}, {"doc": 4, "score": 0}, {"doc": 5, "score": 0}]}}],
+  examples: [
+    {
+      title: 'Searching short sentences',
+      inputs: {
+        query: 'quick fox',
+        docs: 'The quick brown fox jumps over the lazy dog\nA quick brown dog outpaces a quick fox\nThe lazy cat sleeps all day in the sun\nFoxes and dogs are both canines\nNever jump over a sleeping dog in the garden\nBrown bears eat fish in the river',
+      },
+      outputs: {
+        best: 2.445346116,
+        bestDoc: 2,
+        avgLength: 8,
+        ranking: [
+          { doc: 2, score: 2.445346116 },
+          { doc: 1, score: 1.959059648 },
+          { doc: 3, score: 0 },
+          { doc: 4, score: 0 },
+          { doc: 5, score: 0 },
+          { doc: 6, score: 0 },
+        ],
+      },
+    },
+    {
+      title: 'Original IDF with k1 = 1.5',
+      inputs: {
+        query: 'lazy dog',
+        docs: 'The quick brown fox jumps over the lazy dog\nA quick brown dog outpaces a quick fox\nThe lazy cat sleeps all day in the sun\nFoxes and dogs are both canines\nNever jump over a sleeping dog in the garden\nBrown bears eat fish in the river',
+        k1: 1.5,
+        idf: 'classic',
+      },
+      outputs: {
+        best: 0.5564844165,
+        bestDoc: 1,
+        avgLength: 8,
+        ranking: [
+          { doc: 1, score: 0.5564844165 },
+          { doc: 3, score: 0.5564844165 },
+          { doc: 2, score: 0 },
+          { doc: 4, score: 0 },
+          { doc: 5, score: 0 },
+          { doc: 6, score: 0 },
+        ],
+      },
+    },
+    {
+      title: 'No length normalization',
+      inputs: {
+        query: 'river fish',
+        docs: 'The quick brown fox jumps over the lazy dog\nA quick brown dog outpaces a quick fox\nThe lazy cat sleeps all day in the sun\nFoxes and dogs are both canines\nNever jump over a sleeping dog in the garden\nBrown bears eat fish in the river',
+        b: 0,
+      },
+      outputs: {
+        best: 3.080890082,
+        bestDoc: 6,
+        avgLength: 8,
+        ranking: [
+          { doc: 6, score: 3.080890082 },
+          { doc: 1, score: 0 },
+          { doc: 2, score: 0 },
+          { doc: 3, score: 0 },
+          { doc: 4, score: 0 },
+          { doc: 5, score: 0 },
+        ],
+      },
+    },
+  ],
   refusals: [{ inputs: { query: '?!', docs: 'a b' }, message: 'at least one word' }],
 });

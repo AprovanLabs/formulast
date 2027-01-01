@@ -91,7 +91,14 @@ export default defineFormula({
     {
       title: 'Application cache at 90%',
       inputs: { hitRate: 90, cache: 1, backend: 50, requests: 5000, capacity: 1000 },
-      outputs: { average: 6, miss: 51, backendLoad: 500, inFlight: 25, utilization: 50, needed: 80 },
+      outputs: {
+        average: 6,
+        miss: 51,
+        backendLoad: 500,
+        inFlight: 25,
+        utilization: 50,
+        needed: 80,
+      },
     },
     {
       title: 'Straight to the backend on a miss',
@@ -104,5 +111,7 @@ export default defineFormula({
       outputs: { average: 2, speedup: 50, backendLoad: 0 },
     },
   ],
-  refusals: [{ inputs: { hitRate: 90, cache: 10, backend: 5 }, message: 'faster than the backend' }],
+  refusals: [
+    { inputs: { hitRate: 90, cache: 10, backend: 5 }, message: 'faster than the backend' },
+  ],
 });

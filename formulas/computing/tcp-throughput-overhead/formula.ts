@@ -31,8 +31,14 @@ export default defineFormula({
   equation:
     'MSS = MTU − tunnel − IP − TCP\nwire = MTU + link framing\nefficiency = MSS ÷ wire\ngoodput = link rate × efficiency',
   sources: [
-    { title: 'RFC 9293, Transmission Control Protocol', url: 'https://www.rfc-editor.org/rfc/rfc9293' },
-    { title: 'RFC 7348, Virtual eXtensible Local Area Network (VXLAN)', url: 'https://www.rfc-editor.org/rfc/rfc7348' },
+    {
+      title: 'RFC 9293, Transmission Control Protocol',
+      url: 'https://www.rfc-editor.org/rfc/rfc9293',
+    },
+    {
+      title: 'RFC 7348, Virtual eXtensible Local Area Network (VXLAN)',
+      url: 'https://www.rfc-editor.org/rfc/rfc7348',
+    },
     { title: 'WireGuard protocol and cryptography', url: 'https://www.wireguard.com/protocol/' },
   ],
   inputs: {
@@ -95,7 +101,11 @@ export default defineFormula({
     const frame = { ethernet: 38, vlan: 42, qinq: 46, none: 0 }[i.framing];
     const inner = i.mtu - i.tunnelBytes;
     const mss = inner - ip - tcp;
-    check(mss > 0, 'The headers leave no room for data. Raise the MTU or lower the tunnel overhead.', 'mtu');
+    check(
+      mss > 0,
+      'The headers leave no room for data. Raise the MTU or lower the tunnel overhead.',
+      'mtu',
+    );
     const wire = i.mtu + frame;
     const e = mss / wire;
     const goodput = i.link * e;
@@ -138,6 +148,9 @@ export default defineFormula({
     },
   ],
   refusals: [
-    { inputs: { link: 100, mtu: 576, tunnel: 'custom', tunnelBytes: 600 }, message: 'no room for data' },
+    {
+      inputs: { link: 100, mtu: 576, tunnel: 'custom', tunnelBytes: 600 },
+      message: 'no room for data',
+    },
   ],
 });

@@ -33,17 +33,44 @@ const PATCH = ['claudeHigh', 'claude', 'gptPatch', 'custom'];
 
 export default defineFormula({
   title: 'Image tokens',
-  summary: 'Estimates how many input tokens an image costs a vision model and the size it is resized to.',
+  summary:
+    'Estimates how many input tokens an image costs a vision model and the size it is resized to.',
   about:
-    'Vision models shrink large images and then charge by the number of patches or tiles that cover them. The presets follow limits the providers published in 2026; open More options to change them for another model or detail level. Claude searches for the largest size that fits. OpenAI’s patch rule scales the image down once and multiplies the patch count. Its older tile rule charges a base fee plus a fee per 512-pixel tile. Gemini’s tiling formula is approximate, and newer Gemini models cap tokens per image through a media resolution setting, which the fixed option covers.',
-  tags: ['image tokens', 'vision tokens', 'image input cost', 'multimodal', 'claude vision', 'gpt vision', 'gemini vision', 'patches', 'how many tokens is an image'],
+    'Vision models shrink large images and then charge by the number of patches or tiles that cover them. The presets follow limits the providers published in 2026; open More options to change them for another model or detail level. Claude searches for the largest size that fits. OpenAI’s patch rule scales the image down once and multiplies the patch count. Its older tile rule charges a base fee plus a fee per 512-pixel tile. Gemini’s tiling formula is approximate, and Gemini 3 and later cap tokens per image through a media resolution setting, which the fixed option covers.',
+  tags: [
+    'image tokens',
+    'vision tokens',
+    'image input cost',
+    'multimodal',
+    'claude vision',
+    'gpt vision',
+    'gemini vision',
+    'patches',
+    'how many tokens is an image',
+  ],
   equation:
     'patches = ⌈width ÷ p⌉ × ⌈height ÷ p⌉\ntokens = ⌈patches × multiplier⌉\ntiles: tokens = base + tiles × tokens per tile',
   sources: [
-    { title: 'Claude docs, Vision', url: 'https://platform.claude.com/docs/en/build-with-claude/vision' },
-    { title: 'Claude docs, Coordinates and bounding boxes', url: 'https://platform.claude.com/docs/en/build-with-claude/vision-coordinates' },
-    { title: 'OpenAI API docs, Images and vision', url: 'https://developers.openai.com/api/docs/guides/images-vision' },
-    { title: 'Gemini API, Image understanding', url: 'https://aistudio.google.com/docs/image-understanding' },
+    {
+      title: 'Claude docs, Vision',
+      url: 'https://platform.claude.com/docs/en/build-with-claude/vision',
+    },
+    {
+      title: 'Claude docs, Coordinates and bounding boxes',
+      url: 'https://platform.claude.com/docs/en/build-with-claude/vision-coordinates',
+    },
+    {
+      title: 'OpenAI API docs, Images and vision',
+      url: 'https://developers.openai.com/api/docs/guides/images-vision',
+    },
+    {
+      title: 'Gemini API, Image understanding',
+      url: 'https://aistudio.google.com/docs/image-understanding',
+    },
+    {
+      title: 'Gemini API, Media resolution',
+      url: 'https://aistudio.google.com/docs/media-resolution',
+    },
   ],
   inputs: {
     width: f.integer({ label: 'Width', unit: 'px', min: 1, max: 100000 }),
@@ -61,7 +88,15 @@ export default defineFormula({
         custom: 'Custom patch grid',
       },
     }),
-    flat: f.integer({ label: 'Tokens per image', unit: 'tokens', min: 0, max: 1e7, default: 1120, when: { rule: 'fixed' } }),
+    flat: f.integer({
+      label: 'Tokens per image',
+      unit: 'tokens',
+      min: 0,
+      max: 1e7,
+      default: 1120,
+      when: { rule: 'fixed' },
+      help: 'Gemini 3 and 4 allow up to 280, 560, 1120, or 2240 by media resolution.',
+    }),
     patch: f.integer({
       label: 'Patch size',
       unit: 'px',
@@ -80,7 +115,9 @@ export default defineFormula({
       default: 2576,
       advanced: true,
       when: { rule: PATCH },
-      follows: { rule: { claude: { default: 1568 }, gptPatch: { default: 2048 }, custom: { default: 2048 } } },
+      follows: {
+        rule: { claude: { default: 1568 }, gptPatch: { default: 2048 }, custom: { default: 2048 } },
+      },
     }),
     budget: f.integer({
       label: 'Patch budget',
@@ -89,7 +126,9 @@ export default defineFormula({
       default: 4784,
       advanced: true,
       when: { rule: PATCH },
-      follows: { rule: { claude: { default: 1568 }, gptPatch: { default: 2500 }, custom: { default: 4096 } } },
+      follows: {
+        rule: { claude: { default: 1568 }, gptPatch: { default: 2500 }, custom: { default: 4096 } },
+      },
     }),
     multiplier: f.number({
       label: 'Tokens per patch',

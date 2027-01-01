@@ -16,7 +16,8 @@ export default defineFormula({
     'bandwidth',
     'how much data do i use',
   ],
-  equation: 'monthly GB = Σ hours per day × GB per hour × days + downloads\nGB per hour = Mbit/s × 0.45',
+  equation:
+    'monthly GB = Σ hours per day × GB per hour × days + downloads\nGB per hour = Mbit/s × 0.45',
   sources: [
     {
       title: 'Netflix Help Center, How to control how much data Netflix uses',
@@ -41,10 +42,14 @@ export default defineFormula({
       max: 1e7,
       default: 0,
     }),
-    allowance: f.optional(
-      f.number({ label: 'Plan allowance', unit: 'GB', min: 0.01, max: 1e7 }),
-    ),
-    days: f.integer({ label: 'Days of use per month', min: 1, max: 31, default: 30, advanced: true }),
+    allowance: f.optional(f.number({ label: 'Plan allowance', unit: 'GB', min: 0.01, max: 1e7 })),
+    days: f.integer({
+      label: 'Days of use per month',
+      min: 1,
+      max: 31,
+      default: 30,
+      advanced: true,
+    }),
   },
   outputs: {
     monthly: f.number({ label: 'Data per month', unit: 'GB', decimals: 1 }),
@@ -53,7 +58,12 @@ export default defineFormula({
     left: f.optional(f.number({ label: 'Left over', unit: 'GB', decimals: 1 })),
     over: f.optional(f.number({ label: 'Over the allowance', unit: 'GB', decimals: 1 })),
     lasts: f.optional(
-      f.number({ label: 'Allowance lasts', unit: 'days', decimals: 1, help: 'At the average daily rate.' }),
+      f.number({
+        label: 'Allowance lasts',
+        unit: 'days',
+        decimals: 1,
+        help: 'At the average daily rate.',
+      }),
     ),
     breakdown: f.table({
       label: 'Usage by activity',
@@ -64,7 +74,13 @@ export default defineFormula({
       },
     }),
   },
-  chart: { type: 'bar', table: 'breakdown', x: 'name', y: ['gb'], title: 'Data per month by activity' },
+  chart: {
+    type: 'bar',
+    table: 'breakdown',
+    x: 'name',
+    y: ['gb'],
+    title: 'Data per month by activity',
+  },
   compute: ({ activities, downloads, allowance, days }) => {
     const rows = activities.map((a, i) => ({
       name: a.name.trim() || `Activity ${i + 1}`,

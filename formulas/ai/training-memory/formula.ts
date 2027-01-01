@@ -11,7 +11,8 @@ const SETUPS = {
 
 export default defineFormula({
   title: 'Training memory',
-  summary: 'Estimates the GPU memory needed to train or fine-tune a model, including activations and sharding.',
+  summary:
+    'Estimates the GPU memory needed to train or fine-tune a model, including activations and sharding.',
   about:
     'Training holds far more than the weights. Mixed-precision Adam keeps 16-bit weights and gradients plus a 32-bit master copy and two moment estimates, 16 bytes per parameter in all. ZeRO and fully sharded data parallelism split these across GPUs in stages. Activations saved for the backward pass depend on sequence length, batch, and width, and are estimated with Korthikanti et al.’s model for transformers. For LoRA, set the trainable share. Frozen weights need no gradients or optimizer state, and the activation estimate is then on the high side. Fragmentation and communication buffers come on top.',
   tags: [
@@ -30,11 +31,13 @@ export default defineFormula({
     'model states = (weight + gradient + optimizer bytes) × parameters\nactivations per layer = s·b·h·(34 + 5·a·s ÷ h) bytes\nselective recomputation: 34·s·b·h per layer\nfull recomputation: 2·s·b·h per layer + one full layer',
   sources: [
     {
-      title: 'Rajbhandari et al., ZeRO: Memory Optimizations Toward Training Trillion Parameter Models (2019)',
+      title:
+        'Rajbhandari et al., ZeRO: Memory Optimizations Toward Training Trillion Parameter Models (2019)',
       url: 'https://arxiv.org/abs/1910.02054',
     },
     {
-      title: 'Korthikanti et al., Reducing Activation Recomputation in Large Transformer Models (2022)',
+      title:
+        'Korthikanti et al., Reducing Activation Recomputation in Large Transformer Models (2022)',
       url: 'https://arxiv.org/abs/2205.05198',
     },
   ],
@@ -63,9 +66,27 @@ export default defineFormula({
       },
     }),
     activations: f.boolean({ label: 'Include transformer activations', default: true }),
-    layers: f.integer({ label: 'Layers', min: 1, max: 1000, default: 32, when: { activations: true } }),
-    hidden: f.integer({ label: 'Hidden size', min: 8, max: 1000000, default: 4096, when: { activations: true } }),
-    heads: f.integer({ label: 'Attention heads', min: 1, max: 10000, default: 32, when: { activations: true } }),
+    layers: f.integer({
+      label: 'Layers',
+      min: 1,
+      max: 1000,
+      default: 32,
+      when: { activations: true },
+    }),
+    hidden: f.integer({
+      label: 'Hidden size',
+      min: 8,
+      max: 1000000,
+      default: 4096,
+      when: { activations: true },
+    }),
+    heads: f.integer({
+      label: 'Attention heads',
+      min: 1,
+      max: 10000,
+      default: 32,
+      when: { activations: true },
+    }),
     seq: f.integer({
       label: 'Sequence length',
       unit: 'tokens',
@@ -74,7 +95,13 @@ export default defineFormula({
       default: 2048,
       when: { activations: true },
     }),
-    batch: f.integer({ label: 'Micro-batch per GPU', min: 1, max: 100000, default: 1, when: { activations: true } }),
+    batch: f.integer({
+      label: 'Micro-batch per GPU',
+      min: 1,
+      max: 100000,
+      default: 1,
+      when: { activations: true },
+    }),
     recompute: f.choice({
       label: 'Activation recomputation',
       default: 'selective',
@@ -101,7 +128,14 @@ export default defineFormula({
       advanced: true,
       help: 'About 4.1 for QLoRA.',
     }),
-    gpu: f.number({ label: 'Memory per GPU', unit: 'GiB', min: 1, max: 100000, default: 80, advanced: true }),
+    gpu: f.number({
+      label: 'Memory per GPU',
+      unit: 'GiB',
+      min: 1,
+      max: 100000,
+      default: 80,
+      advanced: true,
+    }),
   },
   outputs: {
     perGpu: f.number({ label: 'Memory per GPU', unit: 'GiB', decimals: 2 }),
@@ -110,9 +144,12 @@ export default defineFormula({
     optimizer: f.number({ label: 'Optimizer state', unit: 'GiB', decimals: 2 }),
     acts: f.optional(f.number({ label: 'Activations', unit: 'GiB', decimals: 2 })),
     fits: f.boolean({ label: 'Fits on each GPU' }),
-    states: f.number({ label: 'Model states across all GPUs', unit: 'GiB', decimals: 2 }),
+    states: f.number({ label: 'Model states before sharding', unit: 'GiB', decimals: 2 }),
     needed: f.optional(
-      f.integer({ label: 'GPUs needed with full sharding', help: 'The fewest fully sharded GPUs that hold this.' }),
+      f.integer({
+        label: 'GPUs needed with full sharding',
+        help: 'The fewest fully sharded GPUs that hold this.',
+      }),
     ),
   },
   compute: (i) => {
@@ -152,5 +189,73 @@ export default defineFormula({
       needed: acts < i.gpu ? Math.max(1, up(states / (i.gpu - acts))) : null,
     };
   },
-  examples: [{"title": "Fine-tuning an 8B model on 8 GPUs", "inputs": {"parameters": 8, "gpus": 8, "stage": "z3"}, "outputs": {"weights": 1.862645149, "gradients": 1.862645149, "optimizer": 11.1758709, "states": 119.2092896, "perGpu": 23.40116119, "acts": 8.5}}, {"title": "ZeRO paper: 7.5B on 64 GPUs", "inputs": {"parameters": 7.5, "gpus": 64, "stage": "z1", "activations": false}, "outputs": {"weights": 13.96983862, "gradients": 13.96983862, "optimizer": 1.309672371, "states": 111.758709, "perGpu": 29.24934961, "acts": null}}, {"title": "ZeRO paper: 7.5B at stage 2", "inputs": {"parameters": 7.5, "gpus": 64, "stage": "z2", "activations": false}, "outputs": {"weights": 13.96983862, "gradients": 0.2182787284, "optimizer": 1.309672371, "states": 111.758709, "perGpu": 15.49778972}}, {"title": "GPT-3 activations without recomputation", "inputs": {"parameters": 175, "gpus": 1024, "stage": "z3", "layers": 96, "hidden": 12288, "heads": 96, "recompute": "none"}, "outputs": {"weights": 0.3183231456, "gradients": 0.3183231456, "optimizer": 1.909938874, "states": 2607.703209, "perGpu": 259.0465852, "acts": 256.5}}, {"title": "QLoRA on a 7B model", "inputs": {"parameters": 7, "trainable": 0.5, "frozenBits": 4, "recompute": "full"}, "outputs": {"weights": 3.308523446, "gradients": 0.06519258022, "optimizer": 0.3911554813, "states": 3.764871508, "perGpu": 4.530496508, "acts": 0.765625}}],
+  examples: [
+    {
+      title: 'Fine-tuning an 8B model on 8 GPUs',
+      inputs: { parameters: 8, gpus: 8, stage: 'z3' },
+      outputs: {
+        weights: 1.862645149,
+        gradients: 1.862645149,
+        optimizer: 11.1758709,
+        states: 119.2092896,
+        perGpu: 23.40116119,
+        acts: 8.5,
+      },
+    },
+    {
+      title: 'ZeRO paper: 7.5B on 64 GPUs',
+      inputs: { parameters: 7.5, gpus: 64, stage: 'z1', activations: false },
+      outputs: {
+        weights: 13.96983862,
+        gradients: 13.96983862,
+        optimizer: 1.309672371,
+        states: 111.758709,
+        perGpu: 29.24934961,
+        acts: null,
+      },
+    },
+    {
+      title: 'ZeRO paper: 7.5B at stage 2',
+      inputs: { parameters: 7.5, gpus: 64, stage: 'z2', activations: false },
+      outputs: {
+        weights: 13.96983862,
+        gradients: 0.2182787284,
+        optimizer: 1.309672371,
+        states: 111.758709,
+        perGpu: 15.49778972,
+      },
+    },
+    {
+      title: 'GPT-3 activations without recomputation',
+      inputs: {
+        parameters: 175,
+        gpus: 1024,
+        stage: 'z3',
+        layers: 96,
+        hidden: 12288,
+        heads: 96,
+        recompute: 'none',
+      },
+      outputs: {
+        weights: 0.3183231456,
+        gradients: 0.3183231456,
+        optimizer: 1.909938874,
+        states: 2607.703209,
+        perGpu: 259.0465852,
+        acts: 256.5,
+      },
+    },
+    {
+      title: 'QLoRA on a 7B model',
+      inputs: { parameters: 7, trainable: 0.5, frozenBits: 4, recompute: 'full' },
+      outputs: {
+        weights: 3.308523446,
+        gradients: 0.06519258022,
+        optimizer: 0.3911554813,
+        states: 3.764871508,
+        perGpu: 4.530496508,
+        acts: 0.765625,
+      },
+    },
+  ],
 });

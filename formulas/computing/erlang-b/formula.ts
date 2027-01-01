@@ -4,7 +4,8 @@ const MOST = 20000;
 
 export default defineFormula({
   title: 'Erlang B blocking',
-  summary: 'Finds the share of calls a group of lines turns away, or the lines needed to meet a target.',
+  summary:
+    'Finds the share of calls a group of lines turns away, or the lines needed to meet a target.',
   about:
     'Erlang B models trunks, phone lines, and other resources where a request that finds every line busy is lost instead of queued. Traffic is measured in erlangs: one erlang keeps one line busy for the whole hour, so 200 calls of 3 minutes in the busy hour make 10 erlangs. The model assumes independent random arrivals and that blocked callers do not retry. For queues where callers wait, use an Erlang C model.',
   tags: [
@@ -30,7 +31,10 @@ export default defineFormula({
     mode: f.choice({
       label: 'Find',
       default: 'lines',
-      options: { lines: 'Lines needed for a target', blocking: 'Blocking on a fixed number of lines' },
+      options: {
+        lines: 'Lines needed for a target',
+        blocking: 'Blocking on a fixed number of lines',
+      },
     }),
     basis: f.choice({
       label: 'Traffic given as',

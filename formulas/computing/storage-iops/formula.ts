@@ -2,7 +2,8 @@ import { check, defineFormula, f } from 'formulast';
 
 export default defineFormula({
   title: 'Storage IOPS',
-  summary: 'Converts among IOPS, throughput, block size, queue depth, and latency for a disk or volume.',
+  summary:
+    'Converts among IOPS, throughput, block size, queue depth, and latency for a disk or volume.',
   about:
     'Throughput is the number of I/O operations per second times the size of each one. By Little’s law, IOPS also equals the number of requests outstanding divided by the time each takes. That relation holds only while latency stays constant; real devices slow down as the queue fills and hit ceilings on both IOPS and throughput. Enter those ceilings to see which one binds. Sizes and rates are binary, as most block storage is specified.',
   tags: [
@@ -61,7 +62,13 @@ export default defineFormula({
       f.number({ label: 'Device IOPS limit', unit: 'IOPS', min: 1, max: 1e10, advanced: true }),
     ),
     maxThroughput: f.optional(
-      f.number({ label: 'Device throughput limit', unit: 'MiB/s', min: 0.01, max: 1e9, advanced: true }),
+      f.number({
+        label: 'Device throughput limit',
+        unit: 'MiB/s',
+        min: 0.01,
+        max: 1e9,
+        advanced: true,
+      }),
     ),
   },
   outputs: {
@@ -113,7 +120,9 @@ export default defineFormula({
       megabits: megabytes * 8,
       limitedBy,
       crossover:
-        i.maxIops !== null && i.maxThroughput !== null ? (i.maxThroughput * 1024) / i.maxIops : null,
+        i.maxIops !== null && i.maxThroughput !== null
+          ? (i.maxThroughput * 1024) / i.maxIops
+          : null,
     };
   },
   examples: [

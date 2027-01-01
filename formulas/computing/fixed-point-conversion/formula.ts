@@ -9,7 +9,7 @@ function readDecimal(text: string): [bigint, bigint] {
   const frac = m[3] ?? '';
   const exp = Number(m[4] ?? 0) - frac.length;
   check(Math.abs(exp) <= 200, 'That exponent is out of range.', 'value');
-  let num = BigInt((m[2] + frac) || '0');
+  let num = BigInt(m[2] + frac || '0');
   if (m[1] === '-') num = -num;
   return exp >= 0 ? [num * 10n ** BigInt(exp), 1n] : [num, 10n ** BigInt(-exp)];
 }
@@ -66,8 +66,8 @@ export default defineFormula({
     'raw = round(x × 2^f)\nx = raw ÷ 2^f\nresolution = 2^(−f)\nsigned range = −2^(w−f−1) to 2^(w−f−1) − 2^(−f)',
   sources: [
     {
-      title: 'ARM, CMSIS-DSP fixed-point data types',
-      url: 'https://arm-software.github.io/CMSIS-DSP/latest/using.html',
+      title: 'Arm, CMSIS-DSP software library documentation',
+      url: 'https://arm-software.github.io/CMSIS-DSP/latest/',
     },
   ],
   inputs: {
@@ -81,7 +81,10 @@ export default defineFormula({
       maxLength: 80,
       follows: {
         direction: {
-          decode: { label: 'Stored integer', help: 'Decimal, or a raw pattern such as 0x7FFF or 0b1010.' },
+          decode: {
+            label: 'Stored integer',
+            help: 'Decimal, or a raw pattern such as 0x7FFF or 0b1010.',
+          },
         },
       },
     }),
@@ -123,7 +126,11 @@ export default defineFormula({
   compute: (i) => {
     const { width: w, frac, signed } = i;
     const intBits = w - frac - (signed ? 1 : 0);
-    check(intBits >= 0, `A ${signed ? 'signed' : 'unsigned'} ${w}-bit word has at most ${w - (signed ? 1 : 0)} fractional bits.`, 'frac');
+    check(
+      intBits >= 0,
+      `A ${signed ? 'signed' : 'unsigned'} ${w}-bit word has at most ${w - (signed ? 1 : 0)} fractional bits.`,
+      'frac',
+    );
     const span = 1n << BigInt(w);
     const lo = signed ? -(span >> 1n) : 0n;
     const hi = lo + span - 1n;
@@ -154,9 +161,17 @@ export default defineFormula({
         check(bits < span, `That pattern is wider than ${w} bits.`, 'value');
         raw = bits > hi ? bits - span : bits;
       } else {
-        check(/^[+-]?\d+$/.test(t), 'Enter a whole number, or a pattern starting with 0x or 0b.', 'value');
+        check(
+          /^[+-]?\d+$/.test(t),
+          'Enter a whole number, or a pattern starting with 0x or 0b.',
+          'value',
+        );
         raw = BigInt(t);
-        check(raw >= lo && raw <= hi, `The stored integer must be between ${lo} and ${hi}.`, 'value');
+        check(
+          raw >= lo && raw <= hi,
+          `The stored integer must be between ${lo} and ${hi}.`,
+          'value',
+        );
       }
     }
     const bits = raw < 0n ? raw + span : raw;
@@ -164,7 +179,10 @@ export default defineFormula({
     return {
       raw: raw.toString(),
       represented: show(raw, frac),
-      hex: `0x${bits.toString(16).toUpperCase().padStart(Math.ceil(w / 4), '0')}`,
+      hex: `0x${bits
+        .toString(16)
+        .toUpperCase()
+        .padStart(Math.ceil(w / 4), '0')}`,
       binary: frac === 0 || frac === w ? b : `${b.slice(0, w - frac)}.${b.slice(w - frac)}`,
       error,
       status,

@@ -2,7 +2,8 @@ import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
   title: 'Inference throughput',
-  summary: 'Bounds the tokens per second and latency of a language model from memory bandwidth and batch size.',
+  summary:
+    'Bounds the tokens per second and latency of a language model from memory bandwidth and batch size.',
   about:
     'Each generation step reads every weight once and the whole KV cache of every sequence in the batch. With small batches that reading dominates, so adding sequences raises total throughput at little cost in latency. Past the critical batch size the arithmetic in the linear layers takes over. Attention over the cache stays limited by bandwidth. These are best-case bounds that ignore communication between accelerators, kernel overheads, and whether the batch fits in memory. Lower the efficiency to reflect real hardware. The model assumes dense weights; mixture-of-experts models read only some experts per step.',
   tags: [
@@ -26,7 +27,14 @@ export default defineFormula({
   ],
   inputs: {
     parameters: f.number({ label: 'Parameters', unit: 'billion', min: 0.001, max: 100000 }),
-    bits: f.number({ label: 'Bits per weight', unit: 'bits', min: 1, max: 32, step: 0.5, default: 16 }),
+    bits: f.number({
+      label: 'Bits per weight',
+      unit: 'bits',
+      min: 1,
+      max: 32,
+      step: 0.5,
+      default: 16,
+    }),
     batch: f.integer({ label: 'Batch size', unit: 'sequences', min: 1, max: 1000000, default: 1 }),
     kv: f.number({
       label: 'KV cache per token',
@@ -36,7 +44,13 @@ export default defineFormula({
       default: 131.072,
       help: '2 × layers × KV heads × head size × bytes. 131 kB (128 KiB) suits an 8B model with grouped-query attention.',
     }),
-    context: f.integer({ label: 'Context length', unit: 'tokens', min: 1, max: 1e8, default: 4096 }),
+    context: f.integer({
+      label: 'Context length',
+      unit: 'tokens',
+      min: 1,
+      max: 1e8,
+      default: 4096,
+    }),
     bandwidth: f.number({
       label: 'Memory bandwidth per accelerator',
       unit: 'GB/s',
@@ -87,7 +101,13 @@ export default defineFormula({
       },
     }),
   },
-  chart: { type: 'line', table: 'curve', x: 'size', y: ['total'], title: 'Total throughput by batch size' },
+  chart: {
+    type: 'line',
+    table: 'curve',
+    x: 'size',
+    y: ['total'],
+    title: 'Total throughput by batch size',
+  },
   compute: (i) => {
     const n = i.parameters * 1e9;
     const bytes = (n * i.bits) / 8;
@@ -122,5 +142,74 @@ export default defineFormula({
       }),
     };
   },
-  examples: [{"title": "8B model on one H100", "inputs": {"parameters": 8, "batch": 32}, "outputs": {"step": 9.904438562, "throughput": 3230.874703, "perUser": 100.9648345, "critical": 295.2238806, "cacheTime": 5.128319159, "linearTime": 4.776119403, "bound": "Memory bandwidth"}}, {"title": "30B int8 model, batch of 4", "inputs": {"parameters": 30, "bits": 8, "kv": 100, "context": 8192, "bandwidth": 820, "peak": 197, "chips": 16, "batch": 4}, "outputs": {"step": 2.536341463, "throughput": 1577.074719, "perUser": 394.2686797, "critical": 120.1219512, "cacheTime": 0.2497560976, "linearTime": 2.286585366}}, {"title": "30B int8 model, batch of 256", "inputs": {"parameters": 30, "bits": 8, "kv": 100, "context": 8192, "bandwidth": 820, "peak": 197, "chips": 16, "batch": 256}, "outputs": {"step": 20.85748669, "throughput": 12273.77027, "perUser": 47.94441511, "critical": 120.1219512, "cacheTime": 15.98439024, "linearTime": 4.873096447, "bound": "Compute"}}, {"title": "Single user on a laptop GPU", "inputs": {"parameters": 8, "bits": 4.5, "bandwidth": 400, "peak": 30, "efficiency": 70}, "outputs": {"step": 17.98882469, "throughput": 55.59006869, "perUser": 55.59006869, "critical": 21.09375, "cacheTime": 1.917396114, "linearTime": 16.07142857}}],
+  examples: [
+    {
+      title: '8B model on one H100',
+      inputs: { parameters: 8, batch: 32 },
+      outputs: {
+        step: 9.904438562,
+        throughput: 3230.874703,
+        perUser: 100.9648345,
+        critical: 295.2238806,
+        cacheTime: 5.128319159,
+        linearTime: 4.776119403,
+        bound: 'Memory bandwidth',
+      },
+    },
+    {
+      title: '30B int8 model, batch of 4',
+      inputs: {
+        parameters: 30,
+        bits: 8,
+        kv: 100,
+        context: 8192,
+        bandwidth: 820,
+        peak: 197,
+        chips: 16,
+        batch: 4,
+      },
+      outputs: {
+        step: 2.536341463,
+        throughput: 1577.074719,
+        perUser: 394.2686797,
+        critical: 120.1219512,
+        cacheTime: 0.2497560976,
+        linearTime: 2.286585366,
+      },
+    },
+    {
+      title: '30B int8 model, batch of 256',
+      inputs: {
+        parameters: 30,
+        bits: 8,
+        kv: 100,
+        context: 8192,
+        bandwidth: 820,
+        peak: 197,
+        chips: 16,
+        batch: 256,
+      },
+      outputs: {
+        step: 20.85748669,
+        throughput: 12273.77027,
+        perUser: 47.94441511,
+        critical: 120.1219512,
+        cacheTime: 15.98439024,
+        linearTime: 4.873096447,
+        bound: 'Compute',
+      },
+    },
+    {
+      title: 'Single user on a laptop GPU',
+      inputs: { parameters: 8, bits: 4.5, bandwidth: 400, peak: 30, efficiency: 70 },
+      outputs: {
+        step: 17.98882469,
+        throughput: 55.59006869,
+        perUser: 55.59006869,
+        critical: 21.09375,
+        cacheTime: 1.917396114,
+        linearTime: 16.07142857,
+      },
+    },
+  ],
 });
