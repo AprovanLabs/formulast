@@ -1,5 +1,4 @@
-import { check, defineFormula, f, round } from 'formulast';
-import { writeCsv } from 'formulast/lib/csv';
+import { check, defineFormula, f } from 'formulast';
 import { annuity, currencyInput } from 'formulast/lib/money';
 import {
   cheapestFirst,
@@ -136,7 +135,6 @@ export default defineFormula({
       labels: true,
       of: money('Cost'),
     }),
-    csv: f.code({ label: 'Cumulative cost as CSV', syntax: 'csv', maxLength: 30000 }),
   },
   chart: {
     type: 'line',
@@ -263,10 +261,6 @@ export default defineFormula({
       chartKey: legend(order.map((o) => names[o.i])),
       lines,
       cumulative: { columns: head, labels, rows },
-      csv: writeCsv([
-        ['When', ...head],
-        ...rows.map((row, k) => [labels[k], ...row.map((x) => round(x, 2))]),
-      ]),
     };
   },
   checks: {

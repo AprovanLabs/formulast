@@ -1,5 +1,4 @@
 import { check, defineFormula, f, formatNumber } from 'formulast';
-import { writeCsv } from 'formulast/lib/csv';
 
 const MAX = 1e12;
 const keyOf = (s: string) => s.trim().toLowerCase();
@@ -143,7 +142,6 @@ export default defineFormula({
       labels: true,
       of: f.number({ label: 'Scaled value' }),
     }),
-    csv: f.code({ label: 'Ranking as CSV', syntax: 'csv', maxLength: 50000 }),
   },
   chart: { type: 'bar', table: 'ranking', x: 'option', y: ['score'], title: 'Weighted scores' },
   compute: ({ scores, criteria, scaling }) => {
@@ -303,7 +301,6 @@ export default defineFormula({
     else if (shift < Infinity) robustness = shiftText;
     else robustness = 'No change to a single weight unseats the winner';
 
-    const r = (x: number) => Number(x.toPrecision(12));
     return {
       winner:
         ties === 1
@@ -318,10 +315,6 @@ export default defineFormula({
       stability,
       smallestShift: shift < Infinity ? shift * 100 : null,
       scaled: { columns: cols.out, labels: opts, rows: V },
-      csv: writeCsv([
-        ['Rank', 'Option', 'Score', 'Behind leader'],
-        ...ranking.map((x) => [x.rank, x.option, r(x.score), r(x.behind)]),
-      ]),
     };
   },
   checks: {

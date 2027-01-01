@@ -1,5 +1,4 @@
 import { check, defineFormula, f, formatNumber } from 'formulast';
-import { writeCsv } from 'formulast/lib/csv';
 import { currencyInput, inCurrency } from 'formulast/lib/money';
 import { decimal, type Method, pow10, scaled, split } from './allocate';
 
@@ -121,7 +120,6 @@ export default defineFormula({
         }),
       },
     }),
-    csv: f.code({ label: 'Allocation as CSV', syntax: 'csv', maxLength: 40000 }),
   },
   chart: {
     type: 'bar',
@@ -220,14 +218,6 @@ export default defineFormula({
       allocated: totalN,
       note: notes.length ? notes.join(' ') : null,
       allocation,
-      csv: writeCsv([
-        ['Name', 'Weight', 'Allocated'],
-        ...allocation.map((a, i) => [
-          a.name,
-          shares[i].weight,
-          fixed(parts[i] * step * sgn, places),
-        ]),
-      ]),
     };
   },
   checks: {
@@ -247,13 +237,12 @@ export default defineFormula({
       title: 'Rent split by room size',
       inputs: {
         amount: 2500,
-        increment: 0.05,
         shares: [share('Ana', 240), share('Ben', 190), share('Chen', 140)],
       },
       outputs: {
-        biggest: 1052.6,
+        biggest: 1052.63,
         biggestName: 'Ana',
-        allocation: [{ amount: 1052.6 }, { amount: 833.35 }, { amount: 614.05 }],
+        allocation: [{ amount: 1052.63 }, { amount: 833.33 }, { amount: 614.04 }],
       },
     },
     {

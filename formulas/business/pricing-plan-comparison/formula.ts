@@ -1,5 +1,4 @@
 import { check, defineFormula, f, formatNumber } from 'formulast';
-import { writeCsv } from 'formulast/lib/csv';
 import { currencyInput, inCurrency } from 'formulast/lib/money';
 import {
   cheapestFirst,
@@ -11,7 +10,6 @@ import {
   lineKeys,
   lineRow,
   money,
-  short,
   winnerText,
 } from '../_shared/w1-decide-compare';
 import { bill, breaks, envelope, makePlan, type Tier } from './pricing';
@@ -189,7 +187,6 @@ export default defineFormula({
     curve: f.hidden(
       f.grid({ label: 'Cost of every plan by usage', of: f.number({ label: 'Cost' }) }),
     ),
-    csv: f.code({ label: 'Ranges as CSV', syntax: 'csv', maxLength: 50000 }),
   },
   chart: {
     type: 'line',
@@ -320,10 +317,6 @@ export default defineFormula({
         columns: ['Usage', ...names],
         rows: xs.map((x) => [x, ...built.map((p) => bill(p, x))]),
       },
-      csv: writeCsv([
-        ['From', 'To', 'Cheapest', 'Cost at start', 'Cost at end'],
-        ...ranges.map((r) => [r.from, r.to, r.plan, short(r.costFrom), short(r.costTo)]),
-      ]),
     };
   },
   checks: {

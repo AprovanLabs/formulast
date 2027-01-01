@@ -42,7 +42,7 @@ describe('proportional allocation', () => {
   it('is exact where floating point drifts', () => {
     expect(got(0.3, [0.1, 0.2])).toEqual([0.1, 0.2]);
     expect(got(1.15, [1, 1])).toEqual([0.58, 0.57]);
-    expect(go(1e12, [1, 1, 1]).csv).toContain('333333333333.34');
+    expect(go(1e12, [1, 1, 1]).allocation[0].amount).toBe(333333333333.34);
   });
 
   it('mirrors negative amounts and reads all-negative weights by size', () => {
@@ -60,7 +60,10 @@ describe('proportional allocation', () => {
   it('rounds the amount only when asked', () => {
     expect(refusal(formula, { amount: 1.005, shares: [{ weight: 1 }] })).toContain('1.00 or 1.01');
     expect(go(1.005, [1], { snap: true }).allocated).toBe(1.01);
-    expect(go(1000, [1, 2], { currency: 'JPY' }).csv).toContain('Share 2,2,667');
+    expect(go(1000, [1, 2], { currency: 'JPY' }).allocation[1]).toMatchObject({
+      name: 'Share 2',
+      amount: 667,
+    });
   });
 
   it('refuses unusable input', () => {

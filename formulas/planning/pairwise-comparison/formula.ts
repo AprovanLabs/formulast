@@ -8,7 +8,6 @@ import {
   round,
   type Scalar,
 } from 'formulast';
-import { writeCsv } from 'formulast/lib/csv';
 
 const LIMIT = 10;
 const RI = {
@@ -287,7 +286,6 @@ export default defineFormula({
         of: f.number({ label: 'Judgment' }),
       }),
     ),
-    csv: f.code({ label: 'Weights as CSV', syntax: 'csv' }),
   },
   chart: { type: 'bar', table: 'weights', x: 'item', y: ['weight'], title: 'Weights' },
   compute: ({ entry, pairs, matrix, randomIndex }) => {
@@ -377,10 +375,6 @@ export default defineFormula({
       index: ci,
       ri,
       comparisons: { columns: names, labels: names, rows: A },
-      csv: writeCsv([
-        ['Rank', 'Item', 'Weight (%)'],
-        ...weights.map((x) => [x.rank, x.item, Number(x.weight.toFixed(6))]),
-      ]),
     };
   },
   checks: {

@@ -61,5 +61,3 @@ export const legend = (names: string[]) =>
     .slice(0, 4)
     .map((n, i) => `${LINES[i]}: ${n}`)
     .join('; ') + (names.length > 4 ? `. ${names.length - 4} more not charted.` : '');
-
-export const short = (x: number) => Number(x.toPrecision(12));

@@ -1,5 +1,4 @@
 import { check, DAY, defineFormula, f, fromDayNumber, refuse, writeDateTime } from 'formulast';
-import { writeCsv } from 'formulast/lib/csv';
 import { FIRST, LAST, readStamp } from '../_shared/w1-cal';
 
 interface Range {
@@ -83,7 +82,6 @@ export default defineFormula({
       },
     }),
     gaps: f.table({ label: 'Gaps', columns: span() }),
-    csv: f.code({ label: 'Merged ranges as CSV', syntax: 'csv' }),
     timeline: f.hidden(
       f.table({
         label: 'Timeline',
@@ -264,10 +262,6 @@ export default defineFormula({
       merged: mergedRows,
       conflicts: conflicts.map((c) => ({ ...row(c), count: c.who.length, names: names(c.who) })),
       gaps: gaps.map(row),
-      csv: writeCsv([
-        ['start', 'end', dates ? 'days' : 'seconds', 'ranges'],
-        ...mergedRows.map((m) => [m.start, m.end, dates ? m.length / DAY : m.length, m.count]),
-      ]),
       timeline,
     };
   },

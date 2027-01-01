@@ -1,5 +1,4 @@
 import { check, defineFormula, f, formatNumber } from 'formulast';
-import { writeCsv } from 'formulast/lib/csv';
 
 const MAX = 1e12;
 const SLACK = 1e-6; // percentage points
@@ -126,7 +125,6 @@ export default defineFormula({
         gain: f.number({ label: 'Gain from knowing' }),
       },
     }),
-    csv: f.code({ label: 'Comparison as CSV', syntax: 'csv', maxLength: 50000 }),
     lead: f.text({ label: 'Lead' }),
   },
   headline: 'lead',
@@ -291,7 +289,6 @@ export default defineFormula({
     }
 
     const comparison = ordered.map((s) => s.row);
-    const r = (x: number) => Number(x.toPrecision(12));
     return {
       lead: choices.length === 1 ? 'bestValue' : 'best',
       best: together(tied.map((s) => s.c.name)),
@@ -303,18 +300,6 @@ export default defineFormula({
       note: notes.length ? notes.join(' ') : null,
       comparison,
       scenarios,
-      csv: writeCsv([
-        ['Choice', 'Expected value', 'Spread', 'Worst', 'Median', 'Best', 'Chance of loss (%)'],
-        ...comparison.map((c) => [
-          c.choice,
-          r(c.expected),
-          r(c.spread),
-          c.worst,
-          c.median,
-          c.best,
-          r(c.loss),
-        ]),
-      ]),
     };
   },
   checks: {
