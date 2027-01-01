@@ -50,6 +50,26 @@ function cardinal(digits: string, and: boolean): string {
   return out.join(' ');
 }
 
+/** Indian scale: thousands, lakhs (10^5), and crores (10^7), with larger amounts counted in crores. */
+function indian(digits: string, and: boolean): string {
+  const d = digits.replace(/^0+/, '');
+  if (!d) return 'zero';
+  const out: string[] = [];
+  if (d.length > 7) out.push(`${indian(d.slice(0, -7), and)} crore`);
+  const n = Number(d.slice(-7));
+  const lakh = Math.floor(n / 1e5);
+  const thousand = Math.floor(n / 1000) % 100;
+  const rest = n % 1000;
+  if (lakh) out.push(`${below1000(lakh, and)} lakh`);
+  if (thousand) out.push(`${below1000(thousand, and)} thousand`);
+  if (rest) out.push((and && out.length && rest < 100 ? 'and ' : '') + below1000(rest, and));
+  return out.join(' ');
+}
+
+/** 1234567 becomes 12,34,567. */
+const indianGroups = (d: string) =>
+  d.length <= 3 ? d : `${d.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${d.slice(-3)}`;
+
 const ODD: Record<string, string> = {
   one: 'first',
   two: 'second',
@@ -70,7 +90,7 @@ export default defineFormula({
   title: 'Number to words',
   summary: 'Spells out a number in English words, as an ordinal, or as an amount of money.',
   about:
-    'Writes numbers in words for checks, contracts, and invoices. Large numbers use the short scale, where a billion is a thousand million, up to the decillions. Digits after the decimal point are read one by one. British style adds “and” after hundreds. For money, the amount may have at most two decimal places, and the check form writes the cents as a fraction.',
+    'Writes numbers in words for checks, contracts, and invoices. Large numbers use the short scale, where a billion is a thousand million, up to the decillions, except for Indian rupees, which use lakh and crore. Digits after the decimal point are read one by one. British style adds “and” after hundreds. For money, the amount may have at most two decimal places, and the check form writes the cents as a fraction.',
   tags: [
     'number to words',
     'spell out number',
@@ -107,7 +127,7 @@ export default defineFormula({
       .trim()
       .replace(/^([+-]?)[$€£₹]/, '$1')
       .replace(/−/, '-');
-    const m = /^([+-]?)(\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d+))?$/.exec(t);
+    const m = /^([+-]?)(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)?(?:\.(\d+))?$/.exec(t);
     if (!m || (!m[2] && !m[3])) refuse('Enter a number such as 1234 or 56.78.', 'number');
     const whole = (m[2] ?? '0').replace(/,/g, '').replace(/^0+(?=\d)/, '');
     const frac = m[3] ?? '';
@@ -120,7 +140,7 @@ export default defineFormula({
     const sign = m[1] === '-' && !zero ? 'minus ' : '';
     let words: string;
     let cheque: string | null = null;
-    let shown = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    let shown = style === 'inr' ? indianGroups(whole) : whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     if (style === 'cardinal') {
       words =
         sign +
@@ -134,11 +154,12 @@ export default defineFormula({
       check(frac.length <= 2, 'Money amounts take at most two decimal places.', 'number');
       const [one, many, c1, cn] = CURRENCIES[style];
       const cents = Number(frac.padEnd(2, '0'));
-      const main = `${cardinal(whole, british)} ${whole === '1' ? one : many}`;
+      const amount = (style === 'inr' ? indian : cardinal)(whole, british);
+      const main = `${amount} ${whole === '1' ? one : many}`;
       const sub = `${cardinal(String(cents), british)} ${cents === 1 ? c1 : cn}`;
       words = sign + (cents === 0 ? main : whole === '0' ? sub : `${main} and ${sub}`);
       const cc = String(cents).padStart(2, '0');
-      cheque = `${sign}${cardinal(whole, british)} and ${cc}/100`;
+      cheque = `${sign}${amount} and ${cc}/100`;
       cheque = cheque[0].toUpperCase() + cheque.slice(1);
       shown += `.${cc}`;
     }
@@ -183,6 +204,25 @@ export default defineFormula({
       title: 'Single units',
       inputs: { number: '1.01', style: 'gbp' },
       outputs: { words: 'one pound and one penny' },
+    },
+    {
+      title: 'Rupees in lakh',
+      inputs: { number: '25,00,000', style: 'inr' },
+      outputs: { words: 'twenty-five lakh rupees', grouped: '25,00,000.00' },
+    },
+    {
+      title: 'Rupees in crore',
+      inputs: { number: '123456789.50', style: 'inr', british: true },
+      outputs: {
+        words:
+          'twelve crore thirty-four lakh fifty-six thousand seven hundred and eighty-nine rupees and fifty paise',
+        grouped: '12,34,56,789.50',
+      },
+    },
+    {
+      title: 'Lakh crore rupees',
+      inputs: { number: '1500000000005', style: 'inr', british: true },
+      outputs: { words: 'one lakh fifty thousand crore and five rupees' },
     },
     { title: 'Zero', inputs: { number: '0' }, outputs: { words: 'zero', capitalized: 'Zero' } },
   ],

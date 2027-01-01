@@ -36,7 +36,7 @@ export default defineFormula({
   title: 'NATO phonetic alphabet',
   summary: 'Spells out text in the NATO phonetic alphabet, or turns code words back into text.',
   about:
-    'The international radiotelephony spelling alphabet gives each letter a distinct code word, so names and reference codes survive a noisy phone or radio link. The official spellings are Alfa and Juliett; Alpha and Juliet are also accepted when decoding. Digits can be read plainly or in the radio style, such as Tree, Fife, and Niner. A slash marks the gap between words. Punctuation is skipped and listed, and accented letters are read without their accents.',
+    'The international radiotelephony spelling alphabet gives each letter a distinct code word, so names and reference codes survive a noisy phone or radio link. The official spellings are Alfa and Juliett; Alpha and Juliet are also accepted when decoding. Digits can be read plainly or in the radio style, such as Tree, Fife, and Niner. A slash marks the gap between words. Input made of two or more code words is decoded automatically; a single word such as Mike is spelled out unless you choose to decode it. Punctuation is skipped and listed, and accented letters are read without their accents.',
   tags: [
     'nato alphabet',
     'phonetic alphabet',
@@ -86,9 +86,8 @@ export default defineFormula({
     const decode =
       direction === 'decode' ||
       (direction === 'auto' &&
-        flat.length > 0 &&
         flat.every((w) => lookup(w)) &&
-        flat.some((w) => !/^[0-9]$/.test(w)));
+        flat.filter((w) => !/^[0-9]$/.test(w)).length >= 2);
     const letters: { char: string; word: string }[] = [];
     const skipped = new Set<string>();
     const out: string[] = [];
@@ -151,6 +150,16 @@ export default defineFormula({
       title: 'Accents and punctuation',
       inputs: { input: 'Zoë!' },
       outputs: { result: 'Zulu Oscar Echo', skipped: '!' },
+    },
+    {
+      title: 'A name that is also a code word',
+      inputs: { input: 'Mike' },
+      outputs: { result: 'Mike India Kilo Echo', detected: 'Text to code words' },
+    },
+    {
+      title: 'Decode a single code word',
+      inputs: { input: 'Mike', direction: 'decode' },
+      outputs: { result: 'M' },
     },
   ],
   refusals: [{ inputs: { input: 'Alfa Banana', direction: 'decode' }, message: 'not a code word' }],
