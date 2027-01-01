@@ -97,10 +97,8 @@ export default defineFormula({
         event: f.text({ label: 'Event' }),
         season: f.text({ label: 'Begins' }),
         date: f.date({ label: 'Date' }),
-        weekday: f.text({ label: 'Weekday' }),
-        time: f.text({ label: 'Time' }),
-        length: f.number({ label: 'Season length', unit: 'days', decimals: 2 }),
-        jd: f.number({ label: 'Julian date (UT)', decimals: 4, grouping: false }),
+        length: f.number({ label: 'Length', unit: 'days', decimals: 1 }),
+        jd: f.number({ label: 'Julian date', decimals: 3, grouping: false }),
       },
     }),
   },
@@ -114,15 +112,14 @@ export default defineFormula({
         event: NAMES[k],
         season: SEASONS[(k + (hemisphere === 'south' ? 2 : 0)) % 4],
         date,
-        weekday: WEEKDAYS[weekday(date)],
-        time: clock(minutes),
         length: next[k] - jd,
         jd,
       };
     });
     const [march, june, september, december] = events.map((e) => {
       const d = parseDate(e.date);
-      return `${MONTHS[d.month - 1]} ${d.day}, ${e.time}`;
+      const time = clock(Math.round((e.jd - 2440587.5) * 1440 + off * 60));
+      return `${WEEKDAYS[weekday(e.date)].slice(0, 3)}, ${MONTHS[d.month - 1]} ${d.day}, ${time}`;
     });
     return { march, june, september, december, events };
   },
@@ -131,7 +128,7 @@ export default defineFormula({
       title: '2027 in UTC',
       inputs: { year: 2027 },
       outputs: {
-        june: 'June 21, 14:11',
+        june: 'Mon, June 21, 14:11',
         events: [
           { jd: 2461485.35069 },
           { jd: 2461578.09097 },

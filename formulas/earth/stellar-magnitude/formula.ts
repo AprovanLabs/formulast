@@ -28,6 +28,11 @@ export default defineFormula({
   inputs: {
     apparent: f.optional(f.number({ label: 'Apparent magnitude', min: -40, max: 50 })),
     absolute: f.optional(f.number({ label: 'Absolute magnitude', min: -40, max: 50 })),
+    unit: f.choice({
+      label: 'Distance unit',
+      default: 'pc',
+      options: { pc: 'Parsecs', ly: 'Light-years' },
+    }),
     distance: f.optional(
       f.number({
         label: 'Distance',
@@ -37,11 +42,6 @@ export default defineFormula({
         follows: { unit: { ly: { unit: 'ly' } } },
       }),
     ),
-    unit: f.choice({
-      label: 'Distance unit',
-      default: 'pc',
-      options: { pc: 'Parsecs', ly: 'Light-years' },
-    }),
     compare: f.optional(
       f.number({
         label: 'Compare with another magnitude',
