@@ -5,7 +5,8 @@ import { csvGrid, gridCsv, inertCell, parseCsv, writeCsv } from './csv';
 import { budget, calc, fnOf, linear, notepad, parse, print, showQuantity } from './expr';
 import { gammaTails, poissonPmf, poissonTails } from './stats';
 import { convert } from './units';
-import { abbrAt, installZones, toLocal, transitions, zoneName, zoneNames } from './zones';
+import { abbrAt, installZones, offsetAt, toLocal, transitions, zoneName, zoneNames } from './zones';
+import { TZ_LINKS } from './zones-data';
 
 const q = (s: string, degrees = false) =>
   showQuantity(parse(s, { units: true, variables: [], degrees }).quantity());
@@ -130,6 +131,24 @@ describe('work limits', () => {
   });
 });
 
+describe('remainders and percentages', () => {
+  const v = (s: string) => calc(s, { a: 10, b: 3 });
+  it.each([
+    ['a % (b + 1)', 2],
+    ['a%(b+1)', 2],
+    ['a % -3', 1],
+    ['a % -b', 1],
+    ['a % √16', 2],
+    ['a % b', 1],
+    ['10% - 3', -2.9],
+    ['10% -3', -2.9],
+    ['10 % - 3', -2.9],
+    ['200 - 10%', 180],
+    ['(50%) * 4', 2],
+    ['50% of (a)', 5],
+  ])('%s = %d', (s, want) => expect(v(s)).toBeCloseTo(want));
+});
+
 describe('calendars and zones', () => {
   const uid = (t: string) => /UID:(.*)/.exec(t)![1];
   const at = '2027-01-04T09:00';
@@ -159,6 +178,26 @@ describe('calendars and zones', () => {
     expect(abbrAt('America/Havana', 1797336000)).toBe('CDT');
     expect(transitions('America/Havana', 2026)).toHaveLength(1);
     expect(transitions('America/Havana', 2035)).toHaveLength(2);
+  });
+  it('keeps zone names as written', () => {
+    const t = (zone: string) => ics([{ title: 'A', start: at }], { zone });
+    expect(t('Eastern Standard Time')).toContain('DTSTART;TZID=Eastern Standard Time:2027');
+    expect(t('(UTC-05:00) Eastern')).toContain('DTSTART;TZID="(UTC-05:00) Eastern":2027');
+    expect(t('X"\r\nY')).toContain('DTSTART;TZID=XY:2027');
+  });
+  it('knows every IANA name', () => {
+    expect(zoneName('US/Hawaii')).toBe('Pacific/Honolulu');
+    expect(zoneName('US/Arizona')).toBe('America/Phoenix');
+    expect(zoneName('Canada/Eastern')).toBe('America/Toronto');
+    expect(zoneName('Japan')).toBe('Asia/Tokyo');
+    expect(zoneName('Zulu')).toBe('UTC');
+    expect(zoneName('toString')).toBeNull();
+    const u = 1797336000;
+    expect(offsetAt('Etc/GMT+5', u)).toBe(-5 * 3600);
+    expect(offsetAt('Etc/GMT-14', u)).toBe(14 * 3600);
+    expect(offsetAt('EST5EDT', u)).toBe(offsetAt('America/New_York', u));
+    expect(zoneNames()).not.toContain('Etc/GMT+5');
+    for (const [, n] of TZ_LINKS.split(' ').map((l) => l.split('='))) expect(zoneName(n)).toBe(n);
   });
   it('knows the names browsers report', () => {
     expect(zoneName('America/Cordoba')).toBe('America/Argentina/Cordoba');

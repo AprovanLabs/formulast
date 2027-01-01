@@ -419,10 +419,19 @@ function build(src: string, o: ExprOptions): Expr {
     for (;;) {
       if (is('%')) {
         const n = peek(1);
-        // "10 % 3" is a remainder; "10% + 5" and "10% of 50" are percentages.
+        // "10 % 3" and "a % (b + 1)" are remainders; "10% + 5" and "10% of 50" are percentages.
+        // A sign after it starts a remainder only when spaced like "a % -3".
+        const signedNext =
+          peek().gap &&
+          n.gap &&
+          (opAt(1, '-') || opAt(1, '+')) &&
+          !peek(2).gap &&
+          peek(2).t !== 'end';
         if (
           n.t === 'num' ||
-          is('(') ||
+          opAt(1, '(') ||
+          opAt(1, '√') ||
+          signedNext ||
           (n.t === 'id' && n.v !== 'of' && !(o.units && n.v === 'to'))
         )
           return a;

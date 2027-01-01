@@ -6,6 +6,7 @@ import {
   applies,
   dependsOn,
   type Grid,
+  holdsNull,
   inOrder,
   LIMITS,
   maxColumns,
@@ -104,7 +105,7 @@ export function edit(form: Form, old: Values, k: string, v: Value, touched: stri
     if (is.default !== undefined && !same(was.default, is.default)) {
       if (same(next[d], was.default) || problem(is, next[d])) next[d] = is.default;
     }
-    if (s.when && !applies(s, old) && applies(s, next) && next[d] === null) {
+    if (s.when && !applies(s, old) && applies(s, next) && next[d] === null && !holdsNull(s)) {
       if (group?.inputs.includes(d)) continue;
       const v0 = seed(form, d, next);
       if (v0 !== undefined) next[d] = v0;

@@ -2,6 +2,7 @@ import { readDateTime, readTime, writeDuration } from './clock';
 import { readDay } from './dates';
 import {
   applies,
+  holdsNull,
   inOrder,
   isBlock,
   isRequired,
@@ -26,7 +27,7 @@ const fallback = (s: Spec): Value => (s.default === undefined ? null : s.default
 const cellOf = (s: Spec, v: unknown) => (v === undefined && !isRequired(s) ? fallback(s) : v);
 
 let knownZone: (name: string) => boolean = (name) =>
-  name.length <= 40 && /^[A-Za-z]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(name);
+  name.length <= 40 && /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(name);
 /** Lets the zone rules decide which names exist. @internal */
 export const knowZones = (test: (name: string) => boolean) => {
   knownZone = test;
@@ -100,7 +101,7 @@ function jsonProblem(v: unknown, depth: number): string | null {
 
 /** What is wrong with one value, or null. Bounds apply to inputs only. */
 export function problem(s: Spec, v: unknown, bounded = true): string | null {
-  if (v === null) return s.optional ? null : 'needs a value';
+  if (v === null) return s.optional || holdsNull(s) ? null : 'needs a value';
   switch (s.kind) {
     case 'number':
       if (typeof v !== 'number' || !Number.isFinite(v)) return 'must be a number';
