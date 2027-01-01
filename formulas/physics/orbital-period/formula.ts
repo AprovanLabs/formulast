@@ -21,6 +21,8 @@ export default defineFormula({
   ],
   equation: 'T = 2π·√(r³ ÷ (G·M))\nv = √(G·M ÷ r)\nr = R + altitude',
   sources: [NASA],
+  headline: 'solved',
+  solve: { inputs: ['altitude', 'period'], count: 1 },
   inputs: {
     ...bodyInputs(),
     altitude: f.optional(f.number({ label: 'Altitude', unit: 'km', min: 0, max: 1e13 })),
@@ -30,7 +32,6 @@ export default defineFormula({
         unit: 'hours',
         min: 0.01,
         max: 1e9,
-        help: 'Fill in altitude or period, not both.',
       }),
     ),
   },
@@ -76,7 +77,7 @@ export default defineFormula({
     },
     {
       title: 'Geostationary orbit',
-      inputs: { period: 23.934444, altitude: null },
+      inputs: { period: 23.934444 },
       outputs: { height: 35793.2 },
       tolerance: 0.1,
     },
@@ -85,6 +86,12 @@ export default defineFormula({
       inputs: { body: 'sun', altitude: 148904300 },
       outputs: { hours: 8766.38, speed: 29.7844 },
       tolerance: 0.01,
+    },
+    {
+      title: 'Orbit around a custom planet',
+      inputs: { body: 'custom', customMass: 12, customRadius: 11000, altitude: 5000 },
+      outputs: { hours: 3.94697, speed: 7.07511 },
+      tolerance: 0.00001,
     },
   ],
   refusals: [{ inputs: { period: 1 }, message: 'too short' }],

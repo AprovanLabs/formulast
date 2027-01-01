@@ -17,6 +17,8 @@ export default defineFormula({
     'how long to fall',
   ],
   equation: 'h = v₀·t + ½·g·t²\nv = √(v₀² + 2·g·h)\nt = (v − v₀) ÷ g',
+  headline: 'solved',
+  solve: { inputs: ['height', 'time'], count: 1 },
   inputs: {
     height: f.optional(f.number({ label: 'Height', unit: 'm', min: 0.001, max: 1e6 })),
     time: f.optional(
@@ -25,7 +27,6 @@ export default defineFormula({
         unit: 's',
         min: 0.001,
         max: 1e4,
-        help: 'Fill in height or time, not both.',
       }),
     ),
     startSpeed: f.number({
@@ -91,7 +92,7 @@ export default defineFormula({
     },
     {
       title: 'A three-second drop',
-      inputs: { time: 3, height: null },
+      inputs: { time: 3 },
       outputs: { drop: 44.1299, impact: 29.42 },
       tolerance: 0.0001,
     },

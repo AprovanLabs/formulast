@@ -20,7 +20,13 @@ export default defineFormula({
   ],
   equation: 'n = c·V\nm = n·M ÷ purity',
   inputs: {
-    concentration: f.number({ label: 'Target concentration', min: 1e-9, max: 1e9 }),
+    concentration: f.number({
+      label: 'Target concentration',
+      unit: 'mol/L',
+      follows: { unit: { mm: { unit: 'mmol/L' }, um: { unit: 'µmol/L' } } },
+      min: 1e-9,
+      max: 1e9,
+    }),
     unit: f.choice({
       label: 'Unit',
       default: 'm',
@@ -66,6 +72,12 @@ export default defineFormula({
       inputs: { concentration: 100, unit: 'mm', volume: 1000, molarMass: 342.3, purity: 98 },
       outputs: { grams: 34.92857 },
       tolerance: 0.00001,
+    },
+    {
+      title: 'Very dilute sugar solution',
+      inputs: { concentration: 500, unit: 'um', volume: 200, molarMass: 342.3 },
+      outputs: { milligrams: 34.23, moles: 0.0001 },
+      tolerance: 1e-9,
     },
   ],
 });

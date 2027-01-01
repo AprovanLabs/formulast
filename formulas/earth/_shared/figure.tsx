@@ -28,7 +28,8 @@ export function Figured({
 }) {
   const [lead, ...rest] = Object.keys(spec.outputs);
   const text = formatValue(spec.outputs[lead], outputs[lead]);
-  const keys = rest.filter((k) => !hide.includes(k));
+  // Empty results are hidden, as in the standard results.
+  const keys = rest.filter((k) => !hide.includes(k) && outputs[k] != null);
   const chart = spec.chart;
   return (
     <>

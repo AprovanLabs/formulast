@@ -27,8 +27,7 @@ export const fluidInputs = () => ({
       unit: 'kg/m³',
       min: 0.01,
       max: 30000,
-      advanced: true,
-      help: 'Used only when the fluid is set to custom.',
+      when: { fluid: 'custom' },
     }),
   ),
 });

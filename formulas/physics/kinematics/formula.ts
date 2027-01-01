@@ -79,6 +79,11 @@ export default defineFormula({
     'how far will it travel',
   ],
   equation: 'v = u + a·t\ns = u·t + ½·a·t²\ns = ½·(u + v)·t\nv² = u² + 2·a·s',
+  headline: 'solved',
+  solve: {
+    inputs: ['distance', 'startVelocity', 'finalVelocity', 'acceleration', 'time'],
+    count: 3,
+  },
   inputs: {
     distance: opt('Distance', 'm'),
     startVelocity: opt('Starting velocity', 'm/s'),
@@ -90,7 +95,6 @@ export default defineFormula({
         unit: 's',
         min: 1e-6,
         max: 1e9,
-        help: 'Fill in any three of the five and leave two blank.',
       }),
     ),
   },
@@ -140,22 +144,22 @@ export default defineFormula({
     },
     {
       title: 'Train slowing down',
-      inputs: { startVelocity: 30, finalVelocity: 10, distance: 400, time: null },
+      inputs: { startVelocity: 30, finalVelocity: 10, distance: 400 },
       outputs: { t: 20, a: -1 },
     },
     {
       title: 'Time to cover 100 m',
-      inputs: { distance: 100, startVelocity: 0, acceleration: 2, finalVelocity: null, time: null },
+      inputs: { distance: 100, startVelocity: 0, acceleration: 2 },
       outputs: { t: 10, v: 20 },
     },
     {
       title: 'Braking to a stop',
-      inputs: { distance: 50, finalVelocity: 0, acceleration: -4, startVelocity: null, time: null },
+      inputs: { distance: 50, finalVelocity: 0, acceleration: -4 },
       outputs: { u: 20, t: 5 },
     },
     {
       title: 'From distance, acceleration, and time',
-      inputs: { distance: 60, acceleration: 2, time: 4, startVelocity: null, finalVelocity: null },
+      inputs: { distance: 60, acceleration: 2, time: 4 },
       outputs: { u: 11, v: 19 },
     },
   ],
