@@ -46,6 +46,16 @@ export const CATEGORIES: Category[] = [
   ),
   c('tax', 'Tax and payroll', 'Tax brackets, sales tax, VAT, hourly to salary, overtime.'),
   c(
+    'economics',
+    'Economics',
+    'Price elasticity, market equilibrium, tax incidence, Gini coefficient, GDP, multipliers, Nash equilibrium.',
+  ),
+  c(
+    'insurance',
+    'Insurance and risk',
+    'Life insurance needs, combined ratio, cash value, coinsurance, deductibles, ratemaking, loss development.',
+  ),
+  c(
     'math',
     'Algebra and arithmetic',
     'Fractions, GCD/LCM, quadratic roots, logarithms, primes, matrices, systems of equations, combinatorics.',
@@ -130,6 +140,11 @@ export const CATEGORIES: Category[] = [
     'text',
     'Text and encoding',
     'Word count, reading time, case conversion, Base64, Roman numerals, check digits.',
+  ),
+  c(
+    'society',
+    'Elections and demography',
+    'Ranked choice, seat apportionment, Condorcet winner, voting power, vital rates, life tables, population projection.',
   ),
 ];
 

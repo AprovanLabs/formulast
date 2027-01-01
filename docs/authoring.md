@@ -204,6 +204,8 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `housing` | Housing and real estate |
 | `business` | Business and accounting |
 | `tax` | Tax and payroll |
+| `economics` | Economics |
+| `insurance` | Insurance and risk |
 | `math` | Algebra and arithmetic |
 | `geometry` | Geometry and trigonometry |
 | `stats` | Statistics and probability |
@@ -222,6 +224,7 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `media` | Photo, audio, video, and design |
 | `games` | Games, sports, and hobbies |
 | `text` | Text and encoding |
+| `society` | Elections and demography |
 
 ## Reference formulas
 
