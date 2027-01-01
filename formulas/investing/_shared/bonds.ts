@@ -1,6 +1,6 @@
 import { check, f, round } from 'formulast';
 
-export const COUPONS = { annually: 1, semiannually: 2, quarterly: 4, monthly: 12 };
+const COUPONS = { annually: 1, semiannually: 2, quarterly: 4, monthly: 12 };
 
 export const bondInputs = () => ({
   face: f.money({ label: 'Face value', min: 1, max: 1e10, default: 1000 }),
