@@ -1,5 +1,5 @@
 import { initialInputs, problem, withDefaults } from '../core/evaluate';
-import { inOrder, isScalar, resolve, type Spec, type Values } from '../core/fields';
+import { holdsNull, inOrder, isScalar, resolve, type Spec, type Values } from '../core/fields';
 
 /** Inputs as a query string, for links and embeds. */
 export function toQuery(specs: Record<string, Spec>, inputs: Values): string {
@@ -7,7 +7,7 @@ export function toQuery(specs: Record<string, Spec>, inputs: Values): string {
   for (const k of Object.keys(specs)) {
     const v = inputs[k];
     if (v === undefined) continue;
-    if (v === null) q.set(k, '');
+    if (v === null && !holdsNull(specs[k])) q.set(k, '');
     else if (!isScalar(specs[k])) q.set(k, JSON.stringify(v));
     else q.set(k, String(v));
   }

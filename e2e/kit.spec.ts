@@ -229,3 +229,19 @@ test('gives date and time cells room @phone', async ({ page }) => {
   await expect.poll(async () => (await cell.boundingBox())!.width).toBeGreaterThan(200);
   expect(await fits(page)).toBe(true);
 });
+
+test('takes null as a JSON value', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/echo');
+  await expect(out(page, 'kind')).toHaveText('object');
+  await w.getByLabel('Document', { exact: true }).fill('null');
+  await expect(out(page, 'kind')).toHaveText('nothing');
+  await expect(block(page, 'copy')).toContainText('null');
+  expect(
+    (await download(page, block(page, 'copy').getByRole('button', { name: /Download/ }))).text,
+  ).toBe('null\n');
+  await expect(page).toHaveURL(/doc=null/);
+  await page.reload();
+  await expect(out(page, 'kind')).toHaveText('nothing');
+  await expect(w.getByLabel('Document', { exact: true })).toHaveValue('null');
+});

@@ -4,7 +4,7 @@ import { dayNumber, daysInMonth, fromDayNumber, parseDate, weekday, writeDay } f
 import { knowZones } from '../core/evaluate';
 import { refuse } from '../core/formula';
 import { zoneBlocks } from '../core/zoneblocks';
-import { TZ_CHANGES, TZ_RULES, TZ_VERSION } from './zones-data';
+import { TZ_CHANGES, TZ_LINKS, TZ_OTHERS, TZ_RULES, TZ_VERSION } from './zones-data';
 
 export { TZ_VERSION };
 /** The years these rules are offered for. */
@@ -13,35 +13,6 @@ export const TZ_YEARS = [2025, 2035] as const;
 export const TZ_SOURCE = {
   title: `IANA Time Zone Database ${TZ_VERSION}, current rules`,
   url: 'https://www.iana.org/time-zones',
-};
-
-const ALIASES: Record<string, string> = {
-  'Etc/UTC': 'UTC',
-  GMT: 'UTC',
-  'Etc/GMT': 'UTC',
-  'Asia/Calcutta': 'Asia/Kolkata',
-  'Europe/Kiev': 'Europe/Kyiv',
-  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
-  'Asia/Katmandu': 'Asia/Kathmandu',
-  'Asia/Rangoon': 'Asia/Yangon',
-  'America/Godthab': 'America/Nuuk',
-  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
-  'Africa/Asmera': 'Africa/Asmara',
-  'America/Cordoba': 'America/Argentina/Cordoba',
-  'America/Catamarca': 'America/Argentina/Catamarca',
-  'America/Jujuy': 'America/Argentina/Jujuy',
-  'America/Mendoza': 'America/Argentina/Mendoza',
-  'America/Coral_Harbour': 'America/Atikokan',
-  'Atlantic/Faeroe': 'Atlantic/Faroe',
-  'Pacific/Enderbury': 'Pacific/Kanton',
-  'Pacific/Ponape': 'Pacific/Pohnpei',
-  'Pacific/Truk': 'Pacific/Chuuk',
-  'America/Indianapolis': 'America/Indiana/Indianapolis',
-  'America/Louisville': 'America/Kentucky/Louisville',
-  'US/Eastern': 'America/New_York',
-  'US/Central': 'America/Chicago',
-  'US/Mountain': 'America/Denver',
-  'US/Pacific': 'America/Los_Angeles',
 };
 
 interface Change {
@@ -62,6 +33,8 @@ interface Rule {
 }
 
 let index: Map<string, string> | undefined;
+const others = new Map<string, string>();
+let links: Map<string, string> | undefined;
 const listed = new Map<string, string>();
 const parsed = new Map<string, Rule>();
 
@@ -75,6 +48,10 @@ function zones() {
         for (const c of g.slice(i + 1).split(',')) index.set(g.slice(0, i + 1) + c, rule);
       }
     }
+    for (const line of TZ_OTHERS.split('\n')) {
+      const [n, rule] = line.split(' ');
+      others.set(n, rule);
+    }
     for (const line of TZ_CHANGES.split('\n').filter(Boolean)) {
       const [ns, l] = line.split(' ');
       for (const n of ns.split(',')) listed.set(n, l);
@@ -83,13 +60,14 @@ function zones() {
   return index;
 }
 
-/** The canonical name of a zone, or null. */
+/** The canonical name of a zone, or null. Older IANA names such as `US/Hawaii` resolve too. */
 export function zoneName(name: string): string | null {
-  if (zones().has(name)) return name;
-  return Object.hasOwn(ALIASES, name) ? ALIASES[name] : null;
+  if (zones().has(name) || others.has(name)) return name;
+  links ??= new Map(TZ_LINKS.split(' ').map((l) => l.split('=') as [string, string]));
+  return links.get(name) ?? null;
 }
 
-/** Every zone name, sorted. */
+/** Every zone tied to a place, and UTC, sorted. `zoneName` also knows fixed offsets such as `Etc/GMT+5`. */
 export const zoneNames = () => [...zones().keys()].sort();
 
 /** Makes `f.zone` accept only known zones. The build calls this. */
@@ -111,7 +89,7 @@ const change = (t: string): Change => {
 function ruleOf(zone: string, field?: string): Rule {
   const name = zoneName(zone) ?? refuse(`Unknown time zone "${String(zone).slice(0, 40)}".`, field);
   const list = listed.get(name);
-  const src = zones().get(name)!;
+  const src = (zones().get(name) ?? others.get(name))!;
   const key = list ?? src;
   let r = parsed.get(key);
   if (!r) {

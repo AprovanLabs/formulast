@@ -91,12 +91,14 @@ export function findZones(text: string, most = 8): string[] {
           : z.key.includes(q)
             ? 3
             : 9;
-  return zones
+  const hits = zones
     .map((z) => [rank(z), z.id] as const)
     .filter(([r]) => r < 9)
     .sort((a, b) => a[0] - b[0])
     .slice(0, most)
     .map(([, id]) => id);
+  // Fixed offsets such as `Etc/GMT+5` show only when typed in full.
+  return alias && !hits.includes(alias) ? [alias, ...hits].slice(0, most) : hits;
 }
 
 export function ZoneInput(p: Props) {
