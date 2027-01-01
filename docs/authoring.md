@@ -56,7 +56,7 @@ Names are camelCase. An output can't reuse an input's name, and `id`, `of`, `cla
 | ------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `f.number`          | number                       | `unit`, `min`, `max`, `step`, `decimals`, `grouping`, `si`, `convert`                                           |
 | `f.integer`         | number                       | Whole numbers.                                                                                                  |
-| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount, and `decimals` changes the places shown. |
+| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount. |
 | `f.percent`         | number                       | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                            |
 | `f.text`            | string                       | `maxLength` (default 2000, at most 10,000), `multiline`                                                         |
 | `f.bulk`            | string                       | Long text, up to 50,000 characters, that can be opened from a file. `syntax`, `maxLength`                       |
@@ -81,7 +81,7 @@ Every field takes `label` (up to 48 characters) and `help` (up to 200). Inputs a
 - **Every number input needs `min` and `max`**, including list items, table columns, and grid cells. Choose bounds that cover real use and keep the computation finite and fast. Number outputs take no bounds.
 - An input without `default` is required. Give defaults to settings most people leave alone. Don't default the main quantity, or an agent that forgets it gets a plausible wrong answer.
 - `advanced: true` folds an input under "More options" and needs a `default` or `f.optional`.
-- `decimals` affects display only. Return full precision unless rounding is part of the method. It takes 0 to 12. Small percentages keep two significant digits.
+- `decimals` affects display only. Return full precision unless rounding is part of the method. It takes 0 to 12, on `f.money` too. Small percentages keep two significant digits.
 - `grouping: false` drops thousands separators for codes and timestamps. Four-digit values in a field labelled "Year" already go without.
 - `si: true` on a number output picks a fitting prefix, so 4700 Ω reads 4.7 kΩ. Agents still get the value in the declared unit.
 - Put units in `unit` (up to 16 characters). Use `f.percent` and `f.money` for `%` and `$`. Prefer SI, and offer a unit choice where many users expect imperial.
