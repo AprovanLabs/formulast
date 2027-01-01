@@ -1,0 +1,507 @@
+// What-if analysis: one formula run many times to compare, sweep, seek, or batch.
+import type { Executor } from '@aprovan/rules-sandbox/host';
+import { prepare, problem, refollows, withDefaults } from '../../core/evaluate';
+import {
+  applies,
+  dependsOn,
+  inOrder,
+  isScalar,
+  LIMITS,
+  resolve,
+  resolveAll,
+  type Scalar,
+  type Spec,
+  type Value,
+  type Values,
+} from '../../core/fields';
+import type { RunFailure, RunResult } from '../run';
+import { invalid, type Meter, meter, Spent, Stop } from './meter';
+import {
+  followable,
+  guessFor,
+  inputScale,
+  rangeFor,
+  type Scale,
+  type Subject,
+  scaleOf,
+  snap,
+  targets,
+  tidy,
+} from './scale';
+import { type Point, type Sought, seek } from './seek';
+
+export * from './scale';
+export { apart, type Point, type SeekStatus, type Sought } from './seek';
+
+export type WhatIf =
+  | {
+      type: 'compare';
+      scenarios: { name?: string; arguments: Partial<Values> }[];
+      outputs?: string[];
+    }
+  | { type: 'sweep'; vary: Axis[]; outputs?: string[] }
+  | {
+      type: 'seek';
+      input: string;
+      output?: string;
+      target: number | string;
+      from?: number | string;
+      to?: number | string;
+      tolerance?: number;
+    }
+  | { type: 'batch'; rows: Partial<Values>[]; outputs?: string[] };
+
+/** One input to vary: a range, or a list of values. */
+export interface Axis {
+  input: string;
+  from?: number | string;
+  to?: number | string;
+  /** How many values, both ends included. */
+  steps?: number;
+  /** The distance between values: days for dates, seconds for times. */
+  step?: number;
+  values?: (Scalar | null)[];
+}
+
+export type Cell =
+  { outputs: Values; error?: undefined } | { error: string; field?: string; outputs?: undefined };
+
+/** Why a request ended before its last run. */
+export interface Stopped {
+  after: number;
+  of: number;
+  reason: 'work' | 'size';
+  message: string;
+}
+
+export type Compared = Cell & {
+  name: string;
+  /** The inputs that differ between scenarios. */
+  inputs: Values;
+  /** This scenario minus the first, for each number, date (days), and time (seconds). */
+  change?: Record<string, number>;
+  /** The same change as a percentage of the first scenario's value. */
+  percent?: Record<string, number>;
+  /** Outputs that differ from the first scenario's. */
+  changed?: string[];
+};
+
+export type WhatIfResult =
+  | { type: 'compare'; differs: string[]; scenarios: Compared[]; stopped?: Stopped }
+  | {
+      type: 'sweep';
+      vary: { input: string; values: (Scalar | null)[] }[];
+      rows: (Cell & { inputs: Values })[];
+      stopped?: Stopped;
+    }
+  | Sought
+  | { type: 'batch'; rows: Cell[]; succeeded: number; failed: number; stopped?: Stopped };
+
+export type WhatIfOutcome =
+  | { ok: true; result: WhatIfResult; runs: number; work: number }
+  | { ok: false; error: string; field?: string; kind: RunFailure };
+
+const KEYS: Record<WhatIf['type'], string[]> = {
+  compare: ['scenarios', 'outputs'],
+  sweep: ['vary', 'outputs'],
+  seek: ['input', 'output', 'target', 'from', 'to', 'tolerance'],
+  batch: ['rows', 'outputs'],
+};
+const AXIS_KEYS = ['input', 'from', 'to', 'steps', 'step', 'values'];
+
+const isRecord = (v: unknown): v is Record<string, any> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const clip = (v: unknown) => String(v).slice(0, 60);
+
+function only(o: Record<string, unknown>, keys: string[], what: string) {
+  for (const k of Object.keys(o))
+    if (o[k] !== undefined && !keys.includes(k))
+      invalid(`${what} takes no "${clip(k)}". Use: ${keys.join(', ')}.`);
+}
+
+function list(v: unknown, what: string, min: number, max: number): any[] {
+  if (!Array.isArray(v)) return invalid(`${what} must be a list.`);
+  if (v.length < min) invalid(`${what} needs at least ${min}.`);
+  if (v.length > max) invalid(`${what} takes at most ${max}; got ${v.length}.`);
+  return v;
+}
+
+function named(specs: Record<string, Spec>, k: unknown, what: 'input' | 'output'): string {
+  if (typeof k === 'string' && Object.hasOwn(specs, k)) return k;
+  return invalid(
+    `${k === undefined ? `Name an ${what}` : `Unknown ${what} "${clip(k)}"`}. ${what === 'input' ? 'Inputs' : 'Outputs'} are: ${Object.keys(specs).join(', ')}.`,
+  );
+}
+
+/**
+ * `over` laid on `base`. An input that follows a changed one and that `over` leaves out
+ * moves to its new default when it held the old one or no longer fits.
+ */
+export function overlay(specs: Record<string, Spec>, base: Values, over: Partial<Values>): Values {
+  const out: Values = { ...base, ...(over as Values) };
+  const keys = Object.keys(specs);
+  if (!keys.some((k) => specs[k].follows)) return out;
+  const was = withDefaults(specs, base);
+  const now: Values = { ...was, ...(over as Values) };
+  for (const k of inOrder(specs)) {
+    const s = specs[k];
+    if (!s.follows || Object.hasOwn(over, k) || !Object.hasOwn(base, k)) continue;
+    if (!dependsOn(s).some((d) => !same(was[d], now[d]))) continue;
+    const is = resolve(s, now);
+    if (refollows(resolve(s, was), is, base[k])) {
+      delete out[k];
+      now[k] = is.default!;
+    }
+  }
+  return out;
+}
+
+const cellOf = (r: RunResult, pick?: string[]): Cell => {
+  if (!r.ok) return r.field ? { error: r.error, field: r.field } : { error: r.error };
+  if (!pick) return { outputs: r.outputs };
+  return { outputs: Object.fromEntries(pick.map((k) => [k, r.outputs[k] ?? null])) };
+};
+
+/** Runs each set of inputs in turn, stopping cleanly when the budget runs out. */
+async function each<T, R>(
+  m: Meter,
+  items: T[],
+  one: (item: T, i: number) => Promise<R>,
+): Promise<{ rows: R[]; stopped?: Stopped }> {
+  const rows: R[] = [];
+  for (const [i, item] of items.entries()) {
+    try {
+      const row = await one(item, i);
+      m.keep(row);
+      rows.push(row);
+    } catch (e) {
+      if (!(e instanceof Spent)) throw e;
+      const why =
+        e.reason === 'size'
+          ? 'the results grew too large. Ask for fewer outputs or fewer runs'
+          : 'this request reached its work limit. Ask for fewer runs';
+      return {
+        rows,
+        stopped: {
+          after: i,
+          of: items.length,
+          reason: e.reason,
+          message: `Stopped after ${i} of ${items.length} runs because ${why}.`,
+        },
+      };
+    }
+  }
+  return { rows };
+}
+
+const unitKey = (s: Spec) => `${s.unit ?? ''}|${s.currency ?? ''}`;
+
+async function compare(f: Subject, m: Meter, base: Values, q: any, pick?: string[]) {
+  const given = list(q.scenarios, 'scenarios', 2, LIMITS.repeatScenarios).map((s, i) => {
+    if (!isRecord(s)) return invalid(`Scenario ${i + 1} must be an object with arguments.`);
+    only(s, ['name', 'arguments'], 'A scenario');
+    if (s.name !== undefined && (typeof s.name !== 'string' || s.name.length > LIMITS.repeatName))
+      invalid(`A scenario's name must be text of at most ${LIMITS.repeatName} characters.`);
+    const over = s.arguments ?? {};
+    if (!isRecord(over)) invalid(`Scenario ${i + 1}: arguments must be an object.`);
+    const inputs = overlay(f.inputs, base, over);
+    const ready = prepare(f.inputs, inputs);
+    return {
+      name: (s.name as string | undefined)?.trim() || `Scenario ${i + 1}`,
+      inputs,
+      full: ready.ok ? ready.inputs : withDefaults(f.inputs, inputs),
+    };
+  });
+  const differs = Object.keys(f.inputs).filter((k) =>
+    given.some((g) => !same(g.full[k], given[0].full[k])),
+  );
+  let first: Values | undefined;
+  const firstSpecs = resolveAll(f.outputs, given[0].full);
+  const { rows, stopped } = await each(m, given, async (g, i): Promise<Compared> => {
+    const cell = cellOf(await m.run(g.inputs), pick);
+    const row: Compared = {
+      name: g.name,
+      inputs: Object.fromEntries(differs.map((k) => [k, g.full[k]])),
+      ...cell,
+    };
+    if (!cell.outputs) return row;
+    if (i === 0) {
+      first = cell.outputs;
+      return row;
+    }
+    if (!first) return row;
+    const specs = resolveAll(f.outputs, g.full);
+    const change: Record<string, number> = {};
+    const percent: Record<string, number> = {};
+    const changed: string[] = [];
+    for (const k of Object.keys(cell.outputs)) {
+      const [a, b] = [first[k], cell.outputs[k]];
+      if (!same(a, b)) changed.push(k);
+      const sc = scaleOf(specs[k]);
+      if (!sc || unitKey(specs[k]) !== unitKey(firstSpecs[k])) continue;
+      const [x, y] = [sc.at(a), sc.at(b)];
+      if (x === null || y === null || !Number.isFinite(y - x)) continue;
+      change[k] = y - x + 0;
+      if (specs[k].kind === 'number' && x !== 0 && Number.isFinite(((y - x) / Math.abs(x)) * 100))
+        percent[k] = ((y - x) / Math.abs(x)) * 100 + 0;
+    }
+    return { ...row, change, percent, changed };
+  });
+  return { type: 'compare' as const, differs, scenarios: rows, ...(stopped ? { stopped } : {}) };
+}
+
+async function batch(f: Subject, m: Meter, base: Values, q: any, pick?: string[]) {
+  const given = list(q.rows, 'rows', 1, LIMITS.repeatRuns);
+  const { rows, stopped } = await each(m, given, async (over) =>
+    isRecord(over)
+      ? cellOf(await m.run(overlay(f.inputs, base, over)), pick)
+      : ({ error: 'Each row must be an object of inputs.' } as Cell),
+  );
+  const succeeded = rows.filter((r) => r.outputs).length;
+  return {
+    type: 'batch' as const,
+    rows,
+    succeeded,
+    failed: rows.length - succeeded,
+    ...(stopped ? { stopped } : {}),
+  };
+}
+
+/** A position on a field's line, checked against its bounds. */
+function position(s: Spec, sc: Scale, v: unknown, what: string, k?: string, bounded = true) {
+  const p = v === null || v === undefined ? 'needs a value' : problem(s, v, bounded);
+  if (p) invalid(`${what} for ${s.label} ${p}.`, k);
+  return sc.at(v as Value)!;
+}
+
+function variable(f: Subject, base: Values, k: unknown) {
+  const name = named(f.inputs, k, 'input');
+  if (!isScalar(f.inputs[name]))
+    invalid(`${f.inputs[name].label} (${name}) can't be varied. Use a batch of rows for it.`, name);
+  if (!applies(f.inputs[name], base))
+    invalid(`${f.inputs[name].label} (${name}) doesn't apply with these inputs.`, name);
+  return name;
+}
+
+function axisValues(f: Subject, base: Values, a: any, count: number): (Scalar | null)[] {
+  const k = variable(f, base, a.input);
+  const s = resolve(f.inputs[k], base);
+  if (a.values !== undefined) {
+    if (['from', 'to', 'steps', 'step'].some((o) => a[o] !== undefined))
+      invalid(`Give values or a range for ${k}, not both.`, k);
+    return list(a.values, `values for ${k}`, 1, LIMITS.repeatRuns).map((v) => {
+      const p = problem(s, v);
+      if (p) invalid(`${s.label} ${p}.`, k);
+      return v;
+    });
+  }
+  const ranged = ['from', 'to', 'steps', 'step'].some((o) => a[o] !== undefined);
+  if (s.kind === 'choice' || s.kind === 'boolean') {
+    if (ranged) invalid(`${s.label} (${k}) has no range. List values for it.`, k);
+    return s.kind === 'boolean' ? [false, true] : Object.keys(s.options!);
+  }
+  const sc = inputScale(s, base[k], a.from, a.to);
+  if (!sc) return invalid(`List the values to try for ${s.label} (${k}).`, k);
+  if (a.steps !== undefined && a.step !== undefined)
+    invalid(`Give steps or step for ${k}, not both.`, k);
+  if (
+    a.steps !== undefined &&
+    !(Number.isInteger(a.steps) && a.steps >= 2 && a.steps <= LIMITS.repeatRuns)
+  )
+    invalid(`steps for ${k} must be a whole number from 2 to ${LIMITS.repeatRuns}.`, k);
+  if (a.step !== undefined) {
+    if (!(typeof a.step === 'number' && Number.isFinite(a.step) && a.step > 0))
+      invalid(`step for ${k} must be a number above 0.`, k);
+    if (sc.grain === 1 && !Number.isInteger(a.step))
+      invalid(`step for ${k} must be a whole number.`, k);
+  }
+  const n: number = a.steps ?? count;
+  let from = a.from === undefined ? undefined : position(s, sc, a.from, 'from', k);
+  let to = a.to === undefined ? undefined : position(s, sc, a.to, 'to', k);
+  if (from === undefined || to === undefined) {
+    const r = rangeFor(f, k, s, base[k], n);
+    if (from === undefined && to === undefined) {
+      [from, to] = [r.from, r.to];
+      if (a.step === undefined && a.steps === undefined) a = { ...a, step: r.step };
+    } else if (from === undefined) from = Math.max(sc.lo, snap(sc, tidy(to! - (r.to - r.from))));
+    else to = Math.min(sc.hi, snap(sc, tidy(from + (r.to - r.from))));
+  }
+  const [lo, hi] = [from!, to!];
+  if (lo === hi) invalid(`from and to for ${k} must differ.`, k);
+  const dir = hi > lo ? 1 : -1;
+  const width = Math.abs(hi - lo);
+  const out: number[] = [];
+  if (a.step !== undefined) {
+    const gaps = Math.floor(width / a.step + 1e-9);
+    if (gaps + 1 > LIMITS.repeatRuns)
+      invalid(`That step gives more than ${LIMITS.repeatRuns} values for ${k}.`, k);
+    for (let i = 0; i <= gaps; i++) out.push(i === 0 ? lo : tidy(lo + dir * i * a.step, 14));
+  } else {
+    const gaps = sc.grain ? Math.min(n - 1, Math.max(1, Math.floor(width / sc.grain))) : n - 1;
+    for (let i = 0; i <= gaps; i++) {
+      const x = i === 0 ? lo : i === gaps ? hi : snap(sc, tidy(lo + (dir * width * i) / gaps));
+      if (!out.includes(x)) out.push(x);
+    }
+  }
+  return out.map((x, i) =>
+    i === 0 && a.from !== undefined
+      ? a.from
+      : x === hi && a.to !== undefined
+        ? a.to
+        : sc.value(Math.min(sc.hi, Math.max(sc.lo, x))),
+  );
+}
+
+function ready(f: Subject, base: Values, free: string[]): Values {
+  // An input about to be varied may be left out of the shared inputs.
+  const probe = { ...base };
+  const guess = withDefaults(f.inputs, base);
+  for (const k of free)
+    if (probe[k] === undefined && guess[k] === null && !f.inputs[k].optional) {
+      const s = resolve(f.inputs[k], guess);
+      const sc = inputScale(s);
+      probe[k] = sc
+        ? sc.value(snap(sc, guessFor(f, k, s)))
+        : s.kind === 'choice'
+          ? Object.keys(s.options!)[0]
+          : s.kind === 'boolean'
+            ? false
+            : s.kind === 'zone'
+              ? 'UTC'
+              : '';
+    }
+  const r = prepare(f.inputs, probe);
+  return r.ok ? r.inputs : invalid(r.error, r.field);
+}
+
+async function sweep(f: Subject, m: Meter, base: Values, q: any, pick?: string[]) {
+  const axes = list(q.vary, 'vary', 1, 2);
+  for (const a of axes) {
+    if (!isRecord(a)) invalid('Each entry of vary must be an object with an input.');
+    only(a, AXIS_KEYS, 'An entry of vary');
+    named(f.inputs, a.input, 'input');
+  }
+  if (axes.length === 2 && axes[0].input === axes[1].input)
+    invalid('Vary two different inputs.', axes[0].input);
+  const full = ready(
+    f,
+    base,
+    axes.map((a) => a.input),
+  );
+  const vary = axes.map((a) => ({
+    input: a.input as string,
+    values: axisValues(f, full, a, axes.length === 1 ? 11 : 5),
+  }));
+  const total = vary.reduce((t, a) => t * a.values.length, 1);
+  if (total > LIMITS.repeatRuns)
+    invalid(
+      `That sweep takes ${total} runs; the most is ${LIMITS.repeatRuns}. Use fewer steps or list fewer values.`,
+    );
+  const follow = pick ?? [
+    targets(f, full)[0] ?? followable(f, full)[0] ?? Object.keys(f.outputs)[0],
+  ];
+  let sets: Values[] = [{}];
+  for (const a of vary) sets = sets.flatMap((s) => a.values.map((v) => ({ ...s, [a.input]: v })));
+  const { rows, stopped } = await each(m, sets, async (inputs) => ({
+    inputs,
+    ...cellOf(await m.run(overlay(f.inputs, base, inputs)), follow),
+  }));
+  return { type: 'sweep' as const, vary, rows, ...(stopped ? { stopped } : {}) };
+}
+
+async function search(f: Subject, m: Meter, base: Values, q: any, trace?: Point[]) {
+  const input = named(f.inputs, q.input, 'input');
+  const full = ready(f, base, [input]);
+  variable(f, full, input);
+  const inSpec = resolve(f.inputs[input], full);
+  const xs = inputScale(inSpec, full[input], q.from, q.to);
+  if (!xs)
+    return invalid(
+      `Goal seek needs a number, date, or time to adjust, and ${inSpec.label} (${input}) is neither. Sweep it to try its values.`,
+      input,
+    );
+  const output =
+    q.output === undefined
+      ? (targets(f, full)[0] ?? invalid('This formula has no number to aim at.'))
+      : named(f.outputs, q.output, 'output');
+  const outSpec = resolve(f.outputs[output], full);
+  const ys = scaleOf(outSpec);
+  if (!ys)
+    return invalid(
+      `Goal seek aims at a number, date, or time, and ${outSpec.label} (${output}) is neither.`,
+    );
+  const target = position(outSpec, ys, q.target, 'target', undefined, false);
+  const from = q.from === undefined ? undefined : position(inSpec, xs, q.from, 'from', input);
+  const to = q.to === undefined ? undefined : position(inSpec, xs, q.to, 'to', input);
+  if ((from ?? xs.lo) >= (to ?? xs.hi)) invalid('from must be less than to.', input);
+  if (
+    q.tolerance !== undefined &&
+    !(typeof q.tolerance === 'number' && Number.isFinite(q.tolerance) && q.tolerance >= 0)
+  )
+    invalid('tolerance must be a number of 0 or more.');
+  const size = guessFor(f, input, inSpec);
+  const start = xs.at(full[input]) ?? snap(xs, size);
+  return seek({
+    input,
+    output,
+    inSpec,
+    outSpec,
+    xs,
+    ys,
+    start,
+    size,
+    target,
+    targetValue: q.target,
+    from,
+    to,
+    tolerance: q.tolerance,
+    trace,
+    run: (x) =>
+      m.run({ ...base, [input]: x === start && full[input] !== null ? full[input] : xs.value(x) }),
+  });
+}
+
+/**
+ * Runs one what-if request over shared inputs. The same request always gives the same
+ * result. Never rejects. `trace` collects the points a goal seek tries.
+ */
+export async function whatIf(
+  exec: Executor,
+  f: Subject & { program: string },
+  inputs: unknown,
+  request: unknown,
+  o: { signal?: AbortSignal; trace?: Point[] } = {},
+): Promise<WhatIfOutcome> {
+  try {
+    if (!isRecord(inputs)) return invalid('Inputs must be an object.');
+    for (const k of Object.keys(inputs)) named(f.inputs, k, 'input');
+    if (!isRecord(request)) return invalid('what_if must be an object.');
+    const type = request.type as WhatIf['type'];
+    if (typeof type !== 'string' || !Object.hasOwn(KEYS, type))
+      invalid(`type must be one of: ${Object.keys(KEYS).join(', ')}.`);
+    only(request, ['type', ...KEYS[type]], `A ${type} request`);
+    let pick: string[] | undefined;
+    if (request.outputs !== undefined) {
+      pick = list(request.outputs, 'outputs', 1, LIMITS.outputs).map((k) =>
+        named(f.outputs, k, 'output'),
+      );
+      pick = [...new Set(pick)];
+    }
+    const m = meter(exec, f, o.signal);
+    const base = inputs as Values;
+    const result: WhatIfResult =
+      type === 'compare'
+        ? await compare(f, m, base, request, pick)
+        : type === 'sweep'
+          ? await sweep(f, m, base, request, pick)
+          : type === 'seek'
+            ? await search(f, m, base, request, o.trace)
+            : await batch(f, m, base, request, pick);
+    return { ok: true, result, runs: m.runs, work: m.work };
+  } catch (e) {
+    if (e instanceof Stop)
+      return { ok: false, kind: e.kind, error: e.message, ...(e.field ? { field: e.field } : {}) };
+    return { ok: false, kind: 'internal', error: 'This analysis could not run.' };
+  }
+}

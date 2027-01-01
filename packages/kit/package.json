@@ -11,6 +11,8 @@
     "./lib/*": "./src/lib/*.ts",
     "./ui": "./src/ui/index.ts",
     "./runtime": "./src/runtime/index.ts",
+    "./whatif": "./src/runtime/whatif/index.ts",
+    "./whatif/ui": "./src/ui/whatif.ts",
     "./runtime/frame": "./src/runtime/frame.ts",
     "./build": "./src/build/index.ts",
     "./test": "./src/build/testing.ts",

@@ -1,7 +1,7 @@
 // How the form changes its values. Kept apart from React so it can be tested alone.
 import { readDuration, readTime, writeDateTime, writeDuration, writeTime } from '../core/clock';
 import { readDay, writeDay } from '../core/dates';
-import { problem, resolved, withDefaults } from '../core/evaluate';
+import { refollows, resolved, withDefaults } from '../core/evaluate';
 import {
   applies,
   dependsOn,
@@ -101,9 +101,7 @@ export function edit(form: Form, old: Values, k: string, v: Value, touched: stri
     const s: Spec = form.inputs[d];
     if (d === k || !dependsOn(s).some((c) => !same(old[c], next[c]))) continue;
     const [was, is] = [resolve(s, old), resolve(s, next)];
-    if (is.default !== undefined && !same(was.default, is.default)) {
-      if (same(next[d], was.default) || problem(is, next[d])) next[d] = is.default;
-    }
+    if (refollows(was, is, next[d])) next[d] = is.default!;
     if (s.when && !applies(s, old) && applies(s, next) && next[d] === null) {
       if (group?.inputs.includes(d)) continue;
       const v0 = seed(form, d, next);

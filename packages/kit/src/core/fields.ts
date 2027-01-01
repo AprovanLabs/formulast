@@ -175,6 +175,15 @@ export const LIMITS = {
   /** Deepest tree, counting chains such as `1 + 2 + 3`. */
   exprHeight: 100,
   exprSteps: 50_000,
+  /** Work limits for one what-if request, which runs a formula many times. */
+  repeatRuns: 100,
+  /** Ticks granted across all runs of one request, counting `repeatOverhead` per run. */
+  repeatWork: 3000,
+  repeatOverhead: 20,
+  /** Characters of JSON one request returns. */
+  repeatChars: 400_000,
+  repeatScenarios: 5,
+  repeatName: 60,
 };
 
 const make = <T>(spec: Spec): Field<T> => {

@@ -12,6 +12,7 @@ import {
 } from 'formulast/runtime';
 import { BUDGET } from './config';
 import type { Store } from './store';
+import { analyse, WHAT_IF_HELP, WHAT_IF_SCHEMA } from './whatif';
 
 const STATUS = {
   invalid_argument: 400,
@@ -222,17 +223,39 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
       name: 'call_tool',
       title: 'Run a formula',
       description:
-        'Run one formula with the given arguments. Returns the outputs in `data` and their units in `meta`. The same arguments always give the same result. Percentages are in points: 6 means 6%.',
+        'Run one formula with the given arguments. Returns the outputs in `data` and their units in `meta`. The same arguments always give the same result. Percentages are in points: 6 means 6%. ' +
+        WHAT_IF_HELP,
       input: obj(
         {
           tool_name: TOOL,
           arguments: { type: 'object', description: 'Inputs named in inputSchema from tool_info.' },
+          what_if: WHAT_IF_SCHEMA,
         },
         ['tool_name', 'arguments'],
       ),
       data: { type: 'object' },
-      async run({ tool_name, arguments: args }) {
+      async run({ tool_name, arguments: args, what_if }) {
         const f = lookup(tool_name);
+        if (what_if !== undefined) {
+          const w = await analyse(exec, f, args, what_if);
+          if (!w.ok) throw new ToolError(CODES[w.kind], w.error, w.field ? { field: w.field } : {});
+          const r = w.result;
+          const shown: Values =
+            r.type === 'seek' && r.status === 'found' ? { ...args, [r.input]: r.value! } : args;
+          const q = runQuery(f, shown);
+          const units = unitsOf(resolved(f, withDefaults(f.inputs, shown)).outputs);
+          return {
+            data: r,
+            meta: {
+              tool: f.tool,
+              ...(Object.keys(units).length ? { units } : {}),
+              runs: w.runs,
+              engine: ENGINE,
+              url: `${origin}/formulas/${f.id}${q && q.length < 2000 ? `?${q}` : ''}`,
+              ...(f.caution ? { caution: f.caution } : {}),
+            },
+          };
+        }
         const r = await runFormula(exec, f.program, args);
         if (!r.ok) throw new ToolError(CODES[r.kind], r.error, r.field ? { field: r.field } : {});
         const q = runQuery(f, args);
@@ -256,7 +279,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
 }
 
 const INSTRUCTIONS =
-  'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Every result is { data, meta }. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
+  'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Add what_if to call_tool to compare, sweep, seek a goal, or batch. Every result is { data, meta }. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
 
 /** Builds a factory for MCP servers. Schemas compile once. */
 export function mcpFactory(store: Store, exec: Executor, origin: string) {
