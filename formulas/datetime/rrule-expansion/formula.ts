@@ -175,7 +175,7 @@ export default defineFormula({
           return refuse(
             zone
               ? `Whether ${iso(d)} falls before the UTC UNTIL depends on the offset of ${s.zone}, which is known here only for ${years}. Write UNTIL in local time.`
-              : `${unknown}, so it can't tell whether ${iso(d)} falls before the UTC UNTIL. Write UNTIL in local time or use an IANA zone such as America/New_York.`,
+              : `${unknown}, so this can't tell whether ${iso(d)} falls before the UTC UNTIL. Write UNTIL in local time or use an IANA zone such as America/New_York.`,
             'rule',
           );
         };
