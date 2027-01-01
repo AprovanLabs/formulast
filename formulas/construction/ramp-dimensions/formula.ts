@@ -1,4 +1,4 @@
-import { defineFormula, degrees, f, formatNumber } from 'formulast';
+import { defineFormula, degrees, f } from 'formulast';
 import { lengthText, M, must, unitsInput, up } from '../_shared/measures';
 
 export default defineFormula({
