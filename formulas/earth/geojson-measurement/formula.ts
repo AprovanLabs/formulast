@@ -97,11 +97,11 @@ export default defineFormula({
   summary:
     'Measures the area, perimeter, length, centroid, and bounds of GeoJSON and tests whether points fall inside it.',
   about:
-    'Reads any GeoJSON geometry, Feature, or collection in WGS 84. Earth is a sphere of radius 6,371,008.8 m, usually within 0.5% of the ellipsoid. Area uses the Chamberlain and Duquette method. Lengths follow great circles, and perimeter includes hole edges. The first ring is the outside and later rings are holes, whatever their winding. Overlaps are counted twice and self-intersections are not checked. The centroid weights polygons by area, else lines by length, else averages points. An edge jumping more than 180° of longitude is taken across the antimeridian, and the bounding box is the narrowest one, so west can exceed east. Rings around a pole are refused. Point tests treat edges as straight in longitude and latitude and count the boundary as inside. Up to 4,000 positions and 200 features.',
+    'Reads any GeoJSON in WGS 84. Earth is a sphere of radius 6,371,008.8 m, usually within 0.5% of the ellipsoid. Polygon edges are straight in longitude and latitude, as RFC 7946 defines them, for area, perimeter, and point tests. Tools using great-circle edges differ on long edges. Line length follows the great circle between points. The first ring is the outside and later rings are holes, whatever their winding; perimeter includes hole edges. Overlaps count twice and self-intersections are not checked. The centroid weights polygons by area, else lines by length, else averages points. An edge jumping over 180° of longitude crosses the antimeridian, and west can exceed east in the bounding box. Rings around a pole are refused. Points on a boundary count as inside. Up to 50,000 characters of JSON (about 2,000 positions at six decimals, 4,000 at most) and 200 features.',
   tags: [
     'geojson',
     'polygon area',
-    'geodesic area',
+    'spherical area',
     'point in polygon',
     'centroid',
     'bounding box',
@@ -111,20 +111,19 @@ export default defineFormula({
     'how to measure geojson area',
   ],
   equation:
-    'area = (R²/2) · |Σ (λ₂ − λ₁)(2 + sin φ₁ + sin φ₂)|\nlength = 2R · asin √(sin²(Δφ/2) + cos φ₁ cos φ₂ sin²(Δλ/2))\nR = 6,371,008.8 m',
+    'area = R² · |∮ sin φ dλ|\nperimeter = R · ∫ √(dφ² + cos² φ dλ²)\nline length = 2R · asin √(sin²(Δφ/2) + cos φ₁ cos φ₂ sin²(Δλ/2))\nR = 6,371,008.8 m',
   sources: [
     {
-      title:
-        'Chamberlain and Duquette, Some Algorithms for Polygons on a Sphere, JPL Publication 07-03 (2007)',
+      title: 'RFC 7946, The GeoJSON Format (section 3.1.1 on straight lines between positions)',
+      url: 'https://www.rfc-editor.org/rfc/rfc7946#section-3.1.1',
     },
-    { title: 'RFC 7946, The GeoJSON Format', url: 'https://www.rfc-editor.org/rfc/rfc7946' },
     { title: 'Moritz, Geodetic Reference System 1980 (mean Earth radius 6,371,008.8 m)' },
   ],
   inputs: {
     geojson: f.json({
       label: 'GeoJSON',
       shape: 'object',
-      help: 'A geometry, Feature, FeatureCollection, or GeometryCollection with [longitude, latitude] positions. Altitudes are ignored.',
+      help: 'A geometry, Feature, or collection with [longitude, latitude] positions. Up to 50,000 characters of JSON, about 2,000 positions at six decimals. Altitudes are ignored.',
     }),
     tests: f.table({
       label: 'Points to test',
@@ -149,9 +148,14 @@ export default defineFormula({
     }),
   },
   outputs: {
-    area: f.optional(areaF('Area')),
-    perimeter: f.optional(lenF('Perimeter', 'Total length of all polygon rings, holes included.')),
-    length: f.optional(lenF('Line length')),
+    area: f.optional(areaF('Area', 'On a sphere, with edges straight in longitude and latitude.')),
+    perimeter: f.optional(
+      lenF(
+        'Perimeter',
+        'Total length of all polygon rings, holes included, with edges straight in longitude and latitude.',
+      ),
+    ),
+    length: f.optional(lenF('Line length', 'Great-circle distance between consecutive points.')),
     inside: f.optional(f.text({ label: 'Points inside' })),
     centroidLat: f.number({ label: 'Centroid latitude', unit: '°', decimals: 6 }),
     centroidLon: f.number({ label: 'Centroid longitude', unit: '°', decimals: 6 }),
@@ -264,6 +268,10 @@ export default defineFormula({
       notes.push(
         'The bounding box crosses the antimeridian, so its west edge is greater than its east edge.',
       );
+    if (t.length > 0 && t.flat > t.length * 1.001)
+      notes.push(
+        `Line length follows great circles. Drawn straight in longitude and latitude, the lines would be ${round((t.flat / t.length - 1) * 100, 1)}% longer.`,
+      );
     if (doc.altitude) notes.push('Altitudes were ignored.');
     if (doc.empty)
       notes.push(`${plural(doc.empty, 'empty geometry', 'empty geometries')} skipped.`);
@@ -343,6 +351,14 @@ export default defineFormula({
       },
     },
     { geojson: { type: 'Polygon', coordinates: [box(-180, -90, 180, 90)] } },
+    {
+      geojson: {
+        type: 'Polygon',
+        coordinates: [
+          Array.from({ length: 601 }, (_, i) => (i % 2 ? [100, 89] : [-100 + (i % 4), -89])),
+        ],
+      },
+    },
   ],
   examples: [
     {
@@ -363,7 +379,7 @@ export default defineFormula({
       },
       outputs: {
         area: 345.2168668922197,
-        perimeter: 9699.271270479963,
+        perimeter: 9699.27127809093,
         bounds: '-87.64, 41.87, -87.62, 41.89',
       },
     },
@@ -417,7 +433,7 @@ export default defineFormula({
     {
       title: 'One-degree square on the equator',
       inputs: { geojson: { type: 'Polygon', coordinates: [box(0, 0, 1, 1)] }, units: 'm' },
-      outputs: { area: 12363718145.180046, perimeter: 444763.3849550064, centroidLon: 0.5 },
+      outputs: { area: 12363718145.180046, perimeter: 444763.38538482715, centroidLon: 0.5 },
     },
     {
       title: 'Across the antimeridian',

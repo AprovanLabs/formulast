@@ -35,6 +35,35 @@ describe('glob mode', () => {
     ['etc/*', '/etc/hosts', false],
   ])('%s on %s is %s', (p, s, want) => expect(glob(p, s)).toBe(want));
 
+  it('lets a leading ** match absolute paths', () => {
+    const o = run(formula, { patterns: '**/*.ts', paths: '/home/me/src/index.ts\nsrc/index.ts' });
+    expect(o.count).toBe(2);
+    expect(glob('/**/*.ts', 'src/index.ts')).toBe(false);
+    expect(glob('**/*.ts', '/home/.git/index.ts')).toBe(false);
+  });
+
+  it('handles ten patterns over 500 paths', () => {
+    const words = 'test spec mock stub fixture sample demo draft backup temp'.split(' ');
+    const paths = Array.from({ length: 500 }, (_, i) => `src/comp${(i / 20) | 0}/file${i}.ts`);
+    const patterns = words.map((w) => `**/*${w}*`).join('\n');
+    expect(run(formula, { patterns, paths: paths.join('\n') }).count).toBe(0);
+    paths[7] = 'src/comp0/my-draft.ts';
+    expect(run(formula, { patterns, paths: paths.join('\n') }).results[7].pattern).toBe(
+      '**/*draft*',
+    );
+  });
+
+  it('handles 70 gitignore rules over 500 nested paths', () => {
+    const patterns = Array.from({ length: 70 }, (_, i) =>
+      i % 3 === 0 ? `*.e${i}` : i % 3 === 1 ? `dir${i}/` : `pkg${i}/out`,
+    ).join('\n');
+    const paths = Array.from({ length: 500 }, (_, i) => `a${i}/b/c/f${i}.ts`);
+    paths[0] = 'x/dir1/c/f.ts';
+    paths[1] = 'x/y/z/f.e3';
+    paths[2] = 'pkg2/out';
+    expect(run(formula, { mode: 'gitignore', patterns, paths: paths.join('\n') }).count).toBe(3);
+  });
+
   it('honors dotfile and case options', () => {
     expect(glob('*', '.env', { dotfiles: true })).toBe(true);
     expect(glob('*.JPG', 'a.jpg', { ignoreCase: true })).toBe(true);

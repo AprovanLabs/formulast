@@ -25,6 +25,57 @@ describe('geojson measurement', () => {
     expect(m(poly(box(10, 20, 30, 40).reverse())).data.areaM2 / want).toBeCloseTo(1, 12);
   });
 
+  it('measures coarse polygons with edges straight in longitude and latitude', () => {
+    // Reference: pyproj on the same sphere after densifying each edge.
+    const d = m(
+      poly([
+        [0, 50],
+        [10, 50],
+        [5, 60],
+        [0, 50],
+      ]),
+    ).data;
+    expect(d.areaM2 / 368864747440).toBeCloseTo(1, 8);
+    expect(d.perimeterM / 3028495.302).toBeCloseTo(1, 7);
+    // Within 0.5% of the WGS 84 ellipsoid.
+    expect(Math.abs(d.areaM2 / 370386e6 - 1)).toBeLessThan(0.005);
+    expect(d.centroid[0]).toBeCloseTo(5, 9);
+    expect(d.centroid[1]).toBeCloseTo(53.1391065, 6);
+  });
+
+  it('notes when a long line differs from its straight drawing', () => {
+    const line = (x: number) =>
+      m({
+        type: 'LineString',
+        coordinates: [
+          [0, 50],
+          [x, 50],
+        ],
+      }).notes;
+    expect(line(0.1)).toHaveLength(0);
+    expect(line(100)[0]).toContain('great circles');
+  });
+
+  it('states the size limit that binds for six-decimal coordinates', () => {
+    const circle = (n: number) => {
+      const r = Array.from({ length: n }, (_, i) => {
+        const t = (i / n) * 2 * Math.PI;
+        return [+(-87.6 + Math.cos(t)).toFixed(6), +(41.8 + Math.sin(t)).toFixed(6)];
+      });
+      return poly([...r, r[0]]);
+    };
+    expect(refusal(formula, { geojson: circle(2500) })).toContain('50000');
+    expect(m(circle(2000)).area).toBeGreaterThan(28000);
+  });
+
+  it('refuses a type that is not text', () => {
+    const type = { toString: 1 };
+    expect(refusal(formula, { geojson: { type } })).toContain('type');
+    expect(
+      refusal(formula, { geojson: { type: 'Feature', properties: {}, geometry: { type } } }),
+    ).toContain('type');
+  });
+
   it('subtracts holes and shifts the centroid away from them', () => {
     const d = m(poly(box(0, 0, 10, 10), box(1, 1, 4, 9))).data;
     expect(d.areaM2 / (exact(0, 0, 10, 10) - exact(1, 1, 4, 9))).toBeCloseTo(1, 12);

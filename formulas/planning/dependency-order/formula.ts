@@ -65,27 +65,65 @@ function groups(n: number, next: number[][], open: boolean[]): number[] {
   return group;
 }
 
-/** Shortest loop through `start` inside its group, following `next`. */
-function loop(start: number, next: number[][], group: number[]): number[] {
-  const from = new Map<number, number>();
-  const queue = [start];
-  for (let i = 0; i < queue.length; i++) {
-    const v = queue[i];
-    for (const w of next[v]) {
-      if (group[w] !== group[start]) continue;
-      if (w === start) {
-        const out = [start];
-        for (let x = v; x !== start; x = from.get(x)!) out.push(x);
-        out.push(start);
-        return out.reverse();
-      }
-      if (!from.has(w)) {
-        from.set(w, v);
-        queue.push(w);
+const CYCLE_STEPS = 120000;
+
+interface Work {
+  left: number;
+  from: Int32Array;
+  dist: Int32Array;
+  mark: Int32Array;
+  queue: Int32Array;
+  stamp: number;
+}
+
+/**
+ * Shortest loop inside one group, by breadth-first search from each member in turn.
+ * `adj` holds only edges inside the group. Stops early when the shared budget runs out.
+ */
+function loop(members: number[], adj: number[][], w: Work): { path: number[]; sure: boolean } {
+  const { from, dist, mark, queue } = w;
+  let best: number[] = [];
+  let limit = members.length + 1;
+  let sure = true;
+  for (const v of members) if (adj[v].includes(v)) return { path: [v, v], sure };
+  for (let m = 0; m < members.length; m++) {
+    const start = members[m];
+    if (m > 0 && w.left <= 0) {
+      sure = false;
+      break;
+    }
+    const stamp = ++w.stamp;
+    mark[start] = stamp;
+    dist[start] = 0;
+    queue[0] = start;
+    let tail = 1;
+    search: for (let i = 0; i < tail; i++) {
+      const v = queue[i];
+      const d = dist[v] + 1;
+      if (d >= limit) break;
+      const out = adj[v];
+      w.left -= out.length + 1;
+      for (let k = 0; k < out.length; k++) {
+        const x = out[k];
+        if (x === start) {
+          best = new Array(d + 1);
+          best[d] = start;
+          for (let y = v, j = d - 1; j >= 0; j--, y = from[y]) best[j] = y;
+          limit = d;
+          break search;
+        }
+        // Loops through earlier members were already searched.
+        if (x > start && mark[x] !== stamp && d + 1 < limit) {
+          mark[x] = stamp;
+          dist[x] = d;
+          from[x] = v;
+          queue[tail++] = x;
+        }
       }
     }
+    if (limit <= 2) break;
   }
-  return [];
+  return { path: best, sure };
 }
 
 export default defineFormula({
@@ -93,7 +131,7 @@ export default defineFormula({
   summary:
     'Puts tasks in an order where each comes after its prerequisites, groups them into parallel stages, and names any cycle.',
   about:
-    'Use this to sequence project tasks, build steps, or courses. Each task is placed after everything it needs, using Kahn’s topological sort. Stage 1 holds tasks with no prerequisites, and every other task sits one stage after its latest prerequisite, so tasks in one stage can run in parallel. Ties break the same way every time: by stage and then input order unless you choose otherwise. Names are case-sensitive and a repeated prerequisite counts once. When tasks depend on each other in a loop, one shortest cycle is shown for each tangled group, written so each task needs the one after it. Tasks that the cycles do not block are still ordered. Up to 300 tasks and 1,500 dependencies. Task names cannot contain commas or semicolons.',
+    'Use this to sequence project tasks, build steps, or courses. Each task is placed after everything it needs, using Kahn’s topological sort. Stage 1 holds tasks with no prerequisites, and every other task sits one stage after its latest prerequisite, so tasks in one stage can run in parallel. Ties break the same way every time: by stage and then input order unless you choose otherwise. Names are case-sensitive and a repeated prerequisite counts once. When tasks depend on each other in a loop, the shortest cycle in each tangled group is shown, written so each task needs the one after it. In very large tangles the search stops early and says a shorter cycle may exist. Tasks that the cycles do not block are still ordered. Up to 300 tasks and 1,500 dependencies. Task names cannot contain commas or semicolons.',
   tags: [
     'topological sort',
     'dependency graph',
@@ -159,6 +197,10 @@ export default defineFormula({
         loop: f.text({ label: 'Cycle (each needs the next)' }),
         length: f.integer({ label: 'Tasks in cycle' }),
         tangled: f.integer({ label: 'Tasks in tangled group' }),
+        shortest: f.boolean({
+          label: 'Proven shortest',
+          help: 'False when the search limit was reached and a shorter cycle may exist in the group.',
+        }),
       },
     }),
     blocked: f.list({
@@ -296,18 +338,34 @@ export default defineFormula({
 
     const open = left.map((x) => x > 0);
     const hasCycle = done.length < n;
-    const loops: { path: number[]; size: number }[] = [];
+    const loops: { path: number[]; size: number; sure: boolean }[] = [];
     if (hasCycle) {
       const group = groups(n, needs, open);
-      const size = new Map<number, number>();
-      for (let i = 0; i < n; i++) if (open[i]) size.set(group[i], (size.get(group[i]) ?? 0) + 1);
-      const shown = new Set<number>();
+      const members: number[][] = [];
+      const order: number[] = [];
+      const adj: number[][] = [];
       for (let i = 0; i < n; i++) {
+        adj.push([]);
+        if (!open[i]) continue;
         const g = group[i];
-        if (!open[i] || shown.has(g)) continue;
-        shown.add(g);
-        if (size.get(g)! > 1 || needs[i].includes(i))
-          loops.push({ path: loop(i, needs, group), size: size.get(g)! });
+        if (!members[g]) {
+          members[g] = [];
+          order.push(g);
+        }
+        members[g].push(i);
+        for (const j of needs[i]) if (group[j] === g) adj[i].push(j);
+      }
+      const w: Work = {
+        left: CYCLE_STEPS,
+        from: new Int32Array(n),
+        dist: new Int32Array(n),
+        mark: new Int32Array(n),
+        queue: new Int32Array(n),
+        stamp: 0,
+      };
+      for (const g of order) {
+        const m = members[g];
+        if (adj[m[0]].length) loops.push({ ...loop(m, adj, w), size: m.length });
       }
     }
     const text = (p: number[]) => p.map((v) => names[v]).join(' → ');
@@ -329,6 +387,7 @@ export default defineFormula({
         loop: text(l.path),
         length: l.path.length - 1,
         tangled: l.size,
+        shortest: l.sure,
       })),
       blocked: names.filter((_, i) => open[i]),
       stages: byStage.map((m, s) => ({
@@ -389,6 +448,12 @@ export default defineFormula({
       })),
     },
     { tasks: Array.from({ length: 100 }, (_, i) => ({ task: `t${i}` })), tieBreak: 'input' },
+    {
+      tasks: Array.from({ length: 300 }, (_, i) => ({
+        task: `${i}`,
+        needs: [1, 2, 3, 4, 5].map((k) => (i + k) % 300).join(','),
+      })),
+    },
   ],
   examples: [
     {

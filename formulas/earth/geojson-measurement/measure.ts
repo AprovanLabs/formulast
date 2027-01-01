@@ -17,6 +17,8 @@ export interface Poly {
   rings: Run[];
   /** Steradians, holes removed. */
   area: number;
+  /** Length of all rings in radians of arc. */
+  perimeter: number;
   cx: number;
   cy: number;
 }
@@ -57,35 +59,91 @@ export function arc(x1: number, y1: number, x2: number, y2: number): number {
   return 2 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
-export function runLength(r: Run): number {
+// Four-point Gauss-Legendre nodes and weights on [0, 1].
+const GT = [0.06943184420297371, 0.33000947820757187, 0.6699905217924281, 0.9305681557970262];
+const GW = [0.17392742256872684, 0.3260725774312731, 0.3260725774312731, 0.17392742256872684];
+/** Pieces an edge is split into for integration. */
+const pieces = (dy: number, most: number) => (dy > most ? Math.ceil(dy / most) : 1);
+
+/** Length in radians of arc of an edge that is straight in longitude and latitude. */
+function edge(x1: number, y1: number, x2: number, y2: number): number {
+  const dx = (x2 - x1) * RAD;
+  const dy = (y2 - y1) * RAD;
+  if (dx === 0) return Math.abs(dy);
+  if (dy === 0) return Math.abs(dx) * Math.max(0, Math.cos(y1 * RAD));
+  const f1 = y1 * RAD;
+  const k = pieces(Math.abs(y2 - y1), 60);
   let t = 0;
-  for (let i = 1; i < r.x.length; i++) t += arc(r.x[i - 1], r.y[i - 1], r.x[i], r.y[i]);
+  for (let i = 0; i < k; i++)
+    for (let j = 0; j < 4; j++) {
+      const c = dx * Math.cos(f1 + (dy * (i + GT[j])) / k);
+      t += GW[j] * Math.sqrt(dy * dy + c * c);
+    }
+  return t / k;
+}
+
+function ringLength(r: Run): number {
+  let t = 0;
+  for (let i = 1; i < r.x.length; i++) t += edge(r.x[i - 1], r.y[i - 1], r.x[i], r.y[i]);
   return t;
 }
 
-/** Signed area in steradians and centroid, in the plane of longitude and sine of latitude. */
+/** sin(h)/h - 1, accurate for small h. */
+function sincLess1(h: number): number {
+  if (Math.abs(h) < 0.1) {
+    const q = h * h;
+    return (q / 6) * (-1 + (q / 20) * (1 - (q / 42) * (1 - q / 72)));
+  }
+  return Math.sin(h) / h - 1;
+}
+
+/**
+ * Signed area in steradians and centroid of a ring whose edges are straight in
+ * longitude and latitude. The area integrates sin(latitude) exactly along each edge.
+ */
 function ringArea(r: Run) {
   const { x, y } = r;
   const x0 = x[0];
-  const s0 = Math.sin(y[0] * RAD);
+  const y0 = y[0];
+  const s0 = Math.sin(y0 * RAD);
+  // sin(latitude) - s0, written to keep precision for small shapes.
+  const up = (lat: number) =>
+    2 * Math.cos(((lat + y0) / 2) * RAD) * Math.sin(((lat - y0) / 2) * RAD);
   let a = 0;
+  let q = 0;
   let cx = 0;
   let cy = 0;
-  let px = 0;
-  let py = 0;
   for (let i = 1; i < x.length; i++) {
-    const qx = (x[i] - x0) * RAD;
-    // sin(q) - sin(0), written to keep precision for small shapes.
-    const qy = 2 * Math.cos(((y[i] + y[0]) / 2) * RAD) * Math.sin(((y[i] - y[0]) / 2) * RAD);
-    const c = px * qy - qx * py;
-    a += c;
-    cx += (px + qx) * c;
-    cy += (py + qy) * c;
-    px = qx;
-    py = qy;
+    const dx = (x[i] - x[i - 1]) * RAD;
+    if (dx === 0) continue;
+    const xa = (x[i - 1] - x0) * RAD;
+    const ya = y[i - 1];
+    const dy = y[i] - ya;
+    if (dy === 0) {
+      const d = up(ya);
+      const w = -dx * d;
+      a += w;
+      q += w;
+      cx += w * (xa + dx / 2);
+      cy += (w * d) / 2;
+      continue;
+    }
+    const d = up(ya + dy / 2);
+    a -= dx * (d + (s0 + d) * sincLess1((dy * RAD) / 2));
+    const k = pieces(Math.abs(dy), 90);
+    for (let p = 0; p < k; p++)
+      for (let j = 0; j < 4; j++) {
+        const t = (p + GT[j]) / k;
+        const v = up(ya + dy * t);
+        const w = (-dx * GW[j] * v) / k;
+        q += w;
+        cx += w * (xa + dx * t);
+        cy += (w * v) / 2;
+      }
   }
   if (a === 0) return { a: 0, cx: x0, cs: s0 };
-  return { a: a / 2, cx: x0 + cx / (3 * a) / RAD, cs: s0 + cy / (3 * a) };
+  if (q === 0) return { a, cx: (r.w + r.e) / 2, cs: Math.sin(((r.s + r.n) / 2) * RAD) };
+  return { a, cx: x0 + cx / q / RAD, cs: s0 + cy / q };
 }
 
 const latOf = (s: number) => Math.asin(Math.max(-1, Math.min(1, s))) / RAD;
@@ -174,6 +232,7 @@ export function read(doc: unknown): Doc {
     let area = 0;
     let mx = 0;
     let my = 0;
+    let perimeter = 0;
     rings.forEach((r, i) => {
       if (i > 0) {
         const k = 360 * Math.round((mid - (r.w + r.e) / 2) / 360);
@@ -184,6 +243,7 @@ export function read(doc: unknown): Doc {
         }
       }
       const m = ringArea(r);
+      perimeter += ringLength(r);
       const a = (i ? -1 : 1) * Math.abs(m.a);
       area += a;
       mx += a * m.cx;
@@ -191,8 +251,15 @@ export function read(doc: unknown): Doc {
       if (i && area < -1e-9 * Math.abs(a) - 1e-18)
         fail(`${at}: the holes are larger than the outer ring. Put the outer ring first.`);
     });
-    if (area > 0) into.polys.push({ rings, area, cx: mx / area, cy: my / area });
-    else into.polys.push({ rings, area: 0, cx: mid, cy: Math.sin(((o.s + o.n) / 2) * RAD) });
+    if (area > 0) into.polys.push({ rings, area, perimeter, cx: mx / area, cy: my / area });
+    else
+      into.polys.push({
+        rings,
+        area: 0,
+        perimeter,
+        cx: mid,
+        cy: Math.sin(((o.s + o.n) / 2) * RAD),
+      });
   };
 
   const crs = (o: Record<string, any>) => {
@@ -246,7 +313,9 @@ export function read(doc: unknown): Doc {
         });
         break;
       default:
-        fail(`${at}: “${String(type).slice(0, 40)}” is not a GeoJSON geometry type.`);
+        if (typeof type === 'string')
+          fail(`${at}: “${type.slice(0, 40)}” is not a GeoJSON geometry type.`);
+        fail(`${at}: "type" must be the name of a GeoJSON geometry type, such as "Polygon".`);
     }
     return type;
   };
@@ -363,6 +432,8 @@ export interface Totals {
   area: number;
   perimeter: number;
   length: number;
+  /** Line length if each segment were straight in longitude and latitude. */
+  flat: number;
   box: [number, number, number, number] | null;
   center: [number, number] | null;
   basis: 'area' | 'length' | 'points' | 'none';
@@ -370,7 +441,7 @@ export interface Totals {
 
 export function measure(shapes: Shape[]): Totals {
   const box = frame(shapes);
-  const t: Totals = { area: 0, perimeter: 0, length: 0, box, center: null, basis: 'none' };
+  const t: Totals = { area: 0, perimeter: 0, length: 0, flat: 0, box, center: null, basis: 'none' };
   if (!box) return t;
   const mid = (box[0] + box[2]) / 2;
   const full = box[2] - box[0] >= 360;
@@ -387,13 +458,14 @@ export function measure(shapes: Shape[]): Totals {
       t.area += p.area;
       ax += p.area * (p.cx + off(p.rings[0]));
       ay += p.area * p.cy;
-      for (const r of p.rings) t.perimeter += runLength(r);
+      t.perimeter += p.perimeter;
     }
     for (const r of sh.lines) {
       const k = off(r);
       for (let i = 1; i < r.x.length; i++) {
         const d = arc(r.x[i - 1], r.y[i - 1], r.x[i], r.y[i]);
         t.length += d;
+        t.flat += edge(r.x[i - 1], r.y[i - 1], r.x[i], r.y[i]);
         lx += d * ((r.x[i - 1] + r.x[i]) / 2 + k);
         ly += (d * (r.y[i - 1] + r.y[i])) / 2;
       }

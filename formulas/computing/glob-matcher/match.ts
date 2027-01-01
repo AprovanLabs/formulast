@@ -17,19 +17,34 @@ type Seg = {
   toks: Tok[];
   lit: string | null;
   dot: boolean;
-  pre: string | null;
-  post: string;
+  /** Literal runs between stars, when the segment has nothing but literals and stars. */
+  parts: string[] | null;
+  /** Fewest characters that can match. */
+  min: number;
+  /** Longest literal run. */
+  need: string;
+  /** Bits for the literal characters that must appear. */
+  mask: number;
 } | null;
 
 export interface Compiled {
-  abs: boolean;
+  /** 1 absolute only, 0 relative only, -1 either. */
+  abs: number;
   segs: Seg[];
-  deep: boolean;
+  /** Segments before the first ** and after the last. */
+  head: number;
+  tail: number;
+  /** Fewest path segments that can match. */
+  min: number;
 }
 export interface Path {
   abs: boolean;
   segs: string[];
-  codes: number[][];
+  codes: (number[] | undefined)[];
+  masks: number[];
+  /** First and last segments that start with a dot, or -1. */
+  dot: number;
+  lastDot: number;
 }
 export interface Budget {
   left: number;
@@ -52,6 +67,7 @@ const CLASSES = new Map<string, number[]>([
   ['xdigit', [48, 57, 65, 70, 97, 102]],
 ]);
 
+const bit = (c: number) => 1 << ((c * 7) % 31);
 const codes = (s: string) => Array.from(s, (c) => c.codePointAt(0)!);
 const ch = (c: number) => String.fromCharCode(c);
 const C = (s: string) => s.charCodeAt(0);
@@ -207,18 +223,34 @@ export function compile(src: string, git: boolean, fold: boolean, fail: Fail): C
         fail(
           'uses ** inside a longer segment. Put ** between slashes, as in a/**/b, or use a single *.',
         );
-      const lit = toks.every((t) => typeof t === 'number' && t >= 0)
-        ? String.fromCodePoint(...(toks as number[]))
-        : null;
-      // Fast path for patterns with a single * among literals.
-      let pre: string | null = null;
-      let post = '';
-      const star = toks.indexOf(STAR);
-      if (star >= 0 && toks.every((t, k) => k === star || (typeof t === 'number' && t >= 0))) {
-        pre = String.fromCodePoint(...(toks.slice(0, star) as number[]));
-        post = String.fromCodePoint(...(toks.slice(star + 1) as number[]));
+      const str = (x: Tok[]) => String.fromCodePoint(...(x as number[]));
+      const plain = toks.every((t) => typeof t === 'number' && t !== ANY);
+      let parts: string[] | null = null;
+      let lit: string | null = null;
+      let min = 0;
+      let need = '';
+      let mask = 0;
+      const runs: string[] = [];
+      let cur: Tok[] = [];
+      const close = () => {
+        const r = str(cur);
+        runs.push(r);
+        if (r.length > need.length) need = r;
+        cur = [];
+      };
+      for (const t of toks) {
+        if (t !== STAR) min++;
+        if (typeof t === 'number' && t >= 0) {
+          cur.push(t);
+          mask |= bit(t);
+        } else close();
       }
-      segs.push({ toks, lit, dot: toks[0] === 46, pre, post });
+      close();
+      if (plain) {
+        if (runs.length === 1) lit = runs[0];
+        else parts = runs;
+      }
+      segs.push({ toks, lit, dot: toks[0] === 46, parts, min, need, mask });
     }
     toks = [];
     raw = '';
@@ -255,12 +287,33 @@ export function compile(src: string, git: boolean, fold: boolean, fail: Fail): C
     raw += String.fromCodePoint(...p.slice(at, i));
   }
   end();
-  return { abs, segs, deep: segs.includes(null) };
+  const m = segs.length;
+  let head = segs.indexOf(null);
+  if (head < 0) head = m;
+  const tail = head === m ? 0 : m - 1 - segs.lastIndexOf(null);
+  let min = 0;
+  for (const s of segs) if (s) min++;
+  if (m > 1 && segs[m - 1] === null) min++;
+  // A leading ** also reaches absolute paths, as in minimatch.
+  return { abs: abs ? 1 : head === 0 ? -1 : 0, segs, head, tail, min };
 }
 
 export function makePath(segs: string[], abs: boolean, fold: boolean): Path {
-  const cs = segs.map((s) => (fold ? codes(s).map(lower) : codes(s)));
-  return { abs, segs: fold ? cs.map((c) => String.fromCodePoint(...c)) : segs, codes: cs };
+  let dot = -1;
+  let lastDot = -1;
+  for (let i = 0; i < segs.length; i++)
+    if (segs[i].charCodeAt(0) === 46) {
+      if (dot < 0) dot = i;
+      lastDot = i;
+    }
+  return {
+    abs,
+    dot,
+    lastDot,
+    segs: fold ? segs.map((s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())) : segs,
+    codes: [],
+    masks: [],
+  };
 }
 
 function inSet(s: Brackets, c: number, fold: boolean): boolean {
@@ -284,62 +337,99 @@ function spend(b: Budget, n: number) {
     );
 }
 
-/** Matches one segment by carrying the set of reachable positions forward, token by token. */
+/** Matches one segment, remembering only the latest * so the work stays bounded. */
 function segMatch(
   s: NonNullable<Seg>,
-  str: string,
-  cs: number[],
+  path: Path,
+  i: number,
   fold: boolean,
   dots: boolean,
   b: Budget,
 ): boolean {
-  spend(b, 3);
+  const str = path.segs[i];
   if (s.lit !== null) return s.lit === str;
-  if (!dots && cs[0] === 46 && !s.dot) return false;
-  if (s.pre !== null)
-    return (
-      str.length >= s.pre.length + s.post.length && str.startsWith(s.pre) && str.endsWith(s.post)
-    );
-  const t = s.toks;
+  if (str.length < s.min) return false;
+  if (!dots && !s.dot && str.charCodeAt(0) === 46) return false;
+  const parts = s.parts;
+  if (parts !== null) {
+    const last = parts.length - 1;
+    const pre = parts[0];
+    const post = parts[last];
+    if (post !== '' && !str.endsWith(post)) return false;
+    if (pre !== '' && !str.startsWith(pre)) return false;
+    if (last === 1) return true;
+    b.left -= 4 * last;
+    let at = pre.length;
+    const stop = str.length - post.length;
+    for (let k = 1; k < last; k++) {
+      at = str.indexOf(parts[k], at);
+      if (at < 0) return false;
+      at += parts[k].length;
+      if (at > stop) return false;
+    }
+    return true;
+  }
+  let cs = path.codes[i];
+  if (cs === undefined) {
+    cs = path.codes[i] = codes(str);
+    let mask = 0;
+    for (let j = 0; j < cs.length; j++) mask |= bit(cs[j]);
+    path.masks[i] = mask;
+    b.left -= 2 * cs.length;
+  }
+  if ((path.masks[i] & s.mask) !== s.mask) return false;
+  if (s.need.length > 1 && str.indexOf(s.need) < 0) return false;
   const n = cs.length;
-  // Quick reject on fixed ends.
-  const last = t[t.length - 1];
-  if (typeof last === 'number' && last >= 0 && cs[n - 1] !== last) return false;
-  const head = t[0];
-  if (typeof head === 'number' && head >= 0 && cs[0] !== head) return false;
-  let cur = new Uint8Array(n + 1);
-  let nxt = new Uint8Array(n + 1);
-  cur[0] = 1;
-  let lo = 0;
-  for (let k = 0; k < t.length; k++) {
+  if (n < s.min) return false;
+  const t = s.toks;
+  const m = t.length;
+  const end = t[m - 1];
+  if (typeof end === 'number' && end >= 0 && cs[n - 1] !== end) return false;
+  let k = 0;
+  let j = 0;
+  let star = -1;
+  let mark = 0;
+  let work = 16;
+  while (j < n) {
     const tok = t[k];
-    spend(
-      b,
-      4 +
-        2 * (n - lo) +
-        (typeof tok === 'number' ? 0 : ((tok.ranges.length + tok.either.length) * (n - lo)) >> 2),
-    );
-    let nlo = -1;
     if (tok === STAR) {
-      for (let j = lo; j <= n; j++) cur[j] = 1;
+      star = k++;
+      mark = j;
       continue;
     }
-    nxt.fill(0, lo);
-    for (let j = lo; j < n; j++) {
-      if (!cur[j]) continue;
+    work += 3;
+    if (k < m) {
       const c = cs[j];
-      if (tok === ANY || tok === c || (typeof tok !== 'number' && inSet(tok, c, fold))) {
-        nxt[j + 1] = 1;
-        if (nlo < 0) nlo = j + 1;
+      let hit = tok === c || tok === ANY;
+      if (!hit && typeof tok !== 'number') {
+        work += 2 + ((tok.ranges.length + tok.either.length) >> 1);
+        hit = inSet(tok, c, fold);
+      }
+      if (hit) {
+        k++;
+        j++;
+        continue;
       }
     }
-    if (nlo < 0) return false;
-    const tmp = cur;
-    cur = nxt;
-    nxt = tmp;
-    lo = nlo;
+    if (star < 0) break;
+    k = star + 1;
+    j = ++mark;
+    if (work > 2000) {
+      spend(b, work);
+      work = 0;
+    }
   }
-  return cur[n] === 1;
+  b.left -= work;
+  if (b.left < 0) spend(b, 0);
+  return j === n && (k === m || (k === m - 1 && t[k] === STAR));
+}
+
+function noneHidden(path: Path, lo: number, hi: number, b: Budget): boolean {
+  if (path.lastDot < lo || path.dot >= hi) return true;
+  if (path.dot >= lo || path.lastDot < hi) return false;
+  spend(b, hi - lo);
+  for (let i = lo; i < hi; i++) if (path.segs[i].charCodeAt(0) === 46) return false;
+  return true;
 }
 
 /** Matches the first `len` segments of a path. */
@@ -351,50 +441,137 @@ export function matches(
   dots: boolean,
   b: Budget,
 ): boolean {
-  if (g.abs !== path.abs) return false;
+  if (g.abs >= 0 && (g.abs === 1) !== path.abs) return false;
+  if (len < g.min) return false;
   const segs = g.segs;
   const m = segs.length;
-  spend(b, 4);
-  if (!g.deep) {
-    if (m !== len) {
-      return false;
+  const head = g.head;
+  if (head === m) {
+    if (m !== len) return false;
+    if (m > 1) {
+      spend(b, 3 * m);
+      if (!segMatch(segs[0]!, path, 0, fold, dots, b)) return false;
     }
-    for (let i = 0; i < m; i++)
-      if (!segMatch(segs[i]!, path.segs[i], path.codes[i], fold, dots, b)) return false;
+    for (let i = m - 1; i >= (m > 1 ? 1 : 0); i--)
+      if (!segMatch(segs[i]!, path, i, fold, dots, b)) return false;
     return true;
   }
-  const tail = segs[m - 1];
-  if (tail && !segMatch(tail, path.segs[len - 1], path.codes[len - 1], fold, dots, b)) return false;
-  const top = segs[0];
-  if (top && !segMatch(top, path.segs[0], path.codes[0], fold, dots, b)) return false;
-  let cur = new Uint8Array(len + 1);
-  cur[0] = 1;
-  for (let k = 0; k < m; k++) {
-    const s = segs[k];
-    const nxt = new Uint8Array(len + 1);
-    let any = false;
-    spend(b, 6 + 2 * len);
-    if (s === null) {
-      // A trailing /** needs at least one segment.
-      const least = k === m - 1 && k > 0 ? 1 : 0;
-      let on = false;
-      for (let j = 0; j <= len; j++) {
-        if (on && j > 0 && !dots && path.codes[j - 1][0] === 46) on = false;
-        if (least === 0 && cur[j]) on = true;
-        if (least === 1 && j > 0 && cur[j - 1] && (dots || path.codes[j - 1][0] !== 46)) on = true;
-        if (on) {
-          nxt[j] = 1;
-          any = true;
+  const tail = g.tail;
+  const hi = len - tail;
+  if (head + tail > 1) {
+    spend(b, 2 * (head + tail));
+    if (head > 0 && !segMatch(segs[0]!, path, 0, fold, dots, b)) return false;
+  }
+  for (let i = 0; i < tail; i++)
+    if (!segMatch(segs[m - tail + i]!, path, hi + i, fold, dots, b)) return false;
+  for (let i = head + tail > 1 ? 1 : 0; i < head; i++)
+    if (!segMatch(segs[i]!, path, i, fold, dots, b)) return false;
+  const last = m - 1 - tail;
+  if (head === last) {
+    // One ** spans everything between the fixed ends.
+    if (!dots && path.dot >= 0) return noneHidden(path, head, hi, b);
+    return true;
+  }
+  // Several **: place each fixed run at its earliest fit.
+  let at = head;
+  let k = head + 1;
+  const stop = tail === 0 ? hi - 1 : hi;
+  while (k < last) {
+    let e = k;
+    while (segs[e] !== null) e++;
+    const w = e - k;
+    spend(b, 8 + (6 + 4 * w) * (hi - at));
+    for (;;) {
+      if (at + w > stop) return false;
+      let i = 0;
+      while (i < w && segMatch(segs[k + i]!, path, at + i, fold, dots, b)) i++;
+      if (i === w) break;
+      if (!dots && path.segs[at].charCodeAt(0) === 46) return false;
+      at++;
+    }
+    at += w;
+    k = e + 1;
+  }
+  return dots || path.dot < 0 || noneHidden(path, at, hi, b);
+}
+
+export interface Entry<T> {
+  g: Compiled;
+  rule: T;
+  dirOnly: boolean;
+  /** Matches the last segment alone. */
+  base: boolean;
+}
+
+type Buckets<T> = Map<string, { stamp: number; items: Entry<T>[] }>;
+
+/**
+ * Rules grouped by two characters that the last path segment must contain,
+ * so most rules are never tried on a path.
+ */
+export class Index<T> {
+  private exact: Buckets<T> = new Map();
+  private pairs: Buckets<T> = new Map();
+  private rest: Entry<T>[] = [];
+  private rank = new Map<Entry<T>, number>();
+  private cache = new Map<string, Entry<T>[]>();
+  private all: Entry<T>[];
+  private stamp = 0;
+  constructor(entries: Entry<T>[]) {
+    this.all = entries;
+    if (entries.length <= 6) return;
+    entries.forEach((e, i) => {
+      this.rank.set(e, i);
+      const s = e.g.segs[e.g.segs.length - 1];
+      if (s !== null && s.lit !== null) this.add(this.exact, s.lit, e);
+      else if (s !== null && s.need.length >= 2) this.add(this.pairs, s.need.slice(-2), e);
+      else this.rest.push(e);
+    });
+  }
+  private add(map: Buckets<T>, key: string, e: Entry<T>) {
+    const l = map.get(key);
+    if (l) l.items.push(e);
+    else map.set(key, { stamp: 0, items: [e] });
+  }
+  private candidates(name: string): Entry<T>[] {
+    if (this.all.length <= 6) return this.all;
+    let c = this.cache.get(name);
+    if (c) return c;
+    c = this.rest.slice();
+    let more = false;
+    const x = this.exact.get(name);
+    if (x) {
+      for (const e of x.items) c.push(e);
+      more = true;
+    }
+    if (this.pairs.size) {
+      const stamp = ++this.stamp;
+      for (let i = 0; i + 2 <= name.length; i++) {
+        const l = this.pairs.get(name.slice(i, i + 2));
+        if (l && l.stamp !== stamp) {
+          l.stamp = stamp;
+          for (const e of l.items) c.push(e);
+          more = true;
         }
       }
-    } else
-      for (let j = 0; j < len; j++)
-        if (cur[j] && segMatch(s, path.segs[j], path.codes[j], fold, dots, b)) {
-          nxt[j + 1] = 1;
-          any = true;
-        }
-    if (!any) return false;
-    cur = nxt;
+    }
+    if (more) c.sort((p, q) => this.rank.get(p)! - this.rank.get(q)!);
+    else c = this.rest;
+    this.cache.set(name, c);
+    return c;
   }
-  return cur[len] === 1;
+  /** First entry, in the given order, that matches. */
+  find(path: Path, len: number, dir: boolean, fold: boolean, dots: boolean, b: Budget): T | null {
+    const c = this.candidates(path.segs[len - 1]);
+    spend(b, 4 + 2 * c.length);
+    for (let i = 0; i < c.length; i++) {
+      const e = c[i];
+      if (e.dirOnly && !dir) continue;
+      if (e.base) {
+        const s = e.g.segs[0];
+        if (s === null || segMatch(s, path, len - 1, fold, dots, b)) return e.rule;
+      } else if (matches(e.g, path, len, fold, dots, b)) return e.rule;
+    }
+    return null;
+  }
 }

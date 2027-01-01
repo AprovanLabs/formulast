@@ -1,5 +1,14 @@
 import { check, defineFormula, f, plural, refuse } from 'formulast';
-import { type Budget, type Compiled, compile, expand, makePath, matches, type Path } from './match';
+import {
+  type Budget,
+  type Compiled,
+  compile,
+  type Entry,
+  expand,
+  Index,
+  makePath,
+  type Path,
+} from './match';
 
 const MAX_PATTERNS = 100;
 const MAX_PATHS = 500;
@@ -68,7 +77,7 @@ export default defineFormula({
   summary:
     'Tests file paths against glob patterns or gitignore rules and shows which pattern decided each one.',
   about:
-    'Glob mode matches whole paths: * and ? stay within one folder, ** spans folders, [a-z], [!a], and [:digit:] match sets, {a,b} gives choices, and \\ escapes. A trailing /** needs at least one more segment, as in minimatch. Wildcards skip dotfiles unless allowed. Extended globs, brace ranges, negation, and ./ or trailing slashes are refused. Gitignore mode reads the patterns as one root .gitignore: # comments, ! to re-include, a leading or inner / to anchor, a trailing / for folders only, and the last match wins. Nothing inside an ignored folder can be re-included, and braces are literal. End a path with / to mark a folder. Matching never backtracks. ? matches one character, where git matches one byte. Up to 100 patterns and 500 paths.',
+    'Glob mode matches whole paths: * and ? stay within one folder, ** spans folders, [a-z], [!a], and [:digit:] match sets, {a,b} gives choices, and \\ escapes. As in minimatch, a leading ** also matches absolute paths and a trailing /** needs at least one more segment. Wildcards skip dotfiles unless allowed. Extended globs, brace ranges, negation, and ./ or trailing slashes are refused. Gitignore mode reads the patterns as one root .gitignore: # comments, ! to re-include, a leading or inner / to anchor, a trailing / for folders only, and the last match wins. Nothing inside an ignored folder can be re-included, and braces are literal. End a path with / to mark a folder. Matching time is capped. ? matches one character, where git matches one byte. Up to 100 patterns and 500 paths; many patterns with few literal characters may hit the work cap sooner.',
   tags: [
     'glob',
     'gitignore',
@@ -201,20 +210,14 @@ export default defineFormula({
     // Verdict for each folder seen, keyed by its path.
     const seen = new Map<string, Rule | null>();
 
-    const decide = (path: Path, len: number, dir: boolean): Rule | null => {
-      const base: Path = { abs: false, segs: [path.segs[len - 1]], codes: [path.codes[len - 1]] };
-      for (let i = rules.length - 1; i >= 0; i--) {
-        const r = rules[i];
-        if (r.dirOnly && !dir) continue;
-        if (
-          r.anchored
-            ? matches(r.alts[0], path, len, fold, true, b)
-            : matches(r.alts[0], base, 1, fold, true, b)
-        )
-          return r;
-      }
-      return null;
-    };
+    const entries: Entry<Rule>[] = [];
+    for (const r of rules)
+      for (const g of r.alts) entries.push({ g, rule: r, dirOnly: r.dirOnly, base: !r.anchored });
+    // The last gitignore rule wins.
+    if (git) entries.reverse();
+    const index = new Index(entries);
+    const decide = (path: Path, len: number, dir: boolean): Rule | null =>
+      index.find(path, len, dir, fold, true, b);
 
     const results = lines.map((line) => {
       const fail = (m: string): never => refuse(`Path “${clip(line)}” ${m}`, 'paths');
@@ -262,14 +265,13 @@ export default defineFormula({
             reason = `${matched ? 'Ignored' : 'Re-included'} by line ${rule.line}`;
           }
         }
-      } else
-        for (const r of rules)
-          if (r.alts.some((g) => matches(g, path, segs.length, fold, dotfiles, b))) {
-            rule = r;
-            matched = true;
-            reason = `Matches line ${r.line}`;
-            break;
-          }
+      } else {
+        rule = index.find(path, segs.length, false, fold, dotfiles, b);
+        if (rule) {
+          matched = true;
+          reason = `Matches line ${rule.line}`;
+        }
+      }
       if (rule) used.add(rule);
       return { path: line, matched, pattern: rule ? rule.text : '', reason };
     });
@@ -300,6 +302,20 @@ export default defineFormula({
       paths: Array.from({ length: 200 }, (_, i) => `d${i}/x1/x2/x3/file.q`).join('\n'),
     },
     { patterns: '{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}*', paths: 'ababab\n'.repeat(400) },
+    {
+      patterns: 'test spec mock stub fixture sample demo draft backup temp'
+        .split(' ')
+        .map((w) => `**/*${w}*`)
+        .join('\n'),
+      paths: Array.from({ length: 500 }, (_, i) => `src/comp${(i / 20) | 0}/file${i}.ts`).join(
+        '\n',
+      ),
+    },
+    {
+      mode: 'gitignore',
+      patterns: Array.from({ length: 70 }, (_, i) => (i % 2 ? `*.e${i}` : `dir${i}/`)).join('\n'),
+      paths: Array.from({ length: 500 }, (_, i) => `a${i}/b/c/f${i}.ts`).join('\n'),
+    },
   ],
   examples: [
     {

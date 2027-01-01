@@ -64,6 +64,21 @@ describe('dependency order', () => {
     expect(run(formula, { tasks }).cycles[0].length).toBe(300);
   });
 
+  it('finds a shorter cycle that skips the first task of the group', () => {
+    const o = run(formula, { tasks: [t('A', 'B'), t('B', 'C'), t('C', 'D'), t('D', 'A, C')] });
+    expect(o.cyclePaths).toEqual([['C', 'D', 'C']]);
+    expect(o.cycles[0].shortest).toBe(true);
+  });
+
+  it('says when the cycle search limit was reached', () => {
+    const tasks = Array.from({ length: 300 }, (_, i) =>
+      t(`n${i}`, [1, 2, 3, 4, 5].map((k) => `n${(i + k) % 300}`).join(',')),
+    );
+    const c = run(formula, { tasks }).cycles[0];
+    expect(c.length).toBe(60);
+    expect(c.shortest).toBe(false);
+  });
+
   it('refuses unknown, duplicate, and malformed names', () => {
     expect(refusal(formula, { tasks: [t('a', 'A')] })).toContain('no row');
     expect(refusal(formula, { tasks: [t('a'), t(' a')] })).toContain('twice');

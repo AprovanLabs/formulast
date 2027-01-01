@@ -1,6 +1,7 @@
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
 import formula from './formula';
+import { meet } from './meet';
 import { search } from './solve';
 
 const items = (...xs: number[]) => xs.map((amount) => ({ amount }));
@@ -44,15 +45,51 @@ describe('subset sum', () => {
 
   it('reports the step limit honestly', () => {
     const v = Array.from({ length: 30 }, (_, i) => 1000 + ((i * 7919) % 5000));
-    const r = search(v, 43457, 0, 5, 200);
+    const r = search(v, 43457, 0, 5, 200, 0);
     expect(r.stopped).toBe('limit');
     expect(r.exhaustive).toBe(false);
     expect(r.optimal).toBe(false);
     const target = v.slice(0, 12).reduce((a, b) => a + b, 0);
-    const s = search(v, target, 0, 5, 100);
+    const s = search(v, target, 0, 5, 100, 0);
     expect(s.found.length).toBe(1);
     expect(s.found[0].items.reduce((a, i) => a + v[i], 0)).toBe(target);
     expect(s.optimal).toBe(false);
+  });
+
+  it('finds a seven-item match among 25 amounts', () => {
+    const xs = [
+      2471.77, 2541.34, 2468.9, 2762.55, 1095.63, 1068.15, 2783.87, 2594.36, 1076.08, 593.47,
+      2441.43, 1690.69, 843.41, 575.37, 2924.3, 319.57, 2177.01, 2474.99, 925.72, 178.64, 2870.23,
+      431.16, 412.21, 286.92, 1097.23,
+    ];
+    const o = run(formula, { items: items(...xs), target: 11967.38 });
+    expect(rows(o)[0]).toEqual([1, 8, 11, 15, 19, 20, 22]);
+    expect(o.optimal).toBe(true);
+    expect(o.detail.clearedSize).toBeGreaterThanOrEqual(6);
+  });
+
+  it('proves that no combination of 24 amounts fits', () => {
+    // Every amount but the first two is a multiple of ten, so no total ends in 7.
+    const v = [2, 3, ...Array.from({ length: 22 }, (_, i) => 10 * (1000 + ((i * 7919) % 5000)))];
+    const r = search(v, 400007, 0, 5);
+    expect(r.found).toEqual([]);
+    expect(r.exhaustive).toBe(true);
+  });
+
+  it('does not claim optimality for a match found past the limit', () => {
+    let seed = 7;
+    const v = Array.from({ length: 60 }, () => {
+      seed = (seed * 16807) % 2147483647;
+      return 10000 + (seed % 290000);
+    });
+    const target = v.slice(0, 20).reduce((a, b) => a + b, 0);
+    const r = search(v, target, 0, 5);
+    expect(r.stopped).toBe('limit');
+    expect(r.exhaustive).toBe(false);
+    expect(r.optimal).toBe(false);
+    expect(r.found).toHaveLength(1);
+    expect(r.found[0].items.reduce((a, i) => a + v[i], 0)).toBe(target);
+    expect(r.found[0].items.length).toBeGreaterThan(r.cleared);
   });
 
   it('agrees with brute force', () => {
@@ -71,6 +108,12 @@ describe('subset sum', () => {
         return i < 0 ? 0 : a[i] - b[i];
       });
       expect(search(v, target, 1, 20).found.map((s) => s.items)).toEqual(all.slice(0, 20));
+      // The same ranking from the meet-in-the-middle pass.
+      expect(search(v, target, 1, 20, 0).found.map((s) => s.items)).toEqual(all.slice(0, 20));
+      const idx = v.map((_, i) => i);
+      expect(meet(v, idx, target, 1, 20, 1, 1e5).found.map((s) => s.items)).toEqual(
+        all.slice(0, 20),
+      );
     }
   });
 

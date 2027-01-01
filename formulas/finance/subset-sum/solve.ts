@@ -1,6 +1,9 @@
 import { gcd } from 'formulast';
+import { MEET_LIMIT, meet, packable, sample } from './meet';
 
-export const STEP_LIMIT = 40000;
+export const STEP_LIMIT = 8000;
+/** Used instead when the amounts are too large for the meet-in-the-middle pass. */
+export const LONG_LIMIT = 40000;
 export const FALLBACK = 10000;
 
 export interface Found {
@@ -27,7 +30,12 @@ export function search(
   tol: number,
   want: number,
   limit = STEP_LIMIT,
+  meetLimit = MEET_LIMIT,
 ): Search {
+  if (meetLimit > 0 && !packable(v)) {
+    meetLimit = 0;
+    if (limit === STEP_LIMIT) limit = LONG_LIMIT;
+  }
   const n = v.length;
   const lo = target - tol;
   const hi = target + tol;
@@ -73,10 +81,17 @@ export function search(
   let cleared = 0;
   const pick: number[] = [];
 
-  // After the limit, one bounded depth-first pass looks for any larger combination.
+  // After the limit, bounded passes look for any larger combination.
   const fallback = (min: number) => {
-    steps = limit;
-    const end = limit + FALLBACK;
+    if (meetLimit > 0 && min <= n) {
+      const m = sample(v, target, tol, min, meetLimit / 2);
+      steps += m.steps;
+      if (m.found.length) {
+        found.push(m.found[0]);
+        return;
+      }
+    }
+    const end = steps + FALLBACK;
     let stop = min > n;
     const up = new Array<number>(n + 1).fill(0);
     const down = new Array<number>(n + 1).fill(0);
@@ -125,9 +140,10 @@ export function search(
       const d = Math.abs(total - target);
       let at = level.length;
       while (at > 0 && Math.abs(level[at - 1].total - target) > d) at--;
-      if (at >= room) return;
-      level.splice(at, 0, s);
-      if (level.length > room) level.pop();
+      if (at < room) {
+        level.splice(at, 0, s);
+        if (level.length > room) level.pop();
+      }
       if (level.length >= room && level[room - 1].total === target) full = true;
     };
     const walk = (from: number, r: number, sum: number) => {
@@ -162,6 +178,23 @@ export function search(
       }
     };
     walk(0, k, 0);
+    if (out && meetLimit > 0) {
+      const all = v.map((_, i) => i);
+      const had = found.length > 0;
+      const m = meet(v, all, target, tol, want - found.length, k, meetLimit);
+      steps += m.steps;
+      if (m.cleared >= k || m.found.length) {
+        for (const s of m.found) found.push(s);
+        cleared = m.cleared;
+        const optimal = had || m.optimal;
+        if (m.stopped === 'done')
+          return { found, exhaustive: true, stopped: 'exhaustive', optimal, cleared: n, steps };
+        if (m.stopped === 'enough')
+          return { found, exhaustive: false, stopped: 'enough', optimal, cleared, steps };
+        if (!found.length) fallback(cleared + 1);
+        return { found, exhaustive: false, stopped: 'limit', optimal, cleared, steps };
+      }
+    }
     for (const s of level) found.push(s);
     if (out && !found.length) fallback(k + 1);
     if (out)
@@ -176,7 +209,8 @@ export function search(
         cleared,
         steps,
       };
-    if (full) return { found, exhaustive: false, stopped: 'enough', optimal: true, cleared, steps };
+    if (full || found.length >= want)
+      return { found, exhaustive: false, stopped: 'enough', optimal: true, cleared, steps };
     cleared = k;
   }
   return {

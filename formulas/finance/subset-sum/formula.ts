@@ -1,6 +1,6 @@
 import { defineFormula, f, plural, refuse } from 'formulast';
 import { currencyInput, inCurrency, moneyText } from 'formulast/lib/money';
-import { FALLBACK, STEP_LIMIT, search } from './solve';
+import { STEP_LIMIT, search } from './solve';
 
 const MAX = 60;
 const BIG = 1e10;
@@ -15,13 +15,13 @@ function cents(x: number, what: string, field: string): number {
 const status = {
   exhaustive: 'Exhaustive: every combination checked',
   enough: 'Stopped after finding enough solutions',
-  limit: 'Stopped at the step limit',
+  limit: 'Stopped at the search limit',
 };
 
 export default defineFormula({
   title: 'Subset sum',
   summary: 'Finds which amounts add up to a target, such as the invoices covered by one payment.',
-  about: `Use this to match a payment to invoices, reconcile a deposit, or find the entries behind a discrepancy. Arithmetic is in exact cents, and credits can be entered as negative amounts. Each row is used at most once and a solution has at least one row. Rows with equal amounts count as separate items. Solutions with the fewest items come first. With a tolerance, closer totals rank first among solutions of the same size, and remaining ties go to earlier rows. The search tries every combination of one item, then two, and so on, skipping branches that cannot reach the target. It stops after ${STEP_LIMIT} steps, and if nothing turned up it spends up to ${FALLBACK} more looking for any larger combination. The result says whether the search was exhaustive and whether the first solution is proven best. Up to ${MAX} amounts.`,
+  about: `Use this to match a payment to invoices, reconcile a deposit, or find the entries behind a discrepancy. Arithmetic is in exact cents, and credits can be negative. Each row is used at most once and a solution has at least one row. Equal amounts count as separate items. Solutions with the fewest items come first, then totals closer to the target, then earlier rows. The search tries one item, then two, and so on. After ${STEP_LIMIT} steps it switches to a meet-in-the-middle search, which can usually cover every combination of up to 30 amounts. On larger sets it checks the smaller sizes, then looks for any fit among part of the amounts. When very many combinations fit, ties may not follow row order. The result says whether the search was exhaustive and whether the first solution is proven best. Up to ${MAX} amounts.`,
   tags: [
     'subset sum',
     'which numbers add up to',
@@ -39,6 +39,11 @@ export default defineFormula({
       title:
         'Korf, Depth-first iterative-deepening: an optimal admissible tree search, Artificial Intelligence (1985)',
       url: 'https://doi.org/10.1016/0004-3702(85)90084-0',
+    },
+    {
+      title:
+        'Horowitz and Sahni, Computing partitions with applications to the knapsack problem, JACM (1974)',
+      url: 'https://doi.org/10.1145/321812.321823',
     },
   ],
   inputs: {
@@ -136,7 +141,7 @@ export default defineFormula({
     else if (r.optimal)
       note = `The first solution is proven best, but the list may be incomplete. ${cleared}`;
     else
-      note = `This combination works but is not proven best. A smaller or closer one may exist. ${cleared}`;
+      note = `${n > 1 ? 'These combinations work, but the first' : 'This combination works but'} is not proven best. A smaller or closer one may exist. ${cleared}`;
 
     const label = (i: number) =>
       items[i].name?.trim() ? `${names[i]} (${show(v[i])})` : show(v[i]);
@@ -213,6 +218,28 @@ export default defineFormula({
       maxSolutions: 20,
     },
     { items: Array.from({ length: 60 }, () => ({ amount: 0 })), target: 0, maxSolutions: 20 },
+    {
+      items: Array.from({ length: 30 }, (_, i) => ({
+        amount: i < 2 ? (i + 2) / 100 : ((i % 2 ? -1 : 1) * (100000 + ((i * 7919) % 90000))) / 10,
+      })),
+      target: 0.07,
+      tolerance: 0.01,
+    },
+    {
+      items: Array.from({ length: 30 }, (_, i) => ({
+        amount: i < 2 ? (i + 2) / 100 : (100000 + ((i * 7919) % 90000)) / 10,
+      })),
+      target: 200000.07,
+      tolerance: 0.01,
+    },
+    {
+      items: Array.from({ length: 30 }, (_, i) => ({
+        amount: (10000 + ((i * 104729) % 290000)) / 100,
+      })),
+      target: 20000,
+      tolerance: 2,
+      maxSolutions: 20,
+    },
   ],
   examples: [
     {
