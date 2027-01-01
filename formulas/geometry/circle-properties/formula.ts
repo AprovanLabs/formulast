@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { out } from '../_shared/geo';
+import { labels, out } from '../_shared/geo';
 
 export default defineFormula({
   title: 'Circle area and circumference',
@@ -17,6 +17,7 @@ export default defineFormula({
     'how to find the area of a circle',
   ],
   equation: 'd = 2r\nC = 2πr\nA = πr²\ninscribed square side = r√2',
+  headline: { known: { area: 'radius' } },
   inputs: {
     known: f.choice({
       label: 'I know the',
@@ -28,7 +29,17 @@ export default defineFormula({
         area: 'Area',
       },
     }),
-    value: f.number({ label: 'Measurement', min: 1e-9, max: 1e18 }),
+    value: f.number({
+      label: 'Measurement',
+      min: 1e-9,
+      max: 1e18,
+      follows: labels('known', {
+        radius: 'Radius',
+        diameter: 'Diameter',
+        circumference: 'Circumference',
+        area: 'Area',
+      }),
+    }),
   },
   outputs: {
     area: out('Area'),
@@ -70,6 +81,11 @@ export default defineFormula({
       title: 'From an area of 50',
       inputs: { known: 'area', value: 50 },
       outputs: { radius: 3.989422804, squareSide: 5.641895835 },
+    },
+    {
+      title: 'From a radius of 5',
+      inputs: { known: 'radius', value: 5 },
+      outputs: { diameter: 10, area: 78.53981634, circumference: 31.41592654 },
     },
   ],
 });

@@ -32,7 +32,14 @@ export default defineFormula({
       columns: { index: f.integer({ label: 'n' }), term: out('Term'), running: out('Sum so far') },
     }),
   },
-  chart: { type: 'line', table: 'terms', x: 'index', y: ['term'], title: 'Terms of the sequence' },
+  chart: {
+    type: 'line',
+    table: 'terms',
+    x: 'index',
+    y: ['term'],
+    title: 'Terms of the sequence',
+    scale: 'fit',
+  },
   compute: ({ first, ratio: r, n }) => {
     const term = (i: number) => (first === 0 ? 0 : first * r ** (i - 1));
     const upTo = (i: number) => {

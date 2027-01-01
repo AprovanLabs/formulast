@@ -1,4 +1,4 @@
-import { check, f } from 'formulast';
+import { check, type Field, f, type Spec } from 'formulast';
 
 export const MAX = 1e9;
 export const UNITS = 'Use the same length unit throughout.';
@@ -44,4 +44,30 @@ export function ellipsePerimeter(a: number, b: number): number {
     pow *= 2;
   }
   return ((2 * Math.PI) / x) * (Math.max(a, b) ** 2 - sum);
+}
+
+/** The same field with conditions or changes that depend on other inputs. */
+export const linked = <T>(field: Field<T>, links: Pick<Spec, 'when' | 'follows'>): Field<T> => ({
+  spec: { ...field.spec, ...links },
+});
+
+/** Labels for one field across the values of the choice `by`. */
+export const labels = (by: string, names: Record<string, string>) => ({
+  [by]: Object.fromEntries(Object.entries(names).map(([k, label]) => [k, { label }])),
+});
+
+/** The i-th measurement of each shape in `shapes`, named for the chosen one. */
+export function dimension(
+  shapes: Record<string, string[]>,
+  i: number,
+  label: string,
+  help?: string,
+) {
+  const names: Record<string, string> = {};
+  for (const k of Object.keys(shapes)) if (shapes[k][i]) names[k] = shapes[k][i];
+  const keys = Object.keys(names);
+  return linked(length(label, help), {
+    follows: labels('shape', names),
+    ...(keys.length < Object.keys(shapes).length ? { when: { shape: keys } } : {}),
+  });
 }

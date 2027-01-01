@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { confidence, spread } from '../_shared/common';
+import { confidence, linked, spread } from '../_shared/common';
 import { normInv, normIsf } from '../_shared/dist';
 
 const up = (n: number) => Math.max(2, Math.ceil(n - 1e-9));
@@ -41,13 +41,15 @@ export default defineFormula({
     level: confidence,
     proportion: f.percent({
       label: 'Expected proportion',
-      help: 'For estimating a proportion. 50% gives the largest, safest sample.',
+      help: '50% gives the largest, safest sample.',
+      when: { goal: 'proportion' },
       min: 0.1,
       max: 99.9,
       default: 50,
     }),
     margin: f.percent({
-      label: 'Margin of error for a proportion',
+      label: 'Margin of error',
+      when: { goal: 'proportion' },
       help: 'In percentage points, plus or minus.',
       min: 0.1,
       max: 50,
@@ -56,7 +58,8 @@ export default defineFormula({
     baseline: f.optional(
       f.percent({
         label: 'Baseline proportion',
-        help: 'For comparing two proportions: the current rate.',
+        help: 'The current rate.',
+        when: { goal: 'compare' },
         min: 0.1,
         max: 99.9,
       }),
@@ -64,28 +67,44 @@ export default defineFormula({
     target: f.optional(
       f.percent({
         label: 'Proportion to detect',
-        help: 'For comparing two proportions.',
+        when: { goal: 'compare' },
         min: 0.1,
         max: 99.9,
       }),
     ),
-    power: f.percent({ label: 'Power for a comparison', min: 50, max: 99.9, default: 80 }),
-    sd: f.optional(spread('Expected standard deviation', 'For estimating a mean.')),
+    power: f.percent({
+      label: 'Power',
+      when: { goal: 'compare' },
+      min: 50,
+      max: 99.9,
+      default: 80,
+    }),
+    sd: f.optional(linked(spread('Expected standard deviation'), { when: { goal: 'mean' } })),
     meanMargin: f.optional(
-      spread('Margin of error for a mean', 'Plus or minus, in the same units as σ.'),
+      linked(
+        spread('Margin of error', 'Plus or minus, in the same units as the standard deviation.'),
+        { when: { goal: 'mean' } },
+      ),
     ),
     population: f.optional(
       f.integer({
         label: 'Population size',
-        help: 'For estimates. Leave blank if large or unknown.',
+        help: 'For estimates only. Leave blank if large or unknown.',
         min: 2,
         max: 1e12,
       }),
     ),
-    oneSided: f.boolean({ label: 'One-sided comparison', default: false, advanced: true }),
+    oneSided: f.boolean({
+      label: 'One-sided comparison',
+      default: false,
+      when: { goal: 'compare' },
+    }),
   },
   outputs: {
-    size: f.integer({ label: 'Required sample size' }),
+    size: f.integer({
+      label: 'Required sample size',
+      follows: { goal: { compare: { label: 'Required sample size per group' } } },
+    }),
     applies: f.text({ label: 'This number is' }),
     total: f.integer({ label: 'Total observations' }),
     critical: f.number({ label: 'Critical z' }),
@@ -129,17 +148,17 @@ export default defineFormula({
   examples: [
     {
       title: 'National poll, ±3 points',
-      inputs: { goal: 'proportion', proportion: 50, margin: 3, target: 55, sd: 10, meanMargin: 2 },
+      inputs: { goal: 'proportion', proportion: 50, margin: 3 },
       outputs: { size: 1068, critical: 1.959963985 },
     },
     {
       title: 'Company of 2,000 employees',
-      inputs: { margin: 5, population: 2000, target: null, sd: null, meanMargin: null },
+      inputs: { margin: 5, population: 2000 },
       outputs: { size: 323 },
     },
     {
       title: 'Estimating a mean',
-      inputs: { goal: 'mean', sd: 15, meanMargin: 3, level: 99, margin: 5, target: null },
+      inputs: { goal: 'mean', sd: 15, meanMargin: 3, level: 99 },
       outputs: { size: 166 },
     },
     {
@@ -148,9 +167,6 @@ export default defineFormula({
         goal: 'compare',
         baseline: 10,
         target: 12,
-        margin: 5,
-        sd: null,
-        meanMargin: null,
       },
       outputs: { size: 3841, total: 7682 },
     },
@@ -162,9 +178,6 @@ export default defineFormula({
         target: 20,
         power: 90,
         oneSided: true,
-        margin: 5,
-        sd: null,
-        meanMargin: null,
       },
       outputs: { size: 320 },
     },
