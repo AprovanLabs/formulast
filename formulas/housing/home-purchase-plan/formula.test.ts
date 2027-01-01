@@ -53,7 +53,7 @@ it('buys outright when the whole price is required down', () => {
 });
 
 it('stops where closing costs alone use up the savings', () => {
-  const r = run(formula, { income: 1e6, cash: 8000, rate: 6 });
+  const r = run(formula, { income: 1e6, cash: 8000, rate: 6, minDown: 0 });
   close(r.down, 0);
   close(r.cashNeeded, 8000);
 });
@@ -91,6 +91,7 @@ it('refuses impossible budgets', () => {
       insurance: 0,
       titleFees: 0,
       origination: 0,
+      minDown: 0,
       frontEnd: 80,
       backEnd: 80,
     }),
@@ -173,4 +174,18 @@ it('tests the outright ceiling as an outright purchase', () => {
   const r = run(formula, { ...i, goal: 'test', price: homePrice });
   expect(r.loan).toBe(0);
   expect(r.verdict).toMatch(/^Fits/);
+});
+
+it('requires 3% down by default and warns below that', () => {
+  const i = { income: 150000, cash: 15000, rate: 6.5 };
+  const r = run(formula, i);
+  close(r.homePrice, 216468.9781);
+  close(r.downShare, 3);
+  expect(r.verdict).not.toContain('VA or USDA');
+  const zero = run(formula, { ...i, minDown: 0 });
+  close(zero.homePrice, 440317.5952);
+  expect(zero.verdict).toContain('Few lenders accept less than 3% down');
+  expect(run(formula, { ...base, minDown: 2 }).verdict).toContain('below 3%');
+  const listing = run(formula, { ...base, minDown: 0, goal: 'test', price: 300000, share: 1 });
+  expect(listing.verdict).toContain('Few lenders accept less than 3% down');
 });

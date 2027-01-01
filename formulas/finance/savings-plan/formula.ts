@@ -2,10 +2,11 @@ import { addMonths, check, defineFormula, f, MONTHS, parseDate, plural, sum } fr
 import { calendarSpan } from 'formulast/lib/clock';
 import { currencyInput, sinking } from 'formulast/lib/money';
 import { amount, money, rate, say } from '../_shared/w3-money-fields';
-import { byDeadline, type Goal, gapOf, leastDeposit, simulate } from './plan';
+import { byDeadline, depositFor, type Goal, gapOf, leastDeposit, simulate } from './plan';
 
 const MOST = 360;
 const GRACE = 120;
+const MOST_MONTHLY = 1e8;
 const whole = (label: string, help?: string) => money(label, { decimals: 0, help });
 
 const monthName = (d: string) => {
@@ -50,7 +51,7 @@ export default defineFormula({
         saved: amount('Saved so far', { default: 0 }),
       },
     }),
-    monthly: amount('Saved each month', { max: 1e8, help: 'For all goals together.' }),
+    monthly: amount('Saved each month', { max: MOST_MONTHLY, help: 'For all goals together.' }),
     start: f.date({ label: 'Plan starts' }),
     order: f.choice({
       label: 'How to split it',
@@ -76,6 +77,11 @@ export default defineFormula({
       }),
     ),
     status: f.text({ label: 'Where you stand' }),
+    neededHere: f.optional(
+      money('Monthly saving needed with this split', {
+        help: 'Shown when the split you chose needs more than funding the earliest deadline first.',
+      }),
+    ),
     onTime: f.integer({ label: 'Goals funded on time' }),
     shortfall: money('Short on the due dates'),
     binding: f.optional(f.text({ label: 'Goal that sets the pace' })),
@@ -228,25 +234,39 @@ export default defineFormula({
 
     const n = goals.length;
     const text = (v: number) => say(v, i.currency);
+    const here = needed === null ? null : Math.max(needed, depositFor(goals, r, i.order)!);
+    const costlier = here !== null && here > needed! * (1 + 1e-9) + 1e-9;
+    // Whole amounts rounded up, so following the advice is always enough.
+    const more = (v: number) => Math.max(1, Math.ceil(v - i.monthly - 1e-9 * Math.max(1, v)));
+    const reachable = (v: number) => i.monthly + more(v) <= MOST_MONTHLY;
     let status: string;
-    if (onTime === n)
+    if (onTime === n) {
+      const extra = here === null ? 0 : Math.floor(i.monthly - here + 1e-9 * Math.max(1, here));
       status =
-        needed !== null && i.monthly - needed >= 1
-          ? `Every goal is on time, with ${text(i.monthly - needed)} a month to spare.`
+        extra >= 1
+          ? `Every goal is on time, with ${text(extra)} a month to spare.`
           : n === 1
             ? 'Your goal is on time.'
             : 'Every goal is on time.';
-    else {
+    } else {
       status = `${onTime} of ${plural(n, 'goal')} on time.`;
-      if (needed === null) status += ` "${goals[binding].name}" is due before the first deposit.`;
-      else if (needed > i.monthly) status += ` Add ${text(needed - i.monthly)} a month.`;
-      else status += ' Funding the earliest deadline first would meet them all.';
+      if (needed === null || here === null)
+        status += ` "${goals[binding].name}" is due before the first deposit.`;
+      else if (costlier && needed <= i.monthly)
+        status += ` Funding the earliest deadline first would meet them all${reachable(here) ? `, or add ${text(more(here))} a month` : ''}.`;
+      else if (costlier && reachable(needed) && !reachable(here))
+        status += ` Add ${text(more(needed))} a month and fund the earliest deadline first.`;
+      else if (costlier && reachable(here) && more(needed) < more(here))
+        status += ` Add ${text(more(here))} a month, or add ${text(more(needed))} and fund the earliest deadline first.`;
+      else if (reachable(here)) status += ` Add ${text(more(here))} a month.`;
+      else status += ' Lower a target or move a date later.';
     }
 
     const done = run.out.every((o) => o.funded !== null);
     return {
       needed,
       status,
+      neededHere: costlier ? here : null,
       onTime,
       shortfall,
       binding: binding < 0 ? null : goals[binding].name,
@@ -267,6 +287,10 @@ export default defineFormula({
       o.needed === null ||
       i.monthly >= o.needed === (o.onTime === i.goals.length) ||
       Math.abs(i.monthly - o.needed) <= 1e-6 * Math.max(1, o.needed),
+    'The amount for the chosen split is enough': (o, i) =>
+      o.neededHere === null ||
+      i.monthly >= o.neededHere === (o.onTime === i.goals.length) ||
+      Math.abs(i.monthly - o.neededHere) <= 1e-6 * Math.max(1, o.neededHere),
     'No other split beats deadline order on feasibility': (o, i) =>
       o.onTime < i.goals.length || (o.needed !== null && i.monthly >= o.needed * (1 - 1e-6) - 1e-6),
   },
@@ -330,7 +354,7 @@ export default defineFormula({
       tolerance: 0.01,
     },
     {
-      title: 'Sharing a tight budget',
+      title: 'Splitting a tight budget evenly',
       inputs: {
         start: '2027-01-01',
         monthly: 800,

@@ -36,13 +36,18 @@ export const gapOf = (g: Goal, r: number) => {
 
 /**
  * The least level deposit that funds every goal on time when the earliest deadline is
- * served first. Null when a goal falls short before any deposit arrives.
+ * served first, or goals are served in the order of `queue`. Null when a goal falls short
+ * before any deposit arrives.
  */
-export function leastDeposit(goals: Goal[], r: number): { amount: number | null; binding: number } {
+export function leastDeposit(
+  goals: Goal[],
+  r: number,
+  queue = byDeadline(goals),
+): { amount: number | null; binding: number } {
   let owed = 0;
   let amount = 0;
   let binding = -1;
-  for (const j of byDeadline(goals)) {
+  for (const j of queue) {
     const g = goals[j];
     const gap = gapOf(g, r);
     if (!gap) continue;
@@ -54,7 +59,20 @@ export function leastDeposit(goals: Goal[], r: number): { amount: number | null;
   return { amount, binding };
 }
 
-/** Runs the plan month by month for at most `limit` months. */
+/**
+ * The least level deposit that funds every goal on time under the chosen split. Shares are
+ * scaled down together, so the shared split needs the sum of each goal's own level deposit.
+ */
+export function depositFor(goals: Goal[], r: number, order: Order): number | null {
+  const least = leastDeposit(goals, r, order === 'listed' ? goals.map((_, j) => j) : undefined);
+  if (order !== 'even' || least.amount === null) return least.amount;
+  return goals.reduce((t, g) => {
+    const gap = gapOf(g, r);
+    return gap ? t + gap / sinking(r, g.months) : t;
+  }, 0);
+}
+
+/** Runs the plan by month for at most `limit` months. */
 export function simulate(
   goals: Goal[],
   monthly: number,

@@ -77,3 +77,32 @@ it('refuses impossible timelines and runaway figures', () => {
     'too large',
   );
 });
+
+it('says when a withdrawal-rate target runs out early', () => {
+  const i = { age: 40, retireAge: 50, spending: 4000, saved: 500000, method: 'rate' };
+  const r = run(formula, { ...i, saving: 3000 });
+  expect(r.extra).toBe(0);
+  expect(r.status).not.toContain('On track');
+  expect(r.status).toContain('run out at 89.1');
+  expect(r.earliest).toBe(51);
+  expect(run(formula, { ...i, saving: 3000, retireAge: 51 }).runsOut).toBeNull();
+  for (const saving of [null, 1000, 3000]) {
+    const { status } = run(formula, { ...i, saving });
+    expect(status).toMatch(/runs? out/);
+    const enough = Number(/Saving \$([\d,]+)/.exec(status)![1].replace(/,/g, ''));
+    expect(enough).toBe(3685);
+    expect(run(formula, { ...i, saving: enough }).runsOut).toBeNull();
+  }
+  expect(run(formula, { ...i, saved: 1e6, after: 3, saving: 0 }).status).toContain('run out');
+  expect(run(formula, { ...i, saving: 5000 }).status).toBe('On track at your current pace.');
+});
+
+it('counts other income in supported spending when savings are gone', () => {
+  const i = { ...base, saved: 0, saving: 0, income: 2000 };
+  close(run(formula, i).affordable, 2000);
+  close(run(formula, { ...i, method: 'rate' }).affordable, 2000);
+  close(run(formula, { ...i, saved: 1000, legacy: 1e6 }).affordable, 2000);
+  close(run(formula, { ...i, incomeFrom: 50 }).affordable, 2000);
+  expect(run(formula, { ...i, incomeFrom: 70 }).affordable).toBe(0);
+  expect(run(formula, { ...i, incomeFrom: 100 }).affordable).toBe(0);
+});

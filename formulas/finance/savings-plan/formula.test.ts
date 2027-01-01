@@ -121,3 +121,28 @@ it('refuses bad goals', () => {
   expect(no([{ ...one, due: '2060-01-01' }])).toContain('30 years');
   expect(no([one], '1800-01-01')).toBeTruthy();
 });
+
+it('gives advice that meets every deadline when followed', () => {
+  const advised = (status: string) =>
+    [...status.matchAll(/\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, '')));
+  const follow = (i: { monthly: number; goals: object[]; [k: string]: unknown }) => {
+    const at = (o: object) => run(formula, { start: '2027-01-01', ...i, ...o } as never);
+    const [add, other] = advised(at({}).status);
+    expect(at({ monthly: i.monthly + add }).onTime).toBe(i.goals.length);
+    if (other !== undefined)
+      expect(at({ monthly: i.monthly + other, order: 'deadline' }).onTime).toBe(i.goals.length);
+    return [add, other];
+  };
+  const trip = { name: 'Trip', target: 1000, due: '2028-01-01' };
+  expect(follow({ monthly: 0, rate: 5, goals: [trip] })[0]).toBe(82);
+  expect(follow({ monthly: 81, rate: 5, goals: [trip] })[0]).toBe(1);
+  const pair = [
+    { name: 'Trip', target: 3000, due: '2027-07-01' },
+    { name: 'Car', target: 3000, due: '2028-01-01' },
+  ];
+  expect(follow({ monthly: 400, order: 'even', goals: pair })).toEqual([350, 100]);
+  expect(follow({ monthly: 500, order: 'even', goals: pair })[0]).toBe(250);
+  for (const order of ['deadline', 'even', 'listed'])
+    for (const late of ['keep', 'stop'])
+      for (const rate of [0, 7]) follow({ monthly: 600.5, order, late, rate, goals });
+});

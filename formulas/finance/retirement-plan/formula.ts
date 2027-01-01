@@ -46,7 +46,7 @@ export default defineFormula({
   summary:
     'Works out how much to save each month to fund your spending from retirement through the end of your plan.',
   about:
-    'Enter every amount in today’s money. The plan assumes your saving, spending, and other income all rise with inflation, and it grows savings at the return left after inflation. Size the target either to pay for exactly the years you plan, with an optional sum left over, or with a withdrawal rate such as 4%, plus the cost of waiting for later income. Deposits arrive at the end of each month and withdrawals leave at the start. Pensions and benefits can begin after you retire; income above your spending is not reinvested. Add what you save now to see how far that goes. Returns are steady here, so a crash near retirement would hurt more than shown. Include taxes in spending.',
+    'Enter every amount in today’s money. The plan assumes your saving, spending, and other income all rise with inflation, and it grows savings at the return left after inflation. Size the target either to pay for exactly the years you plan, with an optional sum left over, or with a withdrawal rate such as 4%, plus the cost of waiting for later income. A withdrawal-rate target can still run out in a long retirement, and the plan says so. Deposits arrive at the end of each month and withdrawals leave at the start. Pensions and benefits can begin after you retire; income above your spending is not reinvested. Add what you save now to see how far that goes. Returns are steady here, so a crash near retirement would hurt more than shown. Include taxes in spending.',
   tags: [
     'retirement',
     'retirement savings',
@@ -173,7 +173,12 @@ export default defineFormula({
     ),
     remaining: whole('Left at the end of the plan'),
     firstRate: f.optional(pct('First-year withdrawal rate')),
-    earliest: f.optional(f.integer({ label: 'Earliest retirement age at your pace' })),
+    earliest: f.optional(
+      f.integer({
+        label: 'Earliest retirement age at your pace',
+        help: 'The first age at which savings reach the target and last through the plan.',
+      }),
+    ),
     future: whole('Target in future money', 'The same target after inflation up to retirement.'),
     path: f.table({
       label: 'Savings by age',
@@ -257,14 +262,16 @@ export default defineFormula({
       );
     };
     const fixed = i.method === 'rate' ? fi(0, 0, 0).target : 0;
-    const targetAt = (at: number) => {
+    /** What pays for exactly the years from `at` to the end of the plan. */
+    const lasting = (at: number) => {
       const { wait, rest } = phases(at);
-      // Under a withdrawal rate, the wait for other income is funded on top.
-      if (i.method === 'rate') return fixed + (i.spending - net) * cost(wait);
       const bridge = i.spending * cost(wait);
       const later = net * cost(rest) + grow(legacy, r2, -rest);
       return bridge + grow(later, r2, -wait);
     };
+    // Under a withdrawal rate, the wait for other income is funded on top.
+    const targetAt = (at: number) =>
+      i.method === 'rate' ? fixed + (i.spending - net) * cost(phases(at).wait) : lasting(at);
 
     const years = i.retireAge - i.age;
     const { span, wait, rest } = phases(i.retireAge);
@@ -341,21 +348,18 @@ export default defineFormula({
     let affordable: number | null = null;
     let earliest: number | null = null;
     if (mine) {
-      const room = mine.balance - grow(legacy, r2, -span);
+      const room = Math.max(0, mine.balance - grow(legacy, r2, -span));
       const late = cost(rest) * grow(1, r2, -wait);
       const early = cost(wait);
       // Total cost = early·S + late·max(0, S − income).
-      const s =
-        room <= 0
-          ? 0
-          : room <= early * income
-            ? room / early
-            : (room + late * income) / (early + late);
-      affordable = s;
+      affordable =
+        early > 0 && room <= early * income
+          ? room / early
+          : (room + late * income) / (early + late);
       for (let at = Math.max(i.age + 1, i.endAge - 80); at < i.endAge && at - i.age <= 70; at++) {
         const n = at - i.age;
         const have = grow(i.saved, r1, n) + i.saving! * sinking(growth(r1 / 100, 1 / 12), n * 12);
-        const want = targetAt(at);
+        const want = Math.max(targetAt(at), i.method === 'rate' ? lasting(at) : 0);
         if (have >= want * (1 - 1e-9)) {
           earliest = at;
           break;
@@ -364,6 +368,7 @@ export default defineFormula({
     }
 
     const extra = i.saving === null ? null : Math.max(0, clean(needed - i.saving, needed));
+    const runsOut = shown.months < span * 12 ? i.retireAge + shown.months / 12 : null;
     let status: string;
     if (target === 0) status = 'Other income covers all of your spending.';
     else if (needed === 0) status = 'What you have saved already grows to the target.';
@@ -371,6 +376,16 @@ export default defineFormula({
       status = `Save this each month for ${years} ${years === 1 ? 'year' : 'years'}.`;
     else if (extra === 0) status = 'On track at your current pace.';
     else status = `Behind by ${text(extra)} a month.`;
+    if (i.method === 'rate' && runsOut !== null && planEnd.months < span * 12) {
+      // The withdrawal-rate target itself falls short of the end of the plan.
+      const enough = Math.ceil(deposit(i.saved, lasting(i.retireAge), r1, years));
+      const fix = `Saving ${text(enough)} a month would last to ${i.endAge}.`;
+      const out = Math.round(runsOut * 10) / 10;
+      if (extra === null) status = `With these returns the target runs out at ${out}. ${fix}`;
+      else if (extra === 0)
+        status = `You reach the target, but with these returns savings run out at ${out}. ${fix}`;
+      else status += ` Even the target runs out before ${i.endAge}. ${fix}`;
+    }
 
     const first = wait > 0 ? i.spending : net;
     const ages = [-4, -2, 0, 2, 4]
@@ -396,7 +411,7 @@ export default defineFormula({
       extra,
       withdrawal: first,
       affordable,
-      runsOut: shown.months < span * 12 ? i.retireAge + shown.months / 12 : null,
+      runsOut,
       remaining: shown.left,
       firstRate: start >= 1 ? ((first * 12) / start) * 100 : null,
       earliest,
@@ -528,6 +543,27 @@ export default defineFormula({
       title: 'Pension covers all spending',
       inputs: { age: 50, retireAge: 60, saved: 100000, spending: 3000, income: 3500 },
       outputs: { needed: 0, target: 0, remaining: 357181.7837 },
+      tolerance: 0.01,
+    },
+    {
+      title: '4% target that runs out before 95',
+      inputs: {
+        age: 40,
+        retireAge: 50,
+        spending: 4000,
+        saved: 500000,
+        saving: 3000,
+        method: 'rate',
+      },
+      outputs: {
+        needed: 2884.5319,
+        target: 1200000,
+        runsOut: 89.0833,
+        affordable: 3689.423,
+        earliest: 51,
+        status:
+          'You reach the target, but with these returns savings run out at 89.1. Saving $3,685 a month would last to 95.',
+      },
       tolerance: 0.01,
     },
   ],

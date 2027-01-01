@@ -9,6 +9,8 @@ import mortgage from '../mortgage-payment/formula';
 const TOP = 1e10;
 /** Fixed number of steps in the search for the highest price. */
 const STEPS = 80;
+/** The usual smallest down payment on a US mortgage, in points. */
+const USUAL_DOWN = 3;
 
 const whole = (label: string, help?: string) => money(label, { decimals: 0, help });
 const testing = { goal: 'test' };
@@ -72,7 +74,7 @@ export default defineFormula({
   summary:
     'Finds the home price your income and savings support once closing costs, taxes, and insurance are paid.',
   about:
-    'Use this before house hunting, or to test one listing. Your savings, less any reserve you keep back, must cover both the down payment and the closing costs, so the plan solves for the two together. The monthly budget is the lower of two lender caps: housing costs as a share of gross income, and all debt payments together. It covers principal, interest, property tax, insurance, dues, and mortgage insurance below 20% down. Closing costs include a year of insurance, an escrow deposit, and prepaid interest. Credits offset closing costs only. The result is a ceiling for a fixed-rate loan and leaves out upkeep, moving, and income tax.',
+    'Use this before house hunting, or to test one listing. Your savings, less any reserve you keep back, must cover both the down payment and the closing costs, so the plan solves for the two together. The monthly budget is the lower of two lender caps: housing costs as a share of gross income, and all debt payments together. It covers principal, interest, property tax, insurance, dues, and mortgage insurance below 20% down. Closing costs include a year of insurance, an escrow deposit, and prepaid interest. Credits offset closing costs only. The 3% minimum down payment follows the usual US floor; raise it if your lender asks for more. The result is a ceiling for a fixed-rate loan and leaves out upkeep, moving, and income tax.',
   tags: [
     'home buying',
     'first time home buyer',
@@ -88,6 +90,14 @@ export default defineFormula({
   equation:
     'budget = min(income × housing cap, income × total cap − debts)\ndown payment = cash − reserve − (closing costs − credits)\nhighest price = largest P with down payment(P) + loan the budget supports ≥ P\nmonthly cost = principal and interest + (tax + insurance) ÷ 12 + dues + mortgage insurance',
   sources: [
+    {
+      title: 'Consumer Financial Protection Bureau, Determine your down payment',
+      url: 'https://www.consumerfinance.gov/owning-a-home/prepare/determine-your-down-payment/',
+    },
+    {
+      title: 'Fannie Mae Selling Guide B2-1.3-01, Purchase Transactions (loan-to-value up to 97%)',
+      url: 'https://selling-guide.fanniemae.com/sel/b2-1.3-01/purchase-transactions',
+    },
     {
       title: 'Consumer Financial Protection Bureau, What is a debt-to-income ratio?',
       url: 'https://www.consumerfinance.gov/ask-cfpb/what-is-a-debt-to-income-ratio-en-1791/',
@@ -163,9 +173,8 @@ export default defineFormula({
     minDown: rate('Smallest down payment allowed', {
       max: 100,
       step: 0.5,
-      default: 0,
-      advanced: true,
-      help: 'Share of the price your loan program requires.',
+      default: USUAL_DOWN,
+      help: 'Share of the price. Most US loans need 3% or more.',
     }),
     pmiRate: rate('Mortgage insurance per year', {
       max: 5,
@@ -503,6 +512,11 @@ export default defineFormula({
           ? `Fits, with ${text(spare)} a month to spare.`
           : 'Fits, right at your budget.';
     }
+    if (i.minDown < USUAL_DOWN - 1e-9)
+      verdict +=
+        down < (USUAL_DOWN / 100) * price * (1 - 1e-9)
+          ? ` Few lenders accept less than ${USUAL_DOWN}% down, so this needs a special loan such as VA or USDA.`
+          : ` A minimum below ${USUAL_DOWN}% assumes a special loan such as VA or USDA.`;
 
     const step = (item: string, change: number) => ({ item, change, total: false });
     const funds = [
@@ -638,6 +652,18 @@ export default defineFormula({
       tolerance: 0.01,
     },
     {
+      title: 'Modest savings held to 3% down',
+      inputs: { income: 150000, cash: 15000, rate: 6.5 },
+      outputs: {
+        homePrice: 216468.9781,
+        monthly: 1763.1037,
+        down: 6494.0693,
+        closingCosts: 8505.9307,
+        verdict: 'Limited by your savings and the 3% minimum down payment.',
+      },
+      tolerance: 0.01,
+    },
+    {
       title: 'Held back by a 10% minimum down payment',
       inputs: { income: 200000, cash: 25000, rate: 6, minDown: 10 },
       outputs: {
@@ -675,6 +701,7 @@ export default defineFormula({
       inputs: {
         income: 60000,
         cash: 0,
+        minDown: 0,
         rate: 0,
         years: 10,
         taxRate: 0,
@@ -685,7 +712,13 @@ export default defineFormula({
         escrow: 0,
         days: 0,
       },
-      outputs: { homePrice: 168000, monthly: 1400, down: 0 },
+      outputs: {
+        homePrice: 168000,
+        monthly: 1400,
+        down: 0,
+        verdict:
+          'Limited by the cap on housing costs, with closing costs set aside. Few lenders accept less than 3% down, so this needs a special loan such as VA or USDA.',
+      },
       tolerance: 0.01,
     },
     {
