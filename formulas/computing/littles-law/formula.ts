@@ -23,6 +23,7 @@ export default defineFormula({
     'lead time',
     'capacity planning',
     'connection pool',
+    'how many requests are in flight',
   ],
   equation: 'L = λ × W\nL items in system, λ arrival rate, W time in system',
   sources: [

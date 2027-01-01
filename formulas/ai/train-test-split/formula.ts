@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { ceilSafe } from '../_shared/ml';
 
 export default defineFormula({
-  title: 'Train, validation, and test split',
+  title: 'Train-test split',
   summary:
     'Divides a dataset into training, validation, and test sets and counts the training steps.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'batch size',
     'epochs',
     'machine learning',
+    'how to split a dataset',
   ],
   equation:
     'test = ceil(n × test share)\nsteps per epoch = ceil(train ÷ batch size)\nmargin = 1.96 × √(a (1 − a) ÷ test)',

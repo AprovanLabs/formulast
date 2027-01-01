@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { showDuration } from '../_shared/units';
 
 export default defineFormula({
-  title: 'Exponential backoff schedule',
+  title: 'Exponential backoff',
   summary: 'Lists the wait before each retry and the total time a client spends retrying.',
   about:
     'Clients that retry failed calls wait longer after each failure so a struggling service can recover. The wait grows by a fixed multiplier up to a cap. Jitter randomizes each wait so that many clients do not retry in step: full jitter picks anywhere from zero to the computed wait, and equal jitter keeps half of it fixed. Because jitter is random, the schedule shows the range each wait falls in and the expected total.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'resilience',
     'api',
     'retries',
+    'how long to wait before retry',
   ],
   equation:
     'wait(k) = min(cap, base × multiplier^(k − 1))\nfull jitter: uniform(0, wait)\nequal jitter: wait ÷ 2 + uniform(0, wait ÷ 2)',

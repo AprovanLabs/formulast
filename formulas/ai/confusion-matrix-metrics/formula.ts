@@ -6,7 +6,7 @@ const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : null);
 const share = (label: string, help?: string) => f.optional(f.percent({ label, help, decimals: 2 }));
 
 export default defineFormula({
-  title: 'Precision, recall, and F1 score',
+  title: 'Classification metrics',
   summary: 'Scores a binary classifier from the four counts of its confusion matrix.',
   about:
     'Precision is the share of positive predictions that were right, and recall is the share of actual positives that were found. F1 balances the two; raise beta to favor recall or lower it to favor precision. On imbalanced data, accuracy flatters a model that always predicts the majority, so look at the Matthews correlation coefficient and balanced accuracy as well. A metric whose denominator is zero is left blank.',
@@ -20,7 +20,7 @@ export default defineFormula({
     'accuracy',
     'mcc',
     'classification',
-    'evaluation',
+    'how to calculate f1 score',
   ],
   equation:
     'precision = TP ÷ (TP + FP)\nrecall = TP ÷ (TP + FN)\nFβ = (1 + β²) TP ÷ ((1 + β²) TP + β² FN + FP)\nspecificity = TN ÷ (TN + FP)\nMCC = (TP·TN − FP·FN) ÷ √((TP+FP)(TP+FN)(TN+FP)(TN+FN))',

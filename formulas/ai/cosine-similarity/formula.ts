@@ -15,6 +15,7 @@ export default defineFormula({
     'euclidean distance',
     'similarity',
     'rag',
+    'how similar are two vectors',
   ],
   equation: 'cos θ = (a · b) ÷ (‖a‖ ‖b‖)\ncosine distance = 1 − cos θ',
   inputs: {

@@ -18,7 +18,7 @@ const COMMON: [string, number][] = [
 ];
 
 export default defineFormula({
-  title: 'Download and transfer time',
+  title: 'File transfer time',
   summary: 'Estimates how long a file or backup takes to move over a connection of a given speed.',
   about:
     'File sizes are usually quoted in bytes and connection speeds in bits per second, and one byte is eight bits. Real transfers rarely reach the advertised speed because of protocol overhead, congestion, and slow disks, so set an efficiency below 100% for a more cautious estimate. The result assumes the speed holds steady for the whole transfer.',
@@ -31,6 +31,7 @@ export default defineFormula({
     'networking',
     'backup',
     'mbps',
+    'how long to download a file',
   ],
   equation: 'time = size in bits ÷ (speed in bits per second × efficiency)',
   inputs: {

@@ -35,6 +35,7 @@ export default defineFormula({
     'security',
     'password strength',
     'bits',
+    'how strong is my password',
   ],
   equation:
     'entropy = length × log₂(alphabet size)\naverage time = 2^(entropy − 1) ÷ guesses per second',

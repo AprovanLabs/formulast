@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { ceilSafe } from '../_shared/units';
 
 export default defineFormula({
-  title: 'Storage growth forecast',
+  title: 'Storage growth',
   summary: 'Projects how much storage you will need and when the space you have runs out.',
   about:
     'Start from the data stored today and how fast it grows each month, either by a percentage that compounds or by a fixed amount. The copies factor covers replication and backups, and the compression ratio shrinks what is actually written. Give the installed capacity to see how many months remain before usage crosses your fill limit. Sizes are in TB, though the arithmetic holds for any one unit.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'forecast',
     'retention',
     'infrastructure',
+    'when will my disk be full',
   ],
   equation:
     'compound: data(m) = data₀ × (1 + g)^m\nlinear: data(m) = data₀ + a × m\nstored = data × copies ÷ compression',

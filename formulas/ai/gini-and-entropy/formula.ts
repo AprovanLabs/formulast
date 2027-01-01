@@ -24,7 +24,7 @@ function readChild(text: string, k: number, i: number): number[] {
 }
 
 export default defineFormula({
-  title: 'Gini impurity and information gain',
+  title: 'Gini impurity and entropy',
   summary: 'Measures how mixed a set of classes is and how much a decision tree split purifies it.',
   about:
     'Decision trees choose the split that leaves the purest groups. Gini impurity, used by CART, is the chance that two items drawn with replacement have different classes. Entropy, used by ID3 and C4.5, measures the same disorder in bits. Both are zero for a pure node. To score a split, list the class counts in each branch; information gain is the drop from the parent’s entropy to the weighted average of the branches, and gain ratio discounts splits with many branches.',
@@ -38,6 +38,7 @@ export default defineFormula({
     'id3',
     'cart',
     'random forest',
+    'how to choose a tree split',
   ],
   equation:
     'Gini = 1 − Σ pᵢ²\nH = −Σ pᵢ log₂ pᵢ\ninformation gain = H(parent) − Σ (nⱼ ÷ n) H(childⱼ)\ngain ratio = gain ÷ H(branch sizes)',

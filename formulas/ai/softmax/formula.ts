@@ -15,6 +15,7 @@ export default defineFormula({
     'neural network',
     'llm',
     'activation',
+    'what does softmax do',
   ],
   equation: 'pᵢ = exp(zᵢ ÷ T) ÷ Σⱼ exp(zⱼ ÷ T)',
   inputs: {

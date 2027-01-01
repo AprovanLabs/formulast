@@ -2,7 +2,7 @@ import { defineFormula, f, mean, median, sum } from 'formulast';
 import { sameLength, vector } from '../_shared/ml';
 
 export default defineFormula({
-  title: 'Regression metrics: MAE, RMSE, R²',
+  title: 'Regression metrics',
   summary:
     'Compares predicted numbers with actual ones using the standard regression error measures.',
   about:
@@ -17,7 +17,7 @@ export default defineFormula({
     'regression',
     'evaluation',
     'forecast error',
-    'mean squared error',
+    'how accurate is my forecast',
   ],
   equation:
     'MAE = Σ|ŷ − y| ÷ n\nRMSE = √(Σ(ŷ − y)² ÷ n)\nR² = 1 − Σ(y − ŷ)² ÷ Σ(y − ȳ)²\nMAPE = 100 × Σ|(y − ŷ) ÷ y| ÷ n',

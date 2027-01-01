@@ -18,6 +18,7 @@ export default defineFormula({
     'pooling',
     'transposed convolution',
     'receptive field',
+    'what size is my conv output',
   ],
   equation:
     'effective kernel k′ = d (k − 1) + 1\nout = floor((n + 2p − k′) ÷ s) + 1\ntransposed out = (n − 1) s − 2p + k′ + output padding',

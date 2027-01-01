@@ -16,6 +16,7 @@ export default defineFormula({
     'classification',
     'label smoothing',
     'evaluation',
+    'how to calculate log loss',
   ],
   equation:
     'loss = −ln p(true class)\nwith smoothing ε over K classes: −(1 − ε) ln p(true) − (ε ÷ K) Σ ln pᵢ\nfrom logits: loss = ln Σ exp(zⱼ) − z(true)',

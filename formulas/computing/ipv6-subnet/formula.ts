@@ -28,7 +28,16 @@ export default defineFormula({
   summary: 'Finds the range and size of an IPv6 prefix and lists the smaller subnets inside it.',
   about:
     'Enter any IPv6 address with its prefix length, such as 2001:db8:abcd::1/48. Providers commonly hand a site a /48 or /56, and each LAN segment takes a /64 so that devices can configure their own addresses. IPv6 has no broadcast address, so every address in the prefix is counted. Addresses are written in the short canonical form of RFC 5952. Very large counts are shown as powers of two, and the list stops after the first 16 subnets.',
-  tags: ['ipv6', 'cidr', 'subnet', 'networking', 'ip address', 'prefix', 'slaac'],
+  tags: [
+    'ipv6',
+    'cidr',
+    'subnet',
+    'networking',
+    'ip address',
+    'prefix',
+    'slaac',
+    'how many addresses in a prefix',
+  ],
   equation: 'addresses = 2^(128 − prefix)\nsubnets = 2^(subnet prefix − prefix)',
   sources: [
     {

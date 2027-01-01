@@ -87,7 +87,18 @@ export default defineFormula({
   summary: 'Computes CRC-32, CRC-16, CRC-8, Adler-32, and Fletcher checksums of text or raw bytes.',
   about:
     'A cyclic redundancy check catches accidental corruption in files, network frames, and serial protocols. Many variants share a width but differ in polynomial, starting value, and bit order, so the table lists every supported variant to help identify an unknown one. Text is encoded as UTF-8; choose hex for binary data. Names follow the CRC RevEng catalogue. Checksums detect accidents only and offer no protection against deliberate tampering.',
-  tags: ['crc', 'crc32', 'crc16', 'checksum', 'modbus', 'ccitt', 'adler32', 'fletcher', 'crc32c'],
+  tags: [
+    'crc',
+    'crc32',
+    'crc16',
+    'checksum',
+    'modbus',
+    'ccitt',
+    'adler32',
+    'fletcher',
+    'crc32c',
+    'what is the crc of this data',
+  ],
   sources: [
     {
       title: 'Williams, Catalogue of parametrised CRC algorithms',

@@ -40,6 +40,7 @@ export default defineFormula({
     'sre',
     'quorum',
     'failover',
+    'what is my combined uptime',
   ],
   equation:
     'chain = A₁ × A₂ × … × Aₙ\none of n copies = 1 − (1 − A)^n\nk of n = Σ (i ≥ k) C(n, i) A^i (1 − A)^(n − i)',

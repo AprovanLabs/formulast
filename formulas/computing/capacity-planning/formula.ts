@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { ceilSafe, showRate } from '../_shared/units';
 
 export default defineFormula({
-  title: 'Servers needed for a request rate',
+  title: 'Server capacity planning',
   summary:
     'Turns expected traffic into the number of servers to run, with headroom and spare capacity.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'system design',
     'infrastructure',
     'sre',
+    'how many servers do i need',
   ],
   equation:
     'peak = average × peak factor × (1 + growth)\nactive = ceil(peak ÷ (per server × target utilization))\nwith z zones = max(active + spare, ceil(active × z ÷ (z − 1)))',

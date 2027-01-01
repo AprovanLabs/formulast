@@ -17,7 +17,7 @@ const TYPES = {
 type Kind = keyof typeof TYPES;
 
 export default defineFormula({
-  title: 'Neural network parameter count',
+  title: 'Neural network parameters',
   summary:
     'Counts the trainable weights in each layer of a neural network and the memory they take.',
   about:
@@ -32,6 +32,7 @@ export default defineFormula({
     'cnn',
     'dense layer',
     'trainable parameters',
+    'how many parameters in a layer',
   ],
   equation:
     'dense = in × out + out\nconv2d = in × out × k² + out\nLSTM = 4 × ((in + out) × out + 2 out)\nattention = 4 × (d² + d)\ntransformer = attention + 2 d·ff + ff + d + 4d',

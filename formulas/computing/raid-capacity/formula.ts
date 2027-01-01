@@ -28,12 +28,23 @@ function layout(level: Level, n: number, groups: number) {
 }
 
 export default defineFormula({
-  title: 'RAID usable capacity',
+  title: 'RAID capacity',
   summary:
     'Works out the usable space and fault tolerance of a RAID array built from equal drives.',
   about:
     'RAID combines drives for speed, redundancy, or both. Parity and mirroring spend part of the raw space on protection. This assumes every drive is the same size; with mixed drives, enter the smallest. RAID 1 here mirrors across all drives, and RAID 10 pairs them. Hot spares add no usable space. Drive makers count 10¹² bytes per TB while many operating systems show TiB, so both are given. File system overhead is left out.',
-  tags: ['raid', 'raidz', 'zfs', 'nas', 'storage', 'disk array', 'parity', 'raid 5', 'raid 10'],
+  tags: [
+    'raid',
+    'raidz',
+    'zfs',
+    'nas',
+    'storage',
+    'disk array',
+    'parity',
+    'raid 5',
+    'raid 10',
+    'how much usable raid space',
+  ],
   equation:
     'RAID 5 usable = (n − 1) × drive\nRAID 6 usable = (n − 2) × drive\nRAID 10 usable = n ÷ 2 × drive',
   caution: 'RAID protects against drive failure only. Keep a separate backup.',

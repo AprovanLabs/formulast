@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { ceilSafe } from '../_shared/units';
 
 export default defineFormula({
-  title: 'Amdahl’s law speedup',
+  title: 'Amdahl’s law',
   summary:
     'Predicts how much faster a fixed job runs on more processors when part of it stays serial.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'scaling',
     'concurrency',
     'performance',
+    'how much faster with more cores',
   ],
   equation:
     'Amdahl speedup = 1 ÷ ((1 − p) + p ÷ n)\nlimit = 1 ÷ (1 − p)\nGustafson speedup = (1 − p) + p × n',

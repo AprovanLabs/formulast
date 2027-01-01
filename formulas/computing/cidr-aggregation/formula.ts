@@ -18,6 +18,7 @@ export default defineFormula({
     'networking',
     'subnet',
     'ip address',
+    'how to merge ip ranges',
   ],
   equation:
     'Two neighboring blocks of equal size merge when they fill one aligned block twice as large.',

@@ -2,7 +2,7 @@ import { check, defineFormula, f, mean } from 'formulast';
 import { vector } from '../_shared/ml';
 
 export default defineFormula({
-  title: 'Perplexity of a language model',
+  title: 'Perplexity',
   summary: 'Converts a language model’s loss or token probabilities into perplexity.',
   about:
     'Perplexity is the exponential of the average cross-entropy per token. A perplexity of 20 means the model is as unsure as if it were choosing uniformly among 20 tokens at each step, so lower is better. Enter one average loss, or one value per token to average them. Compare perplexities only between models that share a tokenizer and test set, because the size of a token changes the scale.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'llm',
     'log likelihood',
     'nlp',
+    'what is perplexity',
   ],
   equation:
     'perplexity = exp(mean loss in nats) = 2^(mean loss in bits)\nperplexity = exp(−(1 ÷ N) Σ ln p(tokenᵢ))',

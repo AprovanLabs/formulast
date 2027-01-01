@@ -72,11 +72,22 @@ function describe(b: number) {
 }
 
 export default defineFormula({
-  title: 'chmod file permissions',
+  title: 'File permissions (chmod)',
   summary: 'Converts Unix file permissions between octal numbers and rwx letters.',
   about:
     'Unix permissions grant read (4), write (2), and execute (1) separately to the owner, the group, and everyone else. Enter an octal mode such as 640, the letters shown by ls -l, or absolute clauses such as u=rwx,g=rx,o=. A fourth leading octal digit sets setuid (4), setgid (2), and the sticky bit (1). On directories, execute means permission to enter. Access control lists and the process umask can change the effective result.',
-  tags: ['chmod', 'permissions', 'unix', 'linux', 'rwx', 'octal', 'file mode', 'umask', 'setuid'],
+  tags: [
+    'chmod',
+    'permissions',
+    'unix',
+    'linux',
+    'rwx',
+    'octal',
+    'file mode',
+    'umask',
+    'setuid',
+    'what does chmod 755 mean',
+  ],
   equation: 'digit = 4 × read + 2 × write + 1 × execute',
   sources: [
     {

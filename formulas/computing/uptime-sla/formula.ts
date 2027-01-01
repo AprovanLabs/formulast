@@ -14,7 +14,7 @@ type Period = keyof typeof PERIODS;
 const NINES = [99, 99.5, 99.9, 99.95, 99.99, 99.999];
 
 export default defineFormula({
-  title: 'Uptime SLA and allowed downtime',
+  title: 'Uptime and downtime',
   summary:
     'Converts an availability target into allowed downtime, or measured downtime into availability.',
   about:
@@ -29,6 +29,7 @@ export default defineFormula({
     'sre',
     'reliability',
     'slo',
+    'how much downtime is allowed',
   ],
   equation: 'allowed downtime = period × (1 − availability)\nachieved = 1 − downtime ÷ period',
   inputs: {

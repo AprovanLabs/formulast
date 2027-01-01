@@ -17,6 +17,7 @@ export default defineFormula({
     'bandwidth',
     'networking',
     'long fat network',
+    'what tcp window size do i need',
   ],
   equation: 'BDP (bits) = bandwidth (bit/s) × RTT (s)\nmax throughput = window × 8 ÷ RTT',
   sources: [

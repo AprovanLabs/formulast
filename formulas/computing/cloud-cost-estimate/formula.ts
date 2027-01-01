@@ -1,7 +1,7 @@
 import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'Monthly cloud cost estimate',
+  title: 'Cloud hosting cost',
   summary: 'Adds up compute, storage, outbound traffic, and fixed fees into a monthly cloud bill.',
   about:
     'A first estimate of what a workload costs to host. Enter current list prices from your provider, since they vary by region and change over time. Compute is billed per instance-hour, and the discount applies to compute only, as with reserved instances or savings plans. A month is taken as 730 hours by default. Taxes, support plans, tiered pricing, and per-request charges are left out unless you fold them into the fixed fees.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'egress',
     'infrastructure',
     'server cost',
+    'how much will hosting cost',
   ],
   equation:
     'compute = instances × hourly price × hours × (1 − discount)\nstorage = GB × price per GB-month\negress = max(0, GB − free GB) × price per GB',

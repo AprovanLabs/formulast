@@ -15,6 +15,7 @@ export default defineFormula({
     'llm',
     'mfu',
     'compute optimal',
+    'how long to train an llm',
   ],
   equation:
     'C ≈ 6 × N × D\nChinchilla: D ≈ 20 N, so N_opt = √(C ÷ 120)\ntime = C ÷ (GPUs × peak FLOP/s × utilization)',

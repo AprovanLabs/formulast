@@ -47,7 +47,7 @@ function encode(x: number, E: number, M: number): bigint {
 }
 
 export default defineFormula({
-  title: 'IEEE 754 floating point',
+  title: 'IEEE 754 float',
   summary: 'Shows the bits a floating-point number is stored as and the exact value they hold.',
   about:
     'Floating-point numbers store a sign, an exponent, and a fraction in binary, so most decimal fractions such as 0.1 are rounded to the nearest representable value. Enter a decimal number to see its encoding, or a hex pattern to decode it. The exact value is the full decimal expansion of what is stored. The gap to the next number (one unit in the last place) measures precision at that magnitude. Rounding is to nearest, ties to even. bfloat16 is the 16-bit format common in machine learning.',
@@ -61,6 +61,7 @@ export default defineFormula({
     'mantissa',
     'precision',
     'binary',
+    'how is a float stored',
   ],
   equation:
     'normal: value = (−1)^s × 1.f × 2^(e − bias)\nsubnormal: value = (−1)^s × 0.f × 2^(1 − bias)\nbias = 2^(E − 1) − 1',

@@ -48,6 +48,7 @@ export default defineFormula({
     'twos complement',
     'popcount',
     'rotate',
+    'how to xor two numbers',
   ],
   inputs: {
     a: f.text({ label: 'First operand (a)', maxLength: 100 }),

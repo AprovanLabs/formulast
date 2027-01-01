@@ -1,7 +1,7 @@
 import { defineFormula, f, gcd } from 'formulast';
 
 export default defineFormula({
-  title: 'Screen pixel density (PPI)',
+  title: 'Screen pixel density',
   summary:
     'Finds a display’s pixels per inch, physical size, and the distance at which pixels blend.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'resolution',
     'pixel pitch',
     'screen size',
+    'what is my monitor ppi',
   ],
   equation: 'PPI = √(width² + height²) ÷ diagonal\ndistance = 1 ÷ (PPI × 2 tan(0.5′))',
   inputs: {

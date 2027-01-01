@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { ceilSafe, GIB } from '../_shared/ml';
 
 export default defineFormula({
-  title: 'LLM GPU memory for inference',
+  title: 'LLM inference memory',
   summary: 'Estimates the GPU memory a language model needs for its weights and KV cache.',
   about:
     'Serving a transformer takes memory for the weights plus a key-value cache that grows with every token in context. Weights need parameter count times bits per weight; for mixture-of-experts models use the total parameter count. The cache holds one key and one value per layer, KV head, and token. Grouped-query models have fewer KV heads than attention heads, which shrinks it. Find layers, KV heads, and head dimension in the model’s config. The overhead covers activations and runtime buffers. Sliding-window and latent attention use less than this.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'transformer',
     'gqa',
     'model size',
+    'how much vram does an llm need',
   ],
   equation:
     'weights = parameters × bits ÷ 8\nKV cache = 2 × layers × KV heads × head dim × bytes × tokens × batch',

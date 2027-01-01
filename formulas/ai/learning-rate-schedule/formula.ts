@@ -16,6 +16,7 @@ export default defineFormula({
     'training',
     'optimizer',
     'step decay',
+    'what is my learning rate now',
   ],
   equation:
     'warmup: lr = peak × step ÷ warmup\ncosine: lr = min + ½ (peak − min)(1 + cos(π × progress))\nstep: lr = peak × γ^floor(t ÷ interval)\ninv. sqrt: lr = peak × √(warmup ÷ step)',

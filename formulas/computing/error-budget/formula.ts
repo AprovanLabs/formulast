@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { showDuration } from '../_shared/units';
 
 export default defineFormula({
-  title: 'SLO error budget and burn rate',
+  title: 'SLO error budget',
   summary:
     'Shows how much of a service level objective’s error budget is spent and how fast it is burning.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'reliability',
     'availability',
     'alerting',
+    'how much error budget is left',
   ],
   equation:
     'budget = requests × (1 − SLO)\nburn rate = (failed ÷ requests) ÷ (1 − SLO)\ntime to exhaust a full budget = window ÷ burn rate',

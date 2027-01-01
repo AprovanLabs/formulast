@@ -11,7 +11,7 @@ const FORMATS = {
 type Format = keyof typeof FORMATS;
 
 export default defineFormula({
-  title: 'Embedding and vector index storage',
+  title: 'Embedding storage',
   summary: 'Estimates the memory needed to store embedding vectors and their search index.',
   about:
     'Raw vectors take dimensions times bytes per value. An HNSW graph index adds neighbor links on top: about twice M four-byte links per vector in the base layer and a little more in the upper layers. Quantizing to int8 cuts vector storage fourfold, and binary quantization 32-fold, at some cost in recall. Add the metadata kept beside each vector and any replicas. Engines differ in layout, so treat the overhead figure as a planning margin.',
@@ -25,6 +25,7 @@ export default defineFormula({
     'quantization',
     'semantic search',
     'storage',
+    'how much ram for embeddings',
   ],
   equation:
     'vectors = n × ceil(d × bits ÷ 8)\nHNSW links ≈ n × 2M × 4 bytes × 16/15\ntotal = (vectors + links + n × metadata) × (1 + overhead) × replicas',

@@ -4,7 +4,7 @@ const price = (label: string, def?: number) =>
   f.money({ label, min: 0, max: 100000, step: 0.1, decimals: 3, default: def });
 
 export default defineFormula({
-  title: 'LLM API token cost',
+  title: 'LLM token cost',
   summary: 'Estimates what calls to a language model API cost per request, per day, and per month.',
   about:
     'Language model APIs bill separately for input and output tokens, usually per million. Copy the current prices from your provider, since they change often. The cached share is the part of the input served from a prompt cache at its discounted rate. Count reasoning tokens as output. As a rough guide, 1,000 tokens of English is about 750 words.',
@@ -18,6 +18,7 @@ export default defineFormula({
     'tokens',
     'ai cost',
     'language model',
+    'how much will llm calls cost',
   ],
   equation: 'cost = (fresh input × p_in + cached input × p_cached + output × p_out) ÷ 1,000,000',
   inputs: {
