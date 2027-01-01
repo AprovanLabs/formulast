@@ -410,7 +410,8 @@ export function leadOf(
     !isBlock(spec.outputs[k]) &&
     !spec.outputs[k].hidden &&
     outputs[k] !== null &&
-    outputs[k] !== undefined;
+    outputs[k] !== undefined &&
+    outputs[k] !== '';
   if (there(pick)) return pick;
   const keys = Object.keys(spec.outputs).filter((k) => k !== h && !spec.outputs[k].hidden);
   if (!keys.length || isBlock(spec.outputs[keys[0]])) return undefined;

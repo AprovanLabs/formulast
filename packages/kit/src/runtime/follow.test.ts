@@ -30,7 +30,7 @@ import {
 } from '../core';
 import { fromMetric, measure, toMetric } from '../lib/units';
 import { between, moved } from './convert';
-import { edit, type Form, formOf, reveal } from './follow';
+import { edit, type Form, formOf, opening, reveal } from './follow';
 import { changedQuery, linkInputs, runQuery } from './query';
 import { conditionText, objectSchema } from './schema';
 
@@ -234,6 +234,44 @@ describe('converting all or nothing', () => {
       y: 5,
     });
     expect(after(price({ help: 'Other help' })).x).toBe(6.21371);
+  });
+  it('converts values that equal a default', () => {
+    const door = f.number({
+      ...L,
+      unit: 'm',
+      default: 0.8,
+      follows: { u: { b: { unit: 'ft', default: 2.67 } } },
+    });
+    const make = (more: object = {}): Form => ({
+      inputs: specsOf({ u: sw(more), x: door, t: f.table({ label: 'T', columns: { d: door } }) }),
+      examples: [{ inputs: { t: [{ d: 0.8 }] } }],
+    });
+    const form = make();
+    const now = edit(form, initialInputs(form), 'u', 'b');
+    expect(now).toEqual({ u: 'b', x: 2.62467, t: [{ d: 2.62467 }] });
+    expect(opening(form, linkInputs(form, changedQuery(form, now)))).toEqual(now);
+    expect(linkInputs(form, 'u=b')).toEqual({ u: 'b', x: 2.67, t: [{ d: 2.67 }] });
+    const off = make({ convert: false });
+    expect(edit(off, initialInputs(off), 'u', 'b')).toEqual({ u: 'b', x: 2.67, t: [{ d: 2.67 }] });
+  });
+  it('fills cells that given rows leave out', () => {
+    const form: Form = {
+      inputs: specsOf({
+        u: sw(),
+        t: f.table({
+          label: 'T',
+          columns: {
+            n: f.number({ ...L, default: 1, follows: { u: { b: { default: 5 } } } }),
+            o: f.optional(f.number(L)),
+          },
+        }),
+      }),
+      examples: [{ inputs: { t: [{ n: 2 }] } }],
+    };
+    const q = `t=${encodeURIComponent('[{}]')}`;
+    expect(opening(form, linkInputs(form, q)).t).toEqual([{ n: 1, o: null }]);
+    expect(opening(form, linkInputs(form, `u=b&${q}`)).t).toEqual([{ n: 5, o: null }]);
+    expect(edit(form, initialInputs(form), 't', [{}]).t).toEqual([{ n: 1, o: null }]);
   });
   it('obeys the input that switches', () => {
     const inputs = specsOf({ u: sw({ convert: false }), x: len });

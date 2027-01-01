@@ -14,7 +14,7 @@ import {
 import type { Spec, Values } from '../core/fields';
 import { formatValue } from '../core/format';
 import type { Calendar, Timeline } from '../core/formula';
-import { groupsOf, Legend, linesOf, onInk, place, type Row, Rule, short, ticks } from './pieces';
+import { groupsOf, Legend, linesOf, marksOf, onInk, place, type Row, Rule, ticks } from './pieces';
 
 export const clip = (t: string, n: number) =>
   t.length > n ? `${t.slice(0, Math.max(1, n - 1)).trimEnd()}…` : t;
@@ -134,12 +134,10 @@ export function TimelineView({
   const H = B + 26;
   const x = (v: number) => L + ((v - lo) / (hi - lo)) * (R - L);
   const most = Math.max(2, Math.floor((R - L) / 80));
+  const at = s.kind === 'number' ? ticks(lo, hi).filter((t) => t >= lo && t <= hi) : [];
+  const said = marksOf(at, s);
   const marks: [number, string][] =
-    s.kind === 'number'
-      ? ticks(lo, hi)
-          .filter((t) => t >= lo && t <= hi)
-          .map((t) => [t, short(t, s)])
-      : timeTicks(lo, hi, most);
+    s.kind === 'number' ? at.map((t, i) => [t, said[i]]) : timeTicks(lo, hi, most);
 
   return (
     <figure className="fx-chart fx-timeline">

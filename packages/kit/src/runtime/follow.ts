@@ -1,5 +1,5 @@
 // How inputs move when one they depend on changes, in the form and in links.
-import { countOf, problem, resolved, withDefaults } from '../core/evaluate';
+import { countOf, initialInputs, problem, resolved, withDefaults } from '../core/evaluate';
 import {
   applies,
   dependsOn,
@@ -45,6 +45,7 @@ function carry(
   before: Partial<Values>,
   after: Partial<Values>,
   convert = true,
+  link = false,
 ): { value: Value; moved: boolean } {
   const [was, is] = [resolve(base, before), resolve(base, after)];
   const one = (b: Spec, w: Spec, i: Spec) => {
@@ -77,7 +78,7 @@ function carry(
       any = true;
       rows = rows.map((r) => {
         const x = r[c];
-        if (fresh && same(x, w.default)) return { ...r, [c]: i.default as Scalar };
+        if (fresh && (link || !m) && same(x, w.default)) return { ...r, [c]: i.default as Scalar };
         const y = m ? (each(x, m) as Scalar) : x;
         return { ...r, [c]: fresh && problem(i, y) ? (i.default as Scalar) : y };
       });
@@ -132,6 +133,30 @@ function seed(form: Form, k: string, now: Values): Value | undefined {
   return undefined;
 }
 
+/** A table whose left-out cells hold the defaults the run will use. */
+function completed(s: Spec | undefined, v: Value, now: Values): Value {
+  if (s?.kind !== 'table' || !Array.isArray(v)) return v;
+  const cols = Object.entries(resolve(s, now).columns!).filter(
+    ([, c]) => c.default !== undefined || c.optional,
+  );
+  const gaps = (r: Row) => !!r && typeof r === 'object' && cols.some(([c]) => r[c] === undefined);
+  if (!(v as Row[]).some(gaps)) return v;
+  return (v as Row[]).map((r) => {
+    if (!gaps(r)) return r;
+    const out = { ...r };
+    for (const [c, col] of cols) if (out[c] === undefined) out[c] = blank(col);
+    return out;
+  });
+}
+
+/** The inputs a form opens with, given some beyond the first example's. */
+export function opening(form: Form, given: Partial<Values> = {}): Values {
+  const now: Values = { ...initialInputs(form), ...(given as Values) };
+  for (const k of Object.keys(given))
+    now[k] = completed(form.inputs[k], now[k], { ...known(form.inputs), ...now });
+  return now;
+}
+
 /** The values conditions are judged by. */
 const judged = (inputs: Record<string, Spec>, values: Values, outputs?: Values): Values => ({
   ...known(inputs, outputs),
@@ -180,7 +205,10 @@ export function edit(
   /** For links: takes every new default and leaves revealed optional inputs blank. */
   link = false,
 ): Values {
-  const next: Values = { ...old, [k]: v };
+  const next: Values = {
+    ...old,
+    [k]: link ? v : completed(form.inputs[k], v, { ...known(form.inputs, form.computed), ...old }),
+  };
   const group = form.solve;
   const extra = known(form.inputs, form.computed);
   const count = countOf(form, next);
@@ -221,9 +249,12 @@ export function edit(
     const after = { ...extra, ...next };
     const [was, is] = [resolve(s, before), resolve(s, after)];
     const fresh = is.default !== undefined && !same(was.default, is.default);
-    if (fresh && (link || same(next[d], was.default))) next[d] = is.default!;
+    // A number that converts does so even at its default, since the other default is often
+    // rounded and would no longer agree with the rest.
+    const c = fresh && link ? undefined : carry(s, next[d], before, after, convert, link);
+    if (!c || (fresh && !c.moved && same(next[d], was.default))) next[d] = is.default!;
     else {
-      next[d] = carry(s, next[d], before, after, convert).value;
+      next[d] = c.value;
       if (fresh && problem(is, next[d])) next[d] = is.default!;
     }
     if (s.when && !applies(s, before) && applies(s, after) && hollow(s, next[d])) {

@@ -2,7 +2,6 @@ import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useStat
 import {
   chartsOf,
   countOf,
-  initialInputs,
   leadOf,
   pointerOf,
   prepare,
@@ -25,7 +24,7 @@ import {
 import { formatValue } from '../core/format';
 import { BRIDGE, type FrameInputs, OPEN_MS, type Shown } from '../runtime/bridge';
 import { downloadKind, FILE_TYPES } from '../runtime/files';
-import { edit, formOf, reveal } from '../runtime/follow';
+import { edit, formOf, opening, reveal } from '../runtime/follow';
 import type { RunResult } from '../runtime/run';
 import { Action, type Around, AroundContext, useAround } from './host';
 import { FieldInput } from './inputs';
@@ -57,7 +56,7 @@ const empty = (s: Spec, v: Value | undefined) =>
   v === undefined ||
   (s.kind !== 'json' && Array.isArray(v) && !v.length) ||
   (s.kind === 'grid' && !(v as Grid).rows.length) ||
-  (s.syntax !== undefined && v === '');
+  (s.kind === 'text' && v === '');
 
 /** The outputs worth showing for one run, headline first. */
 function present(spec: Shown, outputs: Values, inputs: Values = {}) {
@@ -282,8 +281,7 @@ export function FormulaWidget({
   start: Partial<FrameInputs>;
   call?: Call;
 }) {
-  const opening = () => ({ ...initialInputs(spec), ...start.inputs });
-  const [values, setValues] = useState<Values>(opening);
+  const [values, setValues] = useState<Values>(() => opening(spec, start.inputs));
   const [result, setResult] = useState<RunResult | null>(null);
   const [good, setGood] = useState<{ inputs: Values; outputs: Values } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -301,7 +299,7 @@ export function FormulaWidget({
     if (seen.current === start.revision) return;
     seen.current = start.revision;
     touched.current = [];
-    setValues({ ...initialInputs(spec), ...latest.current.inputs });
+    setValues(opening(spec, latest.current.inputs));
   }, [start.revision, spec]);
 
   // One run at a time; only the newest inputs wait behind it.

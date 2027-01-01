@@ -261,14 +261,25 @@ export function Rule({
 }
 
 export function ticks(lo: number, hi: number) {
+  if (!Number.isFinite(hi - lo)) return [lo, hi];
   if (lo === hi) hi = lo + 1;
+  // A range within rounding error of nothing is widened so that ticks stay apart.
+  const size = Math.max(Math.abs(lo), Math.abs(hi));
+  if (hi - lo < size * 1e-10 || hi - lo < 1e-300) {
+    const pad = size ? size * 1e-6 : 1;
+    [lo, hi] = [lo - pad, hi + pad];
+  }
   const raw = (hi - lo) / 4;
   const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  if (!step || !Number.isFinite(step)) return [lo, hi];
   const start = Math.floor(lo / step + 1e-9) * step;
   const out: number[] = [];
-  for (let v = start; v < hi + step - step * 1e-6; v += step)
+  for (let i = 0; i < 12; i++) {
+    const v = start + i * step;
+    if (v >= hi + step - step * 1e-6) break;
     out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  }
   return out;
 }
 
@@ -325,6 +336,32 @@ export function short(v: number, s: Spec) {
     : s.format === 'percent'
       ? `${sign}${n}%`
       : sign + n;
+}
+
+/** Labels for the values along one axis, with enough digits to tell different ones apart. */
+export function marksOf(vs: number[], s: Spec): string[] {
+  const brief = vs.map((t) => short(t, s));
+  if (s.kind !== 'number' || new Set(brief).size === vs.length) return brief;
+  const sorted = [...new Set(vs)].sort((a, b) => a - b);
+  const apart = (ts: string[]) => new Set(ts).size === sorted.length;
+  if (apart(brief)) return brief;
+  let step = Infinity;
+  for (let i = 1; i < sorted.length; i++) step = Math.min(step, sorted[i] - sorted[i - 1]);
+  const size = Math.max(Math.abs(sorted[0]), Math.abs(sorted[sorted.length - 1]));
+  const places = Math.max(0, 1 - Math.floor(Math.log10(step)));
+  if (size < 1e15 && places <= 12) {
+    const full = { ...s, unit: undefined, integer: false, si: false };
+    for (const decimals of places ? [places - 1, places] : [0]) {
+      const long = vs.map((t) => formatValue({ ...full, decimals }, t));
+      if (apart(long)) return long;
+    }
+  }
+  if (s.format === 'duration' && size < 1e15) {
+    const secs = vs.map((t) => `${formatNumber(t, { decimals: places + 2 })}s`);
+    if (apart(secs)) return secs;
+  }
+  const digits = Math.min(16, Math.max(1, Math.ceil(Math.log10(size / step)) + 1));
+  return vs.map((t) => t.toExponential(digits).replace('e+', 'e'));
 }
 
 interface ChartProps {
@@ -399,10 +436,12 @@ export function Chart({ chart, columns = {}, rows = [], grid, spec, values }: Ch
   );
 }
 
+type Pt = [number, number];
+
 /** An SVG path through points, breaking at gaps. */
-function trace(pts: ([number, number] | null)[], stepped: boolean) {
+function trace(pts: (Pt | null)[], stepped: boolean) {
   let d = '';
-  let prev: [number, number] | null = null;
+  let prev: Pt | null = null;
   for (const p of pts) {
     if (p) {
       if (prev && stepped) d += `L${p[0].toFixed(1)} ${prev[1].toFixed(1)}`;
@@ -413,7 +452,13 @@ function trace(pts: ([number, number] | null)[], stepped: boolean) {
   return d;
 }
 
-type Pt = [number, number];
+/** Dots for points with no neighbor, which a path alone would leave invisible. */
+const lone = (pts: (Pt | null)[], color: string) =>
+  pts.map((p, i) =>
+    p && !pts[i - 1] && !pts[i + 1] ? (
+      <circle key={i} cx={p[0]} cy={p[1]} r={3.5} fill={color} />
+    ) : null,
+  );
 const corners = (pts: Pt[], stepped: boolean): Pt[] =>
   stepped ? pts.flatMap((p, i) => (i ? [[p[0], pts[i - 1][1]] as Pt, p] : [p])) : pts;
 
@@ -519,16 +564,13 @@ function Plot({
       ? decades(min, max)
       : chart.scale === 'fit' || (dots && !chart.scale)
         ? ticks(min, max)
-        : ticks(Math.min(0, min), Math.max(max, bars ? 0 : -Infinity));
+        : ticks(
+            Math.min(0, min),
+            Math.max(max, bars || pile || chart.type === 'area' ? 0 : -Infinity),
+          );
   const ends: [number, number] = fixedY ?? [ys[0], ys[ys.length - 1]];
   const first = columns[series[0]];
-  let marks = ys.map((t) => short(t, first));
-  // A narrow range far from zero needs more digits than short labels keep.
-  if (new Set(marks).size < marks.length) {
-    const step = Math.abs(ys[1] - ys[0]);
-    const decimals = Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(step))));
-    marks = ys.map((t) => formatValue({ ...first, unit: undefined, integer: false, decimals }, t));
-  }
+  const marks = marksOf(ys, first);
   const L = Math.max(40, Math.min(96, 14 + 7 * Math.max(...marks.map((m) => m.length))));
   const [R, T, B] = [dots ? 20 : 12, dots && chart.label ? 24 : 10, 26];
   const at = log ? Math.log10 : (v: number) => v;
@@ -583,26 +625,52 @@ function Plot({
     const most = bars ? Math.max(clip, 10) : 12;
     return t.length > most ? `${t.slice(0, most - 1).trimEnd()}…` : t;
   };
-  const labels = xt.length ? [] : rows.map((r) => label(r[chart.x]));
-  const span = 7 * Math.max(...labels.map((t) => t.length)) + 10;
-  const every = Math.max(1, Math.ceil(span / ((W - L - R) / Math.max(1, rows.length))));
+  const xmarks = marksOf(xt, xs);
+  // Long labels along the bottom are thinned so they don't run together.
+  const xevery = Math.max(
+    1,
+    Math.ceil(
+      (7 * Math.max(0, ...xmarks.map((t) => t.length)) + 4) /
+        (Math.abs(px(xt[1]) - px(xt[0])) || Infinity),
+    ),
+  );
+  let labels = xt.length ? [] : rows.map((r) => label(r[chart.x]));
   const anchor = (i: number) => {
     if (bars) return 'middle';
     const half = 3.5 * labels[i].length;
     return x(i) - half < L - 8 ? 'start' : x(i) + half > W ? 'end' : 'middle';
   };
   // Unevenly spaced points can still crowd, so a label that would overlap is left out.
-  let edge = -Infinity;
-  const placed = labels.map((t, i) => {
-    if (i % every) return false;
-    if (numeric && x1 < x0) return true;
-    const w = 7 * t.length;
-    const a = anchor(i);
-    const left = a === 'start' ? x(i) : a === 'end' ? x(i) - w : x(i) - w / 2;
-    if (left < edge) return false;
-    edge = left + w + 6;
-    return true;
-  });
+  const spread = (among?: Set<number>) => {
+    const span = 7 * Math.max(...labels.map((t) => t.length)) + 10;
+    const every = Math.max(1, Math.ceil(span / ((W - L - R) / Math.max(1, rows.length))));
+    let edge = -Infinity;
+    return labels.map((t, i) => {
+      if (i % every || (among && !among.has(i))) return false;
+      if (numeric && x1 < x0) return true;
+      const w = 7 * t.length;
+      const a = anchor(i);
+      const left = a === 'start' ? x(i) : a === 'end' ? x(i) - w : x(i) - w / 2;
+      if (left < edge) return false;
+      edge = left + w + 6;
+      return true;
+    });
+  };
+  let placed = spread();
+  if (xs.kind === 'number' && labels.length) {
+    const seen = labels.flatMap((_, i) => (placed[i] ? [i] : []));
+    const longer = marksOf(
+      seen.map((i) => rows[i][chart.x] as number),
+      xs,
+    );
+    if (longer.some((t, n) => t !== labels[seen[n]])) {
+      labels = labels.map(() => '');
+      seen.forEach((i, n) => {
+        labels[i] = longer[n];
+      });
+      placed = spread(new Set(seen));
+    }
+  }
   const ruled = (top: boolean) =>
     rules.map((l, i) =>
       (l.across ? drawn(l.v) : numeric && x1 !== x0 && (!xlog || l.v > 0)) &&
@@ -618,23 +686,23 @@ function Plot({
       ) : null,
     );
   const order = rows.map((_, i) => i);
-  const line = (k: string, idx = order) =>
-    trace(
-      idx.map((i) => (drawn(rows[i][k]) ? [x(i), y(rows[i][k] as number)] : null)),
-      stepped,
-    );
+  const path = (k: string, idx = order) =>
+    idx.map((i): Pt | null => (drawn(rows[i][k]) ? [x(i), y(rows[i][k] as number)] : null));
+  const line = (k: string) => trace(path(k), stepped);
   const clipped = !!(chart.xRange || chart.yRange || held);
-  const stroke = (k: string, j: number, color: string, d: string) => (
-    <path
-      key={k}
-      fill="none"
-      stroke={color}
-      strokeWidth={2.5}
-      strokeLinejoin="round"
-      strokeLinecap="round"
-      strokeDasharray={j === 3 || j > 7 ? '4 3' : undefined}
-      d={d}
-    />
+  const stroke = (k: string, j: number, color: string, pts: (Pt | null)[]) => (
+    <g key={k}>
+      <path
+        fill="none"
+        stroke={color}
+        strokeWidth={2.5}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        strokeDasharray={j === 3 || j > 7 ? '4 3' : undefined}
+        d={trace(pts, stepped)}
+      />
+      {lone(pts, color)}
+    </g>
   );
   const body = (
     <>
@@ -665,6 +733,7 @@ function Plot({
                 d={`${trace([...corners(top, stepped), ...corners(under, stepped).reverse()], false)}Z`}
               />
               <path fill="none" stroke={ink(j)} strokeWidth={2} d={trace(top, stepped)} />
+              {lone(top, ink(j))}
             </g>
           );
         })}
@@ -703,7 +772,7 @@ function Plot({
           g,
           j,
           ink(j),
-          line(
+          path(
             chart.y[0],
             order.filter((i) => split.of(rows[i]) === g),
           ),
@@ -739,7 +808,7 @@ function Plot({
               })}
             </g>
           ) : (
-            stroke(k, j, ink(j), line(k))
+            stroke(k, j, ink(j), path(k))
           ),
         )}
       {points.map((k, j) => (
@@ -871,13 +940,17 @@ function Plot({
         {xt.map((t, i) => (
           <g key={t}>
             {dots && <line x1={px(t)} x2={px(t)} y1={T} y2={H - B} stroke="#e9e8e2" />}
-            <text
-              x={px(t)}
-              y={H - 8}
-              textAnchor={i === xt.length - 1 && (!fixedX || px(t) > W - R - 16) ? 'end' : 'middle'}
-            >
-              {short(t, xs)}
-            </text>
+            {i % xevery === 0 && (
+              <text
+                x={px(t)}
+                y={H - 8}
+                textAnchor={
+                  i === xt.length - 1 && (!fixedX || px(t) > W - R - 16) ? 'end' : 'middle'
+                }
+              >
+                {xmarks[i]}
+              </text>
+            )}
           </g>
         ))}
         {labels.map((t, i) =>
@@ -961,10 +1034,19 @@ function Dots({
     (chart.xScale !== 'log' || (rows[i][chart.x] as number) > 0);
   const size = (r: Row) => Math.max(0, Number(chart.size ? r[chart.size] : 0) || 0);
   const big = Math.max(0, ...rows.map(size));
-  const base = rows.length > 300 ? 2.5 : rows.length > 80 ? 3.5 : 5;
-  const radius = (r: Row) => (big > 0 ? 3 + 13 * Math.sqrt(size(r) / big) : base);
   const { trend, label } = chart;
   const order = rows.map((_, i) => i).filter(ok);
+  // Rows that only carry the trend line take no room among the points.
+  const count = order.filter((i) => chart.y.some((k) => drawn(rows[i][k]))).length;
+  const base = count > 300 ? 2.5 : count > 80 ? 3.5 : 5;
+  const radius = (r: Row) => (big > 0 ? 3 + 13 * Math.sqrt(size(r) / big) : base);
+  const named = (r: Row) =>
+    label && r[label] !== null && r[label] !== undefined
+      ? formatValue(columns[label], r[label])
+      : '';
+  const names = label
+    ? order.filter((i) => drawn(rows[i][chart.y[0]]) && named(rows[i])).length
+    : 0;
   const line = trend
     ? order
         .filter((i) => drawn(rows[i][trend]))
@@ -981,7 +1063,7 @@ function Dots({
         order.map((i) => {
           const r = rows[i];
           if (!drawn(r[k])) return null;
-          const name = label ? formatValue(columns[label], r[label]) : '';
+          const name = named(r);
           const cy = y(r[k] as number);
           const rad = radius(r);
           return (
@@ -1009,7 +1091,7 @@ function Dots({
                     .join('\n')}
                 </title>
               </circle>
-              {name && rows.length <= 20 && j === 0 && (
+              {name && names <= 20 && j === 0 && (
                 <text x={x(i)} y={cy - rad - 5} textAnchor="middle">
                   {name.length > 16 ? `${name.slice(0, 15)}…` : name}
                 </text>

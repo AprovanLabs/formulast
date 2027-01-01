@@ -251,6 +251,22 @@ export function pasteGrid(
   return out;
 }
 
+/** Whether a first row of an untyped grid reads as values: numbers, and nothing but gaps. */
+function valued(row: string[]): boolean {
+  const cells = row
+    .map((c) => c.trim())
+    .filter((c) => c && !/^(n\/?a|#n\/a|nan|null|[-–—]+)$/i.test(c));
+  return (
+    cells.length > 0 &&
+    cells.every(
+      (c) =>
+        typeof readCell(c) === 'number' ||
+        GROUPED.test(c) ||
+        /^[-+]?[$€£¥]?(\d+\.?\d*|\.\d+)%?$/.test(c),
+    )
+  );
+}
+
 /**
  * A whole grid from delimited text. `headed` says the text names its columns in the first
  * row and its rows in the first column. Otherwise that is guessed.
@@ -267,17 +283,27 @@ export function gridFromText(
   const name = (t: string | undefined, d: string) => t?.trim().slice(0, LIMITS.gridName) || d;
   const wordy = (c: string | undefined) =>
     !!c?.trim() && s.of?.kind === 'number' && Number.isNaN(readFor(s.of, c));
+  // A row that repeats the current names is a header even when those are numbers.
+  const repeats = (row: string[]) =>
+    row.length > 1 &&
+    row.length === old.columns.length &&
+    row.every((c, j) => c.trim() === old.columns[j]);
   let labels: string[] | undefined;
   if (s.labels) {
     const w = Math.max(...cells.slice(0, LIMITS.itemsMax).map((r) => r.length));
-    if (w > 1 && (headed || !s.of || cells.slice(1).some((r) => wordy(r[0])))) {
+    const free = !s.of && !(cells.every((r) => valued(r)) && !repeats(cells[0].slice(1)));
+    if (w > 1 && (headed || free || cells.slice(1).some((r) => wordy(r[0])))) {
       labels = cells.map((r) => r[0] ?? '');
       cells = cells.map((r) => r.slice(1));
     }
   }
-  const head = headed || (cells.length > 1 && (!s.of || cells[0].some(wordy)));
+  const head =
+    headed ||
+    (cells.length > 1 && (s.of ? cells[0].some(wordy) : !valued(cells[0]) || repeats(cells[0])));
   const body = head ? cells.slice(1) : cells;
-  const names = head ? cells[0].map((c, j) => name(c, `Column ${j + 1}`)) : old.columns;
+  // Names of an untyped grid belong to the data they came with.
+  const kept = s.of ? old : { columns: [], labels: [] };
+  const names = head ? cells[0].map((c, j) => name(c, `Column ${j + 1}`)) : kept.columns;
   const start: Grid = {
     columns: [],
     rows: [],
@@ -291,7 +317,7 @@ export function gridFromText(
   }
   g.columns = g.columns.map((c, j) => names[j] ?? c);
   if (g.labels) {
-    const given = labels ? (head ? labels.slice(1) : labels) : (old.labels ?? []);
+    const given = labels ? (head ? labels.slice(1) : labels) : (kept.labels ?? []);
     g.labels = g.labels.map((l, i) => name(given[i], l));
   }
   return g;

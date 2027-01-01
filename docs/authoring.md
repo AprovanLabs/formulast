@@ -132,7 +132,7 @@ inputs: {
 
 - Without `of`, each cell is a number, text, a boolean, or `null`. With `of`, every cell has that type. Wrap it in `f.optional` to allow empty cells.
 - `min` and `max` bound rows (default 200, at most 1000) and `minColumns` and `maxColumns` bound columns (default 24, at most 60). A grid holds at most 10,000 cells. `min` and `minColumns` apply to inputs only. `labels: true` requires one name per row and `square: true` keeps rows and columns equal.
-- People can paste from a spreadsheet, edit the grid as text, or open a CSV file. Pasting also fills ordinary tables. When the cells don't fit, the form says so and takes none of them.
+- People can paste from a spreadsheet, edit the grid as text, or open a CSV file. Pasting also fills ordinary tables. When the cells don't fit, the form says so and takes none of them. Without `of`, a first row of only numbers counts as data and the columns are named `Column 1`, `Column 2`, and so on.
 - `formulast/lib/csv` helps: `csvGrid(text)` (at most 50,000 cells) and `gridCsv(grid)` convert, `columnIndex(grid, name)` finds a column, `numbersIn(grid, i)` reads its numbers, `records` and `gridOf` move between grids and records, and `matrix(rows)` numbers the columns. `parseCsv` refuses text after a closing quote. It skips blank lines, except between the rows of a one-column table, where a blank line is an empty cell.
 
 `f.json` carries any JSON value, including `null` at the top, so handle that in `compute`. `shape: 'object'` or `'array'` narrows it. Inputs hold 50,000 characters, outputs 150,000, and nesting stops at 16 levels. The key `__proto__` is refused. Agents pass objects directly. Check the structure yourself and refuse what you can't use. To inspect malformed JSON, take `f.bulk` text instead.
@@ -178,7 +178,7 @@ chart: {
 
 ### Line, area, bar, scatter, and band
 
-- `y` lists 1 to 4 number columns, or none on a band chart. A column with no values in a run is left out. List the widest band first.
+- `y` lists 1 to 4 number columns, or none on a band chart. A column with no values in a run is left out. `null` breaks a line, and a lone value between gaps is drawn as a dot. List the widest band first.
 - `scale: 'fit'` leaves out zero and `scale: 'log'` spaces values by powers of ten. `xScale: 'log'` does the same along a number `x`. Neither applies to bars, and area charts take only `xScale`. Scatter charts fit their range by default.
 - `xRange` and `yRange` fix the ends of an axis as `[low, high]`, except on bars.
 - `lines` adds up to six dashed reference lines. `{ y: 70, label: 'High' }` is horizontal and `{ x: 'deadline' }` vertical on a number, date, or time axis. A name reads the position from an input or output of the same kind as the axis, and `null` hides the line. Bars and box plots take only `y` and timelines only `x`.
@@ -189,7 +189,7 @@ chart: {
 
 - **Timeline.** A date `end` includes that day and a time `end` before `start` runs past midnight. `lane` puts several spans on one row. The first 60 lanes are drawn.
 - **Calendar.** `date` may also be a date-time and values on one day add up. Give `value` or `group`. With `label` and at most three months, the entries are written out.
-- **Heatmap.** Give `x`, `y`, and `value` for one cell per row, or `x` and a list in `y` for one row of cells per table row. `center` shades values below and above it in two colors, as for correlations around 0. `range` fixes the color scale. The first 80 rows are drawn.
+- **Heatmap.** Give `x`, `y`, and `value` for one cell per row, or `x` and a list in `y` for one row of cells per table row. `center` shades values below and above it in two colors, as for correlations around 0. `range` fixes the color scale. Cells show the field's `decimals` when they fit. The first 80 rows are drawn.
 - **Waterfall.** `y` holds changes. Rows marked by the boolean `total` start at zero and take their own `y`, or the sum so far when `y` is `null`. Up to 60 rows are drawn.
 - **Flow and network.** Each row links `from` to `to`. Flows must not loop; use a network when they do. Flows draw up to 300 links and networks up to 40 nodes.
 - **Treemap.** Only positive values are drawn.
@@ -256,18 +256,18 @@ headline: { tolls: { true: 'cost' } },
 - With several inputs, changes apply in the order written and later ones win. For combinations and ranges give a list of rules: `follows: [{ when: { kind: 'house', fuel: 'pump' }, default: 70 }]`.
 - Outputs may also follow other outputs.
 - `format` switches a number between `'plain'`, `'money'`, and `'percent'`. `unit: ''` removes the unit.
-- A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one. A link that changes the controlling input and leaves this one out takes the new default.
+- A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one, unless the form converts it to a new unit. A link that changes the controlling input and leaves this one out takes the new default.
 
 ### Converting units
 
-When `follows` switches between two known units of the same quantity, the form converts the number already entered, in lists and tables too. `compute` and agents are unaffected.
+When `follows` switches between two known units of the same quantity, the form converts the number already entered, in lists and tables too, even when it equals the default. `compute` and agents are unaffected.
 
 **Either every field converts or none does.** If one field that follows the same input changes its unit, label, or format and can't convert, all the numbers stay as entered. That covers unknown units, changed labels, money and percent fields whose label changes, text, grid, and JSON fields whose label changes, and `f.integer` fields. Declare a `unit` on every input that depends on the choice, and settle the rest with `convert`.
 
 The build also tries each switch on your examples. If a result moves by more than about 5%, or no number result can be compared, the form keeps the numbers for that input. This catches inputs that depend on the unit without declaring it.
 
 - `convert: true` on the choice or boolean input that switches skips the trial, for formulas whose results legitimately differ between systems, such as ones that round to stock sizes. `convert: false` there keeps every number.
-- `convert: false` on a field, or in one case, keeps that number and lets the others convert.
+- `convert: false` on a field, or in one case, keeps that number and lets the others convert. A value still at its default then moves to the new case's default.
 - `convert` in a case gives your own factor, or `[factor, offset]`, from the field's own unit: `convert: 12` turns 2 into 24. Use it for prices per unit and for units the kit doesn't know. A declared factor on any field that follows an input also skips the trial for that input.
 - A converted value more than 1% outside the new bounds stays outside them, and the form shows the error.
 - Temperatures convert with the offset between scales. `convert: 'difference'` on the field converts them as differences. Unmistakable labels such as "Temperature rise" or "Temperature difference" are treated that way already; declare it for any other wording. On an output, put it in the case.

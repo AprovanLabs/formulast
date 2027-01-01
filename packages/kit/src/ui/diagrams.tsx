@@ -22,6 +22,7 @@ import {
   Legend,
   linesOf,
   MORE_INKS,
+  marksOf,
   onInk,
   type Row,
   Rule,
@@ -177,14 +178,30 @@ function Heat({ chart, columns, rows, width: W, grid, spec }: P<Heatmap>) {
   const L = chars * 7 + 12;
   const cw = Math.min(96, (W - L) / xs.length);
   const ch = Math.max(8, Math.min(40, Math.max(cw, ys.length <= 20 ? 24 : 12)));
-  const texts = cells.slice(0, 80).map((r) => r.map((v) => (v === null ? '' : short(v, s))));
-  const inside = ch >= 18 && texts.every((r) => r.every((t) => t.length * 6.6 + 4 <= cw));
+  const write = (say: (v: number) => string) =>
+    cells.slice(0, 80).map((r) => r.map((v) => (v === null ? '' : say(v))));
+  const roomy = (ts: string[][]) =>
+    ch >= 18 && ts.every((r) => r.every((t) => t.length * 6.6 + 4 <= cw));
+  // Declared decimals hold while they fit in the cells.
+  let texts =
+    s.decimals === undefined ? [] : write((v) => formatValue({ ...s, unit: undefined }, v));
+  if (!texts.length || !roomy(texts)) texts = write((v) => short(v, s));
+  const inside = roomy(texts);
   const longest = Math.min(14, Math.max(...xs.map((t) => t.length)));
   const slant = longest * 7 > cw;
   const T = slant ? Math.min(80, longest * 5 + 14) : 22;
   const every = Math.max(1, Math.ceil(14 / cw));
   const everyY = Math.max(1, Math.ceil(13 / ch));
-  const scale = mid === undefined ? SHADES : [...WARM].reverse().concat(MID, cool);
+  const [from, to] = mid === undefined || chart.range ? [lo, hi] : [mid - reach, mid + reach];
+  let scale = mid === undefined ? SHADES : [...WARM].reverse().concat(MID, cool);
+  if (chart.range && mid !== undefined && (from !== mid - reach || to !== mid + reach)) {
+    // Only the shades that fall inside a lopsided range.
+    scale = [];
+    for (let i = 0; i <= 100; i++) {
+      const c = color(from + ((to - from) * i) / 100);
+      if (scale[scale.length - 1] !== c) scale.push(c);
+    }
+  }
   return (
     <Figure
       kind="heatmap"
@@ -196,13 +213,13 @@ function Heat({ chart, columns, rows, width: W, grid, spec }: P<Heatmap>) {
         <>
           <span>
             {s.label ? `${s.label}: ` : ''}
-            {formatValue(s, mid === undefined ? lo : mid - reach)}
+            {formatValue(s, from)}
             <span className="fx-scale" aria-hidden="true">
               {scale.map((c) => (
                 <i key={c} style={{ background: c }} />
               ))}
             </span>
-            {formatValue(s, mid === undefined ? hi : mid + reach)}
+            {formatValue(s, to)}
           </span>
           {total > 80 && <span>Showing 80 of {total} rows</span>}
         </>
@@ -294,7 +311,7 @@ function axis(
     : o.scale === 'fit'
       ? ticks(lo, hi)
       : ticks(Math.min(0, lo), Math.max(0, hi));
-  const marks = ys.map((t) => short(t, s));
+  const marks = marksOf(ys, s);
   const L = Math.max(40, Math.min(96, 14 + 7 * Math.max(...marks.map((m) => m.length))));
   const [T, B, R] = [o.T ?? 10, H - (o.B ?? 26), W - 12];
   const at = log ? Math.log10 : (v: number) => v;

@@ -489,3 +489,25 @@ test('takes null as a JSON value', async ({ page }) => {
   await expect(out(page, 'kind')).toHaveText('nothing');
   await expect(w.getByLabel('Document', { exact: true })).toHaveValue('null');
 });
+
+test('fills left-out cells, converts defaults, and keeps headerless rows', async ({ page }) => {
+  const w = widget(page);
+  const items = encodeURIComponent('[{"topic":"Sync","length":600}]');
+  await page.goto(`/formulas/agenda?items=${items}`);
+  await expect(w.getByLabel('Owner, row 1')).toHaveValue('ana');
+  await expect(w.locator('[aria-invalid="true"]')).toHaveCount(0);
+
+  await page.goto('/formulas/rota');
+  await w.getByLabel('Units').selectOption('us');
+  await expect(w.getByLabel('Walk', { exact: true })).toHaveValue('6.21371');
+  await expect(page).toHaveURL(/walk=6\.21371/);
+  await page.reload();
+  await expect(w.getByLabel('Walk', { exact: true })).toHaveValue('6.21371');
+  await w.getByLabel('Units').selectOption('metric');
+  await expect(w.getByLabel('Walk', { exact: true })).toHaveValue(/^10(\.0+\d)?$/);
+
+  await page.goto('/formulas/sheet');
+  await paste(w.getByLabel('Region, row 1'), '10\t20\n5\t15');
+  await expect(w.getByLabel('Column 1, row 1')).toHaveValue('10');
+  await expect(out(page, 'result')).toHaveText('100');
+});
