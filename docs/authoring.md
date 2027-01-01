@@ -37,11 +37,11 @@ Code shared within a category goes in `formulas/<category>/_shared/`. A formula 
 | `equation`          | Optional. The math in plain Unicode text, one relation per line, up to 800 characters.                                                                                                                              |
 | `sources`           | Optional `{ title, url? }` with an https URL. Cite the standard, paper, or agency behind any non-obvious method.                                                                                                    |
 | `caution`           | Up to 240 characters shown under results. Add one for health, safety, legal, tax, and investing.                                                                                                                    |
-| `chart`             | Optional chart or diagram over a table or grid output, or a list of up to four. See [Charts and views](#charts-and-views).                                                                                          |     |
+| `chart`             | Optional chart or diagram over a table or grid output, or a list of up to four. See [Charts and views](#charts-and-views).                                                                                          |
 | `headline`          | Optional. Which output leads when that varies. See [Fields that depend on others](#fields-that-depend-on-others).                                                                                                   |
 | `solve`             | Optional `{ inputs: [...], count }` for "fill in any two" formulas.                                                                                                                                                 |
 | `steps`             | Optional named stages of a long form. See [Steps](#steps).                                                                                                                                                          |
-| `layout`            | Optional `'canvas'`, which puts the diagram first at full width with the form below.                                                                                                                                |     |
+| `layout`            | Optional `'canvas'`, which puts the diagram first at full width with the form below.                                                                                                                                |
 | `inputs`, `outputs` | Up to 32 and 16 fields. A single value in the first output becomes the headline. Outputs that are `null` or empty are hidden.                                                                                       |
 | `compute`           | A pure, synchronous function from inputs to outputs.                                                                                                                                                                |
 | `examples`          | 2 to 10 cases with expected outputs. The widget opens with the first.                                                                                                                                               |
@@ -54,14 +54,14 @@ Names are camelCase. An output can't reuse an input's name, and `id`, `of`, `cla
 
 | Field               | Value                        | Notes                                                                                                           |
 | ------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `f.number`          | number                       | `unit`, `min`, `max`, `step`, `decimals`, `grouping`, `si`, `convert`                                           |     |
+| `f.number`          | number                       | `unit`, `min`, `max`, `step`, `decimals`, `grouping`, `si`, `convert`                                           |
 | `f.integer`         | number                       | Whole numbers.                                                                                                  |
-| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount, and `decimals` changes the places shown. |     |
+| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount, and `decimals` changes the places shown. |
 | `f.percent`         | number                       | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                            |
 | `f.text`            | string                       | `maxLength` (default 2000, at most 10,000), `multiline`                                                         |
 | `f.bulk`            | string                       | Long text, up to 50,000 characters, that can be opened from a file. `syntax`, `maxLength`                       |
 | `f.code`            | string                       | Data or code with copy and download. `syntax`, `maxLength` (default 10,000, at most 50,000)                     |
-| `f.boolean`         | boolean                      |                                                                                                                 |
+| `f.boolean`         | boolean                      |
 | `f.choice`          | string                       | 2 to 200 `options`, such as `{ metric: 'Metric', imperial: 'Imperial' }`                                        |
 | `f.date`            | string                       | `YYYY-MM-DD`                                                                                                    |
 | `f.time`            | string                       | `HH:MM` or `HH:MM:SS`                                                                                           |
