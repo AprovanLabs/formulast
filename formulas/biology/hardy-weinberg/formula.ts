@@ -51,13 +51,13 @@ export default defineFormula({
       }),
     ),
     homA: f.optional(
-      f.integer({ label: 'Count of AA', min: 0, max: 1e9, when: { from: 'counts' } }),
+      f.integer({ label: 'Homozygous dominant (AA)', min: 0, max: 1e9, when: { from: 'counts' } }),
     ),
     het: f.optional(
-      f.integer({ label: 'Count of Aa', min: 0, max: 1e9, when: { from: 'counts' } }),
+      f.integer({ label: 'Heterozygous (Aa)', min: 0, max: 1e9, when: { from: 'counts' } }),
     ),
     homRec: f.optional(
-      f.integer({ label: 'Count of aa', min: 0, max: 1e9, when: { from: 'counts' } }),
+      f.integer({ label: 'Homozygous recessive (aa)', min: 0, max: 1e9, when: { from: 'counts' } }),
     ),
   },
   headline: { from: { counts: 'chi2', allele: 'carriers' } },

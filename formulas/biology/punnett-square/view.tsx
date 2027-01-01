@@ -53,7 +53,8 @@ export default function View({ outputs: o, spec }: ViewProps) {
           gridTemplateColumns: `2.5em repeat(${n}, minmax(0, 1fr))`,
           gap: 2,
           maxWidth: n === 2 ? 280 : 400,
-          margin: '16px auto',
+          width: '100%',
+          margin: '0 auto',
           fontSize: 15,
           fontVariantNumeric: 'tabular-nums',
         }}

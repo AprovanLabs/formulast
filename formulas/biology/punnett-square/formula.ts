@@ -198,6 +198,11 @@ export default defineFormula({
   },
   examples: [
     {
+      title: 'Dihybrid cross',
+      inputs: { parent1: 'AaBb', parent2: 'AaBb' },
+      outputs: { phenotypeRatio: '9:3:3:1', genotypeRatio: '1:2:1:2:4:2:1:2:1' },
+    },
+    {
       title: 'Mendel’s dihybrid pea cross',
       inputs: {
         parent1: 'RrYy',
