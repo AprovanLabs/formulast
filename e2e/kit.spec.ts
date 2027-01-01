@@ -490,7 +490,9 @@ test('takes null as a JSON value', async ({ page }) => {
   await expect(w.getByLabel('Document', { exact: true })).toHaveValue('null');
 });
 
-test('fills left-out cells, converts defaults, and keeps headerless rows', async ({ page }) => {
+test('fills left-out cells, converts edited groups, and keeps headerless rows', async ({
+  page,
+}) => {
   const w = widget(page);
   const items = encodeURIComponent('[{"topic":"Sync","length":600}]');
   await page.goto(`/formulas/agenda?items=${items}`);
@@ -498,13 +500,19 @@ test('fills left-out cells, converts defaults, and keeps headerless rows', async
   await expect(w.locator('[aria-invalid="true"]')).toHaveCount(0);
 
   await page.goto('/formulas/rota');
+  const walk = w.getByLabel('Walk', { exact: true });
   await w.getByLabel('Units').selectOption('us');
-  await expect(w.getByLabel('Walk', { exact: true })).toHaveValue('6.21371');
+  await expect(walk).toHaveValue('6.21');
+  await w.getByLabel('Units').selectOption('metric');
+  await expect(walk).toHaveValue('10');
+  await w.getByLabel('Detour', { exact: true }).fill('8');
+  await w.getByLabel('Units').selectOption('us');
+  await expect(walk).toHaveValue('6.21371');
   await expect(page).toHaveURL(/walk=6\.21371/);
   await page.reload();
-  await expect(w.getByLabel('Walk', { exact: true })).toHaveValue('6.21371');
+  await expect(walk).toHaveValue('6.21371');
   await w.getByLabel('Units').selectOption('metric');
-  await expect(w.getByLabel('Walk', { exact: true })).toHaveValue(/^10(\.0+\d)?$/);
+  await expect(walk).toHaveValue(/^10(\.0+\d)?$/);
 
   await page.goto('/formulas/sheet');
   await paste(w.getByLabel('Region, row 1'), '10\t20\n5\t15');

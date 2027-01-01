@@ -256,18 +256,20 @@ headline: { tolls: { true: 'cost' } },
 - With several inputs, changes apply in the order written and later ones win. For combinations and ranges give a list of rules: `follows: [{ when: { kind: 'house', fuel: 'pump' }, default: 70 }]`.
 - Outputs may also follow other outputs.
 - `format` switches a number between `'plain'`, `'money'`, and `'percent'`. `unit: ''` removes the unit.
-- A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one, unless the form converts it to a new unit. A link that changes the controlling input and leaves this one out takes the new default.
+- A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one, except after an edit among values that convert together (see below). A link that changes the controlling input and leaves this one out takes the new default.
 
 ### Converting units
 
-When `follows` switches between two known units of the same quantity, the form converts the number already entered, in lists and tables too, even when it equals the default. `compute` and agents are unaffected.
+When `follows` switches between two known units of the same quantity, the form converts the number already entered, in lists and tables too. `compute` and agents are unaffected.
+
+While every number a switch converts is still at its default or where the form opened, each takes the new case's `default`, as in a link. Once a person has changed one of them, all of them convert, including those at their default, so related numbers keep agreeing.
 
 **Either every field converts or none does.** If one field that follows the same input changes its unit, label, or format and can't convert, all the numbers stay as entered. That covers unknown units, changed labels, money and percent fields whose label changes, text, grid, and JSON fields whose label changes, and `f.integer` fields. Declare a `unit` on every input that depends on the choice, and settle the rest with `convert`.
 
 The build also tries each switch on your examples. If a result moves by more than about 5%, or no number result can be compared, the form keeps the numbers for that input. This catches inputs that depend on the unit without declaring it.
 
 - `convert: true` on the choice or boolean input that switches skips the trial, for formulas whose results legitimately differ between systems, such as ones that round to stock sizes. `convert: false` there keeps every number.
-- `convert: false` on a field, or in one case, keeps that number and lets the others convert. A value still at its default then moves to the new case's default.
+- `convert: false` on a field, or in one case, keeps that number and lets the others convert.
 - `convert` in a case gives your own factor, or `[factor, offset]`, from the field's own unit: `convert: 12` turns 2 into 24. Use it for prices per unit and for units the kit doesn't know. A declared factor on any field that follows an input also skips the trial for that input.
 - A converted value more than 1% outside the new bounds stays outside them, and the form shows the error.
 - Temperatures convert with the offset between scales. `convert: 'difference'` on the field converts them as differences. Unmistakable labels such as "Temperature rise" or "Temperature difference" are treated that way already; declare it for any other wording. On an output, put it in the case.

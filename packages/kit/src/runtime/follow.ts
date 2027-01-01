@@ -17,7 +17,7 @@ import {
   type Values,
 } from '../core/fields';
 import type { Solve } from '../core/formula';
-import { converts, moved, mover } from './convert';
+import { converts, followers, moved, mover } from './convert';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -45,7 +45,8 @@ function carry(
   before: Partial<Values>,
   after: Partial<Values>,
   convert = true,
-  link = false,
+  /** Converts cells that sit at their default too. */
+  whole = false,
 ): { value: Value; moved: boolean } {
   const [was, is] = [resolve(base, before), resolve(base, after)];
   const one = (b: Spec, w: Spec, i: Spec) => {
@@ -78,7 +79,7 @@ function carry(
       any = true;
       rows = rows.map((r) => {
         const x = r[c];
-        if (fresh && (link || !m) && same(x, w.default)) return { ...r, [c]: i.default as Scalar };
+        if (fresh && !(whole && m) && same(x, w.default)) return { ...r, [c]: i.default as Scalar };
         const y = m ? (each(x, m) as Scalar) : x;
         return { ...r, [c]: fresh && problem(i, y) ? (i.default as Scalar) : y };
       });
@@ -191,6 +192,71 @@ export function reveal(form: Form, values: Values, before: Values | undefined): 
   return next;
 }
 
+/** Equal, give or take the rounding of a conversion. */
+const near = (a: unknown, b: unknown) =>
+  typeof a === 'number' && typeof b === 'number'
+    ? Math.abs(a - b) <= 1e-4 * Math.max(Math.abs(a), Math.abs(b))
+    : same(a, b);
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Whether a person has changed any number this switch converts, so that all of them should
+ * convert together. Untouched numbers hold their default or what the opening form leads to.
+ */
+function edited(form: Form, k: string, before: Values, after: Values): boolean {
+  const { inputs } = form;
+  const group = followers(inputs).filter(({ key, spec }) => {
+    if (key === k || spec.kind !== 'number' || !applies(inputs[key], before)) return false;
+    const [was, is] = [resolve(spec, before), resolve(spec, after)];
+    return !was.off && !!mover(spec, was, is, before, after);
+  });
+  // Without a new default to choose, every number converts either way.
+  const fresh = group.some(({ key, spec }) => {
+    const top = inputs[key];
+    const [a, b] = [spec, top].map((s) => [resolve(s, before).default, resolve(s, after).default]);
+    return [a, b].some(([w, i]) => i !== undefined && !same(w, i));
+  });
+  if (!fresh) return false;
+
+  const keys = new Set(group.map((g) => g.key));
+  const controls = new Set(Object.keys(inputs).flatMap((d) => dependsOn(inputs[d])));
+  let ref = initialInputs(form);
+  for (const c of inOrder(inputs))
+    if (controls.has(c) && !keys.has(c) && before[c] !== undefined && !same(ref[c], before[c]))
+      ref = step(form, ref, c, before[c], [], false, true);
+
+  for (const key of keys) {
+    const parts = group.filter((g) => g.key === key);
+    const [v, r] = [before[key], ref[key]];
+    const top = inputs[key];
+    if (top.kind === 'number') {
+      if (num(v) && !near(v, r) && !near(v, resolve(top, before).default)) return true;
+    } else if (top.columns) {
+      const rows = Array.isArray(v) ? (v as Row[]) : [];
+      const base = Array.isArray(r) ? (r as Row[]) : [];
+      const cols = parts.map((g) => g.part!);
+      const kept =
+        rows.length === base.length &&
+        rows.every((row, i) => cols.every((c) => near(row?.[c] ?? null, base[i]?.[c] ?? null)));
+      const plain = rows.every((row) =>
+        parts.every(({ part, spec }) => {
+          const x = row?.[part!];
+          return !num(x) || near(x, resolve(spec, before).default);
+        }),
+      );
+      if (!kept && !plain) return true;
+    } else {
+      const flat = (x: Value) =>
+        (Array.isArray(x) ? x : ((x as Grid)?.rows ?? []).flat()) as unknown[];
+      const [xs, ys] = [flat(v), flat(r)];
+      if (xs.some(num) && (xs.length !== ys.length || xs.some((x, i) => !near(x, ys[i]))))
+        return true;
+    }
+  }
+  return false;
+}
+
 /**
  * The values after a person sets one. Fields that follow it move to their new defaults or
  * convert to their new units, and filling one too many of a `solve` group clears the one
@@ -204,6 +270,19 @@ export function edit(
   touched: string[] = [],
   /** For links: takes every new default and leaves revealed optional inputs blank. */
   link = false,
+): Values {
+  return step(form, old, k, v, touched, link, false);
+}
+
+function step(
+  form: Form,
+  old: Values,
+  k: string,
+  v: Value,
+  touched: string[],
+  link: boolean,
+  /** Moves untouched values to their new defaults whatever else changed. */
+  plain: boolean,
 ): Values {
   const next: Values = {
     ...old,
@@ -243,18 +322,19 @@ export function edit(
     if (link || same(reach[d], was.default) || problem(is, reach[d])) reach[d] = is.default;
   }
   const convert = converts(form.inputs, before, reach);
+  // Once one number is changed, those still at a default convert with it, since the other
+  // defaults are often rounded and would no longer agree.
+  const whole = convert && !link && !plain && edited(form, k, before, reach);
   for (const d of order) {
     const s: Spec = form.inputs[d];
     if (!dependsOn(s).some((c) => !same(old[c], next[c]))) continue;
     const after = { ...extra, ...next };
     const [was, is] = [resolve(s, before), resolve(s, after)];
     const fresh = is.default !== undefined && !same(was.default, is.default);
-    // A number that converts does so even at its default, since the other default is often
-    // rounded and would no longer agree with the rest.
-    const c = fresh && link ? undefined : carry(s, next[d], before, after, convert, link);
-    if (!c || (fresh && !c.moved && same(next[d], was.default))) next[d] = is.default!;
+    const c = whole ? carry(s, next[d], before, after, convert, true) : undefined;
+    if (fresh && (link || (!c?.moved && same(next[d], was.default)))) next[d] = is.default!;
     else {
-      next[d] = c.value;
+      next[d] = (c ?? carry(s, next[d], before, after, convert)).value;
       if (fresh && problem(is, next[d])) next[d] = is.default!;
     }
     if (s.when && !applies(s, before) && applies(s, after) && hollow(s, next[d])) {

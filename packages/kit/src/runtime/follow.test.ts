@@ -235,24 +235,63 @@ describe('converting all or nothing', () => {
     });
     expect(after(price({ help: 'Other help' })).x).toBe(6.21371);
   });
-  it('converts values that equal a default', () => {
+  describe('values at their default', () => {
     const door = f.number({
       ...L,
       unit: 'm',
       default: 0.8,
       follows: { u: { b: { unit: 'ft', default: 2.67 } } },
     });
-    const make = (more: object = {}): Form => ({
-      inputs: specsOf({ u: sw(more), x: door, t: f.table({ label: 'T', columns: { d: door } }) }),
-      examples: [{ inputs: { t: [{ d: 0.8 }] } }],
+    const wall = f.number({ ...L, unit: 'm', follows: { u: { b: { unit: 'ft' } } } });
+    const make = (more: object = {}, first: Record<string, any> = {}): Form => ({
+      inputs: specsOf({
+        u: sw(more),
+        x: door,
+        y: door,
+        w: wall,
+        n: f.number({ ...L, default: 1 }),
+        t: f.table({ label: 'T', columns: { d: door, e: wall } }),
+      }),
+      examples: [{ inputs: { w: 4, t: [{ d: 0.8, e: 2 }], ...first } }],
     });
     const form = make();
-    const now = edit(form, initialInputs(form), 'u', 'b');
-    expect(now).toEqual({ u: 'b', x: 2.62467, t: [{ d: 2.62467 }] });
-    expect(opening(form, linkInputs(form, changedQuery(form, now)))).toEqual(now);
-    expect(linkInputs(form, 'u=b')).toEqual({ u: 'b', x: 2.67, t: [{ d: 2.67 }] });
-    const off = make({ convert: false });
-    expect(edit(off, initialInputs(off), 'u', 'b')).toEqual({ u: 'b', x: 2.67, t: [{ d: 2.67 }] });
+    const start = initialInputs(form);
+    const declared = { u: 'b', x: 2.67, y: 2.67, w: 13.1234, n: 1, t: [{ d: 2.67, e: 6.56168 }] };
+
+    it('move to the new defaults while nothing is changed, as links do', () => {
+      const now = edit(form, start, 'u', 'b');
+      expect(now).toEqual(declared);
+      expect(opening(form, linkInputs(form, 'u=b'))).toEqual(declared);
+      expect(opening(form, linkInputs(form, changedQuery(form, now)))).toEqual(declared);
+      const back = edit(form, now, 'u', 'a');
+      expect(back).toMatchObject({ x: 0.8, y: 0.8, t: [{ d: 0.8 }] });
+      // Rounding left over from the round trip is no change either.
+      expect(edit(form, back, 'u', 'b').x).toBe(2.67);
+      // A field the switch doesn't touch, and a value put back, change nothing.
+      expect(edit(form, { ...start, n: 7 }, 'u', 'b').x).toBe(2.67);
+      expect(edit(form, edit(form, { ...start, y: 1 }, 'y', 0.8), 'u', 'b').x).toBe(2.67);
+    });
+    it('count the opening example as untouched', () => {
+      const other = make({}, { y: 1 });
+      const now = edit(other, initialInputs(other), 'u', 'b');
+      expect([now.x, now.y]).toEqual([2.67, 3.28084]);
+    });
+    it('convert together once one of them is changed', () => {
+      const now = edit(form, { ...start, y: 1 }, 'u', 'b');
+      expect(now).toEqual({ ...declared, x: 2.62467, y: 3.28084, t: [{ d: 2.62467, e: 6.56168 }] });
+      const again = opening(form, linkInputs(form, changedQuery(form, now)));
+      expect(again).toEqual(now);
+      const back = edit(form, again, 'u', 'a');
+      expect(back.x).toBeCloseTo(0.8, 4);
+      expect(back.y).toBe(1);
+      expect(edit(form, { ...start, w: 5 }, 'u', 'b').x).toBe(2.62467);
+      expect(edit(form, { ...start, t: [{ d: 0.8, e: 3 }] }, 'u', 'b')).toMatchObject({
+        x: 2.62467,
+        t: [{ d: 2.62467, e: 9.84252 }],
+      });
+      const off = make({ convert: false });
+      expect(edit(off, { ...start, y: 1 }, 'u', 'b')).toMatchObject({ x: 2.67, y: 1 });
+    });
   });
   it('fills cells that given rows leave out', () => {
     const form: Form = {
