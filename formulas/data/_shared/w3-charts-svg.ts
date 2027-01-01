@@ -1,5 +1,6 @@
 // Plain SVG writing for chart exports, and reading numbers from pasted cells.
 import { f, formatNumber, refuse } from 'formulast';
+import { sniff } from 'formulast/lib/csv';
 
 export const SVG_MAX = 50_000;
 export const INKS = [
@@ -215,22 +216,187 @@ export function legend(items: [string, string][], x: number, y: number, w: numbe
   return { body: out, height: items.length ? cy - y + 20 : 0 };
 }
 
-/** Whether a pasted cell holds nothing. */
-export const blank = (t: string) => /^(na|n\/a|null|nan|-|—)?$/i.test(t.trim());
+const MISSING =
+  /^(?:#?n\/?a(?: n\/a)?|<na>|[-+]?nan|[-+]?1\.#(?:qnan|ind)|null|none|nil|missing|undefined|#(?:div\/0!|value!|ref!|num!|name\?|null!|error!?|calc!|getting_data)|[-‐‑‒–—―−_.?…]+)?$/i;
 
-/** A number from a pasted cell, allowing thousands commas, a currency sign, and %. */
-export function readNumber(t: string): number | null {
-  let s = t.trim();
-  if (s.length > 40) return null;
-  s = s.replace('−', '-');
+/** Whether a pasted cell holds nothing or a common marker for a missing value. */
+export const blank = (t: string) => t === '' || MISSING.test(t.trim());
+
+/** A cell without its sign, currency sign, and percent sign. */
+function bare(t: string): [string, string] {
+  let s = t.trim().replace('−', '-');
   let sign = '';
   if (s[0] === '-' || s[0] === '+') [sign, s] = [s[0], s.slice(1)];
-  s = s.replace(/^[$€£¥]\s?/, '').replace(/\s?%$/, '');
+  s = s.replace(/^[$€£¥]\s?/, '').replace(/\s?[%€]$/, '');
   if (!sign && s[0] === '-') [sign, s] = ['-', s.slice(1)];
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
-  if (!/^(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) return null;
+  return [sign, s];
+}
+
+const PLAIN = /^-?\d+(\.\d+)?$/;
+const NUMBER = /^(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
+const COMMA_GROUPS = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/;
+const POINT_GROUPS = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/;
+const SPACE_GROUPS = /^[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?$/;
+const COMMA_DECIMAL = /^(?:\d+,\d+|,\d+)(?:[eE][-+]?\d+)?$/;
+
+/** A number from a pasted cell, allowing grouped thousands, a currency sign, and %. */
+export function readNumber(t: string, comma = false): number | null {
+  if (t === '' || t.length > 60) return null;
+  if (!comma && t.length <= 40 && PLAIN.test(t)) return Number(t) || 0;
+  const [sign, body] = bare(t);
+  let s = body;
+  if (s.length > 40) return null;
+  if (comma) {
+    if (POINT_GROUPS.test(s)) s = s.replace(/\./g, '');
+    else if (SPACE_GROUPS.test(s)) s = s.replace(/[ \u00a0\u202f]/g, '');
+    if (COMMA_DECIMAL.test(s)) s = s.replace(',', '.');
+  } else if (COMMA_GROUPS.test(s)) s = s.replace(/,/g, '');
+  if (!NUMBER.test(s)) return null;
   const v = Number(sign + s);
   return Number.isFinite(v) ? v || 0 : null;
+}
+
+/**
+ * The delimiter of pasted table text. A semicolon wins over commas that sit between
+ * digits, since those are decimal marks.
+ */
+export function delimiterOf(src: string): string {
+  const d = sniff(src);
+  if (d !== ',') return d;
+  const line = src
+    .slice(0, 4000)
+    .split(/\r?\n/)[0]
+    .replace(/"[^"]*"/g, '');
+  return line.includes(';') && !line.replace(/\d,(?=\d)/g, '').includes(',') ? ';' : d;
+}
+
+/**
+ * Whether a table writes decimals with a comma. Unambiguous cells decide. Otherwise a
+ * semicolon-separated file with commas in its numbers is taken to use the comma.
+ */
+export function decimalComma(rows: string[][], delimiter: string): boolean {
+  if (delimiter === ',') return false;
+  let [comma, point, either] = [0, 0, 0];
+  for (const r of rows)
+    for (const c of r) {
+      if (c.length > 60 || !(c.includes(',') || c.includes('.'))) continue;
+      const s = bare(c)[1];
+      if (COMMA_DECIMAL.test(s)) {
+        if (COMMA_GROUPS.test(s)) either++;
+        else comma++;
+      } else if (COMMA_GROUPS.test(s)) point++;
+      else if (POINT_GROUPS.test(s)) {
+        if (s.includes(',') || s.indexOf('.') !== s.lastIndexOf('.')) comma++;
+      } else if (/^(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(s)) point++;
+    }
+  return comma === point ? delimiter === ';' && either > 0 : comma > point;
+}
+
+const LEAD = /^[-+−]?[$€£¥]?\s?[-+−]?[1-9]\d{0,2}$/;
+const GROUP = /^\d{3}$/;
+const LAST = /^\d{3}(?:\.\d+)?\s?%?$/;
+
+/**
+ * The ways to shorten a row by `extra` cells by rejoining numbers split at unquoted
+ * thousands commas. At most two ways come back.
+ */
+function rejoined(r: string[], extra: number): string[][] {
+  const ways: string[][] = [];
+  // How many splits are still possible from each cell on.
+  const room = new Array<number>(r.length + 1).fill(0);
+  for (let i = r.length - 2; i >= 0; i--) room[i] = room[i + 1] + (LAST.test(r[i + 1]) ? 1 : 0);
+  const walk = (i: number, left: number, acc: string[]) => {
+    if (ways.length > 1 || room[i] < left) return;
+    if (!left) {
+      ways.push(acc.concat(r.slice(i)));
+      return;
+    }
+    walk(i + 1, left, [...acc, r[i]]);
+    if (!LEAD.test(r[i])) return;
+    let cell = r[i];
+    for (let k = 1; k <= left && i + k < r.length; k++) {
+      const g = r[i + k];
+      if (!LAST.test(g)) return;
+      cell += `,${g}`;
+      walk(i + k + 1, left - k, [...acc, cell]);
+      if (!GROUP.test(g)) return;
+    }
+  };
+  walk(0, extra, []);
+  return ways;
+}
+
+/** Cells of a row without empty ones at its end. */
+export function trimmed(r: string[]): string[] {
+  let k = r.length;
+  while (k > 0 && !r[k - 1].trim()) k--;
+  return r.slice(0, k).map((c) => c.trim());
+}
+
+/** Rejoins numbers that begin with a currency sign, which can't be separate cells. */
+function rejoinMoney(r: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < r.length; i++) {
+    let cell = r[i];
+    if (/[$€£¥]/.test(cell) && LEAD.test(cell))
+      while (i + 1 < r.length && LAST.test(r[i + 1])) {
+        cell += `,${r[++i]}`;
+        if (!GROUP.test(r[i])) break;
+      }
+    out.push(cell);
+  }
+  return out;
+}
+
+const QUOTE_HINT = 'Put numbers with thousands commas in quotes, like "1,500".';
+
+/**
+ * Brings rows of comma-separated cells down to `width`, rejoining numbers split at
+ * unquoted thousands commas when only one reading fits. `at` numbers the first row in
+ * messages. With `strict`, `width` comes from a header and rows that don't fit are refused.
+ */
+export function fitRows(
+  rows: string[][],
+  width: number,
+  o: { at: number; strict: boolean },
+): { rows: string[][]; fixed: number } {
+  let fixed = 0;
+  const out = rows.map((row, i) => {
+    if (row.length <= width) return row;
+    const r = trimmed(row);
+    const extra = r.length - width;
+    if (extra <= 0) return r;
+    const money = rejoinMoney(r);
+    const ways =
+      money.length === width ? [money] : extra <= 6 && r.length <= 66 ? rejoined(r, extra) : [];
+    if (ways.length === 1) {
+      fixed++;
+      return ways[0];
+    }
+    if (!o.strict) return row;
+    if (ways.length > 1)
+      return refuse(
+        `Row ${i + o.at} has ${r.length} cells but the header has ${width}, and its commas can be read more than one way. ${QUOTE_HINT}`,
+        'data',
+      );
+    return refuse(
+      `Row ${i + o.at} has ${r.length} cells but the header has ${width}. Put cells that contain commas in quotes, like "1,500".`,
+      'data',
+    );
+  });
+  return { rows: out, fixed };
+}
+
+/** Rejoins currency amounts split at unquoted commas, whatever the row widths. */
+export function joinMoney(rows: string[][]): { rows: string[][]; fixed: number } {
+  let fixed = 0;
+  const out = rows.map((row) => {
+    const r = row.map((c) => c.trim());
+    const j = rejoinMoney(r);
+    if (j.length < r.length) fixed++;
+    return j;
+  });
+  return { rows: out, fixed };
 }
 
 /** Refuses numbers too large or too small to chart. */

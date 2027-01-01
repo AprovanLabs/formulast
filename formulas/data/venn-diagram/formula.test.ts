@@ -62,4 +62,13 @@ describe('venn diagram', () => {
     const lots = Array.from({ length: 1100 }, (_, i) => i).join('\n');
     expect(refusal(formula, { count: 'two', itemsA: lots, itemsB: lots })).toContain('2,000');
   });
+
+  it('splits every list the same way', () => {
+    const two = (itemsA: string, itemsB: string) => run(formula, { count: 'two', itemsA, itemsB });
+    const names = two('Smith, John\nDoe, Jane', 'Smith, John');
+    expect([names.inAll, names.distinct]).toEqual([1, 2]);
+    expect(two('red, green,\nblue', 'red, blue').inAll).toBe(2);
+    expect(two('red\ngreen', 'red, blue').inAll).toBe(1);
+    expect(two('Smith, John', 'Smith, John\nDoe, Jane').inAll).toBe(1);
+  });
 });

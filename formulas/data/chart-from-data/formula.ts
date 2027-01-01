@@ -1,14 +1,19 @@
 import { check, dayNumber, defineFormula, f, median, readDay, refuse, sum } from 'formulast';
-import { parseCsv, sniff } from 'formulast/lib/csv';
+import { parseCsv } from 'formulast/lib/csv';
 import {
   blank,
   clip,
+  decimalComma,
+  delimiterOf,
+  fitRows,
   inRange,
+  joinMoney,
   near,
   readNumber,
   svgOk,
   svgOutput,
   titleInput,
+  trimmed,
 } from '../_shared/w3-charts-svg';
 import { draw } from './draw';
 import { type Axis, type Kind, type Plot, xText } from './model';
@@ -23,31 +28,60 @@ const isMonth = (t: string) => /^\d{4}-\d{2}$/.test(t) && isDay(`${t}-01`);
 const isYear = (v: unknown) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1000 && v < 3000;
 
-/** Whether the first row names the columns. */
-function hasHeader(rows: string[][], w: number): boolean {
-  if (rows.length < 2) return false;
+/** A code written in digits, such as a ZIP code or a long ID. */
+const longId = (t: string) => /^\d{16,}$/.test(t);
+const isCode = (t: string) => /^0\d+$/.test(t) || longId(t);
+
+const HEADINGS =
+  /^(?:|x|id|name|label|item|month|quarter|week|day|date|period|time|season|term|category|group|type|segment|region|country|state|province|city|town|county|area|market|location|store|branch|office|team|department|dept|division|unit|product|brand|channel|source|company|customer|client|account|metric|measure|indicator|project|program|school|subject|class|grade|player|person|employee|sector|industry|line item)$/i;
+
+const headingYear = (t: string) => (/^(?:19|20)\d\d$/.test(t) ? Number(t) : null);
+
+/**
+ * Whether the first row names the columns: 'text' when a word heads a column of numbers or
+ * dates, 'years' when the headings are themselves years, as in "Month,2026,2027".
+ */
+function headerOf(
+  rows: string[][],
+  w: number,
+  comma: boolean,
+  hw: number,
+): 'text' | 'years' | null {
+  if (rows.length < 2) return null;
   const head = rows[0];
+  const num = (t: string) => readNumber(t, comma);
+  const typed = (t: string) => num(t) !== null || isDay(t) || isMonth(t);
+  const sample = rows.slice(1, 21);
+  const under = (j: number) => sample.map((r) => r[j] ?? '').filter((t) => !blank(t));
   for (let j = 0; j < w; j++) {
     const h = head[j] ?? '';
-    if (blank(h) || readNumber(h) !== null || isDay(h) || isMonth(h)) continue;
-    const below = rows
-      .slice(1, 21)
-      .map((r) => r[j] ?? '')
-      .filter((t) => !blank(t));
-    const typed = below.filter((t) => readNumber(t) !== null || isDay(t) || isMonth(t)).length;
-    if (typed && typed * 2 >= below.length) return true;
+    if (blank(h) || typed(h)) continue;
+    const below = under(j);
+    const k = below.filter(typed).length;
+    if (k && k * 2 >= below.length) return 'text';
   }
-  // Year headings over a column of names, as in "Month,2026,2027".
-  const rest = head.slice(1);
-  return (
-    rest.length > 0 &&
-    readNumber(head[0]) === null &&
-    !isDay(head[0]) &&
-    rest.every((t) => isYear(readNumber(t))) &&
-    new Set(rest).size === rest.length &&
-    (rest.length > 1 ||
-      /^(month|quarter|week|day|date|period|category|region|name)$/i.test(head[0]))
-  );
+  const lead = head[0] ?? '';
+  if (hw < 2 || typed(lead)) return null;
+  const years: number[] = [];
+  for (let j = 1; j < hw; j++) {
+    const y = headingYear(head[j] ?? '');
+    if (y === null) return null;
+    years.push(y);
+  }
+  const known = HEADINGS.test(lead);
+  const below = years.flatMap((_, j) => under(j + 1).map(num));
+  if (!below.length || below.some((v) => v === null)) return null;
+  // Data that itself sits among the years gives no reason to read the first row as headings.
+  const apart = below.every((v) => v! < 1900 || v! > 2099);
+  if (years.length > 1) {
+    const step = years[1] - years[0];
+    const even = years.every((y, j) => !j || y - years[j - 1] === step);
+    if (!even || !step) return null;
+    return Math.abs(step) === 1 || (Math.abs(step) <= 10 && (known || apart)) ? 'years' : null;
+  }
+  if (known) return 'years';
+  const y = years[0];
+  return apart && y >= 1990 && y <= 2040 && y % 10 !== 0 ? 'years' : null;
 }
 
 function find(cols: string[], want: string, field: string): number {
@@ -104,7 +138,7 @@ export default defineFormula({
   summary:
     'Turns pasted or uploaded table data into a bar, line, scatter, or area chart you can download as SVG.',
   about:
-    'Paste cells from a spreadsheet or open a CSV file, with one row per category, date, or observation. The first column runs along the bottom and each other column of numbers becomes a series, up to eight series and 800 values. Numbers may carry $, €, £, ¥, %, or thousands commas; blank cells, NA, and dashes are gaps. Rows are sorted when the bottom axis holds numbers or dates like 2027-03-14, except in bar charts. Dates are spaced evenly. Headline figures for change, correlation, and slope describe the first series. Slopes are least-squares fits on the raw values, per unit of x for numbers, per day for dates, per month for months, and per row otherwise. Correlation is Pearson’s r. Tied highs and lows name the earliest.',
+    'Paste spreadsheet cells or open a CSV file, one row per category, date, or observation. The first column runs along the bottom and each other column of numbers becomes a series, up to eight series and 800 values. Numbers may carry $, €, £, ¥, %, or thousands commas. Decimal commas are read in semicolon- and tab-separated data. Blank cells, NA, #N/A, None, and dashes are gaps. Bar charts keep labels as written; other charts sort numbers and dates like 2027-03-14. Dates are spaced evenly. Headline figures for change, correlation, and slope describe the first series. Slopes are least-squares fits on the raw values, per unit of x for numbers, per day for dates, per month for months, and per row otherwise. Correlation is Pearson’s r. Tied highs and lows name the earliest.',
   tags: [
     'chart maker',
     'graph maker',
@@ -204,7 +238,7 @@ export default defineFormula({
     lowest: f.number({ label: 'Lowest value' }),
     lowestAt: f.text({ label: 'Lowest at' }),
     average: f.number({ label: 'Average of all values' }),
-    notes: f.optional(f.text({ label: 'Left out' })),
+    notes: f.optional(f.text({ label: 'Notes on the data' })),
     series: f.table({
       label: 'Summary by series',
       columns: {
@@ -241,13 +275,45 @@ export default defineFormula({
     const kind: Kind = inp.kind;
     const src = inp.data.trim();
     check(src, 'Paste some data to chart.', 'data');
-    const raw = parseCsv(src, sniff(src), 'data');
+    const delimiter = delimiterOf(src);
+    let raw = parseCsv(src, delimiter, 'data').map((r) => r.map((c) => c.trim()));
+    check(raw.length, 'Paste some data to chart.', 'data');
     check(raw.length <= ROWS + 1, `Chart at most ${ROWS} rows at a time.`, 'data');
-    let w = 0;
-    for (const r of raw) if (r.length > w) w = r.length;
-    check(w <= 60, 'Use at most 60 columns.', 'data');
-    const cells = raw.map((r) => Array.from({ length: w }, (_, j) => (r[j] ?? '').trim()));
-    const named = inp.header === 'names' || (inp.header === 'auto' && hasHeader(cells, w));
+    const widest = (rows: string[][]) => rows.reduce((m, r) => Math.max(m, r.length), 0);
+    check(widest(raw) <= 60, 'Use at most 60 columns.', 'data');
+    const comma = decimalComma(raw, delimiter);
+    const guess =
+      inp.header === 'auto' ? headerOf(raw, widest(raw), comma, trimmed(raw[0]).length) : null;
+    const named = inp.header === 'names' || guess !== null;
+    const said: string[] = [];
+    if (guess === 'years')
+      said.push('Read the first row as year headings (change "First row" to plot it)');
+    if (delimiter === ',') {
+      let fixed = 0;
+      if (named) {
+        const got = fitRows(raw.slice(1), raw[0].length, { at: 2, strict: true });
+        raw = [raw[0], ...got.rows];
+        fixed = got.fixed;
+      } else {
+        const got = joinMoney(raw);
+        raw = got.rows;
+        fixed = got.fixed;
+        const sizes = raw.map((r) => trimmed(r).length);
+        const least = sizes.reduce((m, k) => Math.min(m, k), 60);
+        // Only under a leading label, and only when every row then has the same width.
+        if (least > 1 && widest(raw) > least && raw.every((r) => readNumber(r[0]) === null)) {
+          const fit = fitRows(raw, least, { at: 1, strict: false });
+          if (fit.fixed && fit.rows.every((r) => trimmed(r).length === least)) {
+            raw = fit.rows;
+            fixed += fit.fixed;
+          }
+        }
+      }
+      if (fixed)
+        said.push(`Read unquoted thousands commas in ${fixed} ${fixed === 1 ? 'row' : 'rows'}`);
+    }
+    const w = widest(raw);
+    const cells = raw.map((r) => Array.from({ length: w }, (_, j) => r[j] ?? ''));
     const body = named ? cells.slice(1) : cells;
     check(body.length, 'Add at least one row of data under the column names.', 'data');
     check(body.length <= ROWS, `Chart at most ${ROWS} rows at a time.`, 'data');
@@ -259,9 +325,24 @@ export default defineFormula({
       seen.add(name.toLowerCase());
       return name;
     });
-    const nums = cols.map((_, j) => body.map((r) => readNumber(r[j])));
+    const nums = cols.map((_, j) => body.map((r) => readNumber(r[j], comma)));
     const numeric = nums.map(
       (c, j) => c.some((v) => v !== null) && c.every((v, i) => v !== null || blank(body[i][j])),
+    );
+    const stray = (j: number) => nums[j].findIndex((v, i) => v === null && !blank(body[i][j]));
+    /** Where a mostly numeric column goes wrong. */
+    const culprit = (j: number) => {
+      const good = nums[j].filter((v) => v !== null).length;
+      if (!good || numeric[j]) return '';
+      const bad = nums[j].filter((v, i) => v === null && !blank(body[i][j])).length;
+      if (good < bad) return '';
+      const i = stray(j);
+      return `"${clip(body[i][j], 30)}" in data row ${i + 1}`;
+    };
+    const codes = cols.map(
+      (_, j) =>
+        body.some((r) => isCode(r[j])) &&
+        (numeric[j] || body.every((r, i) => nums[j][i] !== null || blank(r[j]) || longId(r[j]))),
     );
     const notes: string[] = [];
 
@@ -269,8 +350,12 @@ export default defineFormula({
     let li = -1;
     if (kind === 'scatter') {
       if (inp.labelColumn?.trim()) li = find(cols, inp.labelColumn, 'labelColumn');
-      if (!inp.xColumn?.trim() && xi === 0 && !numeric[0]) {
-        const free = cols.map((_, j) => j).filter((j) => numeric[j]);
+      if (
+        !inp.xColumn?.trim() &&
+        xi === 0 &&
+        (!numeric[0] || (codes[0] && numeric.filter(Boolean).length > 2))
+      ) {
+        const free = cols.map((_, j) => j).filter((j) => j > 0 && numeric[j]);
         check(free.length >= 2, 'A scatter plot needs two columns of numbers.', 'data');
         if (li < 0) li = 0;
         xi = free[0];
@@ -278,10 +363,41 @@ export default defineFormula({
       check(xi >= 0, 'A scatter plot needs two columns of numbers.', 'data');
       check(
         numeric[xi],
-        `A scatter plot needs numbers along the bottom, and "${cols[xi]}" holds text or dates.`,
+        culprit(xi)
+          ? `A scatter plot needs numbers along the bottom, but "${cols[xi]}" has ${culprit(xi)}.`
+          : `A scatter plot needs numbers along the bottom, and "${cols[xi]}" holds text or dates.`,
         'xColumn',
       );
     }
+
+    const written = xi < 0 ? [] : body.map((r) => r[xi]).filter((t) => t !== '');
+    check(xi < 0 || written.length, `"${cols[xi]}" is empty.`, 'xColumn');
+    const filled = written.filter((t) => !blank(t));
+    let axis: Axis =
+      xi < 0 || (numeric[xi] && kind !== 'bar' && (kind === 'scatter' || !codes[xi]))
+        ? 'number'
+        : filled.length && filled.every(isDay)
+          ? 'date'
+          : filled.length && filled.every(isMonth)
+            ? 'month'
+            : 'text';
+    if (axis === 'number' && xi >= 0 && nums[xi].every((v) => v === null || isYear(v)))
+      axis = 'year';
+    const isNum = axis === 'number' || axis === 'year';
+    // Among words, "NA" or "None" is a category of its own.
+    const gaps = axis !== 'text' || (xi >= 0 && (numeric[xi] || codes[xi]));
+    const hasX = body.map(
+      (r, i) => xi < 0 || (isNum ? nums[xi][i] !== null : gaps ? !blank(r[xi]) : r[xi] !== ''),
+    );
+    const usable = (j: number) => nums[j].some((v, i) => v !== null && hasX[i]);
+    const dropIdle = (js: number[]) => {
+      const idle = js.filter((j) => !usable(j));
+      if (!idle.length) return js;
+      check(idle.length < js.length, 'No row has both a position and a value.', 'data');
+      const some = idle.slice(0, 5).map((j) => cols[j]);
+      notes.push(`no values in usable rows: ${some.join(', ')}${idle.length > 5 ? '…' : ''}`);
+      return js.filter(usable);
+    };
 
     let yi: number[];
     if (inp.yColumns?.trim()) {
@@ -298,7 +414,7 @@ export default defineFormula({
       check(!yi.includes(xi), `"${cols[xi]}" is already on the bottom axis.`, 'yColumns');
       check(yi.length <= SERIES, `Plot at most ${SERIES} columns at once.`, 'yColumns');
       for (const j of yi) {
-        const bad = nums[j].findIndex((v, i) => v === null && !blank(body[i][j]));
+        const bad = stray(j);
         if (bad >= 0)
           refuse(
             `"${cols[j]}" needs numbers, but data row ${bad + 1} has "${clip(body[bad][j], 30)}".`,
@@ -306,22 +422,34 @@ export default defineFormula({
           );
         check(numeric[j], `"${cols[j]}" has no numbers.`, 'yColumns');
       }
+      yi = dropIdle(yi);
     } else {
       const free = cols.map((_, j) => j).filter((j) => j !== xi && j !== li);
-      yi = free.filter((j) => numeric[j]);
-      check(
-        yi.length,
-        'No column of numbers to plot. Check that values are plain numbers.',
-        'data',
+      const plottable = cols.map(
+        (_, j) => numeric[j] && !(codes[j] && body.some((r) => longId(r[j]))),
       );
-      const text = free.filter((j) => !numeric[j]);
+      yi = free.filter((j) => plottable[j]);
+      if (!yi.length) {
+        const j = free.find((c) => culprit(c));
+        const big = free.find((c) => numeric[c]);
+        if (j === undefined && big !== undefined)
+          inRange(nums[big].find((v) => v !== null && v > 1e15)!, 'data');
+        refuse(
+          j === undefined
+            ? 'No column of numbers to plot. Check that values are plain numbers.'
+            : `No column of numbers to plot. "${cols[j]}" has ${culprit(j)}.`,
+          'data',
+        );
+      }
+      yi = dropIdle(yi);
+      const text = free.filter((j) => !plottable[j]);
       if (kind === 'scatter') yi = yi.slice(0, 1);
       else {
         if (text.length)
           notes.push(
             `not numbers: ${text
               .slice(0, 5)
-              .map((j) => cols[j])
+              .map((j) => (culprit(j) ? `${cols[j]} (${culprit(j)})` : cols[j]))
               .join(', ')}${text.length > 5 ? '…' : ''}`,
           );
         if (yi.length > SERIES)
@@ -330,26 +458,10 @@ export default defineFormula({
       }
     }
 
-    const filled = xi < 0 ? [] : body.map((r) => r[xi]).filter((t) => t !== '');
-    check(xi < 0 || filled.length, `"${cols[xi]}" is empty.`, 'xColumn');
-    let axis: Axis =
-      xi < 0 || numeric[xi]
-        ? 'number'
-        : filled.every(isDay)
-          ? 'date'
-          : filled.every(isMonth)
-            ? 'month'
-            : 'text';
-    if (axis === 'number' && xi >= 0 && nums[xi].every((v) => v === null || isYear(v)))
-      axis = 'year';
-    const isNum = axis === 'number' || axis === 'year';
-
     let rows: number[] = [];
     for (let i = 0; i < body.length; i++) {
-      const hasX = xi < 0 || (isNum ? nums[xi][i] !== null : body[i][xi] !== '');
-      if (hasX && yi.some((j) => nums[j][i] !== null)) rows.push(i);
+      if (hasX[i] && yi.some((j) => nums[j][i] !== null)) rows.push(i);
     }
-    check(rows.length, 'No row has both a position and a value.', 'data');
     if (rows.length < body.length) {
       const k = body.length - rows.length;
       notes.unshift(`${k} empty ${k === 1 ? 'row' : 'rows'}`);
@@ -487,7 +599,13 @@ export default defineFormula({
       lowest: bot.v,
       lowestAt: where(bot),
       average: total / all.length,
-      notes: notes.length ? notes.join('; ') : null,
+      notes:
+        said.length || notes.length
+          ? clip(
+              [...said, ...(notes.length ? [`Left out: ${notes.join('; ')}`] : [])].join('. '),
+              1500,
+            )
+          : null,
       series: series.map(({ name, count, total, mean, median, min, max }) => ({
         name,
         count,
@@ -620,7 +738,7 @@ export default defineFormula({
       },
       outputs: {
         total: 6600,
-        notes: '1 empty row',
+        notes: 'Left out: 1 empty row',
         plotted: {
           columns: ['Team', 'Spend'],
           rows: [

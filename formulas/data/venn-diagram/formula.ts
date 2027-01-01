@@ -24,6 +24,21 @@ function listed(items: string[]): string | null {
   return out;
 }
 
+/** Whether commas separate items in every list. */
+function commasSplit(lists: string[]): boolean {
+  let wrapped = false;
+  let inside = false;
+  for (const t of lists) {
+    if (!/[\r\n]/.test(t) || !t.includes(',')) continue;
+    for (const line of t.split(/[\r\n]+/)) {
+      const l = line.trim();
+      if (l.endsWith(',') || l.startsWith(',')) wrapped = true;
+      else if (l.includes(',')) inside = true;
+    }
+  }
+  return wrapped || !inside;
+}
+
 const nameIn = (i: number, when?: When) =>
   f.text({
     label: `${ORD[i]} set name`,
@@ -36,7 +51,10 @@ const listIn = (i: number, when?: When) =>
     label: `${ORD[i]} set items`,
     multiline: true,
     maxLength: EACH,
-    help: i === 0 ? 'One item per line, or separated by commas.' : undefined,
+    help:
+      i === 0
+        ? 'One item per line, or separated by commas. All lists are split the same way.'
+        : undefined,
     when,
   });
 const three = { count: ['three', 'four'] };
@@ -52,7 +70,7 @@ export default defineFormula({
   summary:
     'Compares two to four lists and shows which items fall in every overlap and in each set alone.',
   about:
-    'Paste two to four lists, such as customers or attendees, to see what they share. Each region of the diagram holds the items found in exactly those sets and no others, so the regions add up to the number of distinct items. The pairwise table instead counts every item two sets share, whatever the other sets hold. Repeats within a list count once and outer spaces are ignored. When case is ignored, an item keeps the spelling first seen. Items keep the order they first appear in. Shape areas are not to scale. With three or four sets, the overall Jaccard index divides the items in every set by all distinct items. Long regions are shortened in the table, and the CSV lists every item. Up to 2,000 items in all.',
+    'Paste two to four lists, such as customers or attendees, to see what they share. Each region of the diagram holds the items found in exactly those sets and no others, so the regions add up to the number of distinct items. The pairwise table instead counts every item two sets share, whatever the other sets hold. All lists are split the same way: at commas unless a list of several lines has commas inside its lines. Repeats within a list count once and outer spaces are ignored. When case is ignored, an item keeps the spelling first seen. Items keep the order they first appear in. Shape areas are not to scale. With three or four sets, the overall Jaccard index divides the items in every set by all distinct items. Long regions are shortened in the table, and the CSV lists every item. Up to 2,000 items in all.',
   tags: [
     'venn',
     'set intersection',
@@ -94,7 +112,7 @@ export default defineFormula({
     split: f.choice({
       label: 'Items are separated by',
       options: {
-        auto: 'Lines, or commas on one line',
+        auto: 'Detect for all lists',
         lines: 'Lines only',
         commas: 'Commas or lines',
       },
@@ -179,12 +197,12 @@ export default defineFormula({
     const items = new Map<string, { t: string; m: number }>();
     const repeats = [0, 0, 0, 0];
     let seenItems = 0;
-    lists.forEach((raw, i) => {
-      const t = raw.trim();
-      const by =
-        inp.split === 'commas' || (inp.split === 'auto' && !/[\r\n]/.test(t))
-          ? /[\r\n,]+/
-          : /[\r\n]+/;
+    const texts = lists.map((raw) => raw.trim());
+    const by =
+      inp.split === 'commas' || (inp.split === 'auto' && commasSplit(texts))
+        ? /[\r\n,]+/
+        : /[\r\n]+/;
+    texts.forEach((t, i) => {
       for (const piece of t.split(by)) {
         const s = piece.trim();
         if (!s) continue;

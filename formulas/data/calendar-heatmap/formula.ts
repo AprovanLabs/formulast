@@ -12,11 +12,14 @@ import {
   WEEKDAYS,
   writeDay,
 } from 'formulast';
-import { parseCsv, sniff } from 'formulast/lib/csv';
+import { parseCsv } from 'formulast/lib/csv';
 import {
   blank,
   bounded,
   clip,
+  decimalComma,
+  delimiterOf,
+  fitRows,
   headroom,
   inRange,
   MUTED,
@@ -30,6 +33,7 @@ import {
   text,
   tipped,
   titleInput,
+  trimmed,
 } from '../_shared/w3-charts-svg';
 import example from './example.txt';
 
@@ -37,12 +41,72 @@ const SHADES = ['#dfe5fb', '#b3c0f3', '#8fa2ee', '#3d57d0', '#1c329f'];
 const EMPTY = '#efeee8';
 const dow = (d: number) => (((d + 3) % 7) + 7) % 7;
 
+const DATE = String.raw`(\d{4})[-/](\d{1,2})[-/](\d{1,2})`;
+const TIME = String.raw`(?:[Tt ]\s*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s?[AaPp]\.?[Mm]\.?)?(?:\s?(?:[Zz]|[-+]\d{2}(?::?\d{2})?|(?!NAN|NIL|INF)[A-Z]{3,5}))?(?:\s?\[[^\]]*\]|\s?\([^)]*\))?)`;
+const STAMP = new RegExp(`^${DATE}${TIME}?$`);
+const SPACED = new RegExp(`^(${DATE.replace(/\(/g, '(?:')}${TIME}?)\\s+(\\S.*)$`);
+
 /** A day number from YYYY-MM-DD, YYYY/M/D, or the date part of a timestamp. */
 function dayOf(t: string): number | null {
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T ])/.exec(t);
+  const m = STAMP.exec(t);
   if (!m) return null;
   const iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   return readDay(iso) ? dayNumber(iso) : null;
+}
+
+/** Whether a first row names the columns. */
+function isHeader(r: string[], comma: boolean): boolean {
+  const [a, b] = [r[0].trim(), (r[1] ?? '').trim()];
+  if (/^\d/.test(a)) return false;
+  if (/\d/.test(a) && !/date|day|time|when|datum|fecha/i.test(a)) return false;
+  if (readNumber(b, comma) === null) return true;
+  // A year can head the values, as in "date,2026".
+  return /^(?:19|20)\d\d$/.test(b) && /date|day|time|when|datum|fecha/i.test(a);
+}
+
+/** Rows of cells, with dates and values split at commas, tabs, semicolons, or spaces. */
+function readRows(src: string): { rows: string[][]; skip: number; comma: boolean } {
+  const lines = src.split(/\r\n?|\n/).filter((l) => l.trim());
+  const isSpaced = (l: string) => {
+    const t = l.trim();
+    if (/[\t;|]/.test(t) || STAMP.test(t)) return false;
+    const m = SPACED.exec(t);
+    return m !== null && m[2][0] !== ',';
+  };
+  const lead = lines.slice(0, 2).find((l) => /^\s*\d{4}[-/]/.test(l));
+  if (lead && (isSpaced(lead) || (STAMP.test(lead.trim()) && lines.some(isSpaced)))) {
+    const rows = lines.map((l, i) => {
+      const t = l.trim();
+      const m = STAMP.test(t) ? null : SPACED.exec(t);
+      if (m) return [m[1], m[2]];
+      if (i === 0 && !/^\d/.test(t)) {
+        const parts = t.split(/\s+/);
+        return parts.length > 1 ? [parts[0], parts.slice(1).join(' ')] : parts;
+      }
+      return [t];
+    });
+    const comma = decimalComma(rows, ' ');
+    return { rows, skip: rows.length > 1 && isHeader(rows[0], comma) ? 1 : 0, comma };
+  }
+  const delimiter = delimiterOf(src);
+  let rows = parseCsv(src, delimiter, 'data');
+  check(rows.length, 'Enter at least one date.', 'data');
+  const comma = decimalComma(rows, delimiter);
+  const skip = rows.length > 1 && isHeader(rows[0], comma) ? 1 : 0;
+  if (delimiter === ',') {
+    if (skip)
+      rows = [rows[0], ...fitRows(rows.slice(1), rows[0].length, { at: 2, strict: true }).rows];
+    else
+      rows = rows.map((r) => {
+        if (r.length <= 2) return r;
+        const t = trimmed(r);
+        if (t.length <= 2) return t;
+        // Without a header, extra cells are one number only when all of them join up.
+        const whole = t.slice(1).join(',');
+        return /^[^,]+(?:,\d{3})+/.test(whole) && readNumber(whole) !== null ? [t[0], whole] : r;
+      });
+  }
+  return { rows, skip, comma };
 }
 
 interface Run {
@@ -112,7 +176,7 @@ export default defineFormula({
   title: 'Calendar heatmap',
   summary: 'Shades every day of a year by its value and finds streaks, gaps, and the busiest days.',
   about:
-    'Paste one row per entry with a date written YYYY-MM-DD and a value, such as kilometers run, sales, or commits. With dates alone, each row counts as 1. Rows on the same day are added together, and times after the date are ignored. One calendar year is shown, by default the year with the most rows (the later one on a tie). A day is active when its total is above the threshold, and a streak is a run of consecutive active days inside that year. The latest streak is the one that ends on the last active day. The longest gap counts inactive days between two active ones. Ties go to the earlier date. Shading runs evenly from the lowest to the highest daily total.',
+    'Paste one row per entry with a date written YYYY-MM-DD and a value, such as kilometers run, sales, or commits. Separate them with a comma, tab, semicolon, or space; semicolon files may use decimal commas. With dates alone, each row counts as 1. Rows on the same day are added together, and times after the date are ignored. One calendar year is shown, by default the year with the most rows (the later one on a tie). A day is active when its total is above the threshold, and a streak is a run of consecutive active days inside that year. The latest streak is the one that ends on the last active day. The longest gap counts inactive days between two active ones. Ties go to the earlier date. Shading runs evenly from the lowest to the highest daily total.',
   tags: [
     'calendar heatmap',
     'activity heatmap',
@@ -195,10 +259,7 @@ export default defineFormula({
   },
   chart: { type: 'calendar', table: 'daily', date: 'day', value: 'value' },
   compute: ({ data, year, threshold, weekStart, title }) => {
-    const src = data.trim();
-    const rows = parseCsv(src, sniff(src), 'data');
-    check(rows.length, 'Enter at least one date.', 'data');
-    const skip = !/^\d/.test(rows[0][0].trim()) && rows.length > 1 ? 1 : 0;
+    const { rows, skip, comma } = readRows(data.trim());
     const single = rows.slice(skip).every((r) => r.length === 1);
     const entries: [number, number][] = [];
     const perYear = new Map<string, number>();
@@ -211,7 +272,7 @@ export default defineFormula({
       check(cell >= '1000', `Row ${i + 1}: use dates from the year 1000 on.`, 'data');
       const raw = (r[1] ?? '').trim();
       if (!single && blank(raw)) continue;
-      const v = single ? 1 : readNumber(raw);
+      const v = single ? 1 : readNumber(raw, comma);
       if (v === null) refuse(`Row ${i + 1}: "${clip(raw, 30)}" is not a number.`, 'data');
       entries.push([d, inRange(v, 'data')]);
       const y = cell.slice(0, 4);
@@ -225,11 +286,17 @@ export default defineFormula({
     const first = dayNumber(`${Y}-01-01`);
     const len = isLeap(Y) ? 366 : 365;
     const vals: (number | null)[] = new Array(len).fill(null);
+    // How far rounding in a day's sum can stray.
+    const dust: number[] = new Array(len).fill(0);
     let skipped = 0;
     for (const [d, v] of entries) {
       const i = d - first;
       if (i < 0 || i >= len) skipped++;
-      else vals[i] = (vals[i] ?? 0) + v;
+      else if (vals[i] === null) vals[i] = v;
+      else {
+        dust[i] += 4 * Number.EPSILON * (Math.abs(vals[i]!) + Math.abs(v));
+        vals[i] = vals[i]! + v;
+      }
     }
     check(skipped < entries.length, `No rows fall in ${Y}. The data has rows in ${pick}.`, 'year');
 
@@ -237,7 +304,7 @@ export default defineFormula({
       (_, m) => dayNumber(writeDay({ year: Y, month: m + 1, day: 1 })) - first,
     );
     const months = MONTHS.map((month) => ({ month, total: 0, active: 0 }));
-    const week = WEEKDAYS.map(() => 0);
+    const week = WEEKDAYS.map(() => -Infinity);
     const daily: { day: string; value: number }[] = [];
     const runs: Run[] = [];
     let [m, peak, active, activeSum] = [0, -1, 0, 0];
@@ -246,9 +313,10 @@ export default defineFormula({
       if (v === null) return;
       daily.push({ day: fromDayNumber(first + i), value: v });
       months[m].total += v;
-      week[dow(first + i)] += v;
+      const wd = dow(first + i);
+      week[wd] = week[wd] === -Infinity ? v : week[wd] + v;
       if (peak < 0 || v > vals[peak]!) peak = i;
-      if (v <= threshold) return;
+      if (v <= threshold + dust[i]) return;
       active++;
       activeSum += v;
       months[m].active++;
