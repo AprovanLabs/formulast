@@ -1,4 +1,4 @@
-import { check, f, formatNumber, mean, type Spec, stdev } from 'formulast';
+import { check, type Field, f, formatNumber, mean, type Spec, stdev } from 'formulast';
 import { tIsf, tSf } from './dist';
 
 export const BIG = 1e12;
@@ -207,3 +207,8 @@ export function precise<S extends { outputs: Record<string, Spec> }>(
   }
   return { spec: { ...spec, outputs: next }, outputs: values };
 }
+
+/** The same field with conditions or changes that depend on other inputs. */
+export const linked = <T>(field: Field<T>, links: Pick<Spec, 'when' | 'follows'>): Field<T> => ({
+  spec: { ...field.spec, ...links },
+});

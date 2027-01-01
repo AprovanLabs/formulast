@@ -16,18 +16,12 @@ export default defineFormula({
     'what is the nth term',
   ],
   equation: 'aₙ = a₁ + (n − 1)d\nSₙ = n(a₁ + aₙ) ÷ 2',
+  solve: { inputs: ['difference', 'last'], count: 1 },
   inputs: {
     first: f.number({ label: 'First term (a₁)', min: -1e12, max: 1e12 }),
-    difference: f.optional(f.number({ label: 'Common difference (d)', min: -1e12, max: 1e12 })),
     n: f.integer({ label: 'Number of terms (n)', min: 1, max: 1e9 }),
-    last: f.optional(
-      f.number({
-        label: 'Last term (aₙ)',
-        help: 'Use instead of the common difference.',
-        min: -1e12,
-        max: 1e12,
-      }),
-    ),
+    difference: f.optional(f.number({ label: 'Common difference (d)', min: -1e12, max: 1e12 })),
+    last: f.optional(f.number({ label: 'Last term (aₙ)', min: -1e12, max: 1e12 })),
   },
   outputs: {
     total: out('Sum of terms'),
@@ -39,7 +33,14 @@ export default defineFormula({
       columns: { index: f.integer({ label: 'n' }), term: out('Term'), running: out('Sum so far') },
     }),
   },
-  chart: { type: 'line', table: 'terms', x: 'index', y: ['term'], title: 'Terms of the sequence' },
+  chart: {
+    type: 'line',
+    table: 'terms',
+    x: 'index',
+    y: ['term'],
+    title: 'Terms of the sequence',
+    scale: 'fit',
+  },
   compute: ({ first, difference, n, last }) => {
     check(
       (difference === null) !== (last === null),
@@ -69,7 +70,7 @@ export default defineFormula({
     },
     {
       title: 'Sum from 1 to 100',
-      inputs: { first: 1, last: 100, n: 100, difference: null },
+      inputs: { first: 1, last: 100, n: 100 },
       outputs: { total: 5050, step: 1 },
     },
     {

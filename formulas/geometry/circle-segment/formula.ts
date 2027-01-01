@@ -20,6 +20,7 @@ export default defineFormula({
   ],
   equation:
     'arc = rθ\nchord = 2r sin(θ/2)\nsagitta = r(1 − cos(θ/2))\nsegment area = r²(θ − sin θ)/2\nr = c²/8h + h/2',
+  solve: { inputs: ['radius', 'angle', 'chord', 'sagitta'], count: 2 },
   inputs: {
     radius: maybeLength('Radius'),
     angle: f.optional(f.number({ label: 'Central angle', unit: '°', min: 0.001, max: 359.999 })),
@@ -76,7 +77,7 @@ export default defineFormula({
     },
     {
       title: 'Quarter circle',
-      inputs: { radius: 10, angle: 90, chord: null, sagitta: null },
+      inputs: { radius: 10, angle: 90 },
       outputs: {
         arc: 15.70796327,
         c: 14.14213562,
@@ -87,12 +88,12 @@ export default defineFormula({
     },
     {
       title: 'More than a half circle',
-      inputs: { radius: 4, sagitta: 6, chord: null },
+      inputs: { radius: 4, sagitta: 6 },
       outputs: { theta: 240, c: 6.92820323, segmentArea: 40.43852487 },
     },
     {
       title: 'From angle and chord',
-      inputs: { angle: 60, chord: 7, sagitta: null },
+      inputs: { angle: 60, chord: 7 },
       outputs: { r: 7, arc: 7.330382858 },
     },
   ],

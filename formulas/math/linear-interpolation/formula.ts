@@ -19,13 +19,14 @@ export default defineFormula({
     'how to interpolate a value',
   ],
   equation: 'y = y₁ + (x − x₁)(y₂ − y₁) ÷ (x₂ − x₁)\nx = x₁ + (y − y₁)(x₂ − x₁) ÷ (y₂ − y₁)',
+  solve: { inputs: ['x', 'y'], count: 1 },
   inputs: {
     x1: num('x₁'),
     y1: num('y₁'),
     x2: num('x₂'),
     y2: num('y₂'),
-    x: f.optional(num('Find y at x')),
-    y: f.optional(num('Or find x at y')),
+    x: f.optional(num('x', 'The x at which to find y.')),
+    y: f.optional(num('y', 'The y at which to find x.')),
   },
   outputs: {
     result: out('Result'),
@@ -74,7 +75,7 @@ export default defineFormula({
     },
     {
       title: 'Finding x from y',
-      inputs: { x1: 0, y1: 32, x2: 100, y2: 212, y: 77, x: null },
+      inputs: { x1: 0, y1: 32, x2: 100, y2: 212, y: 77 },
       outputs: { result: 25, solved: 'x', slope: 1.8, intercept: 32 },
     },
     {
