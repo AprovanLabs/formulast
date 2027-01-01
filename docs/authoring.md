@@ -193,35 +193,60 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 
 ## Categories
 
-| Folder | Category |
-| ------ | -------- |
+The site and MCP list a category once it holds a formula.
 
-| `everyday` | Everyday math |
-| `units` | Unit conversion |
-| `datetime` | Dates and time |
-| `finance` | Personal finance |
-| `investing` | Investing |
-| `housing` | Housing and real estate |
-| `business` | Business and accounting |
-| `tax` | Tax and payroll |
-| `math` | Algebra and arithmetic |
-| `geometry` | Geometry and trigonometry |
-| `stats` | Statistics and probability |
-| `physics` | Physics |
-| `chemistry` | Chemistry |
-| `electronics` | Electronics and electrical |
-| `engineering` | Mechanical and civil engineering |
-| `construction` | Home and construction |
-| `computing` | Computing and networking |
-| `ai` | AI and machine learning |
-| `health` | Health and fitness |
-| `cooking` | Cooking and food |
-| `garden` | Garden, outdoors, and pets |
-| `travel` | Travel and automotive |
-| `earth` | Earth, weather, and astronomy |
-| `media` | Photo, audio, video, and design |
-| `games` | Games, sports, and hobbies |
-| `text` | Text and encoding |
+| Folder          | Category                         |
+| --------------- | -------------------------------- |
+| `everyday`      | Everyday math                    |
+| `units`         | Unit conversion                  |
+| `datetime`      | Dates and time                   |
+| `finance`       | Personal finance                 |
+| `investing`     | Investing                        |
+| `housing`       | Housing and real estate          |
+| `business`      | Business and accounting          |
+| `tax`           | Tax and payroll                  |
+| `math`          | Algebra and arithmetic           |
+| `geometry`      | Geometry and trigonometry        |
+| `stats`         | Statistics and probability       |
+| `physics`       | Physics                          |
+| `chemistry`     | Chemistry                        |
+| `electronics`   | Electronics and electrical       |
+| `engineering`   | Mechanical and civil engineering |
+| `construction`  | Home and construction            |
+| `computing`     | Computing and networking         |
+| `ai`            | AI and machine learning          |
+| `health`        | Health and fitness               |
+| `cooking`       | Cooking and food                 |
+| `garden`        | Garden, outdoors, and pets       |
+| `travel`        | Travel and automotive            |
+| `earth`         | Earth, weather, and astronomy    |
+| `media`         | Photo, audio, video, and design  |
+| `games`         | Games, sports, and hobbies       |
+| `text`          | Text and encoding                |
+| `logistics`     | Freight and logistics            |
+| `retail`        | Retail and e-commerce            |
+| `manufacturing` | Manufacturing and quality        |
+| `projects`      | Project management               |
+| `workforce`     | Workforce and safety             |
+| `hospitality`   | Hospitality and events           |
+| `farming`       | Farming and livestock            |
+| `forestry`      | Forestry and trees               |
+| `biology`       | Ecology and genetics             |
+| `sewing`        | Sewing, quilting, and fiber      |
+| `woodworking`   | Woodworking                      |
+| `crafts`        | Studio crafts and making         |
+| `publishing`    | Print and publishing             |
+| `aviation`      | Aviation and spaceflight         |
+| `marine`        | Boating, sailing, and diving     |
+| `radio`         | Radio and RF                     |
+| `music`         | Music                            |
+| `acoustics`     | Acoustics and sound systems      |
+| `fabrication`   | Machining and metal fabrication  |
+| `economics`     | Economics                        |
+| `insurance`     | Insurance and risk               |
+| `society`       | Elections and demography         |
+| `data`          | Data and tables                  |
+| `planning`      | Scheduling and planning          |
 
 ## Reference formulas
 
