@@ -2,7 +2,7 @@ import { defineFormula, f, sum } from 'formulast';
 import { money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is my credit utilization?',
+  title: 'Credit utilization',
   summary: 'Measures how much of your available credit you are using, overall and card by card.',
   about:
     'Credit utilization is your revolving balances divided by your credit limits. Scoring models weigh it heavily, and many look at individual cards as well as the total. Keeping it under 30% is common guidance, and people with the highest scores often stay under 10%. Issuers usually report the statement balance, so paying before the statement closes lowers the figure. Installment loans such as mortgages do not count.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'utilization ratio',
     'fico',
     'debt',
+    'what is my credit utilization',
   ],
   equation:
     'utilization = total balances ÷ total limits\npay down = max(0, balances − target × limits)',

@@ -2,7 +2,7 @@ import { check, defineFormula, f, sum } from 'formulast';
 import { amount, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How should we split the rent fairly?',
+  title: 'Rent split',
   summary: 'Divides rent among roommates by bedroom size, private amenities, and shared space.',
   about:
     'Each roommate first pays an agreed premium for private extras such as an en-suite bathroom, a balcony, or a parking space. Part of what remains pays for shared space like the kitchen and living room and is split equally per person. The rest is split by bedroom size. Set the shared portion to 0% to split purely by size, or 100% to split equally. Amounts are rounded to the cent so they add up exactly to the rent.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'room size',
     'shared housing',
     'apartment',
+    'how should we split rent fairly',
   ],
   equation:
     'base = rent − premiums\nshare = premium + base × (s × people ÷ total people + (1 − s) × size ÷ total size)\ns = portion for shared space',

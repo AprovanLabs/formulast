@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { amount, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is my pay raise really worth?',
+  title: 'Pay raise',
   summary: 'Converts a raise between percent and amount, then adjusts it for inflation and tax.',
   about:
     'Give the raise as a percentage or as the new salary. The real raise is what remains after inflation, so a 3% raise with 4% inflation is a small pay cut. The after-tax figure applies your marginal rate, the combined tax on each extra unit of income. If the raise starts partway through the year, the first-year gain covers only the months left.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'cola',
     'real wage',
     'merit increase',
+    'what is my raise really worth',
   ],
   equation:
     'raise % = (new pay − old pay) ÷ old pay\nreal raise = (1 + raise) ÷ (1 + inflation) − 1\nafter tax = increase × (1 − marginal rate)',

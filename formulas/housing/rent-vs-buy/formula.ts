@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, loanRate, money, payment, rate, term } from '../_shared/money';
 
 export default defineFormula({
-  title: 'Is it cheaper to rent or buy a home?',
+  title: 'Rent vs buy',
   summary:
     'Compares your wealth after renting or buying the same kind of home over the years you stay.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'renting',
     'opportunity cost',
     'break even',
+    'is it cheaper to rent or buy',
   ],
   equation:
     'owner wealth = sale price × (1 − selling costs) − loan balance + investments\nrenter wealth = invested upfront cash + invested monthly savings\nmonthly owner cost = P&I + value × (tax + insurance + upkeep) ÷ 12 + dues',

@@ -11,7 +11,7 @@ import {
 } from '../_shared/money';
 
 export default defineFormula({
-  title: 'Are mortgage points worth buying?',
+  title: 'Mortgage points',
   summary: 'Weighs the upfront cost of discount points against the lower payments they buy.',
   about:
     'One discount point costs 1% of the loan and lowers the interest rate by an amount the lender sets, often around a quarter of a percentage point. Points pay off only if you keep the loan past the break-even month. The simple break-even counts payment savings alone. The net benefit also credits the slightly smaller balance left on the lower-rate loan. How much each point lowers the rate varies by lender and by day.',
@@ -23,6 +23,7 @@ export default defineFormula({
     'mortgage',
     'break even',
     'closing costs',
+    'are mortgage points worth buying',
   ],
   equation:
     'cost = loan × points ÷ 100\nbreak-even months = cost ÷ monthly saving\nnet benefit = saving × months + (balance without − balance with) − cost',

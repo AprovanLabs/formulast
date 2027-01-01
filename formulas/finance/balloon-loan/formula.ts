@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { amount, clean, money, payment, pct, rate, remaining } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How big will my balloon payment be?',
+  title: 'Balloon loan payment',
   summary: 'Works out the monthly payment and the lump sum due at the end of a balloon loan.',
   about:
     'A balloon loan sets its monthly payment as if it ran for a long amortization period, then calls the whole remaining balance due much earlier. An interest-only version repays no principal until the end. The final payment shown combines the last regular payment with the balloon. Borrowers usually need to sell or refinance to pay it, which is risky if rates rise or the asset loses value.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'loan',
     'commercial loan',
     'partially amortized',
+    'how big will my balloon payment',
   ],
   equation:
     'payment = P × r ÷ (1 − (1 + r)^−N), N = amortization months\nballoon = P × (1 + r)^n − payment × ((1 + r)^n − 1) ÷ r, n = months until due',

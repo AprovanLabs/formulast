@@ -5,7 +5,7 @@ const fee = (label: string, help: string) =>
   f.number({ label, help, min: 0, max: 1e10, default: 0 });
 
 export default defineFormula({
-  title: 'What is currency exchange really costing me?',
+  title: 'Currency exchange cost',
   summary: 'Reveals the markup hidden in an exchange rate and the total cost once fees are added.',
   about:
     'Exchange providers often advertise low or zero fees and earn their money from a rate worse than the mid-market rate, the midpoint between buying and selling prices that financial sites quote. Enter both rates the same way round: units of the currency you get for one unit of the currency you pay. The sending fee comes out of what you pay, and any receiving fee comes out of what arrives.',
@@ -19,6 +19,7 @@ export default defineFormula({
     'money transfer',
     'spread',
     'travel money',
+    'what is exchange really costing',
   ],
   equation:
     'received = (paid − sending fee) × offered rate − receiving fee\nmarkup = 1 − offered rate ÷ mid-market rate\ntotal cost = paid − received ÷ mid-market rate',

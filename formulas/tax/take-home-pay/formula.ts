@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { amount, extra, money, PERIOD_NAMES, PERIODS, pct, rate, TAX } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What will my take-home pay be?',
+  title: 'Take-home pay',
   summary:
     'Estimates net pay per paycheck after income tax, payroll tax, and deductions at your rates.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'net salary',
     'withholding',
     'wages',
+    'what will my take home pay be',
   ],
   equation:
     'income tax = (gross − pre-tax deductions − allowance) × (national + local rate)\npayroll tax = min(gross, cap) × capped rate + gross × uncapped rate\nnet = gross − deductions − taxes',

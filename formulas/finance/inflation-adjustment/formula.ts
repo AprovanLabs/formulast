@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { amount, growth, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How will inflation change what my money is worth?',
+  title: 'Inflation adjustment',
   summary: 'Adjusts an amount for a steady rate of inflation over a number of years.',
   about:
     'Inflation raises the price of the same goods and shrinks what a fixed sum can buy. Use this to project future costs, to see what a fixed pension or cash balance will be worth later, or to bring a future amount back into today’s money. The rate is assumed constant. Real inflation varies from year to year and between kinds of spending.',
@@ -14,6 +14,8 @@ export default defineFormula({
     'real value',
     'prices',
     'future cost',
+    'how will inflation change',
+    'what my money is worth',
   ],
   equation:
     'future cost = amount × (1 + i)^t\npurchasing power = amount ÷ (1 + i)^t\ncumulative inflation = (1 + i)^t − 1',

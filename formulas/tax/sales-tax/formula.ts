@@ -2,7 +2,7 @@ import { check, defineFormula, f, round } from 'formulast';
 import { consumptionTax, extra, MAX, money, pct, rate, TAX } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much is the sales tax?',
+  title: 'Sales tax',
   summary: 'Adds sales tax to a price, or backs the tax out of a total that already includes it.',
   about:
     'US sales tax is usually a state rate plus county, city, and district rates. Enter them separately or put the combined rate in one field. To find the pre-tax price hidden in a receipt total, switch to extracting the tax. Subtracting the percentage from the total would give the wrong answer, because the tax was charged on the smaller pre-tax price. The tax is rounded to the nearest cent.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'price with tax',
     'receipt',
     'local tax',
+    'how much is the sales tax',
   ],
   equation:
     'adding: tax = price × rate\nextracting: pre-tax price = total ÷ (1 + rate), tax = total − pre-tax price',

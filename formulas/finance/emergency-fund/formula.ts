@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, duration, extra, money, pct } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How big should my emergency fund be?',
+  title: 'Emergency fund',
   summary:
     'Sizes an emergency fund from essential monthly costs and times how long it takes to fill.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'cash reserve',
     'budget',
     'job loss',
+    'how big should my fund be',
   ],
   equation:
     'target = essential monthly costs × months of cover\nmonths to fill = (target − saved) ÷ monthly saving, rounded up',

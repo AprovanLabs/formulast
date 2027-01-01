@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, growth, money, PLAN, pct, rate, sinking } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much should I save for college?',
+  title: 'College savings',
   summary: 'Projects the future cost of college and the monthly saving needed to cover it.',
   about:
     'Today’s yearly cost is inflated to each year of study, and each year’s bill is paid at its start. The fund needed at enrollment is the amount that covers every bill while the remainder keeps earning. Deposits are monthly and stop when study begins. Use the net price after grants if you expect aid. Returns are assumed steady, and taxes on withdrawals are ignored.',
@@ -14,6 +14,8 @@ export default defineFormula({
     'university',
     'savings',
     'college cost',
+    'how much should i save',
+    'save for college',
   ],
   equation:
     'cost in year j = today’s cost × (1 + inflation)^(years + j)\nneeded at start = Σ cost in year j ÷ (1 + return)^j\ndeposit = (needed − grown savings) × r ÷ ((1 + r)^n − 1)',

@@ -2,7 +2,7 @@ import { defineFormula, f, sum } from 'formulast';
 import { extra, money, pct } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is my net worth?',
+  title: 'Net worth',
   summary: 'Subtracts everything you owe from everything you own to find your personal net worth.',
   about:
     'Net worth is a snapshot of your finances on one day. Value property and vehicles at what they would sell for now, and list loans at their payoff balance. Liquid net worth counts only cash and investments you could reach soon, less debts other than the mortgage. A negative figure is common early in a career or with student loans. The trend over time says more than any single reading.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'personal balance sheet',
     'debt',
     'liquid net worth',
+    'what is my net worth',
   ],
   equation:
     'net worth = total assets − total liabilities\nliquid net worth = cash + investments − (liabilities − mortgage)\ndebt ratio = liabilities ÷ assets',

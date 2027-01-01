@@ -13,7 +13,7 @@ import {
 } from '../_shared/money';
 
 export default defineFormula({
-  title: 'Which of these two loans costs less?',
+  title: 'Loan comparison',
   summary: 'Compares two loan offers on payment, total cost, and the APR once fees are included.',
   about:
     'A lower rate can hide higher fees. Both offers here finance the same amount, and upfront fees are treated as paid out of the proceeds, so you receive less than you borrow. The APR with fees is the rate that equates the cash you actually receive with the payments you make, following the actuarial method used for US loan disclosures. When terms differ, the cheaper total and the lower APR can point to different loans.',
@@ -26,6 +26,8 @@ export default defineFormula({
     'fees',
     'interest',
     'refinance',
+    'which of these two loans',
+    'which loan costs less',
   ],
   equation:
     'cost = interest + fees = payment × n − (amount − fees)\nAPR with fees: amount − fees = payment × (1 − (1 + i)^−n) ÷ i, APR = 12 × i',

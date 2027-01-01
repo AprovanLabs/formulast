@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { amount, annuity, extra, LENDER, loanRate, money, pct, rate, term } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much house can I afford?',
+  title: 'Home affordability',
   summary: 'Estimates the highest home price your income, debts, and down payment can support.',
   about:
     'Lenders cap housing costs in two ways: as a share of gross income on their own, and together with your other debt payments. The classic guideline is 28% and 36%, though many loan programs allow more. The lower of the two caps sets your monthly budget, which must cover principal, interest, property tax, insurance, dues, and mortgage insurance when you put down under 20%. This is a ceiling. A comfortable budget is often lower.',
@@ -15,6 +15,7 @@ export default defineFormula({
     '28/36 rule',
     'home buying',
     'borrowing power',
+    'how much house can i afford',
   ],
   equation:
     'budget = min(income × housing cap, income × total cap − debts)\nbudget = (price − down) × (loan factor + PMI) + price × tax ÷ 12 + insurance + dues',

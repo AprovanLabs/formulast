@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, annuity, dollars, extra, growth, money, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'Is it cheaper to lease or buy?',
+  title: 'Lease vs buy',
   summary: 'Compares the present cost of leasing an asset with buying it and reselling it later.',
   about:
     'Use this for equipment, furniture, electronics, or any asset you could rent or own. Both options are priced over the same period in today’s money. Leasing costs an upfront fee plus monthly payments made at the start of each month. Buying costs the price now plus upkeep the owner bears, less what the asset resells for at the end. The discount rate is the return your cash could earn elsewhere. Taxes and financing are left out.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'present value',
     'cost comparison',
     'rental',
+    'is it cheaper to lease or buy',
   ],
   equation:
     'lease cost = upfront + payment × (1 − (1 + r)^−n) ÷ r × (1 + r)\nbuy cost = price + upkeep × (1 − (1 + r)^−n) ÷ r − resale × (1 + r)^−n\nr = annual discount rate ÷ 12',

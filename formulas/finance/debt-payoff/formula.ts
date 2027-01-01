@@ -49,7 +49,7 @@ function simulate(debts: Debt[], budget: number, order: number[]) {
 }
 
 export default defineFormula({
-  title: 'Debt avalanche or snowball: which pays off faster?',
+  title: 'Debt avalanche vs snowball',
   summary: 'Compares the avalanche and snowball methods for paying off several debts at once.',
   about:
     'Both methods pay every minimum and send all spare money to one target debt. The avalanche targets the highest interest rate first, which usually costs the least. The snowball targets the smallest balance first, which clears individual debts sooner. Your total monthly outlay stays fixed, so each cleared debt’s minimum rolls on to the next. Interest is charged monthly, minimums are treated as fixed amounts, and no new borrowing is assumed.',
@@ -62,6 +62,7 @@ export default defineFormula({
     'repayment',
     'credit card',
     'debt free',
+    'which pays off faster',
   ],
   equation:
     'monthly budget = sum of minimums + extra\neach month: balance = balance × (1 + rate ÷ 12) − payment\navalanche order: highest rate first; snowball order: smallest balance first',

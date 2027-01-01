@@ -2,7 +2,7 @@ import { check, defineFormula, f, formatNumber } from 'formulast';
 import { amount, clean, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How should I split my budget?',
+  title: 'Budget split',
   summary:
     'Divides take-home pay among needs, wants, and savings using 50/30/20 or your own split.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'spending plan',
     'take home pay',
     'needs and wants',
+    'how should i split my budget',
   ],
   equation: 'each share = take-home pay × percentage',
   sources: [{ title: 'Warren and Tyagi, All Your Worth: The Ultimate Lifetime Money Plan, 2005' }],

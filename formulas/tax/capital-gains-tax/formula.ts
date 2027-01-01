@@ -8,11 +8,11 @@ const US_2027 = [
 ];
 
 export default defineFormula({
-  title: 'How much capital gains tax will I pay?',
+  title: 'Capital gains tax',
   summary:
     'Estimates tax on the profit from selling an asset, after costs, losses, and any allowance.',
   about:
-    'A capital gain is the sale proceeds less what you paid and the costs of buying and selling. Losses elsewhere and any tax-free allowance reduce it. Where the rate depends on income, as with US long-term gains, the gain is stacked on top of your other taxable income and each slice takes its own rate. For a flat rate, enter one bracket starting at 0. For short-term gains, enter your ordinary income brackets. A net loss produces no tax here.',
+    'A capital gain is the sale proceeds less what you paid and the costs of buying and selling. Losses elsewhere and any tax-free allowance reduce it. Where the rate depends on income, as with US long-term gains, the gain is stacked on top of your other taxable income and each slice takes its own rate. For a flat rate, enter one bracket starting at 0. For short-term gains, enter your ordinary income brackets. An additional tax, such as a state tax, can apply to the whole gain or only to the part above an income threshold. The US net investment income tax is 3.8% on the smaller of investment income and modified adjusted gross income above $200,000 for single filers or $250,000 for joint filers. This counts only the gain entered here as investment income. A net loss produces no tax here.',
   tags: [
     'capital gains tax',
     'cgt',
@@ -22,9 +22,10 @@ export default defineFormula({
     'stock sale',
     'investment tax',
     'niit',
+    'how much tax will i pay',
   ],
   equation:
-    'gain = proceeds − cost basis − costs\ntaxable gain = max(0, gain − losses − allowance)\ntax = Σ rate × slice of gain stacked above other income + taxable gain × surtax',
+    'gain = proceeds − cost basis − costs\ntaxable gain = max(0, gain − losses − allowance)\ntax = Σ rate × slice of gain stacked above other income + surtax × min(taxable gain, max(0, income for surtax − surtax threshold))',
   sources: [
     {
       title: 'IRS Tax Topic 409, Capital gains and losses',
@@ -67,7 +68,15 @@ export default defineFormula({
       step: 0.1,
       default: 0,
       advanced: true,
-      help: 'State tax or a surcharge on the whole taxable gain.',
+      help: 'State tax or a surcharge such as the 3.8% US net investment income tax.',
+    }),
+    surtaxOver: extra('Additional tax starts above', {
+      advanced: true,
+      help: 'Income threshold. Leave at 0 to tax the whole gain. US net investment income tax: $200,000 single, $250,000 joint.',
+    }),
+    surtaxAddBack: extra('Deductions to add back for that threshold', {
+      advanced: true,
+      help: 'The US threshold uses income before the standard or itemized deduction. Enter that deduction here.',
     }),
   },
   outputs: {
@@ -104,10 +113,11 @@ export default defineFormula({
       tax += t;
       slices.push({ rate: sorted[k].rate, amount: part, tax: t });
     }
-    if (i.surtax > 0 && taxable > 0) {
-      const t = (taxable * i.surtax) / 100;
+    const exposed = Math.min(taxable, Math.max(0, hi + i.surtaxAddBack - i.surtaxOver));
+    if (i.surtax > 0 && exposed > 0) {
+      const t = (exposed * i.surtax) / 100;
       tax += t;
-      slices.push({ rate: i.surtax, amount: taxable, tax: t });
+      slices.push({ rate: i.surtax, amount: exposed, tax: t });
     }
     return {
       tax,
@@ -141,9 +151,41 @@ export default defineFormula({
         otherIncome: 363200,
         brackets: US_2027,
         surtax: 3.8,
+        surtaxOver: 200000,
       },
       outputs: { tax: 61400, effective: 20.4667 },
       tolerance: 0.001,
+    },
+    {
+      title: 'NIIT on part of the gain',
+      inputs: {
+        proceeds: 90000,
+        basis: 50000,
+        otherIncome: 180000,
+        brackets: US_2027,
+        surtax: 3.8,
+        surtaxOver: 200000,
+      },
+      outputs: {
+        tax: 6760,
+        slices: [
+          { amount: 40000, tax: 6000 },
+          { amount: 20000, tax: 760 },
+        ],
+      },
+    },
+    {
+      title: 'NIIT with the deduction added back',
+      inputs: {
+        proceeds: 90000,
+        basis: 50000,
+        otherIncome: 163400,
+        brackets: US_2027,
+        surtax: 3.8,
+        surtaxOver: 200000,
+        surtaxAddBack: 16600,
+      },
+      outputs: { tax: 6760 },
     },
     {
       title: 'Flat rate with costs and allowance',

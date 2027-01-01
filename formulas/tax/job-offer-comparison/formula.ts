@@ -27,7 +27,7 @@ const cost = (o: string) => extra(`${o}: commute cost per office day`, { max: 1e
 const perks = (o: string, help?: string) => extra(`${o}: benefits per year`, { help });
 
 export default defineFormula({
-  title: 'Which job offer is worth more?',
+  title: 'Job offer comparison',
   summary:
     'Compares two job offers by yearly value after benefits, tax, commuting costs, and time spent.',
   about:
@@ -41,6 +41,7 @@ export default defineFormula({
     'commute',
     'compensation package',
     'career',
+    'which job offer is worth more',
   ],
   equation:
     'weeks worked = 52 − days off ÷ 5\nvalue = (salary + bonus) × (1 − tax rate) + benefits − commute cost × office days\nvalue per hour = value ÷ (hours worked + commute hours)',

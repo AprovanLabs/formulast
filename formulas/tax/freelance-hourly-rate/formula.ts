@@ -2,11 +2,11 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, money, rate, TAX } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What hourly rate should I charge as a freelancer?',
+  title: 'Freelance hourly rate',
   summary:
     'Finds the freelance rate that covers your target income, taxes, expenses, and unbilled time.',
   about:
-    'A freelance rate has to be well above an employee’s hourly wage. It must also pay for taxes, health cover, retirement saving, equipment, holidays, and the hours spent finding clients and doing admin. Start from the income you want to keep, gross it up for tax, add yearly costs, and divide by the hours you can actually bill. Many freelancers bill only half to three quarters of their working time.',
+    'A freelance rate has to be well above an employee’s hourly wage. It must also pay for taxes, health cover, retirement saving, equipment, holidays, and the hours spent finding clients and doing admin. Start from the income you want to keep, gross it up for tax, add yearly costs, and divide by the hours you can actually bill. Many freelancers bill only half to three quarters of their working time. If you earn the full revenue, any safety buffer is extra profit, so the tax set-aside covers it too.',
   tags: [
     'freelance rate',
     'hourly rate',
@@ -16,9 +16,11 @@ export default defineFormula({
     'pricing',
     'billable hours',
     'self employed',
+    'what rate should i charge',
+    'as a freelancer',
   ],
   equation:
-    'profit needed = target take-home ÷ (1 − tax rate)\nrevenue needed = (profit needed + expenses) × (1 + buffer)\nbillable hours = hours per week × weeks worked × billable share\nrate = revenue needed ÷ billable hours',
+    'profit needed = target take-home ÷ (1 − tax rate)\nrevenue needed = (profit needed + expenses) × (1 + buffer)\nbillable hours = hours per week × weeks worked × billable share\nrate = revenue needed ÷ billable hours\ntax set-aside = (revenue needed − expenses) × tax rate',
   caution: TAX,
   inputs: {
     target: amount('Target take-home income per year'),
@@ -60,13 +62,14 @@ export default defineFormula({
     daily: money('Day rate'),
     weekly: money('Revenue per working week'),
     revenue: money('Revenue needed per year'),
-    taxes: money('Set aside for tax per year'),
+    taxes: money('Set aside for tax per year', 'If you earn the full revenue, buffer included.'),
     billableHours: f.number({ label: 'Billable hours per year', unit: 'hours', decimals: 0 }),
     perWeek: f.number({ label: 'Billable hours per week', unit: 'hours', decimals: 1 }),
   },
   compute: (i) => {
     const profit = i.target / (1 - i.taxRate / 100);
-    const revenue = (profit + i.expenses + i.benefits) * (1 + i.buffer / 100);
+    const costs = i.expenses + i.benefits;
+    const revenue = (profit + costs) * (1 + i.buffer / 100);
     const weeks = 52 - i.weeksOff;
     const perWeek = (i.hours * i.billable) / 100;
     const billableHours = perWeek * weeks;
@@ -76,7 +79,7 @@ export default defineFormula({
       daily: hourly * i.dayLength,
       weekly: revenue / weeks,
       revenue,
-      taxes: profit - i.target,
+      taxes: ((revenue - costs) * i.taxRate) / 100,
       billableHours,
       perWeek,
     };
@@ -101,12 +104,20 @@ export default defineFormula({
         target: 60000,
         taxRate: 25,
         expenses: 20000,
+        benefits: 0,
         hours: 25,
         weeksOff: 2,
         billable: 80,
         buffer: 10,
       },
-      outputs: { revenue: 110000, billableHours: 1000, hourly: 110, daily: 880, weekly: 2200 },
+      outputs: {
+        revenue: 110000,
+        taxes: 22500,
+        billableHours: 1000,
+        hourly: 110,
+        daily: 880,
+        weekly: 2200,
+      },
     },
   ],
 });

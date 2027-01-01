@@ -2,11 +2,20 @@ import { defineFormula, f } from 'formulast';
 import { amount, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much simple interest will I earn or owe?',
+  title: 'Simple interest',
   summary: 'Calculates simple interest on a fixed principal over a span of days, months, or years.',
   about:
     'Simple interest is charged on the original principal only, so it grows by the same amount every period. It suits short-term loans, many promissory notes, and quick estimates. Some lenders count a year as 360 days, which raises the interest on a loan measured in days. Savings accounts and credit cards usually compound instead.',
-  tags: ['simple interest', 'interest', 'principal', 'loan', 'savings', 'day count', 'i = prt'],
+  tags: [
+    'simple interest',
+    'interest',
+    'principal',
+    'loan',
+    'savings',
+    'day count',
+    'i = prt',
+    'interest will i earn or owe',
+  ],
   equation: 'interest = principal × annual rate × years\ntotal = principal + interest',
   inputs: {
     principal: amount('Principal'),

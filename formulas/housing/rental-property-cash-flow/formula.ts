@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, INVEST, loanRate, money, payment, pct, rate, term } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much cash flow will this rental make?',
+  title: 'Rental property cash flow',
   summary:
     'Estimates monthly cash flow on a rental property after vacancy, expenses, and the mortgage.',
   about:
@@ -16,6 +16,8 @@ export default defineFormula({
     'noi',
     'buy to let',
     'cap rate',
+    'how much cash flow will',
+    'this rental make',
   ],
   equation:
     'collected = rent × (1 − vacancy)\nNOI = collected − fixed costs − collected × (management + reserves)\ncash flow = NOI − mortgage payment\nbreak-even occupancy = (fixed costs + mortgage) ÷ (rent × (1 − variable share))',

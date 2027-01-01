@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, annuity, loanRate, MAX, money, payment, term } from '../_shared/money';
 
 export default defineFormula({
-  title: 'Does the rent cover the debt service?',
+  title: 'Debt service coverage ratio',
   summary:
     'Calculates the debt service coverage ratio on a property loan and the largest loan it supports.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'commercial mortgage',
     'rental property',
     'noi',
+    'does rent cover debt service',
   ],
   equation:
     'DSCR = net operating income ÷ annual debt service\nlargest loan = (NOI ÷ required DSCR ÷ 12) × (1 − (1 + r)^−n) ÷ r',

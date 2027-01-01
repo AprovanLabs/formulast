@@ -2,11 +2,21 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, LENDER, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is my loan-to-value ratio?',
+  title: 'Loan-to-value ratio',
   summary: 'Calculates loan-to-value, combined loan-to-value, and your equity in a property.',
   about:
     'Loan-to-value compares the mortgage with what the property is worth. Lenders use it to price loans and decide on mortgage insurance, which conventional US loans usually require above 80%. For a purchase, lenders generally use the lower of the price and the appraisal. Combined LTV adds second mortgages and drawn home equity lines.',
-  tags: ['loan to value', 'ltv', 'cltv', 'home equity', 'heloc', 'mortgage', 'pmi', 'equity'],
+  tags: [
+    'loan to value',
+    'ltv',
+    'cltv',
+    'home equity',
+    'heloc',
+    'mortgage',
+    'pmi',
+    'equity',
+    'what is my loan to value ratio',
+  ],
   equation:
     'LTV = first mortgage ÷ value\nCLTV = (first mortgage + other liens) ÷ value\nequity = value − all liens',
   sources: [

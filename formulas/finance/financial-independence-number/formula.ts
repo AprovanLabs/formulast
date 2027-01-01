@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, duration, extra, growth, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is my FIRE number, and when will I reach it?',
+  title: 'Financial independence number',
   summary:
     'Estimates the portfolio needed for financial independence and how long it takes to build.',
   about:
@@ -16,6 +16,8 @@ export default defineFormula({
     'safe withdrawal rate',
     '25x rule',
     'coast fire',
+    'what is my fire number',
+    'when will i reach fire',
   ],
   equation:
     'target = (annual spending − other income) ÷ withdrawal rate\nmonthly growth = (1 + real return)^(1/12) − 1\ncoast number = target ÷ (1 + real return)^years',

@@ -15,7 +15,7 @@ import {
 } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What will my monthly mortgage payment be?',
+  title: 'Mortgage payment',
   summary:
     'Estimates the full monthly cost of a home loan, including taxes, insurance, HOA dues, and PMI.',
   about:
@@ -30,6 +30,7 @@ export default defineFormula({
     'hoa',
     'house payment',
     'amortization',
+    'what will my monthly payment be',
   ],
   equation:
     'principal and interest = L × r ÷ (1 − (1 + r)^−n)\nmonthly total = P&I + (tax + insurance) ÷ 12 + HOA + L × PMI rate ÷ 12',

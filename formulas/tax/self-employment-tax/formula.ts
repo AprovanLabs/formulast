@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { extra, MAX, money, pct, rate, TAX } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much self-employment tax will I owe?',
+  title: 'Self-employment tax',
   summary:
     'Estimates social insurance tax on self-employment profit, with a wage cap and a deductible share.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'medicare',
     'quarterly taxes',
     'contractor',
+    'how much tax will i owe',
   ],
   equation:
     'earnings = profit × taxable share\ncapped tax = min(earnings, max(0, cap − wages)) × capped rate\nuncapped tax = earnings × uncapped rate\nsurtax = earnings above max(0, threshold − wages) × surtax rate',

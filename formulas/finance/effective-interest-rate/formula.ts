@@ -27,7 +27,7 @@ const toNominal = (e: number, k: string) =>
   k === 'continuous' ? Math.log1p(e) : PERIODS[k] * Math.expm1(Math.log1p(e) / PERIODS[k]);
 
 export default defineFormula({
-  title: 'What is the effective rate (APY) for this APR?',
+  title: 'Effective interest rate',
   summary:
     'Converts between a nominal interest rate and the effective annual rate after compounding.',
   about:
@@ -41,6 +41,7 @@ export default defineFormula({
     'nominal rate',
     'compounding',
     'aer',
+    'effective rate for this apr',
   ],
   equation:
     'effective = (1 + nominal ÷ m)^m − 1\nnominal = m × ((1 + effective)^(1/m) − 1)\ncontinuous: effective = e^nominal − 1',

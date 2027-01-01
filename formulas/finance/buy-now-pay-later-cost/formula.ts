@@ -14,7 +14,7 @@ import {
 const EVERY = { biweekly: 26, weekly: 52, monthly: 12 };
 
 export default defineFormula({
-  title: 'What does buy now, pay later really cost?',
+  title: 'Buy now, pay later cost',
   summary:
     'Turns the fees and interest on an installment plan into a dollar cost and an equivalent APR.',
   about:
@@ -27,6 +27,7 @@ export default defineFormula({
     'apr',
     'point of sale loan',
     'financing',
+    'what does bnpl really cost',
   ],
   equation:
     'cost = interest + fees + forfeited discount\ncash price − upfront payment = installment × Σ (1 + i)^−k\nequivalent APR = i × installments per year',

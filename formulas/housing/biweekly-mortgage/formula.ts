@@ -12,7 +12,7 @@ import {
 } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much do biweekly mortgage payments save?',
+  title: 'Biweekly mortgage savings',
   summary: 'Shows the interest and time saved by paying half a mortgage payment every two weeks.',
   about:
     'Paying half the monthly amount every two weeks makes 26 half payments, or 13 full payments, a year. The extra payment goes to principal. A true biweekly plan credits each payment on arrival and charges interest every two weeks. Many servicers instead hold the first half and apply one extra payment over the year, which is modeled here as adding one twelfth of a payment each month. Check that your servicer applies the extra to principal and charges no fee for it.',
@@ -24,6 +24,7 @@ export default defineFormula({
     'early payoff',
     'extra payment',
     'fortnightly',
+    'how much do payments save',
   ],
   equation:
     'biweekly payment = monthly payment ÷ 2\ntrue biweekly: 26 payments a year at annual rate ÷ 26\nmonthly equivalent: pay 13/12 of the payment each month',

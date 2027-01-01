@@ -2,11 +2,11 @@ import { defineFormula, f } from 'formulast';
 import { amount, growth, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is my real return after inflation and fees?',
+  title: 'Real return',
   summary:
     'Converts a nominal investment return into the gain in purchasing power after fees, tax, and inflation.',
   about:
-    'A return only makes you richer to the extent it outpaces rising prices. This takes fees off the nominal return, taxes whatever gain is left each year, and then removes inflation with the Fisher relation. Simply subtracting inflation slightly overstates the result. Taxing gains every year fits interest and dividends. Gains taxed only on sale keep more.',
+    'A return only makes you richer to the extent it outpaces rising prices. This charges fees on the balance after each year’s growth, taxes whatever gain is left each year, and then removes inflation with the Fisher relation. Simply subtracting inflation slightly overstates the result. Taxing gains every year fits interest and dividends. Gains taxed only on sale keep more.',
   tags: [
     'real return',
     'real interest rate',
@@ -16,9 +16,10 @@ export default defineFormula({
     'fees',
     'investing',
     'inflation',
+    'real return after inflation',
   ],
   equation:
-    'after fees = nominal − fees\nafter tax = after fees × (1 − tax rate), when positive\nreal = (1 + after tax) ÷ (1 + inflation) − 1',
+    'after fees = (1 + nominal) × (1 − fees) − 1\nafter tax = after fees × (1 − tax rate), when positive\nreal = (1 + after tax) ÷ (1 + inflation) − 1',
   sources: [
     { title: 'Fisher, The Theory of Interest, 1930' },
     {
@@ -53,7 +54,7 @@ export default defineFormula({
   },
   chart: { type: 'line', table: 'path', x: 'year', y: ['nominalValue', 'realValue'] },
   compute: ({ nominal, inflation, fees, tax, invested, years }) => {
-    const net = (nominal - fees) / 100;
+    const net = (nominal - fees - (nominal * fees) / 100) / 100;
     const kept = net > 0 ? net * (1 - tax / 100) : net;
     const inf = inflation / 100;
     const real = (kept - inf) / (1 + inf);
@@ -81,29 +82,35 @@ export default defineFormula({
       title: 'Balanced portfolio',
       inputs: { nominal: 7, inflation: 3, fees: 0.5, tax: 15, invested: 50000, years: 20 },
       outputs: {
-        afterCosts: 5.525,
-        real: 2.4515,
-        endReal: 81158.2599,
-        endNominal: 146580.845,
-        drag: 25969.2633,
+        afterCosts: 5.49525,
+        real: 2.4226,
+        endReal: 80701.8747,
+        endNominal: 145756.5625,
+        drag: 26425.6485,
       },
       tolerance: 0.001,
     },
     {
-      title: 'SEC fee illustration',
-      inputs: { nominal: 4, inflation: 0, fees: 1, invested: 100000, years: 20 },
-      outputs: { real: 3, endNominal: 180611.12 },
-      tolerance: 0.01,
+      title: 'SEC fee illustration at 1%',
+      inputs: { nominal: 4, inflation: 0, tax: 0, fees: 1, invested: 100000, years: 20 },
+      outputs: { endNominal: 179000 },
+      tolerance: 500,
+    },
+    {
+      title: 'SEC fee illustration at 0.5%',
+      inputs: { nominal: 4, inflation: 0, tax: 0, fees: 0.5, invested: 100000, years: 20 },
+      outputs: { endNominal: 198000 },
+      tolerance: 500,
     },
     {
       title: 'Savings losing ground',
-      inputs: { nominal: 2, inflation: 4, tax: 25 },
+      inputs: { nominal: 2, inflation: 4, fees: 0, tax: 25 },
       outputs: { afterCosts: 1.5, real: -2.4038 },
       tolerance: 0.001,
     },
     {
       title: 'A loss is not taxed',
-      inputs: { nominal: -10, inflation: 0, tax: 30 },
+      inputs: { nominal: -10, inflation: 0, fees: 0, tax: 30 },
       outputs: { real: -10 },
     },
   ],

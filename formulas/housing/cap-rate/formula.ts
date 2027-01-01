@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, INVEST, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is the cap rate on this property?',
+  title: 'Cap rate',
   summary:
     'Calculates a rental property’s capitalization rate from its income, expenses, and price.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'rental property',
     'real estate investing',
     'rental yield',
+    'cap rate on this property',
   ],
   equation:
     'NOI = gross income × (1 − vacancy) − operating expenses\ncap rate = NOI ÷ price\nprice at target = NOI ÷ target cap rate',

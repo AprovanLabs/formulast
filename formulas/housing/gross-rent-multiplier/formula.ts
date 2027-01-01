@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, INVEST, money, pct } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is this rental’s gross rent multiplier?',
+  title: 'Gross rent multiplier',
   summary: 'Divides a property’s price by its yearly rent for a quick comparison between rentals.',
   about:
     'The gross rent multiplier says how many years of full rent equal the purchase price. Lower is cheaper. It is fast because it needs only two numbers, but it ignores vacancy, expenses, and financing, so use it to screen similar properties and follow up with net income. The one percent rule is a related screen that looks for monthly rent of at least 1% of the price.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'price to rent',
     'rental property',
     'gross yield',
+    'what is this rentals grm',
   ],
   equation:
     'GRM = price ÷ annual gross rent\ngross yield = annual gross rent ÷ price\nrent-to-price = monthly rent ÷ price',

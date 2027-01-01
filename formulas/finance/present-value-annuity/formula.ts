@@ -4,7 +4,7 @@ import { annuity, extra, growth, MAX, money, rate, sinking } from '../_shared/mo
 const PER = { annually: 1, semiannually: 2, quarterly: 4, monthly: 12 };
 
 export default defineFormula({
-  title: 'What is a stream of payments worth today?',
+  title: 'Present value of an annuity',
   summary: 'Discounts a series of equal payments, and any final lump sum, to its present value.',
   about:
     'Money received later is worth less than money in hand, because cash today can earn a return. The present value of an annuity is the lump sum that equals a run of fixed payments at your chosen discount rate. Use it to weigh a pension or settlement against a lump sum, or to value a lease. Payments that arrive at the start of each period are worth slightly more. The result assumes every payment arrives in full.',
@@ -17,6 +17,8 @@ export default defineFormula({
     'lump sum',
     'annuity due',
     'pension',
+    'what is a stream of payments',
+    'worth today',
   ],
   equation:
     'PV = PMT × (1 − (1 + r)^−n) ÷ r + FV × (1 + r)^−n\npaid at the start: multiply the PMT term by (1 + r)\nr = annual rate ÷ periods per year',

@@ -15,7 +15,7 @@ function fraction(rate: number) {
 }
 
 export default defineFormula({
-  title: 'How do I add or remove VAT?',
+  title: 'VAT',
   summary:
     'Adds VAT or GST to a net price, or removes it from a gross price, for one item or many.',
   about:
@@ -24,13 +24,13 @@ export default defineFormula({
     'vat',
     'gst',
     'value added tax',
-    'remove vat',
     'reverse vat',
     'vat fraction',
     'gross to net',
     'sales tax',
     'iva',
     'mwst',
+    'how do i add or remove vat',
   ],
   equation:
     'VAT = net × rate\ngross = net × (1 + rate)\nVAT inside gross = gross × rate ÷ (1 + rate)',

@@ -12,7 +12,7 @@ import {
 } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much should I save each month to reach my goal?',
+  title: 'Savings goal',
   summary: 'Finds the monthly deposit needed to reach a savings goal by a set time.',
   about:
     'Enter the amount you want and how long you have. What you have already saved keeps growing, and equal deposits at the end of each month cover the rest. Interest compounds monthly at a steady rate. If you also enter what you can afford to save, the result shows how long the goal takes at that pace.',
@@ -24,6 +24,8 @@ export default defineFormula({
     'down payment',
     'target',
     'future value',
+    'how much should i save',
+    'each month to reach my goal',
   ],
   equation:
     'deposit = (goal − saved × (1 + r)^n) × r ÷ ((1 + r)^n − 1)\nr = annual rate ÷ 12, n = number of months',

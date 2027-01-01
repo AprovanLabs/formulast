@@ -4,7 +4,7 @@ import { amount, duration, growth, money, pct, rate } from '../_shared/money';
 const LIMIT = 1200;
 
 export default defineFormula({
-  title: 'How long will my retirement savings last?',
+  title: 'Retirement drawdown',
   summary:
     'Estimates how long a portfolio lasts with monthly withdrawals that rise with inflation.',
   about:
@@ -18,6 +18,7 @@ export default defineFormula({
     'decumulation',
     'nest egg',
     'savings',
+    'how long will savings last',
   ],
   equation:
     'each month: balance = (balance − withdrawal) × (1 + r)^(1/12)\nwithdrawal in year y = first withdrawal × (1 + inflation)^y',

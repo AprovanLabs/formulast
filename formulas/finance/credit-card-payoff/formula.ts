@@ -4,7 +4,7 @@ import { amount, dollars, duration, money, payment, rate } from '../_shared/mone
 const LIMIT = 1200;
 
 export default defineFormula({
-  title: 'How long will it take to pay off my credit card?',
+  title: 'Credit card payoff',
   summary:
     'Estimates how long a fixed monthly payment takes to clear a card balance, and the interest.',
   about:
@@ -18,6 +18,8 @@ export default defineFormula({
     'apr',
     'interest',
     'debt free',
+    'how long will it take',
+    'pay off my credit card',
   ],
   equation:
     'months = −ln(1 − r × balance ÷ payment) ÷ ln(1 + r)\nminimum payment = max(floor, interest + percent × balance)\nr = APR ÷ 12',

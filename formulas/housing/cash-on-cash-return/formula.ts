@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, INVEST, MAX, money, pct } from '../_shared/money';
 
 export default defineFormula({
-  title: 'What is my cash-on-cash return?',
+  title: 'Cash-on-cash return',
   summary: 'Measures the yearly pre-tax cash a property returns on the cash you put into it.',
   about:
     'Cash-on-cash return looks only at your own money in a deal. Divide a year of cash flow after mortgage payments by everything you paid up front: down payment, closing costs, and initial repairs. Unlike the cap rate it reflects financing. It ignores appreciation, loan paydown, and taxes, and it describes a single year.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'real estate investing',
     'cash flow',
     'roi',
+    'what is my cash on cash return',
   ],
   equation:
     'cash flow = net operating income − debt service\ncash invested = down payment + closing costs + repairs\ncash-on-cash return = cash flow ÷ cash invested',

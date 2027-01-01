@@ -4,10 +4,10 @@ import { amount, money, PERIOD_NAMES, PERIODS } from '../_shared/money';
 const NAMES = { hourly: 'Hourly', daily: 'Daily', ...PERIOD_NAMES };
 
 export default defineFormula({
-  title: 'What salary equals this hourly wage?',
+  title: 'Hourly to salary conversion',
   summary: 'Converts pay between hourly, daily, weekly, monthly, and yearly amounts.',
   about:
-    'Enter pay in whichever period you know and see it in all the others. A full-time year is commonly 2,080 hours: 40 a week for 52 weeks. Unpaid weeks off reduce yearly pay and everything averaged from it, while the weekly and daily figures describe a working week. All amounts are before tax.',
+    'Enter pay in whichever period you know and see it in all the others. A full-time year is commonly 2,080 hours: 40 a week for 52 weeks. Hourly, daily, weekly, and two-week figures describe time actually worked, so unpaid weeks off reduce the yearly total. Twice-a-month and monthly figures spread that yearly total evenly across the calendar year. All amounts are before tax.',
   tags: [
     'hourly to salary',
     'salary to hourly',
@@ -17,9 +17,10 @@ export default defineFormula({
     'hourly rate',
     '2080 hours',
     'income',
+    'what salary equals this wage',
   ],
   equation:
-    'yearly = hourly × hours per week × (52 − unpaid weeks)\nmonthly = yearly ÷ 12\nevery two weeks = yearly ÷ 26',
+    'yearly = hourly × hours per week × (52 − unpaid weeks)\nmonthly = yearly ÷ 12\nevery two weeks = weekly × 2',
   inputs: {
     pay: amount('Pay'),
     period: f.choice({ label: 'Per', default: 'hourly', options: NAMES }),
@@ -38,6 +39,7 @@ export default defineFormula({
       min: 0,
       max: 51,
       default: 0,
+      help: 'Weekly and two-week pay count only working weeks. Twice-a-month and monthly pay are averages over the whole year.',
     }),
   },
   outputs: {
@@ -45,9 +47,9 @@ export default defineFormula({
     hourly: money('Hourly'),
     daily: money('Daily'),
     weekly: money('Weekly'),
-    biweekly: money('Every two weeks'),
-    semimonthly: money('Twice a month'),
-    monthly: money('Monthly'),
+    biweekly: money('Every two weeks', 'Pay for two working weeks.'),
+    semimonthly: money('Twice a month (average)', 'Yearly pay spread over 24 periods.'),
+    monthly: money('Monthly (average)', 'Yearly pay spread over 12 months.'),
     paidHours: f.number({ label: 'Paid hours per year', unit: 'hours' }),
   },
   compute: ({ pay, period, hours, days, unpaid }) => {
@@ -64,14 +66,16 @@ export default defineFormula({
           ? pay * days * weeks
           : period === 'weekly'
             ? pay * weeks
-            : pay * PERIODS[period];
+            : period === 'biweekly'
+              ? (pay / 2) * weeks
+              : pay * PERIODS[period];
     const weekly = yearly / weeks;
     return {
       yearly,
       hourly: weekly / hours,
       daily: weekly / days,
       weekly,
-      biweekly: yearly / 26,
+      biweekly: weekly * 2,
       semimonthly: yearly / 24,
       monthly: yearly / 12,
       paidHours: hours * weeks,
@@ -100,6 +104,17 @@ export default defineFormula({
       title: 'Day rate with unpaid weeks',
       inputs: { pay: 400, period: 'daily', hours: 32, days: 4, unpaid: 4 },
       outputs: { yearly: 76800, hourly: 50, weekly: 1600 },
+    },
+    {
+      title: 'Two-week pay with unpaid weeks',
+      inputs: { pay: 2000, period: 'biweekly', unpaid: 12 },
+      outputs: { yearly: 40000, weekly: 1000, hourly: 25, biweekly: 2000, monthly: 3333.3333 },
+      tolerance: 0.001,
+    },
+    {
+      title: 'Same pay entered weekly',
+      inputs: { pay: 1000, period: 'weekly', unpaid: 12 },
+      outputs: { yearly: 40000, hourly: 25, biweekly: 2000 },
     },
   ],
   refusals: [{ inputs: { pay: 20, hours: 60, days: 2 }, message: '24 hours' }],

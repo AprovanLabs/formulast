@@ -2,7 +2,7 @@ import { check, defineFormula, f, sum } from 'formulast';
 import { amount, extra, LENDER, loanRate, money, pct, rate } from '../_shared/money';
 
 export default defineFormula({
-  title: 'How much cash do I need to close on a home?',
+  title: 'Home closing costs',
   summary: 'Adds up a buyer’s closing costs and prepaids to estimate the cash due at closing.',
   about:
     'Beyond the down payment, buyers pay lender and title fees, any transfer tax, and several costs in advance: a year of home insurance, a few months of tax and insurance for escrow, and interest from closing day to the end of that month. Credits from the seller or lender and the earnest money already deposited reduce what you bring. Fees vary widely by place and lender, so replace these with figures from your loan estimate.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'prepaid interest',
     'transfer tax',
     'mortgage',
+    'how much cash do i need to close',
   ],
   equation:
     'prepaid interest = loan × rate ÷ 365 × days\nescrow deposit = (tax + insurance) ÷ 12 × months\ncash to close = down payment + costs + prepaids − credits − earnest money',

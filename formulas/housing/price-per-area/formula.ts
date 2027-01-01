@@ -5,7 +5,7 @@ import { amount, money, pct } from '../_shared/money';
 const M2 = { sqft: 0.09290304, sqm: 1, acre: 4046.8564224, hectare: 10000 };
 
 export default defineFormula({
-  title: 'What is the price per square foot?',
+  title: 'Price per square foot',
   summary:
     'Works out a property’s price per unit of floor or land area and checks it against a benchmark.',
   about:
@@ -18,6 +18,7 @@ export default defineFormula({
     'cost per square foot',
     'comps',
     'real estate',
+    'what is price per square foot',
   ],
   equation:
     'price per area = price ÷ area\n1 ft² = 0.09290304 m², 1 acre = 43,560 ft², 1 hectare = 10,000 m²',
