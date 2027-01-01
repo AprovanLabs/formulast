@@ -7,7 +7,7 @@ export default defineFormula({
   title: 'Thawing time',
   summary: 'Estimates how long frozen meat or poultry takes to thaw and the day to start.',
   about:
-    'US food safety guidance allows about 24 hours in the refrigerator for every 4 to 5 pounds (1.8 to 2.3 kg), and a full day even for a small package. The start date uses the slower end of that range, rounded up to whole days. Thawing in cold water is faster, at about 30 minutes per pound, but the food must sit in a leak-proof bag, the water must be changed every half hour, and cooking must follow right away. A colder refrigerator or a thick, compact cut takes longer. Weigh each separate package on its own.',
+    'US food safety guidance allows about 24 hours in the refrigerator for every 4 to 5 pounds (1.8 to 2.3 kg), and a full day even for a small package. The start date uses the slower end of that range, rounded up to whole days. Thawing in cold water is faster. The estimate uses the 30 minutes per pound given for turkeys; a 1 lb package may take up to an hour. For this method the food must sit in a leak-proof bag, the water must be changed every half hour, and cooking must follow right away. A colder refrigerator or a thick, compact cut takes longer. Weigh each separate package on its own.',
   tags: [
     'thawing',
     'defrost',
