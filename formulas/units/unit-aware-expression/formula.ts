@@ -1,0 +1,299 @@
+import { check, defineFormula, f, formatNumber, refuse } from 'formulast';
+import { parseUnit, sameDims } from 'formulast/lib/units';
+import data from './content.json';
+import {
+  baseName,
+  bridge,
+  clip,
+  formulaOf,
+  inShown,
+  isAngle,
+  isPlain,
+  kindOf,
+  pretty,
+  type Q,
+  readUnit,
+  rel,
+  run,
+  type Shown,
+  siOf,
+} from './engine';
+
+const BANNED = ' __proto__ constructor prototype and or not if of to in per as into _p _m ';
+const tidy = (x: number) => Number(x.toPrecision(13)) + 0;
+
+function digits(x: number, n: number): string {
+  const a = Math.abs(x);
+  if (a === 0) return '0';
+  if (a >= 1e15 || a < 1e-6)
+    return x.toExponential(n - 1).replace(/\.?0+e|\+/g, (m) => m.replace(/[.0+]/g, ''));
+  const r = Number(x.toPrecision(n));
+  const places = Math.max(0, Math.min(12, n - 1 - Math.floor(Math.log10(Math.abs(r)))));
+  const t = formatNumber(r, { decimals: places });
+  return t.includes('.') ? t.replace(/\.?0+$/, '') : t;
+}
+
+function show(x: number, unit: string, n: number): string {
+  if (unit === '$' || unit.startsWith('$/')) {
+    const a = Math.abs(x);
+    let t = digits(a, n);
+    if (a >= 1e-6 && a < 1e15) {
+      // Prices per unit and amounts under a dollar keep digits below a cent.
+      const fine = unit !== '$' || a < 1 || n > 6;
+      const places = fine
+        ? Math.max(2, (n > 6 ? n : Math.min(n, 4)) - 1 - Math.floor(Math.log10(a)))
+        : 2;
+      t = formatNumber(a, { decimals: Math.min(places, 12) }).replace(/(\.\d\d\d*?)0+$/, '$1');
+    }
+    return `${x < 0 ? '-' : ''}$${x === 0 ? '0.00' : t}${unit.slice(1)}`;
+  }
+  if (unit.startsWith('1/')) return digits(x, n) + unit.slice(1);
+  return digits(x, n) + (!unit || unit === '%' || unit === '°' ? '' : ' ') + unit;
+}
+
+const named = (c: string): Shown => ({ ...parseUnit(c)!, name: pretty(c) });
+
+const US = new RegExp(data.us);
+
+function nicest(v: number, list: string[]): Shown | null {
+  let best: Shown | null = null;
+  let score = Infinity;
+  for (const c of list) {
+    const u = named(c);
+    const x = Math.abs(inShown(v, u));
+    if (!(x > 0)) continue;
+    const s =
+      x >= 1 && x < 1000
+        ? u.factor === 1
+          ? -1
+          : list.indexOf(c) / 10
+        : Math.abs(Math.log10(x) - 1.5) + 1;
+    if (s < score) [best, score] = [u, s];
+  }
+  return best;
+}
+
+export default defineFormula({
+  title: 'Unit-aware expression',
+  summary: data.summary,
+  about: data.about,
+  tags: data.tags,
+  equation: 'value in unit = (SI value − offset) ÷ unit factor',
+  sources: data.sources,
+  inputs: {
+    expression: f.text({
+      label: 'Expression',
+      maxLength: 400,
+      help: data.help[0],
+    }),
+    target: f.optional(
+      f.text({
+        label: 'Show in unit',
+        maxLength: 60,
+        help: data.help[1],
+      }),
+    ),
+    variables: f.optional(
+      f.text({
+        label: 'Variables',
+        multiline: true,
+        maxLength: 600,
+        advanced: true,
+        help: data.help[2],
+      }),
+    ),
+    system: f.choice({
+      label: 'Preferred units',
+      options: { auto: 'As written', metric: 'Metric', us: 'US customary', si: 'SI' },
+      default: 'auto',
+      advanced: true,
+      help: data.help[3],
+    }),
+    precision: f.integer({
+      label: 'Significant digits',
+      min: 2,
+      max: 12,
+      default: 6,
+      advanced: true,
+    }),
+  },
+  outputs: {
+    result: f.text({ label: 'Result' }),
+    dimension: f.text({ label: 'Quantity' }),
+    alternatives: f.table({
+      label: 'In other units',
+      columns: {
+        unit: f.text({ label: 'Unit' }),
+        value: f.number({ label: 'Value' }),
+      },
+    }),
+    value: f.hidden(f.number({ label: 'Value' })),
+    unit: f.hidden(f.optional(f.text({ label: 'Unit' }))),
+    si: f.optional(f.text({ label: 'In SI units' })),
+    siValue: f.hidden(f.number({ label: 'SI value' })),
+    siUnit: f.hidden(f.text({ label: 'SI unit' })),
+    base: f.optional(f.text({ label: 'SI base units' })),
+    formula: f.text({
+      label: 'Dimensional formula',
+      help: data.help[4],
+    }),
+    read: f.text({ label: 'Read as' }),
+    exponents: f.hidden(f.json({ label: 'Dimension exponents', shape: 'object' })),
+    note: f.optional(f.text({ label: 'Note' })),
+  },
+  compute: ({ expression, target, variables, system, precision }) => {
+    const vars = new Map<string, Q>();
+    const bare = new Set<string>();
+    for (const part of (variables ?? '').split(/[;\n]+/)) {
+      if (!part.trim()) continue;
+      const m = /^\s*([A-Za-z_]\w{0,23})\s*=\s*(.+)$/.exec(part);
+      if (!m) return refuse('Write variables like width = 12 ft; depth = 4 in.', 'variables');
+      check(!BANNED.includes(` ${m[1]} `), `"${m[1]}" can't be used as a name.`, 'variables');
+      check(!vars.has(m[1]), `${m[1]} is given twice.`, 'variables');
+      check(vars.size < 12, 'Give at most 12 variables.', 'variables');
+      vars.set(m[1], run(m[2], vars, 'variables', bare).q);
+    }
+    const r = run(expression, vars, 'expression', bare, target ?? '');
+    const { q, read } = r;
+    const fixed = r.op === 'to' || !!target?.trim();
+    const kind = kindOf(q.d, q.spin);
+    const siName = siOf(q.d, q.spin);
+    const si: Shown = { name: siName, factor: 1, dims: q.d };
+    const temp = kind?.name === 'Temperature';
+    const angle = isAngle(q);
+
+    let u: Shown = q.u ?? si;
+    if (!fixed && kind && !isPlain(q.d)) {
+      if (system === 'si') u = si;
+      else if (temp) {
+        const w = named(system === 'us' ? '°F' : '°C');
+        if (system !== 'auto') u = q.rel ? rel(w) : w;
+      } else if (system === 'metric' || system === 'us') {
+        const list = system === 'us' && kind.us.length ? kind.us : kind.metric;
+        if (!list.some((c) => pretty(c) === u.name)) u = nicest(q.v, list) ?? named(list[0]);
+      } else if (!q.u) u = nicest(q.v, kind.metric.slice(0, 5)) ?? si;
+      else {
+        // 135,000 Wh reads better as 135 kWh.
+        const x = Math.abs(inShown(q.v, u));
+        const fam = /^(?:[pnumµkMGT])?(W|Wh|J|N|Pa|Hz|V|A|Ω|F|H|eV|g|m|L|Ah|B|bps)$/.exec(u.name);
+        if (fam && x > 0 && (x >= 1000 || x < 0.1) && r.derived) {
+          const kin = kind.metric.filter(
+            (c) => c.endsWith(fam[1]) && c.length <= fam[1].length + 1,
+          );
+          const w = nicest(q.v, kin);
+          if (w && Math.abs(inShown(q.v, w)) >= 1 && Math.abs(inShown(q.v, w)) < 1000) u = w;
+        }
+      }
+    }
+    const raw = inShown(q.v, u);
+    const value = Math.abs(raw) < 1e-12 && temp ? 0 : tidy(raw);
+    check(Number.isFinite(value), 'The result is too large to show in that unit.', 'expression');
+
+    const cands: Shown[] = [];
+    const delta = temp && !!q.rel;
+    if (kind) {
+      const list = US.test(u.name) ? [...kind.us, ...kind.metric] : [...kind.metric, ...kind.us];
+      for (const c of list) cands.push(delta ? rel(named(c)) : named(c));
+      if (
+        q.spin &&
+        (q.pow ?? 1) === 1 &&
+        (kind.name === 'Frequency' || kind.name === 'Angular speed')
+      ) {
+        const w = named(q.spin === 'angle' ? 'Hz' : 'rpm');
+        cands.push({
+          ...w,
+          factor: w.factor * bridge(q.spin === 'angle' ? 'cycles' : 'angle', q.spin),
+        });
+      }
+    } else if (angle) cands.push(...['°', 'rad', 'rev'].map(named));
+    else if (isPlain(q.d)) cands.push(si, readUnit('%', ''));
+
+    const off = (w: Shown) => {
+      const x = Math.abs(inShown(q.v, w));
+      return temp || !(x > 0) ? 0 : x >= 0.1 && x < 1e4 ? 0 : x >= 0.001 && x < 1e6 ? 1 : 2;
+    };
+    cands.sort((p, w) => off(p) - off(w));
+    const alternatives: { value: number; unit: string }[] = [];
+    const seen = [u];
+    for (const w of cands) {
+      const same = (s: Shown) =>
+        Math.abs(s.factor / w.factor - 1) < 1e-12 && (s.offset ?? 0) === (w.offset ?? 0);
+      if (seen.some((s) => s.name === w.name || same(s))) continue;
+      const x = tidy(inShown(q.v, w));
+      if (!Number.isFinite(x)) continue;
+      seen.push(w);
+      alternatives.push({ value: x, unit: w.name || '(none)' });
+    }
+    // Fuel use reads both ways.
+    const rate = q.v > 0 && u.name.includes('/') && !u.name.startsWith('1/');
+    const fuel = rate && kind?.name === 'Area';
+    const perLen = rate && sameDims(q.d, parseUnit('1/m^2')!.dims);
+    if (fuel || perLen) {
+      alternatives.length = 0;
+      for (const c of ['km/L', 'mi/gal', 'L/100 km']) {
+        const w = readUnit(c, 'expression');
+        if (w.name === u.name) continue;
+        const x = tidy(inShown(sameDims(w.dims, q.d) ? q.v : 1 / q.v, w));
+        alternatives.push({ value: x, unit: w.name });
+      }
+    }
+
+    const keys = 'm kg s A K mol cd bit money'.split(' ');
+    const exponents: Record<string, number> = {};
+    q.d.forEach((k, i) => {
+      if (k) exponents[keys[i]] = Number(k.toFixed(6));
+    });
+    const base = baseName(q.d);
+    const logic = /^[<>=!]|^and$|^or$|^not$/.test(r.op) && !fixed;
+    const notes: string[] = [];
+    if (bare.size) {
+      const ws = [...bare].sort();
+      const said = ws.map((w) => `${w} as °${w}`).join(' and ');
+      notes.push(
+        `Read ${said}, since this converts between temperatures. Elsewhere ${ws.map((w) => (w === 'C' ? 'C means coulomb' : 'F means farad')).join(' and ')}.`,
+      );
+    }
+    if (delta) notes.push('This is a temperature difference.');
+    if (temp && q.v < 0 && !delta) notes.push('This is below absolute zero.');
+    if (/(^|[^\w°])[CF]\b/.test(expression) && !temp && q.d[3] !== 0)
+      notes.push('C means coulomb and F farad. Write °C or °F for temperature.');
+    if (kind?.name === 'Energy' && /·/.test(u.name) && /N|lbf|kgf/.test(u.name))
+      notes.push('Torque and energy share dimensions.');
+
+    return {
+      result: logic ? (value ? 'True' : 'False') : show(value, u.name, precision),
+      dimension:
+        fuel || perLen
+          ? 'Fuel economy'
+          : kind
+            ? kind.name
+            : isPlain(q.d)
+              ? logic
+                ? 'Truth value'
+                : angle
+                  ? 'Angle'
+                  : 'Dimensionless'
+              : 'Compound quantity',
+      alternatives: logic ? [] : alternatives.slice(0, 10),
+      value,
+      unit: u.name ? clip(u.name, 100) : null,
+      si: perLen || (u.name === siName && !u.offset) ? null : show(tidy(q.v), siName, precision),
+      siValue: q.v,
+      siUnit: siName || '1',
+      base: base && base !== siName ? base : null,
+      formula: formulaOf(q.d),
+      read: clip(read, 1000),
+      exponents,
+      note: notes.length ? notes.join(' ') : null,
+    };
+  },
+  checks: {
+    'Alternatives are distinct': (o) =>
+      new Set(o.alternatives.map((a) => a.unit)).size === o.alternatives.length,
+    'A plain number has no exponents': (o) =>
+      o.dimension !== 'Dimensionless' || Object.keys(o.exponents as object).length === 0,
+  },
+  probes: data.probes,
+  refusals: data.refusals,
+  examples: data.examples,
+});

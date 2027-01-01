@@ -1,0 +1,469 @@
+[
+  [
+    "2030-06-28T12:05",
+    "Australia/Lord_Howe",
+    "first",
+    "exact",
+    1908840900,
+    [
+      ["America/Cayman", "2030-06-27T20:35", "EST", -18000, -1],
+      ["America/Halifax", "2030-06-27T22:35", "ADT", -10800, -1],
+      ["America/Puerto_Rico", "2030-06-27T21:35", "AST", -14400, -1]
+    ]
+  ],
+  [
+    "2031-06-24T12:19",
+    "Atlantic/Madeira",
+    "first",
+    "exact",
+    1940066340,
+    [
+      ["Europe/Budapest", "2031-06-24T13:19", "CEST", 7200, 0],
+      ["Indian/Reunion", "2031-06-24T15:19", "+04", 14400, 0],
+      ["Australia/Perth", "2031-06-24T19:19", "AWST", 28800, 0]
+    ]
+  ],
+  [
+    "2031-12-07T09:43",
+    "Europe/Kyiv",
+    "first",
+    "exact",
+    1954395780,
+    [
+      ["Asia/Tomsk", "2031-12-07T14:43", "+07", 25200, 0],
+      ["Indian/Reunion", "2031-12-07T11:43", "+04", 14400, 0],
+      ["Africa/Monrovia", "2031-12-07T07:43", "GMT", 0, 0]
+    ]
+  ],
+  [
+    "2025-09-16T04:21",
+    "Antarctica/Palmer",
+    "first",
+    "exact",
+    1758007260,
+    [
+      ["Europe/Sarajevo", "2025-09-16T09:21", "CEST", 7200, 0],
+      ["Asia/Baghdad", "2025-09-16T10:21", "+03", 10800, 0],
+      ["Pacific/Fiji", "2025-09-16T19:21", "+12", 43200, 0]
+    ]
+  ],
+  [
+    "2026-11-02T00:32",
+    "Asia/Omsk",
+    "first",
+    "exact",
+    1793557920,
+    [
+      ["Antarctica/Macquarie", "2026-11-02T05:32", "AEDT", 39600, 0],
+      ["Asia/Tomsk", "2026-11-02T01:32", "+07", 25200, 0],
+      ["America/Regina", "2026-11-01T12:32", "CST", -21600, -1]
+    ]
+  ],
+  [
+    "2035-06-11T15:24",
+    "Asia/Oral",
+    "first",
+    "exact",
+    2065170240,
+    [
+      ["America/Rankin_Inlet", "2035-06-11T05:24", "CDT", -18000, 0],
+      ["America/Eirunepe", "2035-06-11T05:24", "-05", -18000, 0],
+      ["Pacific/Fakaofo", "2035-06-11T23:24", "+13", 46800, 0]
+    ]
+  ],
+  [
+    "2030-09-10T15:48",
+    "Asia/Oral",
+    "first",
+    "exact",
+    1915267680,
+    [
+      ["America/Indiana/Marengo", "2030-09-10T06:48", "EDT", -14400, 0],
+      ["Pacific/Chatham", "2030-09-10T23:33", "+1245", 45900, 0],
+      ["Pacific/Wallis", "2030-09-10T22:48", "+12", 43200, 0]
+    ]
+  ],
+  [
+    "2031-12-12T06:17",
+    "America/Argentina/San_Juan",
+    "first",
+    "exact",
+    1954833420,
+    [
+      ["Europe/Tirane", "2031-12-12T10:17", "CET", 3600, 0],
+      ["America/Scoresbysund", "2031-12-12T07:17", "-02", -7200, 0],
+      ["Asia/Dhaka", "2031-12-12T15:17", "+06", 21600, 0]
+    ]
+  ],
+  [
+    "2028-12-29T03:47",
+    "Asia/Gaza",
+    "first",
+    "exact",
+    1861667220,
+    [
+      ["Europe/Belgrade", "2028-12-29T02:47", "CET", 3600, 0],
+      ["Europe/Tallinn", "2028-12-29T03:47", "EET", 7200, 0],
+      ["Pacific/Easter", "2028-12-28T20:47", "-05", -18000, -1]
+    ]
+  ],
+  [
+    "2035-08-11T21:24",
+    "Africa/Nouakchott",
+    "first",
+    "exact",
+    2070480240,
+    [
+      ["America/Anguilla", "2035-08-11T17:24", "AST", -14400, 0],
+      ["Asia/Atyrau", "2035-08-12T02:24", "+05", 18000, 1],
+      ["Pacific/Kanton", "2035-08-12T10:24", "+13", 46800, 1]
+    ]
+  ],
+  [
+    "2026-09-02T02:58",
+    "Atlantic/Stanley",
+    "first",
+    "exact",
+    1788328680,
+    [
+      ["Asia/Makassar", "2026-09-02T13:58", "WITA", 28800, 0],
+      ["America/Barbados", "2026-09-02T01:58", "AST", -14400, 0],
+      ["America/Port_of_Spain", "2026-09-02T01:58", "AST", -14400, 0]
+    ]
+  ],
+  [
+    "2028-01-09T23:48",
+    "Atlantic/Azores",
+    "first",
+    "exact",
+    1831078080,
+    [
+      ["Asia/Aqtobe", "2028-01-10T05:48", "+05", 18000, 1],
+      ["Europe/Moscow", "2028-01-10T03:48", "MSK", 10800, 1],
+      ["Pacific/Apia", "2028-01-10T13:48", "+13", 46800, 1]
+    ]
+  ],
+  [
+    "2034-03-30T08:45",
+    "America/New_York",
+    "first",
+    "exact",
+    2027335500,
+    [
+      ["Pacific/Pitcairn", "2034-03-30T04:45", "-08", -28800, 0],
+      ["Africa/Nouakchott", "2034-03-30T12:45", "GMT", 0, 0],
+      ["Africa/Djibouti", "2034-03-30T15:45", "EAT", 10800, 0]
+    ]
+  ],
+  [
+    "2033-11-30T17:17",
+    "Asia/Atyrau",
+    "first",
+    "exact",
+    2016965820,
+    [
+      ["Asia/Beirut", "2033-11-30T14:17", "EET", 7200, 0],
+      ["America/Argentina/Cordoba", "2033-11-30T09:17", "-03", -10800, 0],
+      ["Europe/Bucharest", "2033-11-30T14:17", "EET", 7200, 0]
+    ]
+  ],
+  [
+    "2025-06-08T19:51",
+    "Atlantic/Bermuda",
+    "first",
+    "exact",
+    1749423060,
+    [
+      ["Europe/Samara", "2025-06-09T02:51", "+04", 14400, 1],
+      ["Indian/Maldives", "2025-06-09T03:51", "+05", 18000, 1],
+      ["America/Argentina/Tucuman", "2025-06-08T19:51", "-03", -10800, 0]
+    ]
+  ],
+  [
+    "2027-10-31T02:30",
+    "Europe/Belgrade",
+    "second",
+    "overlap",
+    1824946200,
+    [
+      ["America/Nuuk", "2027-10-30T23:30", "-02", -7200, -1],
+      ["Africa/Maseru", "2027-10-31T03:30", "SAST", 7200, 0],
+      ["America/Coyhaique", "2027-10-30T22:30", "-03", -10800, -1]
+    ]
+  ],
+  [
+    "2027-03-14T02:30",
+    "America/Yakutat",
+    "second",
+    "gap",
+    1805023800,
+    [
+      ["America/Port-au-Prince", "2027-03-14T07:30", "EDT", -14400, 0],
+      ["America/Recife", "2027-03-14T08:30", "-03", -10800, 0],
+      ["Europe/Busingen", "2027-03-14T12:30", "CET", 3600, 0]
+    ]
+  ],
+  [
+    "2027-10-03T01:59",
+    "Pacific/Norfolk",
+    "first",
+    "exact",
+    1822489140,
+    [
+      ["Asia/Vladivostok", "2027-10-03T00:59", "+10", 36000, 0],
+      ["Pacific/Pago_Pago", "2027-10-02T03:59", "SST", -39600, -1]
+    ]
+  ],
+  [
+    "2027-03-27T01:59",
+    "Asia/Gaza",
+    "first",
+    "exact",
+    1806105540,
+    [
+      ["Asia/Urumqi", "2027-03-27T05:59", "+06", 21600, 0],
+      ["America/St_Vincent", "2027-03-26T19:59", "AST", -14400, -1]
+    ]
+  ],
+  [
+    "2027-03-28T02:30",
+    "Europe/Copenhagen",
+    "first",
+    "gap",
+    1806197400,
+    [
+      ["America/El_Salvador", "2027-03-27T19:30", "CST", -21600, -1],
+      ["Africa/El_Aaiun", "2027-03-28T01:30", "+00", 0, 0],
+      ["Atlantic/Stanley", "2027-03-27T22:30", "-03", -10800, -1]
+    ]
+  ],
+  [
+    "2027-03-28T02:30",
+    "Europe/Luxembourg",
+    "first",
+    "gap",
+    1806197400,
+    [
+      ["America/Punta_Arenas", "2027-03-27T22:30", "-03", -10800, -1],
+      ["America/Cayenne", "2027-03-27T22:30", "-03", -10800, -1],
+      ["Asia/Baku", "2027-03-28T05:30", "+04", 14400, 0]
+    ]
+  ],
+  [
+    "2027-03-28T01:59",
+    "Europe/Brussels",
+    "first",
+    "exact",
+    1806195540,
+    [
+      ["America/Argentina/Tucuman", "2027-03-27T21:59", "-03", -10800, -1],
+      ["America/Swift_Current", "2027-03-27T18:59", "CST", -21600, -1]
+    ]
+  ],
+  [
+    "2027-10-31T03:30",
+    "Europe/Chisinau",
+    "second",
+    "overlap",
+    1824946200,
+    [
+      ["America/Cambridge_Bay", "2027-10-30T19:30", "MDT", -21600, -1],
+      ["Pacific/Easter", "2027-10-30T20:30", "-05", -18000, -1],
+      ["America/Guayaquil", "2027-10-30T20:30", "-05", -18000, -1]
+    ]
+  ],
+  [
+    "2027-11-07T01:30",
+    "America/Indiana/Vevay",
+    "first",
+    "overlap",
+    1825565400,
+    [
+      ["America/North_Dakota/New_Salem", "2027-11-07T00:30", "CDT", -18000, 0],
+      ["America/Port-au-Prince", "2027-11-07T01:30", "EDT", -14400, 0],
+      ["Asia/Bahrain", "2027-11-07T08:30", "+03", 10800, 0]
+    ]
+  ],
+  [
+    "2027-03-28T02:59",
+    "Europe/Bucharest",
+    "first",
+    "exact",
+    1806195540,
+    [
+      ["Africa/El_Aaiun", "2027-03-28T00:59", "+00", 0, 0],
+      ["America/Mazatlan", "2027-03-27T17:59", "MST", -25200, -1]
+    ]
+  ],
+  [
+    "2027-10-31T01:59",
+    "Africa/Ceuta",
+    "first",
+    "exact",
+    1824940740,
+    [
+      ["Atlantic/Stanley", "2027-10-30T20:59", "-03", -10800, -1],
+      ["America/Miquelon", "2027-10-30T21:59", "-02", -7200, -1]
+    ]
+  ],
+  [
+    "2027-10-31T01:59",
+    "Europe/San_Marino",
+    "first",
+    "exact",
+    1824940740,
+    [
+      ["America/Noronha", "2027-10-30T21:59", "-02", -7200, -1],
+      ["Asia/Bishkek", "2027-10-31T05:59", "+06", 21600, 0]
+    ]
+  ],
+  [
+    "2027-04-04T02:30",
+    "Australia/Broken_Hill",
+    "first",
+    "overlap",
+    1806768000,
+    [
+      ["America/Guadeloupe", "2027-04-03T12:00", "AST", -14400, -1],
+      ["Asia/Tashkent", "2027-04-03T21:00", "+05", 18000, -1],
+      ["Australia/Melbourne", "2027-04-04T02:00", "AEST", 36000, 0]
+    ]
+  ],
+  [
+    "2027-03-14T02:30",
+    "America/Denver",
+    "first",
+    "gap",
+    1805016600,
+    [
+      ["America/Boa_Vista", "2027-03-14T05:30", "-04", -14400, 0],
+      ["Asia/Bishkek", "2027-03-14T15:30", "+06", 21600, 0],
+      ["Pacific/Fakaofo", "2027-03-14T22:30", "+13", 46800, 0]
+    ]
+  ],
+  [
+    "2027-11-07T01:30",
+    "America/Ciudad_Juarez",
+    "second",
+    "overlap",
+    1825576200,
+    [
+      ["America/Nome", "2027-11-07T00:30", "AKDT", -28800, 0],
+      ["Asia/Famagusta", "2027-11-07T10:30", "EET", 7200, 0],
+      ["Asia/Vladivostok", "2027-11-07T18:30", "+10", 36000, 0]
+    ]
+  ],
+  [
+    "2027-11-07T01:30",
+    "America/Boise",
+    "first",
+    "overlap",
+    1825572600,
+    [
+      ["Atlantic/Bermuda", "2027-11-07T03:30", "AST", -14400, 0],
+      ["America/St_Barthelemy", "2027-11-07T03:30", "AST", -14400, 0],
+      ["Europe/Lisbon", "2027-11-07T07:30", "WET", 0, 0]
+    ]
+  ],
+  [
+    "2027-11-07T00:59",
+    "America/Juneau",
+    "first",
+    "exact",
+    1825577940,
+    [
+      ["America/Boise", "2027-11-07T01:59", "MST", -25200, 0],
+      ["America/St_Barthelemy", "2027-11-07T04:59", "AST", -14400, 0]
+    ]
+  ],
+  [
+    "2027-03-28T02:30",
+    "Europe/Vaduz",
+    "second",
+    "gap",
+    1806197400,
+    [
+      ["Asia/Kabul", "2027-03-28T06:00", "+0430", 16200, 0],
+      ["Europe/Vatican", "2027-03-28T03:30", "CEST", 7200, 0],
+      ["Pacific/Kiritimati", "2027-03-28T15:30", "+14", 50400, 0]
+    ]
+  ],
+  [
+    "2027-03-14T01:59",
+    "America/Miquelon",
+    "first",
+    "exact",
+    1805000340,
+    [
+      ["Europe/Kyiv", "2027-03-14T06:59", "EET", 7200, 0],
+      ["America/Santiago", "2027-03-14T01:59", "-03", -10800, 0]
+    ]
+  ],
+  [
+    "2027-03-28T01:59",
+    "Europe/Berlin",
+    "first",
+    "exact",
+    1806195540,
+    [
+      ["Indian/Antananarivo", "2027-03-28T03:59", "EAT", 10800, 0],
+      ["Pacific/Wallis", "2027-03-28T12:59", "+12", 43200, 0]
+    ]
+  ],
+  [
+    "2027-11-07T00:59",
+    "America/Anchorage",
+    "first",
+    "exact",
+    1825577940,
+    [
+      ["America/Inuvik", "2027-11-07T02:59", "CST", -21600, 0],
+      ["America/Costa_Rica", "2027-11-07T02:59", "CST", -21600, 0]
+    ]
+  ],
+  [
+    "2027-03-28T02:30",
+    "Europe/Oslo",
+    "first",
+    "gap",
+    1806197400,
+    [
+      ["Asia/Taipei", "2027-03-28T09:30", "CST", 28800, 0],
+      ["Africa/Dakar", "2027-03-28T01:30", "GMT", 0, 0],
+      ["Atlantic/South_Georgia", "2027-03-27T23:30", "-02", -7200, -1]
+    ]
+  ],
+  [
+    "2027-10-30T00:59",
+    "Asia/Hebron",
+    "first",
+    "exact",
+    1824847140,
+    [
+      ["America/Montserrat", "2027-10-29T17:59", "AST", -14400, -1],
+      ["Africa/Blantyre", "2027-10-29T23:59", "CAT", 7200, -1]
+    ]
+  ],
+  [
+    "2027-03-14T01:59",
+    "America/Rankin_Inlet",
+    "first",
+    "exact",
+    1805011140,
+    [
+      ["Europe/Zagreb", "2027-03-14T08:59", "CET", 3600, 0],
+      ["Indian/Kerguelen", "2027-03-14T12:59", "+05", 18000, 0]
+    ]
+  ],
+  [
+    "2027-10-30T22:59",
+    "Asia/Beirut",
+    "first",
+    "exact",
+    1824926340,
+    [
+      ["America/Eirunepe", "2027-10-30T14:59", "-05", -18000, 0],
+      ["Pacific/Fiji", "2027-10-31T07:59", "+12", 43200, 1]
+    ]
+  ]
+]
