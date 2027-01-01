@@ -1,0 +1,334 @@
+import { seeded } from 'formulast';
+import { normCdf, normInv } from 'formulast/lib/stats';
+
+export type Stat =
+  'mean' | 'median' | 'trimmed' | 'stdev' | 'percentile' | 'iqr' | 'cv' | 'geometric';
+
+export interface Spec {
+  stat: Stat;
+  /** Quantile in [0, 1] for `percentile`, or the share cut from each end for `trimmed`. */
+  p: number;
+}
+
+/** The quantiles an order statistic reads, or null for statistics that use every value. */
+export function levels({ stat, p }: Spec): number[] | null {
+  if (stat === 'median') return [0.5];
+  if (stat === 'percentile') return [p];
+  if (stat === 'iqr') return [0.25, 0.75];
+  return null;
+}
+
+const combine = (q: number[]) => (q.length === 2 ? q[1] - q[0] : q[0]);
+
+/** The statistic of an ascending sample. Quantiles interpolate linearly. */
+export function statistic(s: ArrayLike<number>, spec: Spec): number {
+  const n = s.length;
+  const lv = levels(spec);
+  if (lv)
+    return combine(
+      lv.map((p) => {
+        const at = (n - 1) * p;
+        const i = Math.floor(at);
+        return i + 1 < n ? s[i] + (s[i + 1] - s[i]) * (at - i) : s[i];
+      }),
+    );
+  if (spec.stat === 'trimmed') {
+    const cut = Math.floor(spec.p * n + 1e-9);
+    let t = 0;
+    for (let i = cut; i < n - cut; i++) t += s[i];
+    return t / (n - 2 * cut);
+  }
+  if (spec.stat === 'geometric') {
+    let t = 0;
+    for (let i = 0; i < n; i++) t += Math.log(s[i]);
+    return Math.exp(t / n);
+  }
+  let t = 0;
+  for (let i = 0; i < n; i++) t += s[i];
+  const m = t / n;
+  if (spec.stat === 'mean') return m;
+  let v = 0;
+  for (let i = 0; i < n; i++) v += (s[i] - m) * (s[i] - m);
+  const sd = Math.sqrt(v / (n - 1));
+  return spec.stat === 'cv' ? sd / m : sd;
+}
+
+export const sorted = (xs: ArrayLike<number>) => Float64Array.from(xs).sort();
+
+/** Leave-one-out values of the statistic. */
+export function jackknife(s: Float64Array, spec: Spec): number[] {
+  const n = s.length;
+  const out: number[] = [];
+  const lv = levels(spec);
+  if (lv) {
+    // Reading around the dropped value avoids copying the sample.
+    for (let d = 0; d < n; d++) {
+      const get = (i: number) => s[i < d ? i : i + 1];
+      out.push(
+        combine(
+          lv.map((p) => {
+            const at = (n - 2) * p;
+            const i = Math.floor(at);
+            return i + 1 < n - 1 ? get(i) + (get(i + 1) - get(i)) * (at - i) : get(i);
+          }),
+        ),
+      );
+    }
+    return out;
+  }
+  if (spec.stat === 'trimmed') {
+    const pre = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + s[i];
+    const cut = Math.floor(spec.p * (n - 1) + 1e-9);
+    const hi = n - 1 - cut;
+    for (let d = 0; d < n; d++) {
+      // Sum of positions cut..hi-1 of the sample without d.
+      const a = cut < d ? cut : cut + 1;
+      const b = hi <= d ? hi : hi + 1;
+      const t = pre[b] - pre[a] - (d >= a && d < b ? s[d] : 0);
+      out.push(t / (hi - cut));
+    }
+    return out;
+  }
+  const geo = spec.stat === 'geometric';
+  const v = geo ? s.map(Math.log) : s;
+  let t = 0;
+  for (let i = 0; i < n; i++) t += v[i];
+  const m = t / n;
+  let ss = 0;
+  for (let i = 0; i < n; i++) ss += (v[i] - m) * (v[i] - m);
+  for (let d = 0; d < n; d++) {
+    const mj = (t - v[d]) / (n - 1);
+    if (geo) out.push(Math.exp(mj));
+    else if (spec.stat === 'mean') out.push(mj);
+    else {
+      const sd = Math.sqrt(Math.max(0, ss - ((v[d] - m) * (v[d] - m) * n) / (n - 1)) / (n - 2));
+      out.push(spec.stat === 'cv' ? sd / mj : sd);
+    }
+  }
+  return out;
+}
+
+export class Rng {
+  next: () => number;
+  spare = Number.NaN;
+  constructor(seed: number) {
+    this.next = seeded(seed);
+  }
+  normal() {
+    if (!Number.isNaN(this.spare)) {
+      const v = this.spare;
+      this.spare = Number.NaN;
+      return v;
+    }
+    const r = Math.sqrt(-2 * Math.log(1 - this.next()));
+    const a = 2 * Math.PI * this.next();
+    this.spare = r * Math.sin(a);
+    return r * Math.cos(a);
+  }
+  /** Gamma variate with whole-number shape ≥ 1 (Marsaglia and Tsang). */
+  gamma(k: number): number {
+    if (k === 1) return -Math.log(1 - this.next());
+    const d = k - 1 / 3;
+    const c = 1 / Math.sqrt(9 * d);
+    for (let i = 0; i < 100; i++) {
+      const z = this.normal();
+      let v = 1 + c * z;
+      if (v <= 0) continue;
+      v = v * v * v;
+      const u = this.next();
+      if (u < 1 - 0.0331 * z * z * z * z || Math.log(u) < 0.5 * z * z + d * (1 - v + Math.log(v)))
+        return d * v;
+    }
+    return k;
+  }
+  beta(a: number, b: number) {
+    if (a === 1) return 1 - (1 - this.next()) ** (1 / b);
+    if (b === 1) return this.next() ** (1 / a);
+    const x = this.gamma(a);
+    return x / (x + this.gamma(b));
+  }
+}
+
+/** Samples at least this large draw order statistics directly. */
+export const DIRECT_FROM = 40;
+
+export const isDirect = (n: number, spec: Spec) => n >= DIRECT_FROM && levels(spec) !== null;
+
+/** Rough cost of one resample, in draws. */
+export const costOf = (n: number, spec: Spec) =>
+  isDirect(n, spec)
+    ? 14 * levels(spec)!.length
+    : spec.stat === 'trimmed'
+      ? 2.2 * n
+      : levels(spec)
+        ? 1.6 * n
+        : n;
+
+/**
+ * Returns a function that draws one bootstrap resample of `s` and gives its statistic.
+ *
+ * For quantiles of larger samples the resample is never built. The k-th smallest of n
+ * uniform draws is Beta(k, n − k + 1), and later ones follow conditionally, so mapping
+ * those draws onto the sorted sample has exactly the distribution of full resampling.
+ */
+export function resampler(s: Float64Array, spec: Spec, rng: Rng): () => number {
+  const n = s.length;
+  const next = rng.next;
+  const lv = levels(spec);
+
+  if (lv && isDirect(n, spec)) {
+    const pos = lv.map((p) => {
+      const at = (n - 1) * p;
+      const i = Math.floor(at);
+      return { i, w: at - i };
+    });
+    const need: number[] = [];
+    for (const { i, w } of pos)
+      for (const k of w > 0 ? [i, i + 1] : [i]) if (!need.includes(k)) need.push(k);
+    const got = new Float64Array(need.length);
+    const slot = pos.map(({ i }) => need.indexOf(i));
+    return () => {
+      let u = 0;
+      let prev = -1;
+      for (let j = 0; j < need.length; j++) {
+        const k = need[j];
+        u += (1 - u) * rng.beta(k - prev, n - k);
+        prev = k;
+        got[j] = s[Math.min(n - 1, Math.floor(u * n))];
+      }
+      const a = got[slot[0]] + (pos[0].w > 0 ? (got[slot[0] + 1] - got[slot[0]]) * pos[0].w : 0);
+      if (pos.length === 1) return a;
+      const b = got[slot[1]] + (pos[1].w > 0 ? (got[slot[1] + 1] - got[slot[1]]) * pos[1].w : 0);
+      return b - a;
+    };
+  }
+
+  if (spec.stat === 'trimmed') {
+    const cut = Math.floor(spec.p * n + 1e-9);
+    const cnt = new Int32Array(n);
+    return () => {
+      cnt.fill(0);
+      let t = 0;
+      for (let i = 0; i < n; i++) {
+        const j = (next() * n) | 0;
+        cnt[j]++;
+        t += s[j];
+      }
+      // Remove the trimmed tails from the total.
+      let left = cut;
+      for (let i = 0; left > 0; i++) {
+        const c = Math.min(cnt[i], left);
+        t -= c * s[i];
+        left -= c;
+      }
+      left = cut;
+      for (let i = n - 1; left > 0; i--) {
+        const c = Math.min(cnt[i], left);
+        t -= c * s[i];
+        left -= c;
+      }
+      return t / (n - 2 * cut);
+    };
+  }
+
+  if (lv) {
+    const cnt = new Int32Array(n);
+    const pos = lv.map((p) => (n - 1) * p);
+    return () => {
+      cnt.fill(0);
+      for (let i = 0; i < n; i++) cnt[(next() * n) | 0]++;
+      let i = 0;
+      let seen = cnt[0];
+      let res = 0;
+      for (let j = 0; j < pos.length; j++) {
+        const at = pos[j];
+        const k = Math.floor(at);
+        while (seen <= k) seen += cnt[++i];
+        let v = s[i];
+        if (at > k) {
+          while (seen <= k + 1) seen += cnt[++i];
+          v += (s[i] - v) * (at - k);
+        }
+        res = j ? v - res : v;
+      }
+      return res;
+    };
+  }
+
+  const geo = spec.stat === 'geometric';
+  if (geo || spec.stat === 'mean') {
+    const v = geo ? s.map(Math.log) : s;
+    return () => {
+      let t = 0;
+      for (let i = 0; i < n; i++) t += v[(next() * n) | 0];
+      return geo ? Math.exp(t / n) : t / n;
+    };
+  }
+  // Shift by the sample mean to keep the one-pass variance accurate.
+  let mid = 0;
+  for (let i = 0; i < n; i++) mid += s[i] / n;
+  const c = s.map((v) => v - mid);
+  const cv = spec.stat === 'cv';
+  return () => {
+    let t = 0;
+    let q = 0;
+    for (let i = 0; i < n; i++) {
+      const v = c[(next() * n) | 0];
+      t += v;
+      q += v * v;
+    }
+    const sd = Math.sqrt(Math.max(0, q - (t * t) / n) / (n - 1));
+    return cv ? sd / (mid + t / n) : sd;
+  };
+}
+
+export function quantileOf(s: ArrayLike<number>, p: number) {
+  const at = (s.length - 1) * p;
+  const i = Math.floor(at);
+  return i + 1 < s.length ? s[i] + (s[i + 1] - s[i]) * (at - i) : s[i];
+}
+
+/** BCa acceleration from the jackknife values of each sample (Efron and Tibshirani, eq. 15.36). */
+export function acceleration(jacks: number[][]): number {
+  let num = 0;
+  let den = 0;
+  for (const j of jacks) {
+    const n = j.length;
+    const m = j.reduce((a, b) => a + b, 0) / n;
+    let s2 = 0;
+    let s3 = 0;
+    for (const v of j) {
+      const u = (n - 1) * (m - v);
+      s2 += u * u;
+      s3 += u * u * u;
+    }
+    num += s3 / n ** 3;
+    den += s2 / n ** 2;
+  }
+  return den > 0 ? num / 6 / den ** 1.5 : Number.NaN;
+}
+
+/** Adjusted tail probabilities for BCa, or null when they are undefined. */
+export function bca(dist: ArrayLike<number>, theta: number, acc: number, alpha: number) {
+  // Treat rounding dust as a tie.
+  const eps = 1e-12 * Math.max(Math.abs(theta), Math.abs(dist[dist.length - 1] - dist[0]));
+  let below = 0;
+  for (let i = 0; i < dist.length; i++) {
+    const d = dist[i] - theta;
+    if (d < -eps) below += 2;
+    else if (d <= eps) below += 1;
+  }
+  const share = below / (2 * dist.length);
+  if (!(share > 0 && share < 1) || !Number.isFinite(acc)) return null;
+  const z0 = normInv(share);
+  const za = normInv(alpha);
+  const adj = (z: number) => {
+    const w = z0 + z;
+    const den = 1 - acc * w;
+    return den > 0 ? normCdf(z0 + w / den) : Number.NaN;
+  };
+  const lo = adj(za);
+  const hi = adj(-za);
+  return lo < hi ? { lo, hi, z0 } : null;
+}
