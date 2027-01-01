@@ -11,6 +11,26 @@ const ZONES: [string, string, number][] = [
   ['6 Anaerobic capacity', 'Above 120%', Infinity],
 ];
 
+// A ride written with one colon is hours and minutes.
+function rideSeconds(text: string) {
+  const t = text.trim();
+  const m = /^(\d{1,4}):([0-5]?\d)$/.exec(t);
+  if (m) {
+    check(
+      +m[1] <= 12,
+      'A time with one colon is read as hours and minutes. Write h:mm:ss, such as 0:45:00, or a number of minutes.',
+      'duration',
+    );
+    return readSplit(`${m[1]}:${m[2]}:00`, 'duration');
+  }
+  check(
+    /^(\d{1,3}:\d{1,2}:\d{1,2}(\.\d{1,3})?|\d{1,5}(\.\d{1,3})?)$/.test(t),
+    'Write the ride duration as h:mm, h:mm:ss, or a number of minutes, such as 1:30 or 90.',
+    'duration',
+  );
+  return readSplit(t, 'duration');
+}
+
 export default defineFormula({
   title: 'Cycling training zones',
   summary:
@@ -55,7 +75,7 @@ export default defineFormula({
       f.text({
         label: 'Ride duration',
         maxLength: 12,
-        help: 'Optional, for training load. Write h:mm:ss or minutes.',
+        help: 'Optional, for training load. Write hours and minutes (1:30), h:mm:ss (1:30:00), or minutes (90).',
       }),
     ),
     ridePower: f.optional(
@@ -65,6 +85,7 @@ export default defineFormula({
   outputs: {
     ftp: f.number({ label: 'FTP', unit: 'W', decimals: 0 }),
     perKg: f.number({ label: 'FTP per kilogram', unit: 'W/kg', decimals: 2 }),
+    rideTime: f.optional(f.text({ label: 'Ride duration used' })),
     load: f.optional(f.number({ label: 'Training load (TSS)', decimals: 0 })),
     intensity: f.optional(f.number({ label: 'Intensity factor', decimals: 2 })),
     rideZone: f.optional(f.text({ label: 'Zone of the ride' })),
@@ -102,19 +123,23 @@ export default defineFormula({
       'Enter both the ride duration and its power, or neither.',
       hasTime ? 'ridePower' : 'duration',
     );
+    let rideTime = null;
     let load = null;
     let intensity = null;
     let rideZone = null;
     let work = null;
     if (ridePower !== null) {
-      const s = readSplit(duration!, 'duration');
+      const s = rideSeconds(duration!);
       check(s <= 48 * 3600, 'Enter a ride of 48 hours or less.', 'duration');
+      const whole = Math.round(s);
+      const two = (n: number) => String(n).padStart(2, '0');
+      rideTime = `${Math.floor(whole / 3600)}:${two(Math.floor((whole % 3600) / 60))}:${two(whole % 60)}`;
       intensity = ridePower / ftp;
       load = (s / 3600) * intensity ** 2 * 100;
       rideZone = ZONES.find((z) => intensity! <= z[2])![0];
       work = (ridePower * s) / 1000;
     }
-    return { ftp, perKg: ftp / kg, load, intensity, rideZone, work, zones };
+    return { ftp, perKg: ftp / kg, rideTime, load, intensity, rideZone, work, zones };
   },
   examples: [
     {
@@ -157,6 +182,14 @@ export default defineFormula({
         ],
       },
     },
+    {
+      title: 'Duration in hours and minutes',
+      inputs: { power: 250, weight: 75, duration: '2:00', ridePower: 175 },
+      outputs: { rideTime: '2:00:00', load: 98, work: 1260 },
+    },
   ],
-  refusals: [{ inputs: { power: 250, weight: 75, ridePower: 200 }, message: 'both' }],
+  refusals: [
+    { inputs: { power: 250, weight: 75, ridePower: 200 }, message: 'both' },
+    { inputs: { power: 250, weight: 75, duration: '45:00', ridePower: 200 }, message: 'h:mm:ss' },
+  ],
 });

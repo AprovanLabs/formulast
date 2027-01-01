@@ -18,7 +18,8 @@ const METRIC: Record<string, number> = { mm: 1 / 25.4, cm: 1 / 2.54, m: 1000 / 2
 const NUM = String.raw`(?:\d{1,7}(?:\.\d{1,6})?|\.\d{1,6})`;
 const FRAC = String.raw`(\d{1,5})\s*\/\s*(\d{1,5})`;
 // A whole number with a fraction, a fraction alone, or a decimal.
-const AMOUNT = String.raw`(?:(\d{1,7})(?:\s*-\s*|\s+)${FRAC}|${FRAC}|(${NUM}))`;
+// Only an unspaced hyphen joins a mixed number; a spaced one subtracts.
+const AMOUNT = String.raw`(?:(\d{1,7})(?:-|\s+)${FRAC}|${FRAC}|(${NUM}))`;
 const FEET = String.raw`\s*(?:'|feet|foot|ft\.?)`;
 const INCH = String.raw`\s*(?:"|inches|inch|in\.?)`;
 const reFeet = new RegExp(AMOUNT + FEET + String.raw`(?:-(?=\d)|\s*)`, 'y');
@@ -39,10 +40,13 @@ function amount(m: RegExpExecArray) {
 function normalize(text: string) {
   return text
     .toLowerCase()
-    .replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g, (c) => ` ${VULGAR[c]}`)
     .replace(/[‘’′`´]/g, "'")
     .replace(/[“”″]|''/g, '"')
     .replace(/[−–—]/g, '-')
+    .replace(
+      /[½⅓⅔¼¾⅛⅜⅝⅞]/g,
+      (c, i: number, t: string) => `${t[i - 1] === '-' ? '' : ' '}${VULGAR[c]}`,
+    )
     .replace(/[×✕]/g, '*')
     .replace(/÷/g, '/')
     .replace(/(\d)\s*x\s*(?=[\d.(])/g, '$1 * ')

@@ -21,3 +21,12 @@ it('treats bare numbers as inches', () => {
   expect(inches('10 / 4')).toBe(2.5);
   expect(inches('3 * 4')).toBe(12);
 });
+
+it('subtracts at a spaced hyphen before a fraction', () => {
+  expect(inches('10 - 1/2')).toBe(9.5);
+  expect(inches('48 - 3/4"')).toBe(47.25);
+  expect(inches('10 - ½')).toBe(9.5);
+  expect(inches('10-1/2')).toBe(10.5);
+  expect(inches('10-½')).toBe(10.5);
+  expect(inches('-½')).toBe(-0.5);
+});

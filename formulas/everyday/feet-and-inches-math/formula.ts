@@ -6,7 +6,7 @@ export default defineFormula({
   summary:
     'Adds, subtracts, multiplies, and divides lengths in feet and inches, rounded to a fraction.',
   about:
-    'Type a calculation the way you would say it at the workbench: 5\' 7 3/8" + 2\' 10 1/2", or 8ft 4in / 3. Use + - * / and parentheses. Dividing one length by another gives a count, such as how many pieces fit in a board. Numbers without a unit count as inches, except as a multiplier or divisor. Metric lengths such as 600 mm and 1.2 m are converted. The result is rounded to the nearest fraction you choose, and the rounding error shows how far that moved it.',
+    'Type a calculation the way you would say it at the workbench: 5\' 7 3/8" + 2\' 10 1/2", or 8ft 4in / 3. Use + - * / and parentheses. Write a mixed number as 6 1/2 or 6-1/2; a hyphen with spaces around it subtracts. Dividing one length by another gives a count, such as how many pieces fit in a board. Numbers without a unit count as inches, except as a multiplier or divisor. Metric lengths such as 600 mm and 1.2 m are converted. The result is rounded to the nearest fraction you choose, and the rounding error shows how far that moved it.',
   tags: [
     'feet and inches',
     'construction math',
@@ -96,6 +96,11 @@ export default defineFormula({
       title: 'Subtracting trim from an opening',
       inputs: { expression: '6\' - 2 * 3 1/2"' },
       outputs: { result: '5\' 5"', inches: 65 },
+    },
+    {
+      title: 'Subtracting a fraction',
+      inputs: { expression: '8\' 6 - 1/2"' },
+      outputs: { result: '8\' 5 1/2"', inches: 101.5 },
     },
     {
       title: 'How many pieces fit in a board',

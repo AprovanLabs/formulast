@@ -22,7 +22,7 @@ export default defineFormula({
   summary:
     'Validates a vehicle identification number’s check digit and reads its model year and region.',
   about:
-    'The ninth character of a North American VIN is a check digit computed from the other sixteen, which catches most typing mistakes. About one in eleven wrong VINs still passes, and many vehicles built for other markets skip the check digit. The tenth character gives the model year on a 30-year cycle. For cars, multipurpose vehicles, and trucks rated 10,000 lb or less, a digit in the seventh position means 1980 to 2009 and a letter means 2010 to 2039. The first character shows the region where the manufacturer code was assigned, which is not always where the vehicle was built.',
+    'The ninth character of a North American VIN is a check digit computed from the other sixteen, which catches most typing mistakes. About one in eleven wrong VINs still passes, and many vehicles built for other markets skip the check digit. The tenth character gives the model year on a 30-year cycle. For cars, multipurpose vehicles, and trucks rated 10,000 lb or less built for the US market, a digit in the seventh position means 1980 to 2009 and a letter means 2010 to 2039. By default that rule applies only when the check digit matches and the manufacturer code is North American. Otherwise both possible years are shown, because other markets don’t follow the rule. The first character shows the region where the manufacturer code was assigned, which is not always where the vehicle was built.',
   tags: [
     'vin',
     'vin check',
@@ -55,11 +55,14 @@ export default defineFormula({
     }),
     vehicle: f.choice({
       label: 'Vehicle type',
-      default: 'light',
+      default: 'auto',
       options: {
-        light: 'Car or light truck (10,000 lb or less)',
+        auto: 'Decide from the VIN',
+        light: 'US-market car or light truck (10,000 lb or less)',
         other: 'Heavy truck, bus, trailer, or motorcycle',
+        abroad: 'Built for a market outside North America',
       },
+      help: 'For an imported car sold in the US or Canada, choose the US-market option to narrow the model year.',
     }),
   },
   outputs: {
@@ -86,12 +89,15 @@ export default defineFormula({
     const expected = r === 10 ? 'X' : String(r);
     const valid = v[8] === expected;
     const y = YEARS.indexOf(v[9]);
+    // 7A codes are also used in New Zealand.
+    const northAmerican = '123457'.includes(v[0]) && !v.startsWith('7A');
+    const usRule = vehicle === 'light' || (vehicle === 'auto' && valid && northAmerican);
     const modelYear =
       y < 0
         ? `Unknown (code ${v[9]} is not used)`
-        : vehicle === 'other'
-          ? `${1980 + y} or ${2010 + y}`
-          : String((v[6] <= '9' ? 1980 : 2010) + y);
+        : usRule
+          ? String((v[6] <= '9' ? 1980 : 2010) + y)
+          : `${1980 + y} or ${2010 + y}`;
     const small = v[2] === '9';
     return {
       verdict: valid ? 'Valid check digit' : `Check digit should be ${expected}`,
@@ -135,7 +141,28 @@ export default defineFormula({
     {
       title: 'European VIN without a check digit',
       inputs: { vin: 'WP0ZZZ99ZTS392124' },
-      outputs: { valid: false, expected: '8', given: 'Z', region: 'Europe' },
+      outputs: {
+        valid: false,
+        expected: '8',
+        given: 'Z',
+        region: 'Europe',
+        modelYear: '1996 or 2026',
+      },
+    },
+    {
+      title: 'European VIN with a matching check digit',
+      inputs: { vin: 'WVWZZZ3C3GE000000' },
+      outputs: { valid: true, modelYear: '1986 or 2016' },
+    },
+    {
+      title: 'Imported car sold in the US',
+      inputs: { vin: 'JTDKN3DU0A0000000', vehicle: 'light' },
+      outputs: { modelYear: '2010' },
+    },
+    {
+      title: 'North American code, other market',
+      inputs: { vin: '1HGCV1F36MA004352', vehicle: 'abroad' },
+      outputs: { modelYear: '1991 or 2021' },
     },
     {
       title: 'Heavy vehicle, either cycle',

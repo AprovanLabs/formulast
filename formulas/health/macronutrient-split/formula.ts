@@ -5,7 +5,7 @@ export default defineFormula({
   title: 'Macronutrient split',
   summary: 'Splits a daily calorie target into grams of protein, carbohydrate, and fat.',
   about:
-    'Set protein from body weight and let carbohydrate fill in after fat, or split calories by percentage. For most people who exercise, sports nutrition guidance puts protein at 1.4 to 2.0 g per kilogram of body weight a day. General dietary guidance for adults gives 20 to 35% of calories from fat and 45 to 65% from carbohydrate. Protein and carbohydrate supply about 4 kcal per gram and fat about 9. At higher body weights, protein scaled from total weight can overshoot, so a lower figure or a goal weight is often used.',
+    'Set protein from body weight and let carbohydrate fill in after fat, or split calories by percentage. For most people who exercise, sports nutrition guidance puts protein at 1.4 to 2.0 g per kilogram of body weight a day. General dietary guidance for adults gives 10 to 35% of calories from protein, 20 to 35% from fat, and 45 to 65% from carbohydrate, with a protein allowance of 0.8 g per kilogram. Protein and carbohydrate supply about 4 kcal per gram and fat about 9. At higher body weights, protein scaled from total weight can overshoot, so a lower figure or a goal weight is often used.',
   tags: [
     'macros',
     'macro calculator',
@@ -101,9 +101,15 @@ export default defineFormula({
   compute: ({ calories, method, units, weight, perKg, proteinPct, carbPct, fatPct, meals }) => {
     const fatK = (calories * fatPct) / 100;
     let proK: number;
+    const notes: string[] = [];
     if (method === 'weight') {
       check(weight !== null, 'Enter your body weight.', 'weight');
-      proK = toKg(weight, units) * perKg * 4;
+      const kg = toKg(weight, units);
+      proK = kg * perKg * 4;
+      if (perKg < 0.8)
+        notes.push(
+          `Protein is below the adult allowance of 0.8 g/kg (${Math.round(kg * 0.8)} g a day).`,
+        );
       check(
         proK + fatK <= calories,
         'Protein and fat use more than the whole calorie target. Lower one of them.',
@@ -126,7 +132,8 @@ export default defineFormula({
       kcal,
       share: (kcal / calories) * 100,
     });
-    const notes: string[] = [];
+    if (proK / calories < 0.1 - 1e-9)
+      notes.push('Protein is below the usual 10% minimum for adults.');
     if (fatPct < 20) notes.push('Fat is below the usual 20% minimum for adults.');
     if (proK / calories > 0.35)
       notes.push('Protein is above 35% of calories, the top of the usual range.');
@@ -165,6 +172,19 @@ export default defineFormula({
         fat: 66.66666667,
         breakdown: [{ perMeal: 37.5 }, { kcal: 800 }, { share: 30 }],
       },
+    },
+    {
+      title: 'Low protein for body weight',
+      inputs: { calories: 2000, weight: 80, perKg: 0.5 },
+      outputs: {
+        protein: 40,
+        note: 'Protein is below the adult allowance of 0.8 g/kg (64 g a day). Protein is below the usual 10% minimum for adults.',
+      },
+    },
+    {
+      title: 'Low protein share',
+      inputs: { calories: 2000, method: 'percent', proteinPct: 5, carbPct: 65, fatPct: 30 },
+      outputs: { protein: 25, note: 'Protein is below the usual 10% minimum for adults.' },
     },
   ],
   refusals: [
