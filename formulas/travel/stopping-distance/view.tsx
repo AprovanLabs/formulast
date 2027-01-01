@@ -1,30 +1,23 @@
-import { formatNumber } from 'formulast';
-import { Section, Shares } from 'formulast/ui';
-import { withUnits } from '../_shared/view';
+import { formatValue } from 'formulast';
+import { Results, Section, Shares, type ViewProps } from 'formulast/ui';
 
-export default withUnits(
-  ({ units }) => {
-    const d = units === 'us' ? 'ft' : 'm';
-    return {
-      total: d,
-      reactionDistance: d,
-      brakingDistance: d,
-      'bySpeed.speed': units === 'us' ? 'mph' : 'km/h',
-      'bySpeed.reaction': d,
-      'bySpeed.braking': d,
-    };
-  },
-  ['distanceUnit'],
-  ({ outputs: o }) =>
-    o.total > 0 && (
-      <Section title="Where the distance goes">
-        <Shares
-          format={(v) => `${formatNumber(v, { decimals: 1 })} ${o.distanceUnit}`}
-          parts={[
-            { label: 'Reacting', value: o.reactionDistance },
-            { label: 'Braking', value: o.brakingDistance },
-          ]}
-        />
-      </Section>
-    ),
-);
+export default function View({ outputs: o, spec }: ViewProps) {
+  const { bySpeed, ...figures } = spec.outputs;
+  return (
+    <>
+      <Results spec={{ ...spec, outputs: figures }} outputs={o} />
+      {o.total > 0 && (
+        <Section title="Where the distance goes">
+          <Shares
+            format={(v) => formatValue(spec.outputs.total, v)}
+            parts={[
+              { label: 'Reacting', value: o.reactionDistance },
+              { label: 'Braking', value: o.brakingDistance },
+            ]}
+          />
+        </Section>
+      )}
+      <Results spec={{ ...spec, outputs: { bySpeed } }} outputs={o} />
+    </>
+  );
+}

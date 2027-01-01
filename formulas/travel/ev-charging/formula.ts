@@ -43,15 +43,19 @@ export default defineFormula({
       default: 'mi',
       options: { mi: 'Miles', km: 'Kilometers' },
     }),
-    consumption: f.optional(
-      f.number({
-        label: 'Energy use per 100 miles or km',
-        unit: 'kWh',
-        min: 5,
-        max: 200,
-        help: 'About 25 to 35 kWh per 100 miles, or 15 to 22 per 100 km. Leave blank for 30 or 20.',
-      }),
-    ),
+    consumption: f.number({
+      label: 'Energy use per 100 miles',
+      unit: 'kWh',
+      min: 5,
+      max: 200,
+      default: 30,
+      help: 'Typically 25 to 35 kWh.',
+      follows: {
+        distanceUnit: {
+          km: { label: 'Energy use per 100 km', default: 20, help: 'Typically 15 to 22 kWh.' },
+        },
+      },
+    }),
   },
   outputs: {
     time: f.text({ label: 'Charging time' }),
@@ -59,25 +63,31 @@ export default defineFormula({
     cost: f.money({ label: 'Cost of this charge' }),
     added: f.number({ label: 'Energy added to the battery', unit: 'kWh', decimals: 1 }),
     drawn: f.number({ label: 'Energy drawn from the grid', unit: 'kWh', decimals: 1 }),
-    rangeAdded: f.number({ label: 'Range added (mi or km)', decimals: 0 }),
-    costPer100: f.money({ label: 'Cost per 100 mi or km' }),
-    rangeUnit: f.text({ label: 'Range measured in' }),
+    rangeAdded: f.number({
+      label: 'Range added',
+      unit: 'mi',
+      decimals: 0,
+      follows: { distanceUnit: { km: { unit: 'km' } } },
+    }),
+    costPer100: f.money({
+      label: 'Cost per 100 miles',
+      follows: { distanceUnit: { km: { label: 'Cost per 100 km' } } },
+    }),
   },
-  compute: ({ capacity, start, target, power, price, efficiency, consumption, distanceUnit }) => {
+  compute: ({ capacity, start, target, power, price, efficiency, consumption }) => {
     check(target > start, 'The target charge must be higher than the charge now.', 'target');
     const added = (capacity * (target - start)) / 100;
     const drawn = added / (efficiency / 100);
     const hours = drawn / power;
-    const use = consumption ?? (distanceUnit === 'mi' ? 30 : 20);
+
     return {
       time: duration(hours * 60),
       hours,
       cost: drawn * price,
       added,
       drawn,
-      rangeAdded: (added / use) * 100,
-      costPer100: (use / (efficiency / 100)) * price,
-      rangeUnit: distanceUnit,
+      rangeAdded: (added / consumption) * 100,
+      costPer100: (consumption / (efficiency / 100)) * price,
     };
   },
   examples: [
@@ -98,7 +108,7 @@ export default defineFormula({
         consumption: 15,
         distanceUnit: 'km',
       },
-      outputs: { time: '15 min', cost: 15, rangeAdded: 200, costPer100: 7.5, rangeUnit: 'km' },
+      outputs: { time: '15 min', cost: 15, rangeAdded: 200, costPer100: 7.5 },
     },
     {
       title: 'Default energy use in kilometers',

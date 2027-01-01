@@ -9,27 +9,32 @@ export const system = f.choice({
   options: { us: 'Miles and US gallons', metric: 'Kilometers and liters' },
 });
 
+/** Changes to a field written in US units, for when metric units are chosen. */
+export const metric = (change: { label?: string; unit?: string; default?: number }) => ({
+  units: { metric: change },
+});
+export const inMiles = { unit: 'mi', follows: metric({ unit: 'km' }) };
+export const inGallons = { unit: 'gal', follows: metric({ unit: 'L' }) };
+export const inMpg = { unit: 'mpg', follows: metric({ unit: 'L/100 km' }) };
+
 export const economy = f.number({
   label: 'Fuel economy',
   min: 0.5,
   max: 500,
-  help: 'Miles per gallon, or liters per 100 km with metric units.',
+  ...inMpg,
 });
 
 export const fuelPrice = f.money({
-  label: 'Fuel price',
+  label: 'Fuel price per gallon',
+  follows: metric({ label: 'Fuel price per liter' }),
   min: 0,
   max: 1000,
   step: 0.05,
-  help: 'Per gallon, or per liter with metric units.',
 });
 
 /** Fuel burned over a distance, in the units of the chosen system. */
 export const fuelFor = (units: 'us' | 'metric', distance: number, econ: number) =>
   units === 'us' ? distance / econ : (distance * econ) / 100;
-
-export const fuelUnit = (units: 'us' | 'metric') => (units === 'us' ? 'gal' : 'L');
-export const distanceUnit = (units: 'us' | 'metric') => (units === 'us' ? 'mi' : 'km');
 
 /** "3 h 25 min" */
 export function duration(minutes: number) {

@@ -31,10 +31,10 @@ export default defineFormula({
       max: 100,
       help: 'Leave “Shared by” empty to split among everyone, or list names separated by commas.',
       columns: {
-        what: f.text({ label: 'Expense', maxLength: 60 }),
+        what: f.text({ label: 'Expense', maxLength: 60, default: '' }),
         payer: f.text({ label: 'Paid by', maxLength: 40 }),
         amount: f.money({ label: 'Amount', min: 0, max: 1e8 }),
-        sharedBy: f.text({ label: 'Shared by', maxLength: 400 }),
+        sharedBy: f.text({ label: 'Shared by', maxLength: 400, default: '' }),
       },
     }),
   },
@@ -165,7 +165,7 @@ export default defineFormula({
         people: ['A', 'B'],
         expenses: [
           { what: 'x', payer: 'A', amount: 10, sharedBy: '' },
-          { what: 'y', payer: 'B', amount: 10, sharedBy: '' },
+          { what: 'y', payer: 'B', amount: 10 },
         ],
       },
       outputs: { payments: [], summary: 'Everyone is already even.' },
