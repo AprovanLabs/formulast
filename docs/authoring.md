@@ -211,6 +211,7 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `chemistry` | Chemistry |
 | `electronics` | Electronics and electrical |
 | `engineering` | Mechanical and civil engineering |
+| `fabrication` | Machining and metal fabrication |
 | `construction` | Home and construction |
 | `computing` | Computing and networking |
 | `ai` | AI and machine learning |
@@ -220,6 +221,8 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `travel` | Travel and automotive |
 | `earth` | Earth, weather, and astronomy |
 | `media` | Photo, audio, video, and design |
+| `music` | Music |
+| `acoustics` | Acoustics and sound systems |
 | `games` | Games, sports, and hobbies |
 | `text` | Text and encoding |
 

@@ -77,6 +77,11 @@ export const CATEGORIES: Category[] = [
     'Beam deflection, gear ratio, torque, Reynolds number, pipe flow, heat transfer, stress and strain.',
   ),
   c(
+    'fabrication',
+    'Machining and metal fabrication',
+    'Metal weight, bend allowance, tap drill size, true position, weld heat input, sling tension.',
+  ),
+  c(
     'construction',
     'Home and construction',
     'Paint, concrete, flooring, tile, drywall, stairs, roofing pitch, mulch, BTU sizing.',
@@ -120,6 +125,16 @@ export const CATEGORIES: Category[] = [
     'media',
     'Photo, audio, video, and design',
     'Depth of field, exposure, crop factor, aspect ratio, BPM delay, audio file size, contrast ratio, type scale.',
+  ),
+  c(
+    'music',
+    'Music',
+    'Chords, scales, transposition, key signatures, capo position, fret spacing, string tension.',
+  ),
+  c(
+    'acoustics',
+    'Acoustics and sound systems',
+    'Speaker enclosures, reverberation time, room modes, amplifier power, speaker wiring, crossovers.',
   ),
   c(
     'games',
