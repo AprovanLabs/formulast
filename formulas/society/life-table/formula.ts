@@ -23,7 +23,7 @@ const ENGLAND = [
   [80, 1088004, 114357],
   [85, 782553, 145116],
 ].map(([age, people, deaths]) => ({ age, deaths, people }));
-const rates = (xs: [number, number][]) => xs.map(([age, rate]) => ({ age, rate }));
+const rates = (xs: [number, number][]) => xs.map(([age, deaths]) => ({ age, deaths }));
 const years = (label: string, help?: string) =>
   f.number({ label, help, unit: 'years', decimals: 2 });
 
@@ -32,7 +32,7 @@ export default defineFormula({
   summary:
     'Builds a period life table from age-specific mortality, giving survivorship and life expectancy at each age.',
   about:
-    'A period life table follows a hypothetical 100,000 people through the death rates observed in one period. Chiang’s method turns each rate into the probability of dying within the interval. List intervals from youngest to oldest by their starting age; the last one is open-ended and its remaining years equal 1 ÷ the death rate. Those who die are assumed to live through half the interval, or a tenth of it in the first year of life. Enter counts over the same span, such as three years of deaths with three years of population summed. Small populations give unstable estimates.',
+    'A period life table follows a hypothetical 100,000 people through the death rates observed in one period. Chiang’s method turns each rate into the probability of dying within the interval. List intervals from youngest to oldest by their starting age; the last one is open-ended and its remaining years equal 1 ÷ the death rate. Those who die are assumed to live through half the interval, or a tenth of it in the first year of life. Enter counts over the same span, such as three years of deaths with three mid-year populations summed, or leave person-years blank and enter rates per 1,000. Small populations give unstable estimates.',
   tags: [
     'life expectancy',
     'abridged life table',
@@ -56,32 +56,15 @@ export default defineFormula({
     PRESTON,
   ],
   inputs: {
-    basis: f.choice({
-      label: 'Data entered as',
-      default: 'counts',
-      options: { counts: 'Deaths and population', rates: 'Death rates per 1,000' },
-    }),
     groups: f.table({
       label: 'Age groups',
-      help: 'Youngest first. The last group is open-ended.',
+      help: 'Youngest first; the last group is open-ended. Leave person-years blank to enter death rates per 1,000 a year.',
+      min: 2,
       max: 120,
-      default: [],
-      when: { basis: 'counts' },
       columns: {
         age: f.number({ label: 'Starting age', min: 0, max: 130 }),
-        deaths: f.number({ label: 'Deaths', min: 0, max: 1e10 }),
-        people: f.number({ label: 'Person-years', min: 0.001, max: 1e11 }),
-      },
-    }),
-    rates: f.table({
-      label: 'Age groups',
-      help: 'Youngest first. The last group is open-ended.',
-      max: 120,
-      default: [],
-      when: { basis: 'rates' },
-      columns: {
-        age: f.number({ label: 'Starting age', min: 0, max: 130 }),
-        rate: f.number({ label: 'Deaths per 1,000 a year', min: 0, max: 100000 }),
+        deaths: f.number({ label: 'Deaths or rate', min: 0, max: 1e10 }),
+        people: f.optional(f.number({ label: 'Person-years', min: 0.001, max: 1e11 })),
       },
     }),
     at: f.number({
@@ -112,7 +95,7 @@ export default defineFormula({
         age: f.number({ label: 'Age' }),
         m: num('M per 1,000'),
         q: num('q', 5),
-        l: num('l', 0),
+        l: num('Survivors (l)', 0),
         d: num('d', 0),
         lived: num('L', 0),
         total: num('T', 0),
@@ -122,13 +105,17 @@ export default defineFormula({
   },
   chart: { type: 'line', table: 'table', x: 'age', y: ['l'], title: 'Survivors out of 100,000' },
   compute: (i) => {
-    const field = i.basis === 'counts' ? 'groups' : 'rates';
-    const g =
-      i.basis === 'counts'
-        ? i.groups.map((r) => ({ age: r.age, m: r.deaths / r.people }))
-        : i.rates.map((r) => ({ age: r.age, m: r.rate / 1000 }));
+    const field = 'groups';
+    const counts = i.groups.some((r) => r.people !== null);
+    const g = i.groups.map((r) => {
+      check(
+        !counts || r.people !== null,
+        `Enter person-years for age ${r.age}, or clear them all to enter rates.`,
+        field,
+      );
+      return { age: r.age, m: r.people === null ? r.deaths / 1000 : r.deaths / r.people };
+    });
     const k = g.length;
-    check(k >= 2, 'Enter at least two age groups.', field);
     let l = 100000;
     const t = g.map((r, j) => {
       const m = r.m;
@@ -178,8 +165,7 @@ export default defineFormula({
     {
       title: 'Rates in 20-year groups',
       inputs: {
-        basis: 'rates',
-        rates: rates([
+        groups: rates([
           [0, 2],
           [20, 3],
           [40, 10],
@@ -198,8 +184,7 @@ export default defineFormula({
     {
       title: 'High infant mortality',
       inputs: {
-        basis: 'rates',
-        rates: rates([
+        groups: rates([
           [0, 50],
           [1, 10],
           [5, 4],
@@ -219,8 +204,7 @@ export default defineFormula({
   refusals: [
     {
       inputs: {
-        basis: 'rates',
-        rates: rates([
+        groups: rates([
           [0, 5],
           [50, 0],
         ]),

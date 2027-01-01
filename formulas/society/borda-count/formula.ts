@@ -2,12 +2,7 @@ import { defineFormula, f, sum } from 'formulast';
 import { ballotsInput, joinNames, readBallots, TENNESSEE } from '../_shared/ballots';
 import { int, num, pct, text } from '../_shared/fields';
 
-const PARTIAL = [
-  { count: 8, ranking: 'A > B > C' },
-  { count: 6, ranking: 'B' },
-  { count: 5, ranking: 'C > A' },
-  { count: 4, ranking: 'D > A > B > C' },
-];
+const PARTIAL = '8: A > B > C\n6: B\n5: C > A\n4: D > A > B > C';
 
 export default defineFormula({
   title: 'Borda count',
@@ -42,7 +37,7 @@ export default defineFormula({
     },
   ],
   inputs: {
-    ballots: ballotsInput(300),
+    ballots: ballotsInput,
     method: f.choice({
       label: 'Scoring',
       default: 'traditional',
@@ -194,10 +189,7 @@ export default defineFormula({
     {
       title: 'Tied leaders',
       inputs: {
-        ballots: [
-          { count: 2, ranking: 'A > B > C' },
-          { count: 2, ranking: 'B > A > C' },
-        ],
+        ballots: '2: A > B > C\n2: B > A > C',
       },
       outputs: {
         winner: 'Tie: A and B',

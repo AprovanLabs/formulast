@@ -1,4 +1,4 @@
-import { defineFormula, f, formatNumber } from 'formulast';
+import { defineFormula, f } from 'formulast';
 import { ballotsInput, joinNames, readBallots, TENNESSEE } from '../_shared/ballots';
 import { int, pct, text } from '../_shared/fields';
 
@@ -22,7 +22,7 @@ export default defineFormula({
   equation: 'winner: votes > active ballots ÷ 2\notherwise eliminate the fewest votes and transfer',
   sources: [{ title: 'Tideman, Collective Decisions and Voting (2006)' }],
   inputs: {
-    ballots: ballotsInput(300),
+    ballots: ballotsInput,
     full: f.boolean({
       label: 'Continue to the final two',
       help: 'Keep counting after a candidate passes half.',
@@ -39,11 +39,13 @@ export default defineFormula({
     note: f.optional(text('Ties')),
     tally: f.table({
       label: 'Round by round',
+      max: 400,
       columns: {
         round: int('Round'),
-        counts: text('Tallies'),
-        out: text('Eliminated'),
-        exhausted: int('Exhausted'),
+        name: text('Candidate'),
+        votes: int('Votes'),
+        share: pct('Share'),
+        result: text('Result'),
       },
     }),
   },
@@ -52,7 +54,8 @@ export default defineFormula({
     const n = e.names.length;
     const alive = e.names.map(() => true);
     const history: number[][] = [];
-    const tally: { round: number; counts: string; out: string; exhausted: number }[] = [];
+    const tally: { round: number; name: string; votes: number; share: number; result: string }[] =
+      [];
     const notes: string[] = [];
     let left = n;
     for (;;) {
@@ -71,17 +74,21 @@ export default defineFormula({
         .map((_, i) => i)
         .filter((i) => alive[i])
         .sort((a, b) => t[b] - t[a] || a - b);
-      const row = {
-        round: history.length,
-        counts: order.map((i) => `${e.names[i]} ${formatNumber(t[i], { decimals: 0 })}`).join(', '),
-        out: 'None',
-        exhausted: e.total - active,
+      const record = (result: (i: number) => string) => {
+        for (const i of order)
+          tally.push({
+            round: history.length,
+            name: e.names[i],
+            votes: t[i],
+            share: (t[i] / active) * 100,
+            result: result(i),
+          });
       };
-      tally.push(row);
       const top = order[0];
       const low = t[order[left - 1]];
       const allTied = left > 1 && t[top] === low;
       if (left === 1 || allTied || (t[top] * 2 > active && (!full || left <= 2))) {
+        record((i) => (allTied ? 'Tied' : i === top ? 'Elected' : '—'));
         return {
           winner: allTied ? `Tie: ${joinNames(order.map((i) => e.names[i]))}` : e.names[top],
           votes: allTied ? null : t[top],
@@ -115,7 +122,7 @@ export default defineFormula({
       const drop = tied[0];
       alive[drop] = false;
       left--;
-      row.out = e.names[drop];
+      record((i) => (i === drop ? 'Eliminated' : '—'));
     }
   },
   examples: [
@@ -128,32 +135,29 @@ export default defineFormula({
         share: 58,
         rounds: 3,
         tally: [
-          { out: 'Chattanooga' },
-          { out: 'Nashville' },
-          { counts: 'Knoxville 58, Memphis 42' },
+          { name: 'Memphis', votes: 42 },
+          {},
+          {},
+          { name: 'Chattanooga', result: 'Eliminated' },
+          {},
+          { name: 'Knoxville', votes: 32 },
+          { name: 'Nashville', result: 'Eliminated' },
+          { name: 'Knoxville', votes: 58, result: 'Elected' },
+          { name: 'Memphis', votes: 42 },
         ],
       },
     },
     {
       title: 'First-round majority',
       inputs: {
-        ballots: [
-          { count: 12, ranking: 'Park, Pool' },
-          { count: 5, ranking: 'Pool, Library' },
-          { count: 3, ranking: 'Library' },
-        ],
+        ballots: '12: Park, Pool\n5: Pool, Library\n3: Library',
       },
       outputs: { winner: 'Park', votes: 12, share: 60, rounds: 1 },
     },
     {
       title: 'Exhausted ballots',
       inputs: {
-        ballots: [
-          { count: 40, ranking: 'Ana' },
-          { count: 35, ranking: 'Ben' },
-          { count: 10, ranking: 'Cy > Ben' },
-          { count: 15, ranking: 'Cy' },
-        ],
+        ballots: '40: Ana\n35: Ben\n10: Cy > Ben\n15: Cy',
       },
       outputs: { winner: 'Ben', votes: 45, share: 52.941, rounds: 2, exhausted: 15 },
       tolerance: 0.001,
@@ -161,26 +165,22 @@ export default defineFormula({
     {
       title: 'Tie for last place',
       inputs: {
-        ballots: [
-          { count: 5, ranking: 'A' },
-          { count: 3, ranking: 'B > A' },
-          { count: 3, ranking: 'C > B' },
-        ],
+        ballots: '5: A\n3: B > A\n3: C > B',
       },
-      outputs: { winner: 'B', votes: 6, rounds: 2, tally: [{ out: 'C' }, {}] },
+      outputs: {
+        winner: 'B',
+        votes: 6,
+        rounds: 2,
+        tally: [{}, {}, { name: 'C', result: 'Eliminated' }, { name: 'B' }, {}],
+      },
     },
     {
       title: 'Dead heat',
       inputs: {
-        ballots: [
-          { count: 4, ranking: 'A > B' },
-          { count: 4, ranking: 'B > A' },
-        ],
+        ballots: '4: A > B\n4: B > A',
       },
       outputs: { winner: 'Tie: A and B', votes: null, rounds: 1 },
     },
   ],
-  refusals: [
-    { inputs: { ballots: [{ count: 2, ranking: 'A > B > a' }] }, message: 'appears twice' },
-  ],
+  refusals: [{ inputs: { ballots: '2: A > B > a' }, message: 'appears twice' }],
 });

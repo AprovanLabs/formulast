@@ -64,6 +64,7 @@ export default defineFormula({
     ),
   },
   outputs: {
+    strongest: text('Most powerful', 'With Banzhaf power share.'),
     needed: int('Quota used'),
     total: int('Total votes'),
     winning: pct('Share of coalitions that win'),
@@ -156,7 +157,14 @@ export default defineFormula({
     const all = w.map((x) => seen.get(x)!);
     const swings = sum(all.map((a) => a.swings));
     const dummies = members.filter((_, i) => all[i].swings === 0).map((m) => m.name);
+    const most = Math.max(...all.map((a) => a.swings));
+    const lead = members.filter((_, i) => all[i].swings === most).map((m) => m.name);
+    const share = `${((most / swings) * 100).toFixed(1)}%`;
     return {
+      strongest:
+        lead.length === 1
+          ? `${lead[0]} (${share})`
+          : `${lead.length > 3 ? `${lead.length} members` : lead.join(', ')} (${share} each)`,
       needed: q0,
       total,
       winning: (winning / 2 ** n) * 100,

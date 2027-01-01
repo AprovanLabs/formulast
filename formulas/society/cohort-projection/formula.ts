@@ -118,6 +118,7 @@ export default defineFormula({
     x: 'year',
     y: ['total'],
     title: 'Projected population',
+    scale: 'fit',
   },
   compute: (i) => {
     const g = i.groups;

@@ -11,7 +11,9 @@ const SCHULZE = [
   [2, 'C>B>A>D>E'],
   [7, 'D>C>E>B>A'],
   [8, 'E>B>A>D>C'],
-].map(([count, ranking]) => ({ count: count as number, ranking: ranking as string }));
+]
+  .map(([count, ranking]) => `${count}: ${String(ranking).split('>').join(' > ')}`)
+  .join('\n');
 
 export default defineFormula({
   title: 'Condorcet winner',
@@ -41,7 +43,7 @@ export default defineFormula({
     },
   ],
   inputs: {
-    ballots: ballotsInput(300),
+    ballots: ballotsInput,
     strength: f.choice({
       label: 'Strength of a victory',
       default: 'votes',
@@ -186,22 +188,14 @@ export default defineFormula({
     {
       title: 'Perfectly balanced cycle',
       inputs: {
-        ballots: [
-          { count: 3, ranking: 'A > B > C' },
-          { count: 3, ranking: 'B > C > A' },
-          { count: 3, ranking: 'C > A > B' },
-        ],
+        ballots: '3: A > B > C\n3: B > C > A\n3: C > A > B',
       },
       outputs: { winner: 'Tie: A, B and C', condorcet: 'None' },
     },
     {
       title: 'Incomplete ballots',
       inputs: {
-        ballots: [
-          { count: 6, ranking: 'Red' },
-          { count: 5, ranking: 'Blue > Green' },
-          { count: 4, ranking: 'Green > Blue' },
-        ],
+        ballots: '6: Red\n5: Blue > Green\n4: Green > Blue',
       },
       outputs: { winner: 'Blue', condorcet: 'Blue', loser: 'Red' },
     },
