@@ -440,10 +440,14 @@ export function networkLayout(
     const a = (2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2;
     return { x: Math.cos(a), y: Math.sin(a) };
   });
-  const edges = links.flatMap((l) => {
+  const seen = new Map<number, [number, number]>();
+  for (const l of links) {
     const [a, b] = [at.get(l.from), at.get(l.to)];
-    return a === undefined || b === undefined || a === b ? [] : [[a, b]];
-  });
+    if (a === undefined || b === undefined || a === b) continue;
+    const [i, j] = a < b ? [a, b] : [b, a];
+    seen.set(i * n + j, [i, j]);
+  }
+  const edges = [...seen.values()];
   if (n > 6) {
     const k = 1.6 / Math.sqrt(n);
     const rounds = Math.max(40, Math.min(200, Math.floor(400_000 / (n * n))));
@@ -461,7 +465,7 @@ export function networkLayout(
         }
       for (const [a, b] of edges) {
         const [dx, dy] = [pts[a].x - pts[b].x, pts[a].y - pts[b].y];
-        const f = Math.sqrt(dx * dx + dy * dy) / k;
+        const f = (0.6 * Math.sqrt(dx * dx + dy * dy)) / k;
         d[a].x -= dx * f;
         d[a].y -= dy * f;
         d[b].x += dx * f;
@@ -469,8 +473,9 @@ export function networkLayout(
       }
       const heat = 0.1 * (1 - r / rounds) + 0.005;
       pts.forEach((p, i) => {
-        d[i].x -= p.x * 0.5;
-        d[i].y -= p.y * 0.5;
+        // Pull toward the middle keeps separate parts from drifting off.
+        d[i].x -= p.x * 2.5;
+        d[i].y -= p.y * 2.5;
         const len = Math.hypot(d[i].x, d[i].y) || 1;
         const m = Math.min(len, heat) / len;
         p.x += d[i].x * m;

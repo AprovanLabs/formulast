@@ -302,7 +302,7 @@ test('edits inputs on a custom canvas', async ({ page }) => {
     .toBeGreaterThan(0.35);
   await expect(w.getByLabel('First y', { exact: true })).not.toHaveValue('0.2');
 
-  const mark = w.getByRole('slider', { name: 'Mark, row 1' });
+  const mark = w.getByRole('slider', { name: 'Move Mark, row 1' });
   await mark.focus();
   await page.keyboard.press('ArrowRight');
   await expect(w.getByRole('textbox', { name: 'Mark, row 1' })).toHaveValue('0.55');

@@ -1,5 +1,5 @@
 // Moves an entered number from one unit to another when the form switches units.
-import { activeChanges, type Change, type Spec, type Values } from '../core/fields';
+import { activeChanges, type Conversion, type Spec, type Values } from '../core/fields';
 import { INCH, MILE, parseUnit, sameDims, UK_GALLON, type Unit, US_GALLON } from '../lib/units';
 
 type Move = (x: number) => number;
@@ -177,7 +177,8 @@ export function between(from: Spec, to: Spec): Move | null {
   const ratio: Move = (x) => (x * u.factor) / v.factor;
   if (!u.offset && !v.offset) return ratio;
   const shifted: Move = (x) => (x * u.factor + (u.offset ?? 0) - (v.offset ?? 0)) / v.factor;
-  if (from.convert === 'difference' || DIFFERENCE.test(from.label)) return ratio;
+  if (from.convert === 'difference' || to.convert === 'difference' || DIFFERENCE.test(from.label))
+    return ratio;
   // Bounds or defaults that scale without the offset give a difference away.
   for (const k of ['default', 'max'] as const) {
     const [p, q] = [from[k], to[k]];
@@ -192,16 +193,16 @@ export function between(from: Spec, to: Spec): Move | null {
 const plain = (s: Spec) => !s.format || s.format === 'plain';
 
 /** The explicit conversion in force, as `[factor, offset]` from the field's own unit. */
-function explicit(s: Spec, values: Partial<Values>): Change['convert'] {
-  let c: Change['convert'];
+function explicit(s: Spec, values: Partial<Values>): Conversion | undefined {
+  let c: Conversion | undefined;
   for (const ch of activeChanges(s, values)) {
-    if (ch.convert !== undefined) c = ch.convert;
+    if (ch.convert !== undefined && ch.convert !== 'difference') c = ch.convert;
     else if (ch.unit !== undefined || ch.format !== undefined) c = undefined;
   }
   return c;
 }
 
-const pair = (c: Change['convert']): [number, number] =>
+const pair = (c: Conversion | undefined): [number, number] =>
   c === undefined || c === false ? [1, 0] : typeof c === 'number' ? [c, 0] : c;
 
 /** How a number moves between two states of one field, or null when it stays. */

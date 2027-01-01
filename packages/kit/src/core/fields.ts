@@ -85,7 +85,7 @@ export type Change<T = Value> = {
    * How the form converts an entered number when it switches into this case. Known units
    * convert by themselves; `false` keeps the number.
    */
-  convert?: Conversion;
+  convert?: Conversion | 'difference';
 };
 
 /**
@@ -148,7 +148,7 @@ export interface Spec {
   when?: Conditions;
   follows?: Following;
   /** `false` keeps entered numbers when the unit switches; `difference` treats temperatures as differences. */
-  convert?: false | 'difference';
+  convert?: Conversion | 'difference';
   /** Shows the value with an SI prefix, such as 4.7 kΩ for 4700 Ω. */
   si?: boolean;
   /** Set on a resolved table column whose conditions fail. */
@@ -193,9 +193,10 @@ interface NumberOptions extends Common<number> {
   si?: boolean;
   /**
    * `false` keeps an entered number as it is when `follows` switches the unit. `difference`
-   * converts temperatures as differences, without the offset between scales.
+   * converts temperatures as differences, without the offset between scales. Factors belong
+   * in a case of `follows`.
    */
-  convert?: false | 'difference';
+  convert?: Conversion | 'difference';
 }
 
 export const LIMITS = {
@@ -431,7 +432,7 @@ export function changesOf(s: Spec): [string, string, Change][] {
 /** The field with one change applied. */
 export function changed(s: Spec, c: Change): Spec {
   const out: any = { ...s, ...c };
-  if (c.convert !== undefined) {
+  if (c.convert !== undefined && c.convert !== 'difference') {
     if (s.convert === undefined) delete out.convert;
     else out.convert = s.convert;
   }

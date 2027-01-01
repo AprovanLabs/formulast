@@ -249,13 +249,14 @@ function fieldProblems(
         if (!input || s.kind !== 'number') bad(`${at}: convert applies to number inputs`);
         else if (
           c.convert !== false &&
+          c.convert !== 'difference' &&
           !(
             (typeof c.convert === 'number' || (Array.isArray(c.convert) && n.length === 2)) &&
             n.every(Number.isFinite) &&
             n[0] !== 0
           )
         )
-          bad(`${at}: convert is false, a factor, or [factor, offset]`);
+          bad(`${at}: convert is false, 'difference', a factor, or [factor, offset]`);
       }
       const { follows: _f, ...rest } = changed(s, c);
       for (const m of fieldProblems(name, rest, input, nested)) out.push(`${m} (${at})`);

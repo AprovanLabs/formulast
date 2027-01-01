@@ -485,7 +485,30 @@ function Plot({
             .flatMap((r) => (Number.isFinite(r[k]) ? [r[k] as number] : []))
         : [];
     });
-  const all = [...data, ...rules.filter((l) => l.across).map((l) => l.v), ...reach('y')];
+  // Room past the outermost handles, so they can be dragged further.
+  const spare = (axis: 'x' | 'y', seen: number[]) => {
+    const mine = handles.filter((h) => h[axis] && (axis === 'y' || h.y));
+    const vs = reach(axis);
+    if (!mine.length || !vs.length) return [];
+    const specs = mine.map((h) =>
+      h.rows ? around.form![h.rows].columns![h[axis]!] : around.form![h[axis]!],
+    );
+    const every = [...seen, ...vs].filter(Number.isFinite);
+    const [lo, hi] = [Math.min(...every), Math.max(...every)];
+    const gap = (hi - lo || Math.abs(hi) || 1) * 0.15;
+    const top = Math.max(...vs);
+    const bottom = Math.min(...vs);
+    const up = Math.max(top, Math.min(top + gap, Math.max(...specs.map((s) => s.max ?? Infinity))));
+    const down = Math.min(
+      bottom,
+      Math.max(bottom - gap, Math.min(...specs.map((s) => s.min ?? -Infinity))),
+    );
+    // An axis that starts at zero keeps starting there.
+    const anchored = axis === 'y' && lo >= 0 && chart.scale !== 'fit' && !dots;
+    return [up, anchored ? Math.max(0, down) : down];
+  };
+  const base = [...data, ...rules.filter((l) => l.across).map((l) => l.v)];
+  const all = [...base, ...reach('y'), ...(chart.scale === 'log' ? [] : spare('y', base))];
   const log = chart.scale === 'log' && all.some((v) => v > 0);
   const vals = log ? all.filter((v) => v > 0) : all;
   const [min, max] = [Math.min(...vals), Math.max(...vals)];
@@ -531,7 +554,8 @@ function Plot({
     xt = within(fixedX, xlog);
     [x0, x1] = fixedX;
   } else if (numeric && (dots || xlog || upright.length || split || handles.length)) {
-    const seen = [...rows.map((_, i) => pos(i)), ...upright.map((l) => l.v), ...reach('x')].filter(
+    const along0 = [...rows.map((_, i) => pos(i)), ...upright.map((l) => l.v)];
+    const seen = [...along0, ...reach('x'), ...(xlog ? [] : spare('x', along0))].filter(
       (v) => typeof v === 'number' && (!xlog || v > 0),
     );
     const [a, b] = [Math.min(...seen), Math.max(...seen)];
@@ -783,7 +807,7 @@ function Plot({
                 x={vx}
                 y={vy}
                 axis={h.x && h.y ? 'both' : h.x ? 'x' : 'y'}
-                label={table ? `${name}, row ${i + 1}` : name}
+                label={h.label && !table ? name : `Move ${table ? `${name}, row ${i + 1}` : name}`}
                 text={[sx && formatValue(sx, a), sy && formatValue(sy, b)]
                   .filter(Boolean)
                   .join(', ')}

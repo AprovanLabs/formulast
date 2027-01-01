@@ -563,23 +563,26 @@ function Net(p: P<Network>) {
   const inks = chart.group ? groups.names.map((_, i) => ink(i)) : ['#5c6480'];
   const label = kept.length <= 30;
   const marks: ReactNode[] = [];
-  const loopAt = (ax: number, ay: number) => {
-    // Loops point outward, but never down into the node's name.
-    const ang = names.length > 1 ? Math.atan2(ay - H / 2, ax - W / 2) : -Math.PI / 2;
-    if (Math.sin(ang) > 0.3) return Math.cos(ang) < 0 ? Math.PI : 0;
-    return Math.sin(ang) < -0.7 && names.length > 1 && names.length <= 6 ? 0 : ang;
+  // How far, in radians, a direction from a node is from its nearest link.
+  const ways = new Map<string, number[]>(names.map((n) => [n, []]));
+  for (const l of kept) {
+    if (l.from === l.to) continue;
+    const [a, b] = [at.get(l.from)!, at.get(l.to)!];
+    ways.get(l.from)!.push(Math.atan2(b.y - a.y, b.x - a.x));
+    ways.get(l.to)!.push(Math.atan2(a.y - b.y, a.x - b.x));
+  }
+  const clear = (n: string, ang: number) =>
+    Math.min(
+      Math.PI,
+      ...ways.get(n)!.map((w) => Math.abs(Math.atan2(Math.sin(w - ang), Math.cos(w - ang)))),
+    );
+  const [UP, DOWN] = [-Math.PI / 2, Math.PI / 2];
+  const above = new Set(names.filter((n) => clear(n, UP) > clear(n, DOWN) + 0.3));
+  // Loops take the clearest side away from the node's name.
+  const loopAt = (n: string) => {
+    const sides = above.has(n) ? [0, Math.PI, DOWN] : [UP, 0, Math.PI];
+    return sides.reduce((best, d) => (clear(n, d) > clear(n, best) + 0.3 ? d : best));
   };
-  // A name sits above its node when links leave downward and no loop is drawn above.
-  const above = new Set(
-    names.filter((n) => {
-      const a = at.get(n)!;
-      const near = kept.filter((l) => (l.from === n || l.to === n) && l.from !== l.to);
-      const looped = pairs.has(`${n}\0${n}`);
-      if (!near.length || (looped && Math.sin(loopAt(a.x + mx, a.y + my)) < -0.3)) return false;
-      const dy = near.reduce((t, l) => t + at.get(l.from === n ? l.to : l.from)!.y - a.y, 0);
-      return dy / near.length > 20;
-    }),
-  );
   const edges = kept.map((l, i) => {
     const [a, b] = [at.get(l.from)!, at.get(l.to)!];
     const [ax, ay, bx, by] = [a.x + mx, a.y + my, b.x + mx, b.y + my];
@@ -588,7 +591,7 @@ function Net(p: P<Network>) {
     let d: string;
     let [tx, ty] = [0, 0];
     if (l.from === l.to) {
-      const ang = loopAt(ax, ay);
+      const ang = loopAt(l.from);
       const pt = (o: number, len: number) =>
         `${ax + Math.cos(ang + o) * len} ${ay + Math.sin(ang + o) * len}`;
       d = `M${pt(-0.6, r)}C${pt(-1, r + 40)} ${pt(1, r + 40)} ${pt(0.6, r + 4)}`;

@@ -311,7 +311,8 @@ export function Handle({
   const say = (s: Spec | undefined, v: number) => (s ? formatValue(s, v) : formatNumber(v));
   const words =
     text ?? [moveX ? say(sx, vx) : '', moveY ? say(sy, vy) : ''].filter(Boolean).join(', ');
-  const name = label ?? ([sx?.label, sy?.label].filter(Boolean).join(' and ') || 'Point');
+  const bound = [sx?.label, sy?.label].filter(Boolean).join(' and ');
+  const name = label ?? (bound ? `Move ${bound}` : 'Point');
   const main = way === 'x' ? ([vx, rx] as const) : ([vy, ry] as const);
   const flip = px > f.width - 90;
   return (
