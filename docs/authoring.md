@@ -28,47 +28,78 @@ Code shared within a category goes in `formulas/<category>/_shared/`. A formula 
 
 ## Definition
 
-| Property            | Rule                                                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `title`             | Sentence case, up to 60 characters, such as "Compound interest". Titles can't end in "calculator".                       |
-| `summary`           | One sentence of 20 to 140 characters ending with a period. Start with a verb, as in "Works out…".                        |
-| `about`             | 60 to 900 characters in your own words: when to use it, what it assumes, and its limits.                                 |
-| `tags`              | 2 to 10 lowercase search terms and synonyms of up to 32 characters. Shared tags decide related formulas.                 |
-| `equation`          | Optional. The math in plain Unicode text, one relation per line, up to 800 characters.                                   |
-| `sources`           | Optional `{ title, url? }` with an https URL. Cite the standard, paper, or agency behind any non-obvious method.         |
-| `caution`           | Up to 240 characters shown under results. Add one for health, safety, legal, tax, and investing.                         |
-| `chart`             | Optional `{ type: 'line' \| 'bar', table, x, y: [...], title? }` over a table output, with 1 to 4 number columns in `y`. |
-| `inputs`, `outputs` | Up to 32 and 16 fields. A single value in the first output becomes the headline.                                         |
-| `compute`           | A pure, synchronous function from inputs to outputs.                                                                     |
-| `examples`          | 2 to 10 cases with expected outputs. The widget opens with the first.                                                    |
-| `refusals`          | Optional cases that must be refused: `{ inputs, message? }`.                                                             |
+| Property            | Rule                                                                                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`             | Sentence case, up to 60 characters, such as "Compound interest". Titles can't end in "calculator".                                                                                                    |
+| `summary`           | One sentence of 20 to 140 characters ending with a period. Start with a verb, as in "Works out…".                                                                                                     |
+| `about`             | 60 to 900 characters in your own words: when to use it, what it assumes, and its limits.                                                                                                              |
+| `tags`              | 2 to 10 lowercase search terms and synonyms of up to 32 characters, closest first. Search also reads the labels of fields and options. Shared tags decide related formulas.                           |
+| `equation`          | Optional. The math in plain Unicode text, one relation per line, up to 800 characters.                                                                                                                |
+| `sources`           | Optional `{ title, url? }` with an https URL. Cite the standard, paper, or agency behind any non-obvious method.                                                                                      |
+| `caution`           | Up to 240 characters shown under results. Add one for health, safety, legal, tax, and investing.                                                                                                      |
+| `chart`             | Optional `{ type: 'line' \| 'bar', table, x, y: [...], title?, scale? }` over a table output, with 1 to 4 number columns in `y`. Line charts take `scale: 'fit'` to leave out zero or `scale: 'log'`. |
+| `headline`          | Optional. Which output leads when that varies. See [Fields that depend on others](#fields-that-depend-on-others).                                                                                     |
+| `solve`             | Optional `{ inputs: [...], count }` for "fill in any two" formulas.                                                                                                                                   |
+| `inputs`, `outputs` | Up to 32 and 16 fields. A single value in the first output becomes the headline. Outputs that are `null` or empty are hidden.                                                                         |
+| `compute`           | A pure, synchronous function from inputs to outputs.                                                                                                                                                  |
+| `examples`          | 2 to 10 cases with expected outputs. The widget opens with the first.                                                                                                                                 |
+| `refusals`          | Optional cases that must be refused: `{ inputs, message? }`.                                                                                                                                          |
 
 ## Fields
 
 Names are camelCase. An output can't reuse an input's name, and `id`, `of`, `class`, `key`, `ref`, and `children`, `constructor`, and `prototype` are reserved.
 
-| Field               | Value            | Notes                                                                                  |
-| ------------------- | ---------------- | -------------------------------------------------------------------------------------- |
-| `f.number`          | number           | `unit`, `min`, `max`, `step`, `decimals`                                               |
-| `f.integer`         | number           | Whole numbers.                                                                         |
-| `f.money`           | number           | Shown as dollars with two decimals. For other currencies use `f.number` with a `unit`. |
-| `f.percent`         | number           | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                   |
-| `f.text`            | string           | `maxLength` (default 2000, at most 10,000), `multiline`                                |
-| `f.boolean`         | boolean          |                                                                                        |
-| `f.choice`          | string           | 2 to 60 `options`, such as `{ metric: 'Metric', imperial: 'Imperial' }`                |
-| `f.date`            | string           | `YYYY-MM-DD`                                                                           |
-| `f.list`            | array            | `of` is a number, text, or date field. `min`/`max` bound the length.                   |
-| `f.table`           | array of records | `columns` holds up to 12 single-value fields.                                          |
-| `f.optional(field)` | value or `null`  | For single values that may be absent.                                                  |
+| Field               | Value            | Notes                                                                                                     |
+| ------------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `f.number`          | number           | `unit`, `min`, `max`, `step`, `decimals`, `grouping`                                                      |
+| `f.integer`         | number           | Whole numbers.                                                                                            |
+| `f.money`           | number           | Shown as dollars with two decimals. For other currencies use `f.number` with a `unit`.                    |
+| `f.percent`         | number           | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                      |
+| `f.text`            | string           | `maxLength` (default 2000, at most 10,000), `multiline`                                                   |
+| `f.boolean`         | boolean          |                                                                                                           |
+| `f.choice`          | string           | 2 to 60 `options`, such as `{ metric: 'Metric', imperial: 'Imperial' }`                                   |
+| `f.date`            | string           | `YYYY-MM-DD`                                                                                              |
+| `f.list`            | array            | `of` is a number, text, or date field. `min`/`max` bound the length.                                      |
+| `f.table`           | array of records | `columns` holds up to 12 single-value fields. Three or more columns in an input table get the full width. |
+| `f.optional(field)` | value or `null`  | For single values that may be absent.                                                                     |
 
-Every field takes `label` (up to 48 characters) and `help` (up to 200). Top-level inputs also take `default` and `advanced`.
+Every field takes `label` (up to 48 characters) and `help` (up to 200). Inputs and their table columns take `default`. Top-level inputs also take `advanced` and `when`.
 
 - **Every number input needs `min` and `max`**, including list items and table columns. Choose bounds that cover real use and keep the computation finite and fast. Number outputs take no bounds.
 - An input without `default` is required. Give defaults to settings most people leave alone. Don't default the main quantity, or an agent that forgets it gets a plausible wrong answer.
 - `advanced: true` folds an input under "More options" and needs a `default` or `f.optional`.
-- `decimals` affects display only. Return full precision unless rounding is part of the method. It takes 0 to 12.
+- `decimals` affects display only. Return full precision unless rounding is part of the method. It takes 0 to 12. Small percentages keep two significant digits.
+- `grouping: false` drops thousands separators for codes and timestamps. Four-digit values in a field labelled "Year" already go without.
 - Put units in `unit` (up to 16 characters). Use `f.percent` and `f.money` for `%` and `$`. Prefer SI, and offer a unit choice where many users expect imperial.
-- Lists and tables hold at most 200 items unless `max` says otherwise (limit 1000). Set a lower `max` when work grows with length.
+- Lists and tables, outputs included, hold at most 200 items unless `max` says otherwise (limit 1000). Set a lower `max` when work grows with length.
+
+## Fields that depend on others
+
+These are plain data, so the form, validation, and the schema agents read all agree. Use them before reaching for a custom view.
+
+```ts
+inputs: {
+  units: f.choice({ label: 'Units', options: { metric: 'Metric', us: 'US' }, default: 'metric' }),
+  speed: f.number({
+    label: 'Speed', unit: 'km/h', min: 10, max: 200, default: 90,
+    follows: { units: { us: { unit: 'mph', max: 120, default: 60 } } },
+  }),
+  tolls: f.boolean({ label: 'Include tolls', default: false }),
+  toll: f.money({ label: 'Toll', min: 0, max: 500, default: 5, when: { tolls: true } }),
+},
+outputs: {
+  time: f.number({ label: 'Time', unit: 'h' }),
+  cost: f.money({ label: 'Cost' }),
+},
+headline: { tolls: { true: 'cost' } },
+```
+
+- `when` shows an input only while every named input has the given value. A list accepts any of its values and `null` means left out. The input needs a `default` or `f.optional`, and `compute` receives that whenever the condition fails, whatever the caller sent.
+- `follows` changes `label`, `help`, `unit`, `min`, `max`, `step`, `decimals`, or `default` by the value of one choice or boolean input. It works on inputs, outputs, list items, and table columns. Cases you leave out keep the field as written. A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one.
+- `headline` takes a map from the value of one input or output to the output that leads. Or give the name of a text or choice output whose value names the leading output; that output is hidden on the site. Without a match, the first output present leads.
+- `solve: { inputs: ['a', 'b', 'c'], count: 2 }` marks optional inputs of which callers give exactly `count`. Typing into one more clears the one touched longest ago. `compute` must still refuse other counts.
+
+Schemas for agents can't vary, so they carry the widest bounds and describe the cases in words. Give at least one example for each branch of `when` and `follows`; the checks try bounds in each.
 
 ## Refusing input
 
@@ -105,8 +136,8 @@ Examples are both documentation and tests.
 - Cover different branches and edge cases in the rest.
 - Each example stands alone. An input it leaves out takes its default, whatever the first example set.
 - Give each a distinct `title` of up to 48 characters.
-- Name only the outputs you verified. Table rows may be partial, but the number of rows must match.
-- `tolerance` is an absolute difference. Without it, numbers must match within one part in a million.
+- Name only the outputs you verified. Table rows may be partial, but the number of rows must match. Input rows may leave out cells that are optional or have a default.
+- `tolerance` is an absolute difference. Without it, numbers must match within one part in a million, but never tighter than 1e-9. Set a `tolerance` for expected values below about 0.001.
 
 For properties that span many inputs, add `formula.test.ts`:
 
@@ -134,7 +165,7 @@ A run gets 200 ticks and 16 MiB. Inputs are capped at 60,000 characters of JSON 
 
 ## Custom views
 
-Most formulas need only the standard view and a `chart`. Add `view.tsx` when a picture explains the result better. It replaces the results area and leaves the form alone.
+Most formulas need only the standard view and a `chart`. Don't add a view just to hide empty outputs, change units, or move the headline. Add `view.tsx` when a picture explains the result better. It replaces the results area and leaves the form alone.
 
 ```tsx
 import { Headline, type ViewProps } from 'formulast/ui';
@@ -151,7 +182,7 @@ export default function View({ outputs, standard }: ViewProps) {
 
 Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, and `Results`. `standard` holds the default rendering and `set(name, value)` changes an input. The caution is shown for you. Style with inline styles or SVG; separate CSS files aren't supported. Everything an agent needs must still be in the outputs.
 
-Views run in an isolated frame without network, storage, or clipboard access. Look at a custom view in the browser at phone width before you finish.
+`spec` arrives with `follows` already applied. Views sit beside the form on wide screens, so let them fit a column of about 500 pixels. Views run in an isolated frame without network, storage, or clipboard access. Look at a custom view in the browser at phone width before you finish.
 
 ## Content rules
 

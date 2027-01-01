@@ -55,11 +55,18 @@ describe.each(['legacy', 'auto'] as const)('mcp (%s)', (mode) => {
   let client: Client;
   const call = async (name: string, args: object) => {
     const r: any = await client.callTool({ name, arguments: args as any });
-    let text: any = r.content[0].text;
-    try {
-      text = JSON.parse(text);
-    } catch {}
-    return { error: !!r.isError, text, out: r.structuredContent };
+    // Clients may join every block and parse the whole as one JSON value.
+    let text: any = r.content.map((c: any) => c.text).join('\n');
+    if (r.isError) {
+      try {
+        text = JSON.parse(text);
+      } catch {}
+      return { error: true, text, out: r.structuredContent };
+    }
+    expect(r.content).toHaveLength(1);
+    text = JSON.parse(text);
+    expect(text).toEqual(r.structuredContent);
+    return { error: false, text: text.data, out: r.structuredContent };
   };
   beforeAll(async () => {
     client = new Client({ name: 't', version: '1' }, { versionNegotiation: { mode } });
@@ -78,13 +85,18 @@ describe.each(['legacy', 'auto'] as const)('mcp (%s)', (mode) => {
     for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
   });
   it('lists and searches', async () => {
-    expect((await call('list_tools', {})).text).toEqual(['finance.growth', 'math.half']);
+    expect((await call('list_tools', {})).text).toEqual([
+      'finance.growth',
+      'math.half',
+      'physics.trip',
+    ]);
     expect((await call('list_tools', { group_by: 'provider' })).text).toEqual({
       finance: ['finance.growth'],
       math: ['math.half'],
+      physics: ['physics.trip'],
     });
     expect((await call('list_tools', { limit: 1 })).out.meta).toMatchObject({
-      total: 2,
+      total: 3,
       nextOffset: 1,
     });
     const r = await call('search_tools', { query: 'savings' });
@@ -104,6 +116,19 @@ describe.each(['legacy', 'auto'] as const)('mcp (%s)', (mode) => {
     expect(r.out.data).toEqual(r.text);
     expect(r.out.meta.url).toBe('https://f.example/formulas/growth?balance=100');
     expect(r.out.meta.caution).toBeTruthy();
+  });
+  it('describes dependent fields and the units of each run', async () => {
+    const info = (await call('tool_info', { tool_name: 'physics.trip' })).text;
+    expect(info.inputSchema.description).toBe('Give exactly 2 of: speed, distance, hours.');
+    expect(info.inputSchema.properties.rest.description).toContain('Used only when stops is true');
+    const r = await call('call_tool', {
+      tool_name: 'physics.trip',
+      arguments: { units: 'us', distance: 100, hours: 2 },
+    });
+    expect(r.out.meta).toMatchObject({
+      headline: 'outSpeed',
+      units: { outSpeed: 'mph', 'path.gone': 'mi' },
+    });
   });
   it('reports errors', async () => {
     const run = (args: object, tool_name = 'math.half') =>
@@ -129,8 +154,9 @@ it('serves older clients', async () => {
     arguments: { tool_name: 'math.half', arguments: { value: 8 } },
   });
   expect(r.structuredContent.data).toEqual({ result: 4 });
+  expect(JSON.parse(r.content[0].text)).toEqual(r.structuredContent);
   const l: any = await c.callTool({ name: 'list_tools', arguments: {} });
-  expect(l.structuredContent.data).toHaveLength(2);
+  expect(l.structuredContent.data).toHaveLength(3);
   const bad: any = await c.callTool({ name: 'tool_info', arguments: { tool_name: 'nope' } });
   expect(bad.isError).toBe(true);
   await c.close();
@@ -152,6 +178,7 @@ describe('http', () => {
   });
   it('keeps frames on their own origin', async () => {
     const { frame } = store.get('half')!.loaded;
+    expect(store.get('growth')!.loaded.frame).toBe(frame);
     expect((await fetch(`${site}/f/${frame}`)).status).toBe(404);
     expect((await fetch(`${frames}/api/catalog`)).status).toBe(404);
     const r = await fetch(`${frames}/f/${frame}`);

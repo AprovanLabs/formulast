@@ -1,4 +1,12 @@
-import { formatValue, initialInputs, isScalar, type Values, withDefaults } from 'formulast';
+import {
+  formatValue,
+  initialInputs,
+  isScalar,
+  pointerOf,
+  resolved,
+  type Values,
+  withDefaults,
+} from 'formulast';
 import { categoryOf, fromQuery, type Loaded, toQuery } from 'formulast/runtime';
 import { useEffect, useMemo, useState } from 'react';
 import { Rows } from './Catalog';
@@ -82,7 +90,7 @@ function changed(f: Loaded, now: Values): Values {
 
 function Body({ site, f }: { site: Site; f: Loaded }) {
   const [start, setStart] = useState(() => ({
-    inputs: fromQuery(f.inputs, location.search),
+    inputs: fromQuery(f.inputs, location.search, initialInputs(f)),
     revision: 0,
   }));
   const [now, setNow] = useState<Values>(() => ({ ...initialInputs(f), ...start.inputs }));
@@ -160,13 +168,17 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
           <section>
             <h2>Worked examples</h2>
             <ul className="worked">
-              {f.examples.map((e) => (
-                <li key={e.title}>
-                  <strong>{e.title}</strong>
-                  <span className="muted">{brief(f.inputs, e.inputs)}</span>
-                  <span>{brief(f.outputs, e.outputs)}</span>
-                </li>
-              ))}
+              {f.examples.map((e) => {
+                const given = withDefaults(f.inputs, e.inputs);
+                const s = resolved(f, given);
+                return (
+                  <li key={e.title}>
+                    <strong>{e.title}</strong>
+                    <span className="muted">{brief(s.inputs, e.inputs)}</span>
+                    <span>{brief(s.outputs, e.outputs, pointerOf(f))}</span>
+                  </li>
+                );
+              })}
             </ul>
           </section>
           {f.sources?.length ? (
@@ -243,9 +255,9 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
   );
 }
 
-function brief(specs: Loaded['inputs'], v: Partial<Values>) {
+function brief(specs: Loaded['inputs'], v: Partial<Values>, skip?: string) {
   return Object.entries(v)
-    .filter(([k]) => specs[k])
+    .filter(([k, x]) => specs[k] && k !== skip && x !== null)
     .slice(0, 4)
     .map(([k, x]) => {
       const s = specs[k];

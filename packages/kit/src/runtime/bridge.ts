@@ -1,12 +1,39 @@
 import type { Values } from '../core/fields';
+import type { Specs } from '../core/formula';
 import type { RunResult } from './run';
 
 /** The only service a formula's frame may call. */
 export const BRIDGE = 'formula';
 export const BRIDGE_LIMITS = { messageChars: 64_000, perSecond: 60, pending: 8, maxHeight: 6000 };
 
+/** The part of a definition a widget shows. */
+export type Shown = Omit<Specs, 'about' | 'refusals' | 'sources'>;
+
+export function shownOf(s: Specs): Shown {
+  const { title, summary, tags, equation, caution, chart, headline, solve } = s;
+  const { inputs, outputs, examples } = s;
+  return {
+    title,
+    summary,
+    tags,
+    equation,
+    caution,
+    chart,
+    headline,
+    solve,
+    inputs,
+    outputs,
+    examples,
+  };
+}
+
+/** The name of the frame every formula without a custom view shares. */
+export const SHARED_FRAME = '_shared';
+
 /** What the host passes into a frame. */
 export interface FrameInputs {
+  /** The definition to show. Frames with a custom view carry their own. */
+  spec?: Shown;
   /** Values to start from, over the first example. */
   inputs: Values;
   /** Raised by the host to replace what the person entered. */

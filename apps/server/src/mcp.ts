@@ -1,5 +1,6 @@
 import { ENGINE, type Executor } from '@aprovan/rules-sandbox/host';
 import { fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
+import { leadOf, resolved, type Spec, type Values, withDefaults } from 'formulast';
 import {
   type Entry,
   type Loaded,
@@ -45,8 +46,27 @@ const CODES: Record<RunFailure, Code> = {
 
 const nameOf = (e: Entry) => toolName(e.category, e.id);
 
+const unitOf = (s: Spec) => (s.format === 'percent' ? '%' : s.unit);
+
+/** The unit of each output of one run, with table columns as `table.column`. */
+function unitsOf(outputs: Record<string, Spec>) {
+  const out: Record<string, string> = {};
+  const put = (k: string, s: Spec) => {
+    const u = unitOf(s);
+    if (u) out[k] = u;
+  };
+  for (const [k, s] of Object.entries(outputs)) {
+    put(k, s.of ?? s);
+    for (const [c, col] of Object.entries(s.columns ?? {})) put(`${k}.${c}`, col);
+  }
+  return out;
+}
+
 export function descriptor(f: Loaded, origin: string) {
   const [namespace, operation] = f.tool.split('.');
+  const inputSchema = objectSchema(f.inputs, true);
+  const solve = f.solve && `Give exactly ${f.solve.count} of: ${f.solve.inputs.join(', ')}.`;
+  if (solve) inputSchema.description = solve;
   const description = [
     `${f.title}. ${f.summary}`,
     f.about,
@@ -63,7 +83,7 @@ export function descriptor(f: Loaded, origin: string) {
     summary: f.summary,
     description,
     effect: 'observation',
-    inputSchema: objectSchema(f.inputs, true),
+    inputSchema,
     outputSchema: objectSchema(f.outputs, false),
     examples: f.examples
       .slice(0, 3)
@@ -201,7 +221,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
       name: 'call_tool',
       title: 'Run a formula',
       description:
-        'Run one formula with the given arguments. The same arguments always give the same result. Percentages are in points: 6 means 6%.',
+        'Run one formula with the given arguments. Returns the outputs in `data` and their units in `meta`. The same arguments always give the same result. Percentages are in points: 6 means 6%.',
       input: obj(
         {
           tool_name: TOOL,
@@ -215,10 +235,15 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
         const r = await runFormula(exec, f.program, args);
         if (!r.ok) throw new ToolError(CODES[r.kind], r.error, r.field ? { field: r.field } : {});
         const q = runQuery(f, args);
+        const inputs = withDefaults(f.inputs, args as Values);
+        const units = unitsOf(resolved(f, inputs).outputs);
+        const headline = f.headline && leadOf(f, inputs, r.outputs);
         return {
           data: r.outputs,
           meta: {
             tool: f.tool,
+            ...(Object.keys(units).length ? { units } : {}),
+            ...(headline ? { headline } : {}),
             engine: ENGINE,
             url: `${origin}/formulas/${f.id}${q && q.length < 2000 ? `?${q}` : ''}`,
             ...(f.caution ? { caution: f.caution } : {}),
@@ -230,7 +255,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
 }
 
 const INSTRUCTIONS =
-  'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
+  'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Every result is { data, meta }. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
 
 /** Builds a factory for MCP servers. Schemas compile once. */
 export function mcpFactory(store: Store, exec: Executor, origin: string) {
@@ -266,12 +291,13 @@ export function mcpFactory(store: Store, exec: Executor, origin: string) {
         async (args: Record<string, unknown>) => {
           try {
             const { data, meta = {} } = await t.run(args);
-            const full = { ...meta, catalog: store.catalog.version };
-            // Text carries the bare result, as Registry clients expect.
-            const content = [{ type: 'text' as const, text: JSON.stringify(data) }];
-            if (meta.caution || meta.nextOffset !== undefined)
-              content.push({ type: 'text', text: JSON.stringify({ meta: full }) });
-            return { content, structuredContent: { data, meta: full } };
+            const result = { data, meta: { ...meta, catalog: store.catalog.version } };
+            // One block holding the whole result, because some clients keep only the text
+            // and parse it as a single JSON value.
+            return {
+              content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+              structuredContent: result,
+            };
           } catch (e) {
             const err =
               e instanceof ToolError ? e : new ToolError('internal', 'Something went wrong.');

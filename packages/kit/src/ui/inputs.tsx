@@ -1,15 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { problem } from '../core/evaluate';
 import { maxItems, maxText, type Spec, type Value } from '../core/fields';
-
-/** What a person typed, read as a number. Accepts 1,200 and $5 and 6%. */
-export function readNumber(text: string): number {
-  const t = text
-    .trim()
-    .replace(/[,$%\s_]/g, '')
-    .replace(/^−/, '-');
-  return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) ? Number(t) : NaN;
-}
+import { readNumber, readNumbers } from './edit';
 
 const show = (v: unknown) => (v === null || v === undefined || Number.isNaN(v) ? '' : String(v));
 
@@ -21,6 +13,7 @@ interface Props {
   label?: string;
   invalid?: boolean;
   describedBy?: string;
+  placeholder?: string;
 }
 
 /** Keeps typed text while it still means the current value. */
@@ -37,7 +30,16 @@ function useDraft<T>(value: T, write: (v: T) => string, read: (t: string) => T) 
   return [text, set] as const;
 }
 
-function NumberInput({ spec, value, onChange, id, label, invalid, describedBy }: Props) {
+function NumberInput({
+  spec,
+  value,
+  onChange,
+  id,
+  label,
+  invalid,
+  describedBy,
+  placeholder,
+}: Props) {
   const read = (t: string) => (t.trim() === '' && spec.optional ? null : readNumber(t));
   const [text, set] = useDraft<number | null>(value as number | null, show, read);
   const put = (t: string) => {
@@ -55,7 +57,7 @@ function NumberInput({ spec, value, onChange, id, label, invalid, describedBy }:
         inputMode={spec.min !== undefined && spec.min < 0 ? 'text' : 'decimal'}
         autoComplete="off"
         value={text}
-        placeholder={spec.optional ? 'Optional' : undefined}
+        placeholder={placeholder ?? (spec.optional ? 'Optional' : undefined)}
         onChange={(e) => put(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -129,7 +131,7 @@ function ScalarInput(p: Props) {
         className: 'fx-input',
         maxLength: maxText(spec),
         value: show(value),
-        placeholder: spec.optional ? 'Optional' : undefined,
+        placeholder: p.placeholder ?? (spec.optional ? 'Optional' : undefined),
         spellCheck: false,
         autoComplete: 'off',
         onChange: (e: { target: { value: string } }) =>
@@ -142,12 +144,13 @@ function ScalarInput(p: Props) {
 
 function ListInput({ spec, value, onChange, id, invalid, describedBy }: Props) {
   const numbers = spec.of!.kind === 'number';
-  const read = (t: string) =>
-    t
-      .split(numbers ? /[\s,;]+/ : /\n/)
-      .map((x) => x.trim())
-      .filter(Boolean)
-      .map((x) => (numbers ? readNumber(x) : x));
+  const read = (t: string): (number | string)[] =>
+    numbers
+      ? readNumbers(t)
+      : t
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(Boolean);
   const [text, set] = useDraft<(number | string)[]>(
     (value as any[]) ?? [],
     (v) => v.join(numbers ? ', ' : '\n'),
@@ -171,30 +174,67 @@ function ListInput({ spec, value, onChange, id, invalid, describedBy }: Props) {
 }
 
 const blank = (s: Spec): Value =>
-  s.optional
-    ? null
-    : s.kind === 'number'
-      ? Math.min(s.max ?? 0, Math.max(s.min ?? 0, 0))
-      : s.kind === 'boolean'
-        ? false
-        : s.kind === 'choice'
-          ? Object.keys(s.options!)[0]
-          : s.kind === 'date'
-            ? '2027-01-01'
-            : '';
+  s.default !== undefined
+    ? s.default
+    : s.optional
+      ? null
+      : s.kind === 'number'
+        ? Math.min(s.max ?? 0, Math.max(s.min ?? 0, 0))
+        : s.kind === 'boolean'
+          ? false
+          : s.kind === 'choice'
+            ? Object.keys(s.options!)[0]
+            : s.kind === 'date'
+              ? '2027-01-01'
+              : '';
+
+/** The unit of a column, shown once in its heading. */
+const unitOf = (c: Spec) => (c.format === 'percent' ? '%' : c.format === 'money' ? '$' : c.unit);
+const heading = (c: Spec) => {
+  const u = unitOf(c);
+  return u && !c.label.includes(`(${u})`) ? `${c.label} (${u})` : c.label;
+};
+const bare = (c: Spec): Spec =>
+  c.kind === 'number' ? { ...c, unit: undefined, format: undefined } : c;
+
+/** Room a cell needs, in characters, so its longest value shows in full. */
+function room(c: Spec, rows: Record<string, Value>[], k: string) {
+  if (c.kind === 'boolean') return 3;
+  if (c.kind === 'date') return 13;
+  const texts = c.kind === 'choice' ? Object.values(c.options!) : rows.map((r) => show(r[k]));
+  const longest = Math.max(c.optional ? 8 : 0, ...texts.map((t) => t.length));
+  if (c.kind === 'choice') return Math.min(18, longest + 3);
+  return c.kind === 'number'
+    ? Math.min(14, Math.max(5, longest + 1))
+    : Math.min(16, Math.max(8, longest));
+}
 
 function TableInput({ spec, value, onChange }: Props) {
   const rows = (value as Record<string, Value>[]) ?? [];
   const cols = Object.entries(spec.columns!);
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(Infinity);
+  // Measured once per opening, so typing never reflows the table.
+  const [needs] = useState(() => Object.fromEntries(cols.map(([k, c]) => [k, room(c, rows, k)])));
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const fit = () => el.clientWidth && setWidth(el.clientWidth);
+    fit();
+    const o = new ResizeObserver(fit);
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const need = cols.reduce((t, [k]) => t + needs[k] * 9.5 + 26, 28);
+  const stack = cols.length > 2 && width < need;
   return (
-    <div className="fx-grid">
+    <div className="fx-grid" ref={box} data-stack={stack || undefined}>
       <div className="fx-scroll">
         <table>
           <thead>
             <tr>
               {cols.map(([k, c]) => (
                 <th key={k} scope="col">
-                  {c.label}
+                  {heading(c)}
                 </th>
               ))}
               <th aria-label="Remove" />
@@ -205,15 +245,20 @@ function TableInput({ spec, value, onChange }: Props) {
               <tr key={i}>
                 {cols.map(([k, c]) => (
                   <td key={k} data-kind={c.kind}>
-                    <ScalarInput
-                      spec={c}
-                      value={r[k]}
-                      label={`${c.label}, row ${i + 1}`}
-                      invalid={!!problem(c, r[k])}
-                      onChange={(v) =>
-                        onChange(rows.map((x, j) => (j === i ? { ...x, [k]: v } : x)) as Value)
-                      }
-                    />
+                    <span className="fx-cell" aria-hidden="true">
+                      {heading(c)}
+                    </span>
+                    <div style={{ '--room': `${needs[k]}ch` } as any}>
+                      <ScalarInput
+                        spec={bare(c)}
+                        value={r[k]}
+                        label={`${c.label}, row ${i + 1}`}
+                        invalid={!!problem(c, r[k])}
+                        onChange={(v) =>
+                          onChange(rows.map((x, j) => (j === i ? { ...x, [k]: v } : x)) as Value)
+                        }
+                      />
+                    </div>
                   </td>
                 ))}
                 <td>
@@ -251,7 +296,13 @@ function TableInput({ spec, value, onChange }: Props) {
   );
 }
 
-export function FieldInput({ spec, value, onChange, error }: Props & { error?: string }) {
+export function FieldInput({
+  spec,
+  value,
+  onChange,
+  error,
+  placeholder,
+}: Props & { error?: string }) {
   const id = useId();
   const note = `${id}-n`;
   const hint =
@@ -266,6 +317,7 @@ export function FieldInput({ spec, value, onChange, error }: Props & { error?: s
     value,
     onChange,
     id,
+    placeholder,
     invalid: !!error,
     describedBy: hint || error ? note : undefined,
   };

@@ -3,14 +3,44 @@ import type { Spec, Value } from './fields';
 
 const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
+const exponent = (x: number, places: number) =>
+  x.toExponential(places).replace(/(\.\d*?)\.?0+e/, '$1e');
+
+/** Whether a number reads as a calendar year, such as 2027 in a field labelled "Year". */
+const isYear = (x: number, s?: Partial<Spec>) =>
+  !!s?.label &&
+  !s.unit &&
+  (!s.format || s.format === 'plain') &&
+  Number.isInteger(x) &&
+  x >= 1000 &&
+  x <= 9999 &&
+  /^((calendar|fiscal|tax|birth|start|end|starting|ending|leap|iso|iso week|week) )?year( of birth)?$/i.test(
+    s.label,
+  );
+
 /** Formats a number the same way everywhere, without `Intl`. */
 export function formatNumber(x: number, s?: Partial<Spec>): string {
   const a = Math.abs(x);
   if (a !== 0 && (a >= 1e15 || (a < 1e-6 && s?.decimals === undefined)))
-    return x.toExponential(s?.decimals ?? 4).replace(/\.?0+e/, 'e');
+    return exponent(x, s?.decimals ?? 4);
   let places = s?.decimals;
   let fixed = places !== undefined;
-  if (places === undefined) {
+  // Small percentages keep two significant digits so they don't collapse to zero.
+  const shown = places ?? 2;
+  if (s?.format === 'percent' && shown > 0 && a >= 1e-12 && a < 10 / 10 ** shown) {
+    if (a < 1e-6) return exponent(x, 1);
+    places = 1 - Math.floor(Math.log10(a));
+    fixed = false;
+  } else if (
+    s?.format === 'percent' &&
+    places === undefined &&
+    x < 100 &&
+    100 - x < 0.05 &&
+    100 - x >= 1e-9
+  ) {
+    // Likewise just below 100, as for availability, so it doesn't read as a full 100.
+    places = 1 - Math.floor(Math.log10(100 - x));
+  } else if (places === undefined) {
     if (s?.format === 'money') {
       places = 2;
       fixed = true;
@@ -24,7 +54,8 @@ export function formatNumber(x: number, s?: Partial<Spec>): string {
   if (!fixed && text.includes('.')) text = text.replace(/\.?0+$/, '');
   const [whole, frac] = text.split('.');
   const neg = x < 0 && /[1-9]/.test(text);
-  return `${neg ? '-' : ''}${group(whole)}${frac ? `.${frac}` : ''}`;
+  const bare = s?.grouping === false || (s?.grouping === undefined && isYear(x, s));
+  return `${neg ? '-' : ''}${bare ? whole : group(whole)}${frac ? `.${frac}` : ''}`;
 }
 
 /** A single value as people read it, with its unit. */

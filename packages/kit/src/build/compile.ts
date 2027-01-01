@@ -6,6 +6,7 @@ import type { Executor } from '@aprovan/rules-sandbox/host';
 import type { BuildOptions, Plugin } from 'esbuild';
 import * as esbuild from 'esbuild';
 import type { Specs } from '../core/formula';
+import { SHARED_FRAME, shownOf } from '../runtime/bridge';
 import { toolName } from '../runtime/catalog';
 import { categoryOf } from '../runtime/categories';
 import { FRAME_IMPORTS, type FrameKit, formulaFrame } from '../runtime/frame';
@@ -74,6 +75,8 @@ export function discover(root: string): { found: Found[]; problems: string[] } {
 export interface Kit {
   src: string;
   frame: FrameKit;
+  /** Hash of the shared frame. */
+  shared: string;
   compile: (source: string) => Promise<string>;
 }
 
@@ -124,11 +127,15 @@ export async function buildKit(src: string): Promise<Kit> {
     queue: 1000,
     cacheSize: 1,
   });
-  return {
-    src,
-    frame: { runtime: [reactRuntime(), runtime.outputFiles[0].text], css: face + css.code },
-    compile: async (source) => (await compiler.compile(source)).code,
+  const compile = async (source: string) => (await compiler.compile(source)).code;
+  const frame: FrameKit = {
+    runtime: [reactRuntime(), runtime.outputFiles[0].text],
+    css: face + css.code,
+    shared: await compile(
+      "import { formulaWidget } from 'formulast/ui'; export default formulaWidget();",
+    ),
   };
+  return { src, frame, shared: formulaFrame(SHARED_FRAME, frame.shared, frame).hash, compile };
 }
 
 function files(dir: string): string[] {
@@ -185,8 +192,8 @@ export interface Compiled {
   program: string;
   /** The same formula as a standalone widget module. */
   widget: string;
-  /** CommonJS body for its frame. */
-  code: string;
+  /** CommonJS body for its frame, when it has a custom view. */
+  code?: string;
   frame: string;
   custom: boolean;
 }
@@ -256,29 +263,20 @@ export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promis
 
   const viewFile = join(f.dir, 'view.tsx');
   const custom = existsSync(viewFile);
-  const { refusals: _r, about: _a, sources: _s, ...shown } = spec;
-  const view = custom
-    ? (
-        await bundle({
-          stdin: {
-            contents: `import View from ${JSON.stringify(viewFile)}; import { formulaWidget } from 'formulast/ui'; export default formulaWidget(${JSON.stringify(shown)}, View);`,
-            resolveDir: f.dir,
-          },
-          format: 'esm',
-          external: FRAME_IMPORTS,
-          loader: { '.txt': 'text' },
-          plugins: [fence(f, kit, true)],
-        })
-      ).outputFiles[0].text
-    : `import { formulaWidget } from 'formulast/ui'; export default formulaWidget(${JSON.stringify(shown)});`;
+  const made = { found: f, spec, program, widget, custom };
+  if (!custom) return { ...made, frame: kit.shared };
+  const view = (
+    await bundle({
+      stdin: {
+        contents: `import View from ${JSON.stringify(viewFile)}; import { formulaWidget } from 'formulast/ui'; export default formulaWidget(${JSON.stringify(shownOf(spec))}, View);`,
+        resolveDir: f.dir,
+      },
+      format: 'esm',
+      external: FRAME_IMPORTS,
+      loader: { '.txt': 'text' },
+      plugins: [fence(f, kit, true)],
+    })
+  ).outputFiles[0].text;
   const frameCode = await kit.compile(view);
-  return {
-    found: f,
-    spec,
-    program,
-    widget,
-    code: frameCode,
-    frame: formulaFrame(f.id, frameCode, kit.frame).hash,
-    custom,
-  };
+  return { ...made, code: frameCode, frame: formulaFrame(f.id, frameCode, kit.frame).hash };
 }

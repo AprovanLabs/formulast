@@ -7,6 +7,7 @@ import {
   type FrameInputs,
   type Loaded,
   type RunResult,
+  shownOf,
 } from 'formulast/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { run } from './engine';
@@ -30,6 +31,7 @@ export function FormulaFrame(props: {
   const copy = !embed && !!navigator.clipboard;
 
   const inputsNow = (): FrameInputs => ({
+    spec: shownOf(formula),
     inputs: now.current.inputs,
     revision: now.current.revision ?? 0,
     titled: !!embed,

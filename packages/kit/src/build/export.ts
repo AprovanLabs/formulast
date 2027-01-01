@@ -1,4 +1,7 @@
-import { isRequired, type Spec } from '../core/fields';
+import { filled, withDefaults } from '../core/evaluate';
+
+import { isRequired, resolve, type Spec, type Values, widest } from '../core/fields';
+
 import type { Specs } from '../core/formula';
 import { describe } from '../runtime/schema';
 
@@ -6,8 +9,12 @@ const clip = (s: string) => (s.length > 400 ? `${s.slice(0, 399)}…` : s);
 const typeOf = (s: Spec) =>
   s.kind === 'number' ? 'number' : s.kind === 'boolean' ? 'boolean' : 'string';
 
-function port(s: Spec, input: boolean) {
-  const p: Record<string, any> = { title: clip(s.label), description: clip(describe(s)) };
+function port(given: Spec, input: boolean) {
+  const s = widest(given);
+  const p: Record<string, any> = {
+    title: clip(s.label),
+    description: clip(describe(given, input)),
+  };
   if (s.kind === 'table') {
     p.type = 'table';
     p.columns = Object.fromEntries(Object.entries(s.columns!).map(([k, c]) => [k, typeOf(c)]));
@@ -30,11 +37,21 @@ function port(s: Spec, input: boolean) {
     if (input && s.max !== undefined) p.maximum = s.max;
   }
   if (input) {
-    if (isRequired(s)) p.required = true;
-    if (s.default !== undefined) p.default = s.default;
+    if (isRequired(given)) p.required = true;
+    if (s.default !== undefined) p.default = filled(s, s.default);
     if (s.kind !== 'table' && s.kind !== 'list' && !s.optional) p.editable = true;
   }
   return p;
+}
+
+/** Example inputs with every table cell present, as the widget standard asks. */
+export function exampleInputs(s: Specs, given: Partial<Values>) {
+  const all = withDefaults(s.inputs, given);
+  const out: Partial<Values> = {};
+  for (const [k, v] of Object.entries(given))
+    out[k] =
+      Object.hasOwn(s.inputs, k) && v !== undefined ? filled(resolve(s.inputs[k], all), v) : v;
+  return out;
 }
 
 /** The `widget` definition of the Aprovan Docs widget standard. */
@@ -62,7 +79,7 @@ export function widgetDef(s: Specs) {
           },
         }
       : {}),
-    examples: s.examples.map((e) => e.inputs),
+    examples: s.examples.map((e) => exampleInputs(s, e.inputs)),
   };
 }
 

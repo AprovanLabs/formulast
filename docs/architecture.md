@@ -12,7 +12,7 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 2. **Bundle** the formula with the parts of `formulast` it uses into one program. Imports outside the folder and its category's `_shared/` are refused, and code that can't run deterministically is rejected.
 3. **Describe** it by reading its definition inside the sandbox.
 4. **Export** a standalone widget module (`export const widget`, `export function compute`).
-5. **Compile** its frame code. Formulas without `view.tsx` share one generic widget.
+5. **Compile** frame code for formulas with `view.tsx`. All others share one frame.
 6. **Check** the definition, examples, determinism, exported widget, and edge inputs.
 7. **Write** `dist/catalog/`: `index.json`, `kit.json` (the runtime and styles every frame shares), and one file per formula.
 
@@ -26,6 +26,8 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 ## Frames
 
 Each widget is shown in an isolated frame built by `@aprovan/patchwork`. `formulaFrame` assembles frames and `FormulaFrame` mounts them. Frames come from a separate origin, have no network or storage, and may call two operations: `formula.run` and `formula.copy`. `bridgeFor` answers them.
+
+Formulas without a custom view share a single frame, and `FormulaFrame` passes the definition in with the inputs. Browsers fetch that frame once and reuse it across formulas.
 
 ## Server
 

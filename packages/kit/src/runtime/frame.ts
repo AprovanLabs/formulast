@@ -5,6 +5,8 @@ import { BRIDGE } from './bridge';
 export interface FrameKit {
   runtime: string[];
   css: string;
+  /** Code of the frame shared by formulas without a custom view. */
+  shared: string;
 }
 
 /** Modules a frame's code may require. */

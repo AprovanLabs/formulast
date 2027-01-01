@@ -14,7 +14,7 @@ export const BUDGET = {
   timeoutMs: 4000,
   bytecodeBytes: 4 * 1024 * 1024,
   searchLimit: 50,
-  listLimit: 500,
+  listLimit: 1000,
 };
 
 export interface Config {
