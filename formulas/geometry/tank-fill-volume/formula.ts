@@ -134,7 +134,7 @@ export default defineFormula({
     },
     {
       title: 'Spherical tank',
-      inputs: { shape: 'sphere', diameter: 3, depth: 1 },
+      inputs: { shape: 'sphere', diameter: 3, depth: 1, length: null },
       outputs: { cubic: 3.665191429 },
     },
   ],

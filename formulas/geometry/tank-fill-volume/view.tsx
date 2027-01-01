@@ -7,7 +7,7 @@ export default function View({ spec, outputs: o, inputs }: ViewProps) {
   const level = inputs.depth / full;
   const ratio = upright ? Math.min(2, Math.max(0.4, inputs.diameter / inputs.length)) : 1;
   const h = 190;
-  const w = Math.min(300, h * ratio);
+  const w = Math.min(240, h * ratio);
   const x = (W - w) / 2;
   const top = (H - h) / 2;
   const y = top + h * (1 - level);

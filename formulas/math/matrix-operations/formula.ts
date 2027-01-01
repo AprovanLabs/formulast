@@ -140,7 +140,7 @@ export default defineFormula({
     },
     {
       title: 'Inverting a 4×4 matrix',
-      inputs: { operation: 'inverse', a: '4 3 2 1\n3 4 1 2\n1 0 5 2\n2 1 0 3' },
+      inputs: { operation: 'inverse', a: '4 3 2 1\n3 4 1 2\n1 0 5 2\n2 1 0 3', b: null },
       outputs: {
         entries: [
           0.5, -0.4230769231, -0.1153846154, 0.1923076923, -0.25, 0.5, 7.930164462e-18, -0.25, 0,
@@ -152,17 +152,17 @@ export default defineFormula({
     },
     {
       title: 'Fibonacci by matrix power',
-      inputs: { operation: 'power', a: '1 1\n1 0', k: 10 },
+      inputs: { operation: 'power', a: '1 1\n1 0', k: 10, b: null },
       outputs: { entries: [89, 55, 55, 34], determinant: -1 },
     },
     {
       title: 'Transposing a rectangle',
-      inputs: { operation: 'transpose', a: '1, 2, 3; 4, 5, 6' },
+      inputs: { operation: 'transpose', a: '1, 2, 3; 4, 5, 6', b: null },
       outputs: { entries: [1, 4, 2, 5, 3, 6], size: '3×2', determinant: null },
     },
     {
       title: 'Rank-deficient matrix',
-      inputs: { operation: 'rref', a: '1 2 3\n2 4 6\n1 0 1' },
+      inputs: { operation: 'rref', a: '1 2 3\n2 4 6\n1 0 1', b: null },
       outputs: { rank: 2, determinant: 0, entries: [1, 0, 1, 0, 1, 1, 0, 0, 0] },
     },
     {

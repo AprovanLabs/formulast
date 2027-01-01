@@ -74,7 +74,7 @@ export default defineFormula({
     },
     {
       title: 'Finding x from y',
-      inputs: { x1: 0, y1: 32, x2: 100, y2: 212, y: 77 },
+      inputs: { x1: 0, y1: 32, x2: 100, y2: 212, y: 77, x: null },
       outputs: { result: 25, solved: 'x', slope: 1.8, intercept: 32 },
     },
     {

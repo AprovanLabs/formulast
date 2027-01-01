@@ -136,12 +136,12 @@ export default defineFormula({
     },
     {
       title: 'Sphere',
-      inputs: { shape: 'sphere', first: 3 },
+      inputs: { shape: 'sphere', first: 3, second: null, third: null },
       outputs: { volume: 113.0973355, surface: 113.0973355 },
     },
     {
       title: 'Cone',
-      inputs: { shape: 'cone', first: 3, second: 4 },
+      inputs: { shape: 'cone', first: 3, second: 4, third: null },
       outputs: { volume: 37.69911184, surface: 75.39822369 },
     },
     {
@@ -156,12 +156,12 @@ export default defineFormula({
     },
     {
       title: 'Spherical cap',
-      inputs: { shape: 'cap', first: 5, second: 2 },
+      inputs: { shape: 'cap', first: 5, second: 2, third: null },
       outputs: { volume: 54.45427266, surface: 113.0973355 },
     },
     {
       title: 'Torus',
-      inputs: { shape: 'torus', first: 5, second: 1 },
+      inputs: { shape: 'torus', first: 5, second: 1, third: null },
       outputs: { volume: 98.69604401, surface: 197.392088 },
     },
     {

@@ -24,7 +24,7 @@ export default function View({ spec, outputs: o }: ViewProps) {
         <line x1={cx} y1={y} x2={cx} y2={cy - R} stroke={INK} strokeDasharray="2 2" />
         <path d={arc} fill="none" stroke={ACCENT} strokeWidth={3} />
         <circle cx={cx} cy={cy} r={2.5} fill={INK} />
-        <text x={cx + dx + 10} y={y + 4}>
+        <text x={cx + R + 10} y={y + 4}>
           chord
         </text>
         <text x={cx + 8} y={cy - R - 6} style={{ fill: ACCENT }}>

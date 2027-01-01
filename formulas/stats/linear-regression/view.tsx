@@ -3,7 +3,7 @@ import { Table, type ViewProps } from 'formulast/ui';
 import { Layout, Scatter } from '../_shared/view';
 
 export default function View({ spec, outputs: o }: ViewProps) {
-  const eq = `y = ${formatNumber(o.intercept)} ${o.slope < 0 ? '−' : '+'} ${formatNumber(Math.abs(o.slope))}x`;
+  const eq = `y = ${formatNumber(o.slope)}x ${o.intercept < 0 ? '−' : '+'} ${formatNumber(Math.abs(o.intercept))}`;
   return (
     <Layout
       spec={spec}

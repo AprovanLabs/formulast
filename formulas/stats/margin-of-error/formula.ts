@@ -84,12 +84,12 @@ export default defineFormula({
     },
     {
       title: 'Small company survey',
-      inputs: { n: 200, population: 800, level: 90 },
+      inputs: { n: 200, population: 800, level: 90, proportion: 50 },
       outputs: { margin: 5.03946576 },
     },
     {
       title: 'Everyone surveyed',
-      inputs: { n: 300, population: 300 },
+      inputs: { n: 300, population: 300, proportion: 50 },
       outputs: { margin: 0 },
     },
   ],

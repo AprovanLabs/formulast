@@ -118,7 +118,7 @@ export default defineFormula({
     },
     {
       title: 'Negative remainder',
-      inputs: { a: '-7', operation: 'mod', modulus: '26' },
+      inputs: { a: '-7', operation: 'mod', modulus: '26', b: null },
       outputs: { result: '19' },
     },
     {

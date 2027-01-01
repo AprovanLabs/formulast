@@ -4,8 +4,8 @@ import { Layout } from '../_shared/view';
 
 export default function View({ spec, outputs: o }: ViewProps) {
   return (
-    <Layout spec={spec} outputs={o}>
-      <Section title="Out of 10,000 cases, positive results">
+    <Layout spec={spec} outputs={o} hide={['truePositives', 'falsePositives']}>
+      <Section title="Positive results per 10,000 cases">
         <Shares
           format={(v) => formatNumber(v, { decimals: 1 })}
           parts={[

@@ -179,22 +179,22 @@ export default defineFormula({
     },
     {
       title: 'Two sides and the included angle',
-      inputs: { b: 5, c: 8, angleA: 60 },
+      inputs: { b: 5, c: 8, angleA: 60, a: null },
       outputs: { sideA: 7, degB: 38.2132107, area: 17.32050808 },
     },
     {
       title: 'Two angles and the side between',
-      inputs: { c: 10, angleA: 50, angleB: 60 },
+      inputs: { c: 10, angleA: 50, angleB: 60, a: null, b: null },
       outputs: { degC: 70, sideA: 8.152074691, sideB: 9.216049851 },
     },
     {
       title: 'Two angles and another side',
-      inputs: { a: 6, angleA: 30, angleB: 45 },
+      inputs: { a: 6, angleA: 30, angleB: 45, b: null, c: null },
       outputs: { sideB: 8.485281374, degC: 105 },
     },
     {
       title: 'Ambiguous case',
-      inputs: { a: 6, b: 8, angleA: 40 },
+      inputs: { a: 6, b: 8, angleA: 40, c: null },
       outputs: { degB: 58.98696953, sideC: 9.21975356 },
     },
     {

@@ -138,6 +138,7 @@ export default defineFormula({
           { x: 7, y: 4.82 },
           { x: 5, y: 5.68 },
         ],
+        predictAt: null,
       },
       outputs: {
         slope: 0.5000909091,
@@ -154,6 +155,7 @@ export default defineFormula({
           { x: 1, y: 3 },
           { x: 2, y: 5 },
         ],
+        predictAt: null,
       },
       outputs: { slope: 2, intercept: 1, rSquared: 1, pValue: 0 },
     },

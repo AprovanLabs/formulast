@@ -69,7 +69,7 @@ export default defineFormula({
     },
     {
       title: 'Sum from 1 to 100',
-      inputs: { first: 1, last: 100, n: 100 },
+      inputs: { first: 1, last: 100, n: 100, difference: null },
       outputs: { total: 5050, step: 1 },
     },
     {

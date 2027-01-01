@@ -60,10 +60,14 @@ export default defineFormula({
     },
     {
       title: 'Ladder against a wall',
-      inputs: { a: 1.5, c: 6 },
+      inputs: { a: 1.5, c: 6, b: null },
       outputs: { missing: 5.809475019, angleB: 75.52248781 },
     },
-    { title: 'Finding leg a', inputs: { b: 12, c: 13 }, outputs: { missing: 5, perimeter: 30 } },
+    {
+      title: 'Finding leg a',
+      inputs: { b: 12, c: 13, a: null },
+      outputs: { missing: 5, perimeter: 30 },
+    },
   ],
   refusals: [{ inputs: { a: 5, c: 4 }, message: 'shorter than the hypotenuse' }],
 });

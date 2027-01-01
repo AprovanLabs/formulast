@@ -76,7 +76,7 @@ export default defineFormula({
     },
     {
       title: 'Quarter circle',
-      inputs: { radius: 10, angle: 90 },
+      inputs: { radius: 10, angle: 90, chord: null, sagitta: null },
       outputs: {
         arc: 15.70796327,
         c: 14.14213562,
@@ -87,12 +87,12 @@ export default defineFormula({
     },
     {
       title: 'More than a half circle',
-      inputs: { radius: 4, sagitta: 6 },
+      inputs: { radius: 4, sagitta: 6, chord: null },
       outputs: { theta: 240, c: 6.92820323, segmentArea: 40.43852487 },
     },
     {
       title: 'From angle and chord',
-      inputs: { angle: 60, chord: 7 },
+      inputs: { angle: 60, chord: 7, sagitta: null },
       outputs: { r: 7, arc: 7.330382858 },
     },
   ],

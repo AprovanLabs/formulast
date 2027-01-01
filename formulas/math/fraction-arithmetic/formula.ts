@@ -158,7 +158,7 @@ export default defineFormula({
     },
     {
       title: 'Simplifying',
-      inputs: { first: '84/126' },
+      inputs: { first: '84/126', second: null },
       outputs: { result: '2/3', decimal: '0.(6)' },
     },
   ],

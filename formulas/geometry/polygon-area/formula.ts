@@ -148,6 +148,8 @@ export default defineFormula({
           { x: 3, y: 5 },
           { x: 0, y: 5 },
         ],
+        sides: null,
+        side: null,
       },
       outputs: { area: 24, perimeter: 22, centroidX: 2.625, centroidY: 2.125 },
     },
@@ -162,6 +164,8 @@ export default defineFormula({
           { x: 1007, y: 2003 },
           { x: 1005, y: 2000 },
         ],
+        sides: null,
+        side: null,
       },
       outputs: {
         area: 27.5,

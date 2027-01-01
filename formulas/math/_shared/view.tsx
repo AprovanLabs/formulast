@@ -1,6 +1,7 @@
 import { formatNumber, formatValue } from 'formulast';
 import { Figures, Headline, Section, Table, type ViewProps } from 'formulast/ui';
 import type { ReactNode } from 'react';
+import { show } from './num';
 
 /** Headline, a picture, then the remaining results that are present. */
 export function Layout({
@@ -116,6 +117,11 @@ export function Curve({
 /** A matrix written one row per line, drawn between brackets. */
 export function Grid({ text, name, small }: { text: string; name: string; small?: boolean }) {
   const rows = text.split('\n').map((r) => r.trim().split(/\s+/));
+  const cols = rows[0].length;
+  const chars = rows[0].reduce((n, _, j) => n + Math.max(...rows.map((r) => r[j].length)), 0);
+  const tight = small || chars + 2 * cols > 32;
+  // Shorten long entries in wide matrices so they fit a phone; the title keeps every digit.
+  const cell = (v: string) => (chars > 36 && v.length > 8 ? show(Number(v), 5) : v);
   return (
     <div className="fx-scroll">
       <table
@@ -126,7 +132,7 @@ export function Grid({ text, name, small }: { text: string; name: string; small?
           borderLeft: '2px solid #18181b',
           borderRight: '2px solid #18181b',
           fontVariantNumeric: 'tabular-nums',
-          fontSize: small ? 14 : 17,
+          fontSize: tight ? 13 : 17,
         }}
       >
         <tbody>
@@ -135,13 +141,14 @@ export function Grid({ text, name, small }: { text: string; name: string; small?
               {r.map((v, j) => (
                 <td
                   key={j}
+                  title={cell(v)}
                   style={{
-                    padding: small ? '3px 8px' : '6px 10px',
+                    padding: tight ? '3px 6px' : '6px 10px',
                     textAlign: 'right',
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {v}
+                  {cell(v)}
                 </td>
               ))}
             </tr>

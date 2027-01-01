@@ -112,12 +112,12 @@ export default defineFormula({
     },
     {
       title: 'Polar to Cartesian',
-      inputs: { from: 'cylindrical', first: 10, second: 150 },
+      inputs: { from: 'cylindrical', first: 10, second: 150, third: 0 },
       outputs: { x: -8.660254038, y: 5, z: 0 },
     },
     {
       title: 'Third quadrant in radians',
-      inputs: { first: -3, second: -3, unit: 'rad' },
+      inputs: { first: -3, second: -3, unit: 'rad', third: 0 },
       outputs: { azimuth: 3.926990817, rho: 4.242640687 },
     },
     {

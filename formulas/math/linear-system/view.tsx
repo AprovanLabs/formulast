@@ -11,7 +11,7 @@ export default function View({ spec, outputs: o }: ViewProps) {
           ? 'The equations contradict each other.'
           : spec.outputs.status.options![o.status]
       }
-      hide={['status', 'reduced']}
+      hide={['status', 'values', 'reduced']}
       after={
         <Section title={spec.outputs.reduced.label}>
           <Grid text={o.reduced} name="reduced" small />

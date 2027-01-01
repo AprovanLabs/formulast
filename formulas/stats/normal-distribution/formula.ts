@@ -90,7 +90,7 @@ export default defineFormula({
     },
     {
       title: 'Standard normal below 1.96',
-      inputs: { mean: 0, sd: 1, x: 1.96, percentile: 99 },
+      inputs: { mean: 0, sd: 1, x: 1.96, percentile: 99, upper: null },
       outputs: { probability: 0.9750021049, above: 0.02499789515, inverse: 2.326347874 },
     },
     {

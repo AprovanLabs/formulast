@@ -126,27 +126,27 @@ export default defineFormula({
     },
     {
       title: 'Known population spread, 99%',
-      inputs: { method: 'z', n: 100, mean: 500, sd: 20, level: 99 },
+      inputs: { method: 'z', n: 100, mean: 500, sd: 20, level: 99, successes: null },
       outputs: { margin: 5.151658607 },
     },
     {
       title: 'Survey share, Wilson',
-      inputs: { method: 'wilson', n: 200, successes: 26 },
+      inputs: { method: 'wilson', n: 200, successes: 26, mean: null, sd: null },
       outputs: { lower: 9.02820228, upper: 18.36635187, estimate: 13 },
     },
     {
       title: 'No failures, exact',
-      inputs: { method: 'exact', n: 50, successes: 0 },
+      inputs: { method: 'exact', n: 50, successes: 0, mean: null, sd: null },
       outputs: { lower: 0, upper: 7.112173646 },
     },
     {
       title: 'Exact interval, 90%',
-      inputs: { method: 'exact', n: 40, successes: 12, level: 90 },
+      inputs: { method: 'exact', n: 40, successes: 12, level: 90, mean: null, sd: null },
       outputs: { lower: 18.31212706, upper: 44.02797378 },
     },
     {
       title: 'Wald interval',
-      inputs: { method: 'wald', n: 400, successes: 180 },
+      inputs: { method: 'wald', n: 400, successes: 180, mean: null, sd: null },
       outputs: { lower: 40.12465115, upper: 49.87534885 },
     },
   ],
