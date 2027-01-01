@@ -10,7 +10,7 @@ import {
   type Values,
   withDefaults,
 } from 'formulast';
-import { categoryOf, changedQuery, type Loaded, linkInputs, subjectOf } from 'formulast/runtime';
+import { categoryOf, changedQuery, type Loaded, linkInputs } from 'formulast/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { indexOf, loadFormula, type Site, useLoad } from './data';
 import { warm } from './engine';
@@ -18,6 +18,7 @@ import { FormulaFrame } from './FormulaFrame';
 import { Icon } from './icons';
 import { Code, Copy, Failed, plural, Rows, Tile, useTitle, Waiting } from './parts';
 import { Link } from './router';
+import { WhatIfBar } from './whatif/Bar';
 
 export function FormulaPage({ site, id }: { site: Site; id: string }) {
   const got = useLoad(id, () => loadFormula(id, site.version));
@@ -25,7 +26,7 @@ export function FormulaPage({ site, id }: { site: Site; id: string }) {
   useTitle(entry.title);
   useEffect(warm, []);
   return (
-    <article className="formula" data-subject={subjectOf(entry.category).id}>
+    <article className="formula">
       <header className="band tinted slim">
         <div className="wrap">
           <nav className="crumbs" aria-label="Breadcrumb">
@@ -119,6 +120,15 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
           inputs={start.inputs}
           revision={start.revision}
           onChange={setNow}
+        />
+        <WhatIfBar
+          formula={f}
+          inputs={now}
+          load={(inputs) => {
+            open(inputs);
+            const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            stage.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+          }}
         />
       </div>
 

@@ -207,6 +207,9 @@ const pair = (c: Conversion | undefined): [number, number] =>
 
 const declared = (c: Conversion | undefined) => c !== undefined && c !== false;
 
+/** The conversion factor and offset declared for a field in this state. */
+export const factorOf = (s: Spec, values: Partial<Values>) => pair(explicit(s, values));
+
 /** How a number moves between two states of one field, or null when it stays. */
 export function mover(
   base: Spec,

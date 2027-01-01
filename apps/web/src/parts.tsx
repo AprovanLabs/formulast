@@ -1,4 +1,4 @@
-import { categoryOf, type Entry, type Preview, SUGGESTIONS, subjectOf } from 'formulast/runtime';
+import { categoryOf, type Entry, type Preview, SUGGESTIONS } from 'formulast/runtime';
 import {
   type KeyboardEvent as KeyPress,
   type ReactNode,
@@ -23,14 +23,10 @@ export function useTitle(title?: string) {
   }, [title]);
 }
 
-/** A category's drawing on a tile in its subject's color. */
+/** A category's drawing on a tile in the brand yellow. */
 export function Tile({ category, size = 40 }: { category: string; size?: number }) {
   return (
-    <span
-      className="tile"
-      data-subject={subjectOf(category).id}
-      style={{ width: size, height: size }}
-    >
+    <span className="tile" style={{ width: size, height: size }}>
       <Icon name={category} size={Math.round(size * 0.55)} />
     </span>
   );
@@ -133,7 +129,7 @@ export function Rows({
     <ul className="rows">
       {items.map((e, i) => (
         <li key={e.id} data-lead={(lead && i === 0) || undefined}>
-          <Link href={`/formulas/${e.id}`} data-subject={subjectOf(e.category).id}>
+          <Link href={`/formulas/${e.id}`}>
             {showCategory && <Tile category={e.category} size={lead && i === 0 ? 52 : 40} />}
             <span className="row-text">
               {lead && i === 0 && <span className="row-flag">Top result</span>}
@@ -203,7 +199,9 @@ export function SearchBox({
   useEffect(() => {
     if (!shortcut) return;
     const key = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest('input, textarea, select');
+      const typing = ((e.composedPath()[0] ?? e.target) as HTMLElement).closest(
+        'input, textarea, select',
+      );
       if ((e.key === '/' && !typing) || (e.key === 'k' && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         own.current?.focus();

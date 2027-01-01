@@ -13,6 +13,8 @@ export const BUDGET = {
   waitMs: 3000,
   timeoutMs: 4000,
   bytecodeBytes: 4 * 1024 * 1024,
+  /** What-if requests under way at once. Each runs one calculation at a time. */
+  whatIfs: 4,
   searchLimit: 50,
   listLimit: 5000,
 };

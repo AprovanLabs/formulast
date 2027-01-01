@@ -1,11 +1,4 @@
-import {
-  categoryOf,
-  changedQuery,
-  type Picked,
-  questionsOf,
-  subjectOf,
-  trialsOf,
-} from 'formulast/runtime';
+import { categoryOf, changedQuery, type Picked, questionsOf, trialsOf } from 'formulast/runtime';
 import { type ReactNode, useMemo, useState } from 'react';
 import { indexOf, loadFormula, type Site, useLoad } from './data';
 import { FormulaFrame } from './FormulaFrame';
@@ -106,7 +99,7 @@ export function Hero({
           {!searching && ix.subjects.length > 1 && (
             <nav className="jump" aria-label="Subjects">
               {ix.subjects.map(({ subject }) => (
-                <a key={subject.id} href={`#s-${subject.id}`} data-subject={subject.id}>
+                <a key={subject.id} href={`#s-${subject.id}`}>
                   {subject.title}
                 </a>
               ))}
@@ -189,7 +182,7 @@ export function Home({ site }: { site: Site }) {
             <ul className="asks">
               {shelf.map(({ entry: e, ask }) => (
                 <li key={e.id}>
-                  <Link href={`/formulas/${e.id}`} data-subject={subjectOf(e.category).id}>
+                  <Link href={`/formulas/${e.id}`}>
                     <span className="ask-cat">
                       <Tile category={e.category} size={30} />
                       {categoryOf(e.category)?.title}
@@ -240,12 +233,7 @@ export function Home({ site }: { site: Site }) {
           </div>
           <nav className="subjects" aria-label="Categories">
             {ix.subjects.map(({ subject, categories, count }) => (
-              <section
-                key={subject.id}
-                id={`s-${subject.id}`}
-                className="group"
-                data-subject={subject.id}
-              >
+              <section key={subject.id} id={`s-${subject.id}`} className="group">
                 <header>
                   <h3>{subject.title}</h3>
                   <p>{subject.summary}</p>
