@@ -18,18 +18,31 @@ const input = (ps: P[], style: string) => ({
   players: ps.map((p) => ({ ...p, played: p.played.join(', ') })),
 });
 
-/** [squared gap in quarter points, style distance] of a set of pairs. */
-function scorer(field: P[], style: string) {
+/**
+ * [squared gap in quarter points, float distance, fold distance] of a whole pairing.
+ * Pairs hold positions in `field`, higher-ranked first.
+ */
+function score(field: P[], style: string, pairs: number[][]) {
   const group = (i: number) =>
     field.map((_, k) => k).filter((k) => field[k].score === field[i].score);
-  return (i: number, j: number): [number, number] => {
+  const out = [0, 0, 0];
+  const stay = pairs
+    .filter(([i, j]) => field[i].score === field[j].score)
+    .flat()
+    .sort((x, y) => x - y);
+  for (const [i, j] of pairs) {
     const d = (field[i].score - field[j].score) * 4;
-    if (style === 'adjacent') return [d * d, j - i - 1];
-    const gi = group(i);
-    const gj = group(j);
-    if (field[i].score === field[j].score) return [0, Math.abs(j - i - Math.ceil(gi.length / 2))];
-    return [d * d, gi.length - 1 - gi.indexOf(i) + gj.indexOf(j)];
-  };
+    out[0] += d * d;
+    if (style === 'adjacent') out[1] += j - i - 1;
+    else if (d) {
+      const gi = group(i);
+      out[1] += gi.length - 1 - gi.indexOf(i) + group(j).indexOf(j);
+    } else {
+      const left = stay.filter((k) => field[k].score === field[i].score);
+      out[2] += Math.abs(left.indexOf(j) - left.indexOf(i) - left.length / 2);
+    }
+  }
+  return out;
 }
 
 const ranked = (ps: P[]) =>
@@ -42,29 +55,24 @@ function brute(ps: P[], style: string) {
   const met = (a: P, b: P) => a.played.includes(b.name) || b.played.includes(a.name);
   const order = ranked(ps);
   const best = (field: P[]) => {
-    const cost = scorer(field, style);
-    let top: [number, number] | null = null;
-    const go = (left: number[], a: number, b: number) => {
+    let top: number[] | null = null;
+    const pairs: number[][] = [];
+    const go = (left: number[]) => {
       if (!left.length) {
-        if (!top || a < top[0] || (a === top[0] && b < top[1])) top = [a, b];
+        const c = score(field, style, pairs);
+        const k = top ? c.findIndex((v, i) => v !== top![i]) : 0;
+        if (!top || (k >= 0 && c[k] < top[k])) top = c;
         return;
       }
       for (let k = 1; k < left.length; k++) {
         if (met(field[left[0]], field[left[k]])) continue;
-        const [x, y] = cost(left[0], left[k]);
-        go(
-          left.filter((_, i) => i !== 0 && i !== k),
-          a + x,
-          b + y,
-        );
+        pairs.push([left[0], left[k]]);
+        go(left.filter((_, i) => i !== 0 && i !== k));
+        pairs.pop();
       }
     };
-    go(
-      field.map((_, i) => i),
-      0,
-      0,
-    );
-    return top as [number, number] | null;
+    go(field.map((_, i) => i));
+    return top as number[] | null;
   };
   if (ps.length % 2 === 0) {
     const c = best(order);
@@ -84,16 +92,13 @@ function actual(ps: P[], style: string) {
   const o = run(formula, inp);
   const field = ranked(ps).filter((p) => p.name !== o.bye);
   const at = (n: string) => field.findIndex((p) => p.name === n);
-  const cost = scorer(field, style);
-  let a = 0;
-  let b = 0;
-  for (const g of o.pairings) {
-    const [x, y] = cost(at(g.first), at(g.second));
-    a += x;
-    b += y;
-  }
-  expect(o.squaredGap * 16).toBe(a);
-  return [o.bye, a, b];
+  const c = score(
+    field,
+    style,
+    o.pairings.map((g: any) => [at(g.first), at(g.second)]),
+  );
+  expect(o.squaredGap * 16).toBe(c[0]);
+  return [o.bye, ...c];
 }
 
 function generate(seed: number, lo: number, span: number, d0: number, d1: number) {
@@ -120,44 +125,73 @@ it('matches brute force on small fields', () => {
   }
 });
 
-// [bye, squared gap, style distance] from networkx.min_weight_matching.
+// [bye, squared gap, float distance, fold distance] from networkx.min_weight_matching.
 const NETWORKX = [
-  ['p6', 36, 3],
-  ['p6', 20, 2],
-  ['p11', 32, 6],
-  ['p15', 8, 2],
-  [null, 24, 7],
-  [null, 56, 6],
-  [null, 16, 4],
-  [null, 8, 12],
-  [null, 44, 6],
-  ['p5', 96, 10],
-  ['p10', 20, 5],
-  ['p5', 28, 10],
-  ['p11', 36, 18],
-  [null, 28, 2],
-  [null, 244, 10],
+  ['p6', 36, 3, 0],
+  ['p6', 20, 2, 0],
+  ['p11', 32, 5, 0],
+  ['p15', 8, 2, 0],
+  [null, 24, 5, 2],
+  [null, 56, 6, 0],
+  [null, 16, 3, 0],
+  [null, 8, 12, 0],
+  [null, 44, 4, 0],
+  ['p5', 96, 10, 0],
+  ['p10', 20, 4, 0],
+  ['p5', 28, 10, 0],
+  ['p11', 36, 15, 0],
+  [null, 28, 2, 0],
+  [null, 244, 10, 0],
   null,
-  [null, 408, 17],
-  [null, 44, 22],
+  [null, 408, 17, 0],
+  [null, 44, 22, 0],
   null,
-  ['p8', 56, 10],
-  ['p12', 384, 10],
-  ['p16', 28, 8],
-  [null, 56, 0],
-  [null, 8, 6],
-  [null, 28, 3],
-  [null, 24, 6],
-  [null, 20, 10],
-  ['p8', 112, 10],
-  ['p12', 40, 6],
-  ['p11', 28, 2],
+  ['p8', 56, 10, 0],
+  ['p12', 384, 10, 0],
+  ['p16', 28, 8, 0],
+  [null, 56, 0, 0],
+  [null, 8, 6, 0],
+  [null, 28, 0, 2],
+  [null, 24, 6, 0],
+  [null, 20, 6, 2],
+  ['p8', 112, 10, 0],
+  ['p12', 40, 6, 0],
+  ['p11', 28, 2, 0],
 ];
 
 it('matches networkx on larger fields', () => {
   NETWORKX.forEach((want, t) => {
     expect(actual(generate(t + 1, 10, 9, 0.3, 0.5), t % 2 ? 'adjacent' : 'fold')).toEqual(want);
   });
+});
+
+const field = (sizes: number[], played: Record<number, string> = {}) =>
+  sizes
+    .flatMap((k, g) => Array.from({ length: k }, () => sizes.length - 1 - g))
+    .map((score, i) => ({ name: `${i + 1}`, score, played: played[i + 1] ?? '' }));
+const pairsOf = (players: any[], style = 'fold') =>
+  run(formula, { players, style })
+    .pairings.map((g: any) => `${g.first}-${g.second}`)
+    .join(' ');
+
+it('floats the lowest seed of an odd group and folds the rest', () => {
+  expect(pairsOf(field([5, 5]))).toBe('1-3 2-4 5-6 7-9 8-10');
+  expect(pairsOf(field([3, 6, 3]))).toBe('1-2 3-4 5-7 6-8 9-10 11-12');
+  expect(pairsOf(field([7, 7]))).toBe('1-4 2-5 3-6 7-8 9-12 10-13 11-14');
+  expect(pairsOf(field([5, 5]), 'adjacent')).toBe('1-2 3-4 5-6 7-8 9-10');
+  // An odd field: the bye leaves an even group behind.
+  expect(pairsOf(field([5, 6]))).toBe('1-3 2-4 5-6 7-9 8-10');
+});
+
+it('folds around the players left when a rematch moves the float', () => {
+  // 5 has met everyone below, so 4 floats and 1, 2, 3, 5 fold.
+  expect(pairsOf(field([5, 5], { 5: '6,7,8,9,10' }))).toBe('1-3 2-5 4-6 7-9 8-10');
+  // 6 has met everyone above, so 7 moves up and 6, 8, 9, 10 fold.
+  expect(pairsOf(field([5, 5], { 6: '1,2,3,4,5' }))).toBe('1-3 2-4 5-7 6-9 8-10');
+  // 5 and 6 have met the whole group, so both float.
+  expect(pairsOf(field([6, 6], { 5: '1,2,3,4,6', 6: '1,2,3,4' }))).toMatch(
+    /^1-3 2-4 5-[78] 6-[78] 9-11 10-12$/,
+  );
 });
 
 it('finds minimum perfect matchings and possible sit-outs', () => {

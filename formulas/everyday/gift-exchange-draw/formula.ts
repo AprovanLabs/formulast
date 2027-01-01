@@ -4,13 +4,12 @@ import { keyOf, maybeName, nameField, roster, someOf, tidy } from '../_shared/w2
 import {
   bottleneck,
   connected,
+  fallbackDraw,
   type Graph,
   guidedDraw,
   loopsOf,
   matchAll,
-  searchDraw,
   uniformDraw,
-  unswap,
 } from './draw';
 
 const MAX = 60;
@@ -149,32 +148,26 @@ export default defineFormula({
     if (missing >= 0) {
       const b = bottleneck(to, giver, missing);
       refuse(
-        `No draw is possible: ${someOf(b.givers.map((i) => names[i]))} can only give to ${someOf(b.receivers.map((i) => names[i]))}, which is too few. Loosen an exclusion for one of them.`,
+        `No draw is possible: ${someOf(b.givers.map((i) => names[i]))} can only give to ${someOf(b.receivers.map((i) => names[i]))}, which is too few. ${exclusions.length ? 'Loosen an exclusion' : 'Split up a group'} for one of them.`,
       );
     }
 
+    const loosen = exclusions.length ? 'Loosen an exclusion' : 'Split up a group';
     check(
       pattern !== 'oneLoop' || connected(to),
-      'No draw is possible that links everyone in one loop: the rules split people into separate circles. Loosen an exclusion or choose another shape.',
+      `No draw is possible that links everyone in one loop: the rules split people into separate circles. ${loosen} or choose another shape.`,
       'pattern',
     );
     const rnd = random(seed);
     let give = uniformDraw(to, allowed, pattern, rnd, TRIES);
     const evenOdds = give !== null;
     if (!give && pattern === 'any') give = guidedDraw(to, allowed, rnd);
-    if (!give && pattern === 'noSwaps') give = unswap(guidedDraw(to, allowed, rnd), allowed, rnd);
     if (!give) {
-      let res = searchDraw(to, pattern, rnd, STEPS / 8);
-      for (let t = 0; t < 3 && !res.give && !res.exhausted; t++)
-        res = searchDraw(to, pattern, rnd, STEPS / 8);
-      if (!res.give && !res.exhausted) res = searchDraw(to, pattern, rnd, STEPS / 2);
+      const res = fallbackDraw(to, allowed, giver, pattern, rnd, STEPS);
       if (!res.give) {
         const what =
           pattern === 'oneLoop' ? 'links everyone in one loop' : 'avoids two people swapping gifts';
-        const fix =
-          pattern === 'oneLoop'
-            ? 'Loosen an exclusion or choose another shape.'
-            : 'Loosen an exclusion or allow swaps.';
+        const fix = `${loosen} or ${pattern === 'oneLoop' ? 'choose another shape' : 'allow swaps'}.`;
         refuse(
           res.exhausted
             ? `No draw is possible that ${what}. ${fix}`
@@ -229,10 +222,26 @@ export default defineFormula({
     },
   },
   probes: [
+    {
+      // Heavily overlapping groups can use up the whole search.
+      people:
+        'e,a,h,g e,h b,d d,a,f g,c,d g,e,d,a a,g d,g,a c,f,d g,e e,f,g c,e,h g,b,a,d c,f,e f,c,b,d c,b,f c,d g,e,c f,b,e,a d,e,f h,d h,b h,f,a,g d,b,f,a b,d,c,a f,a,c,b h,f,d e,b,c,f c,g,a,b c,g g,c,f,b d,f,h,c a,f,e b,h,d e,d,f e,d,g b,a b,f,a e,h,g,a a,e,d,c h,a,d a,e,h,c a,g,b,f d,h,e b,g d,f,h b,g,d b,a,h d,e,f c,h f,e,g,h g,a,d,e f,e,g b,a,f h,a,d,e c,f,g,a d,a'
+          .split(' ')
+          .map((group, i) => ({ name: `P${i}`, group })),
+      exclusions: [],
+      pattern: 'oneLoop',
+    },
     { people: crowd(60, 1), exclusions: [] },
     { people: crowd(60, 6), exclusions: [], pattern: 'any' },
     { people: crowd(60, 20), exclusions: [], pattern: 'oneLoop' },
     { people: crowd(60, 30), exclusions: [], pattern: 'noSwaps' },
+    {
+      people: [26, 20, 14].flatMap((k, g) =>
+        Array.from({ length: k }, (_, i) => ({ name: `G${g}P${i}`, group: `G${g}` })),
+      ),
+      exclusions: [],
+      pattern: 'oneLoop',
+    },
     {
       people: crowd(60, 1),
       exclusions: Array.from({ length: 200 }, (_, i) => ({

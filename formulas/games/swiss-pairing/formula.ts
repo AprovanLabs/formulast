@@ -47,7 +47,7 @@ export default defineFormula({
   title: 'Swiss pairing',
   summary: 'Pairs the next round of a Swiss tournament without rematches, with byes and colors.',
   about:
-    'A simplified Swiss system for club events in chess, cards, or other games. List players in seeding order with their current scores and past opponents; each past game needs to appear for only one of the two. No one meets the same opponent twice. With an odd number of players, the bye goes to the lowest-ranked player who has not had one and whose absence still lets everyone else pair. The pairing then minimizes the sum of squared score gaps, which spreads gaps out instead of leaving one large mismatch. Ties go to the chosen style: top half against bottom half of each score group, or neighbors in the standings. Colors are assigned after pairing, favoring whoever has had fewer whites and then alternating. This does not apply the full FIDE Dutch rules on floats and color limits.',
+    'A simplified Swiss system for club events in chess, cards, and other games. List players in seeding order with their current scores and past opponents; each past game needs to appear for only one of the two. No one meets the same opponent twice. With an odd number of players, the bye goes to the lowest-ranked player who has not had one and whose absence still lets everyone else pair. The pairing then minimizes the sum of squared score gaps, which spreads gaps out instead of leaving one large mismatch. Ties go to the chosen style: neighbors in the standings, or top half against bottom half. The latter sends a group’s lowest-ranked players down to the highest-ranked below and folds those left. Colors are assigned after pairing, favoring whoever has had fewer whites and then alternating. This does not apply the full FIDE Dutch rules on floats and color limits.',
   tags: [
     'swiss system',
     'swiss tournament',
@@ -59,7 +59,7 @@ export default defineFormula({
     'dutch pairing',
   ],
   equation:
-    'minimize Σ (score gap)² over all games\nthen minimize the distance from the ideal pairing in the chosen style\nbye = lowest-ranked player without a bye that leaves a full pairing',
+    'minimize Σ (score gap)² over all games\nthen minimize the distance from the ideal pairing in the chosen style\nfold: first Σ places from the bottom of the group for players moving down + Σ places from the top for players moving up, then Σ |distance − half| among the players left in each group\nneighbors: Σ players between the two in the standings\nbye = lowest-ranked player without a bye that leaves a full pairing',
   sources: [
     {
       title: 'J. Edmonds, Maximum matching and a polyhedron with 0,1-vertices (1965)',
@@ -202,10 +202,10 @@ export default defineFormula({
       }
       s = e;
     }
+    // Across groups, the lowest-ranked players move down and the highest-ranked move up.
     const shape = (i: number, j: number) => {
       if (style === 'adjacent') return j - i - 1;
-      if (pts[i] === pts[j]) return Math.abs(j - i - Math.ceil(size[i] / 2));
-      return size[i] - 1 - pos[i] + pos[j];
+      return pts[i] === pts[j] ? 0 : size[i] - 1 - pos[i] + pos[j];
     };
     const unit = (m / 2) * m + 1;
     const cost = new Float64Array(m * m).fill(-1);
@@ -217,6 +217,21 @@ export default defineFormula({
       }
     const mate = perfectMatching(m, cost);
     check(mate, stuck, 'players');
+    if (style === 'fold')
+      for (let s = 0; s < m; s += size[s]) {
+        // Fold only over the players who stay in their group.
+        const stay: number[] = [];
+        for (let i = s; i < s + size[s]; i++) if (pts[mate[i]] === pts[i]) stay.push(i);
+        const h = stay.length;
+        if (h < 4) continue;
+        const inner = new Float64Array(h * h).fill(-1);
+        for (let a = 0; a < h; a++)
+          for (let b = a + 1; b < h; b++)
+            if (!met[field[stay[a]] * n + field[stay[b]]])
+              inner[a * h + b] = inner[b * h + a] = Math.abs(b - a - h / 2);
+        const pick = perfectMatching(h, inner)!;
+        for (let a = 0; a < h; a++) mate[stay[a]] = stay[pick[a]];
+      }
 
     const pairings = [];
     let largestGap = 0;

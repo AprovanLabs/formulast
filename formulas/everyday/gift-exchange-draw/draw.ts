@@ -57,6 +57,27 @@ export function bottleneck(to: Graph, giver: number[], start: number) {
   };
 }
 
+/** Drops gifts that no complete draw can contain. `giver` is a full matching of `to`. */
+export function usable(to: Graph, giver: number[]) {
+  const n = to.length;
+  // g→r is usable when r's current giver can reach g along alternating gifts.
+  const reach = to.map((_, start) => {
+    const seen = new Uint8Array(n);
+    seen[start] = 1;
+    const todo = [start];
+    while (todo.length)
+      for (const r of to[todo.pop()!]) {
+        const h = giver[r];
+        if (!seen[h]) {
+          seen[h] = 1;
+          todo.push(h);
+        }
+      }
+    return seen;
+  });
+  return to.map((xs, g) => xs.filter((r) => reach[giver[r]][g]));
+}
+
 /**
  * Rejection sampling: every valid draw is equally likely. Attempts come from one of two
  * proposals, each of which proposes every valid draw with the same probability. The
@@ -180,77 +201,276 @@ export function connected(to: Graph) {
   });
 }
 
-/** Removes swaps from a draw by trading recipients, when a trade is allowed. */
-export function unswap(give: number[], allowed: (g: number, r: number) => boolean, rnd: Random) {
-  const out = give.slice();
-  const order = rnd.shuffle(out.map((_, i) => i));
-  for (const a of order) {
-    const b = out[a];
-    if (out[b] !== a) continue;
-    let fixed = false;
-    for (const c of order) {
-      const d = out[c];
-      if (c === a || c === b) continue;
-      // a→d and c→b
-      if (allowed(a, d) && allowed(c, b) && out[d] !== a && out[b] !== c) {
-        out[a] = d;
-        out[c] = b;
-        fixed = true;
-        break;
+type Allowed = (g: number, r: number) => boolean;
+
+/**
+ * Repairs a valid draw by trading recipients until it has the wanted shape: one loop, or no
+ * swaps. Trading between two loops joins them. When no trade helps, a sideways trade or a
+ * fresh draw moves the search on. Returns null when the budget runs out.
+ */
+export function reshape(
+  to: Graph,
+  allowed: Allowed,
+  pattern: Pattern,
+  rnd: Random,
+  budget: number,
+) {
+  const n = to.length;
+  const ids = to.map((_, i) => i);
+  const from = new Int32Array(n);
+  const loop = new Int32Array(n);
+  const len = new Int32Array(n);
+  let give = guidedDraw(to, allowed, rnd);
+  let loops = 0;
+  let left = budget;
+  const label = () => {
+    loop.fill(-1);
+    loops = 0;
+    for (let i = 0; i < n; i++) {
+      from[give[i]] = i;
+      if (loop[i] >= 0) continue;
+      let k = 0;
+      for (let j = i; loop[j] < 0; j = give[j]) {
+        loop[j] = loops;
+        k++;
+      }
+      len[loops++] = k;
+    }
+    left -= 3 * n;
+  };
+  const bad = (i: number) => pattern === 'oneLoop' || len[loop[i]] === 2;
+  const trade = (a: number, c: number) => {
+    const t = give[a];
+    give[a] = give[c];
+    give[c] = t;
+  };
+
+  /** Joins two loops, at least one of them unwanted, with one trade. */
+  const join = (order: number[]) => {
+    for (const a of order) {
+      const ra = give[a];
+      for (const r of to[a]) {
+        left -= 2;
+        const c = from[r];
+        if (loop[c] === loop[a] || !(bad(a) || bad(c)) || !allowed(c, ra)) continue;
+        trade(a, c);
+        return true;
       }
     }
-    if (!fixed) return null;
+    return false;
+  };
+
+  /** Passes recipients around three givers when that helps. */
+  const rotate = (order: number[]) => {
+    const stop = left - 20 * n;
+    for (const a of order) {
+      if (!bad(a)) continue;
+      const ra = give[a];
+      for (const rc of to[a]) {
+        const c = from[rc];
+        if (c === a) continue;
+        for (const re of to[c]) {
+          left -= 2;
+          if (left < stop) return false;
+          const e = from[re];
+          if (e === a || e === c || !allowed(e, ra)) continue;
+          if (loop[c] === loop[a] && loop[e] === loop[a]) continue;
+          const before = count();
+          give[a] = rc;
+          give[c] = re;
+          give[e] = ra;
+          label();
+          if (count() < before) return true;
+          give[a] = ra;
+          give[c] = rc;
+          give[e] = re;
+          label();
+        }
+      }
+    }
+    return false;
+  };
+  const count = () => {
+    if (pattern === 'oneLoop') return loops - 1;
+    let k = 0;
+    for (let l = 0; l < loops; l++) if (len[l] === 2) k++;
+    return k;
+  };
+
+  let stale = 0;
+  label();
+  while (count() > 0) {
+    if (left < 0) return null;
+    const order = rnd.shuffle(ids);
+    left -= 2 * n;
+    if (join(order)) {
+      label();
+      continue;
+    }
+    if (stale % 4 === 3 && rotate(order)) continue;
+    if (++stale > 40) {
+      give = guidedDraw(to, allowed, rnd);
+      left -= 60 * n;
+      stale = 0;
+    } else {
+      // A trade inside one loop splits it, opening other ways to join.
+      for (let t = 0; t < 4 * n; t++) {
+        left -= 2;
+        const a = Math.floor(rnd.next() * n);
+        const c = from[to[a][Math.floor(rnd.next() * to[a].length)]];
+        if (a !== c && allowed(c, give[a])) {
+          trade(a, c);
+          break;
+        }
+      }
+    }
+    label();
   }
-  return out;
+  return give;
+}
+
+/**
+ * One loop when the only rules split people into separate groups and none holds more than
+ * half: laying the groups out largest first over every other seat keeps each group apart.
+ */
+export function interleave(to: Graph, allowed: Allowed, rnd: Random) {
+  const n = to.length;
+  const groups: number[][] = [];
+  const placed = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (placed[i]) continue;
+    const g: number[] = [];
+    for (let j = 0; j < n; j++) if (!allowed(i, j)) g.push(j);
+    if (g.length * 2 > n) return null;
+    for (const j of g) {
+      if (placed[j] || to[j].length !== n - g.length || g.some((x) => allowed(j, x))) return null;
+      placed[j] = 1;
+    }
+    groups.push(g);
+  }
+  const line = rnd
+    .shuffle(groups)
+    .sort((a, b) => b.length - a.length)
+    .flatMap((g) => rnd.shuffle(g));
+  const seats = new Array<number>(n);
+  let k = 0;
+  for (let i = 0; i < n; i += 2) seats[i] = line[k++];
+  for (let i = 1; i < n; i += 2) seats[i] = line[k++];
+  const give = new Array<number>(n);
+  for (let i = 0; i < n; i++) give[seats[i]] = seats[(i + 1) % n];
+  return give;
 }
 
 export type Found = { give: number[] } | { give: null; exhausted: boolean };
 
+/** People with exactly the same rules are interchangeable in a search. */
+function twinsOf(to: Graph) {
+  const n = to.length;
+  const key = to.map((xs) => {
+    const row = new Uint8Array(n);
+    for (const r of xs) row[r] = 1;
+    return row;
+  });
+  const twin = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    if (twin[i] >= 0) continue;
+    for (let j = i; j < n; j++) {
+      if (twin[j] >= 0 || key[i][j] || key[j][i]) continue;
+      let same = true;
+      for (let x = 0; x < n && same; x++)
+        if (x !== i && x !== j) same = key[i][x] === key[j][x] && key[x][i] === key[x][j];
+      if (same) twin[j] = i;
+    }
+  }
+  return twin;
+}
+
+/** Depth-first search in random order for one loop, trying the most hemmed-in receiver first. */
+function searchLoop(to: Graph, rnd: Random, budget: number): Found {
+  const n = to.length;
+  const twin = twinsOf(to);
+  const opts = to.map((xs) => rnd.shuffle(xs));
+  const back: Graph = to.map(() => []);
+  to.forEach((xs, g) => {
+    for (const r of xs) back[r].push(g);
+  });
+  let root = 0;
+  for (let i = 1; i < n; i++)
+    if (to[i].length + back[i].length < to[root].length + back[root].length) root = i;
+  const on = new Uint8Array(n);
+  // outs[v]: receivers v may still take. ins[v]: givers who may still give to v.
+  const outs = Int32Array.from(to, (xs) => xs.length);
+  const ins = Int32Array.from(back, (xs) => xs.length);
+  const give = new Array<number>(n).fill(-1);
+  let left = budget;
+  let cut = false;
+  on[root] = 1;
+
+  const go = (at: number, depth: number): boolean => {
+    if (depth === n) {
+      if (!back[root].includes(at)) return false;
+      give[at] = root;
+      return true;
+    }
+    // From here on, only receivers nobody has taken and givers still to give count.
+    left -= to[at].length;
+    let alone = -1;
+    let dead = false;
+    for (const r of to[at])
+      if (--ins[r] === 0 && (!on[r] || r === root)) {
+        if (alone >= 0 || r === root) dead = true;
+        alone = r;
+      }
+    let found = false;
+    if (!dead) {
+      const next: number[] = [];
+      const seen = new Set<number>();
+      for (const r of opts[at]) {
+        left--;
+        if (on[r] || seen.has(twin[r]) || (alone >= 0 && r !== alone)) continue;
+        seen.add(twin[r]);
+        next.push(r);
+      }
+      if (next.length > 1) {
+        left -= 4 * next.length;
+        next.sort((x, y) => outs[x] + ins[x] - (outs[y] + ins[y]));
+      }
+      for (const r of next) {
+        left -= 6 + back[r].length;
+        if (left < 0) {
+          cut = true;
+          break;
+        }
+        on[r] = 1;
+        give[at] = r;
+        let ok = true;
+        for (const g of back[r]) if (--outs[g] === 0 && !on[g]) ok = false;
+        if (ok && go(r, depth + 1)) {
+          found = true;
+          break;
+        }
+        for (const g of back[r]) outs[g]++;
+        on[r] = 0;
+        if (cut) break;
+      }
+    }
+    for (const r of to[at]) ins[r]++;
+    return found;
+  };
+  return go(root, 1) ? { give } : { give: null, exhausted: !cut };
+}
+
 /** Depth-first search in random order for a draw without swaps, or in one loop. */
 export function searchDraw(to: Graph, pattern: Pattern, rnd: Random, budget: number): Found {
+  if (pattern === 'oneLoop') return searchLoop(to, rnd, budget);
   const n = to.length;
+  const twin = twinsOf(to);
   const give = new Array<number>(n).fill(-1);
   const from = new Array<number>(n).fill(-1);
   const opts = to.map((xs) => rnd.shuffle(xs));
   let left = budget;
-
-  if (pattern === 'oneLoop') {
-    const path = [0];
-    const next = new Array<number>(n).fill(0);
-    const on = new Array<boolean>(n).fill(false);
-    on[0] = true;
-    // Try receivers with few options first.
-    for (const xs of opts) xs.sort((a, b) => to[a].length - to[b].length);
-    while (path.length) {
-      const at = path[path.length - 1];
-      if (path.length === n) {
-        if (to[at].includes(0)) {
-          give[at] = 0;
-          return { give };
-        }
-      } else {
-        let moved = false;
-        while (next[at] < opts[at].length) {
-          if (--left < 0) return { give: null, exhausted: false };
-          const r = opts[at][next[at]++];
-          if (on[r]) continue;
-          on[r] = true;
-          give[at] = r;
-          next[r] = 0;
-          path.push(r);
-          moved = true;
-          break;
-        }
-        if (moved) continue;
-      }
-      on[at] = false;
-      path.pop();
-    }
-    return { give: null, exhausted: true };
-  }
-
   const open = (g: number, r: number) => from[r] < 0 && give[r] !== g;
-  const stack: { g: number; k: number }[] = [];
+  const stack: { g: number; k: number; tried: Set<number> }[] = [];
   const choose = () => {
     let best = -1;
     let fewest = Infinity;
@@ -269,7 +489,7 @@ export function searchDraw(to: Graph, pattern: Pattern, rnd: Random, budget: num
   };
   let g = choose();
   if (g < 0) return { give: null, exhausted: true };
-  stack.push({ g, k: 0 });
+  stack.push({ g, k: 0, tried: new Set() });
   while (stack.length) {
     if (left < 0) return { give: null, exhausted: false };
     const top = stack[stack.length - 1];
@@ -282,7 +502,10 @@ export function searchDraw(to: Graph, pattern: Pattern, rnd: Random, budget: num
     while (top.k < opts[g].length) {
       left--;
       const c = opts[g][top.k++];
-      if (open(g, c)) {
+      // A twin who has already given is no longer interchangeable.
+      const id = give[c] < 0 ? twin[c] : n + c;
+      if (open(g, c) && !top.tried.has(id)) {
+        top.tried.add(id);
         r = c;
         break;
       }
@@ -295,9 +518,44 @@ export function searchDraw(to: Graph, pattern: Pattern, rnd: Random, budget: num
     from[r] = g;
     if (stack.length === n) return { give };
     const h = choose();
-    if (h >= 0) stack.push({ g: h, k: 0 });
+    if (h >= 0) stack.push({ g: h, k: 0, tried: new Set() });
   }
   return { give: null, exhausted: true };
+}
+
+/** Any valid draw of the wanted shape, for when even sampling finds none in time. */
+export function fallbackDraw(
+  to: Graph,
+  allowed: Allowed,
+  giver: number[],
+  pattern: Pattern,
+  rnd: Random,
+  budget: number,
+): Found {
+  const live = usable(to, giver);
+  const n = to.length;
+  const can = new Uint8Array(n * n);
+  live.forEach((xs, g) => {
+    for (const r of xs) can[g * n + r] = 1;
+  });
+  const linked = connected(live);
+  if (pattern === 'oneLoop' && !linked) return { give: null, exhausted: true };
+  const open = (g: number, r: number) => can[g * n + r] === 1;
+  let give = reshape(live, open, pattern, rnd, budget / 4) ?? interleave(to, allowed, rnd);
+  if (give) return { give };
+  // Small cases are settled here; larger ones get more repair and fresh starts.
+  let res = searchDraw(live, pattern, rnd, budget / 8);
+  if (res.give || res.exhausted) return res;
+  give = reshape(live, open, pattern, rnd, budget / 2);
+  if (give) return { give };
+  // One loop through everyone avoids swaps too.
+  if (pattern === 'noSwaps' && linked) {
+    give = searchDraw(live, 'oneLoop', rnd, budget / 8).give;
+    if (give) return { give };
+  }
+  for (let t = 0; t < 3 && !res.give && !res.exhausted; t++)
+    res = searchDraw(live, pattern, rnd, budget / 8);
+  return res;
 }
 
 /** The closed loops of a draw, each starting at its earliest member. */

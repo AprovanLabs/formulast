@@ -322,6 +322,15 @@ export default defineFormula({
   },
   probes: [
     ...(['fewest', 'even'] as const).map((goal) => ({
+      // Every seat is needed.
+      guests: Array.from({ length: 120 }, (_, i) =>
+        guest(`G${i}`, '', [2 + (Math.floor(i / 4) % 3), 4, 3, 3 - (Math.floor(i / 4) % 3)][i % 4]),
+      ),
+      tables: [{ table: 'T', seats: 12, count: 30 }],
+      apart: [],
+      goal,
+    })),
+    ...(['fewest', 'even'] as const).map((goal) => ({
       guests: Array.from({ length: 100 }, (_, i) =>
         guest(`G${i}`, '', 2 + (((i * 2654435761) >>> 7) % 4)),
       ),

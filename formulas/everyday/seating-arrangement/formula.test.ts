@@ -89,6 +89,47 @@ it('seats a long guest list at one table', () => {
   expect(run(formula, { guests, tables: [{ table: '__proto__', seats: 100 }] }).used).toBe(1);
 });
 
+const parties = (sizes: number[]) => sizes.map((party, i) => ({ name: `G${i}`, party }));
+
+it('spreads guests evenly when every seat is needed', () => {
+  const guests = parties([2, 2, 2, 2, 3, 2, 4, 2, 5, 2, 2, 2, 2, 2, 3, 4, 2, 3, 3, 2, 2, 2, 5]);
+  const o = run(formula, { guests, tables: [{ table: 'T', seats: 10, count: 6 }], goal: 'even' });
+  expect(o.seated).toBe(60);
+  expect(o.optimal).toBe(true);
+  expect(o.occupancy.map((t: any) => t.guests)).toEqual([10, 10, 10, 10, 10, 10]);
+});
+
+it('finds a seating for both goals or neither in full rooms', () => {
+  const r = random(3);
+  for (let c = 0; c < 40; c++) {
+    const k = r.int(5, 10);
+    const cap = Array.from({ length: k }, () => (c % 2 ? 12 : r.int(8, 14)));
+    const size: number[] = [];
+    const home: number[] = [];
+    cap.forEach((seats, t) => {
+      for (let left = seats; left > 0; ) {
+        let z = Math.min(left, r.int(2, 6));
+        if (left - z === 1) z++;
+        size.push(z);
+        home.push(t);
+        left -= z;
+      }
+    });
+    const apart = [];
+    for (let i = 0; c % 4 > 1 && i < 10; i++) {
+      const a = r.int(0, size.length - 1);
+      const b = r.int(0, size.length - 1);
+      if (home[a] !== home[b]) apart.push({ first: `G${a}`, second: `G${b}` });
+    }
+    const tables = cap.map((seats, i) => ({ table: `T${i}`, seats }));
+    for (const goal of ['fewest', 'even'])
+      expect(run(formula, { guests: parties(size), tables, apart, goal }).used).toBe(k);
+  }
+  const inp = { guests: parties([4, 4, 4, 4, 4, 4]), tables: [{ table: 'T', seats: 6, count: 4 }] };
+  for (const goal of ['fewest', 'even'])
+    expect(refusal(formula, { ...inp, goal })).toContain('No seating fits');
+});
+
 it('refuses bad input', () => {
   const tables = [{ table: 'T', seats: 4, count: 2 }];
   const guests = [
