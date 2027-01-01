@@ -1,0 +1,333 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { gzipSync } from 'node:zlib';
+import { frameHeaders } from '@aprovan/patchwork/frame';
+import type { Executor } from '@aprovan/rules-sandbox/host';
+import { createMcpHandler } from '@modelcontextprotocol/server';
+import { BUDGET, type Config } from './config';
+import { createLimiter } from './limit';
+import { mcpFactory, ToolError } from './mcp';
+import { Lru, type Store } from './store';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.txt': 'text/plain; charset=utf-8',
+  '.ico': 'image/x-icon',
+};
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+interface Asset {
+  body: Buffer;
+  gz?: Buffer;
+}
+const asset = (body: Buffer | string, zip = true): Asset => {
+  const b = typeof body === 'string' ? Buffer.from(body) : body;
+  return zip && b.length > 1024 ? { body: b, gz: gzipSync(b) } : { body: b };
+};
+
+function send(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  a: Asset | string,
+  headers: Record<string, string>,
+) {
+  const { body, gz } = typeof a === 'string' ? asset(a, false) : a;
+  const zip = gz && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+  const out = zip ? gz : body;
+  res.writeHead(status, {
+    'x-content-type-options': 'nosniff',
+    ...headers,
+    ...(gz ? { vary: 'accept-encoding' } : {}),
+    ...(zip ? { 'content-encoding': 'gzip' } : {}),
+    'content-length': out.length,
+  });
+  res.end(req.method === 'HEAD' ? undefined : out);
+}
+const json = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  v: unknown,
+  headers = {},
+) =>
+  send(req, res, status, JSON.stringify(v), {
+    'content-type': TYPES['.json'],
+    'cache-control': 'no-store',
+    ...headers,
+  });
+const fail = (req: IncomingMessage, res: ServerResponse, e: ToolError, headers = {}) => {
+  const b = e.body();
+  json(req, res, b.error.status, b, headers);
+};
+const missing = (req: IncomingMessage, res: ServerResponse) =>
+  fail(req, res, new ToolError('not_found', 'Not found.'));
+
+function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
+  return new Promise((ok, no) => {
+    if (Number(req.headers['content-length'] ?? 0) > max) return ok(null);
+    const parts: Buffer[] = [];
+    let n = 0;
+    req.on('data', (c: Buffer) => {
+      n += c.length;
+      if (n > max) {
+        parts.length = 0;
+        ok(null);
+      } else parts.push(c);
+    });
+    req.on('end', () => ok(Buffer.concat(parts)));
+    req.on('error', no);
+  });
+}
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'POST, GET, DELETE, OPTIONS',
+  'access-control-allow-headers':
+    'content-type, accept, authorization, mcp-protocol-version, mcp-session-id, mcp-method, mcp-name, last-event-id',
+  'access-control-expose-headers': 'mcp-session-id, mcp-protocol-version, retry-after',
+};
+
+export function createServers(config: Config, store: Store, exec: Executor, web: string) {
+  const mcp = createMcpHandler(mcpFactory(store, exec, config.origin), {
+    maxRequestBodySize: BUDGET.bodyBytes,
+    maxSubscriptions: 16,
+  });
+  const limit = createLimiter(
+    config.perMinute,
+    Math.min(BUDGET.burst, config.perMinute),
+    BUDGET.clients,
+  );
+  const files = new Lru<Asset>(64);
+  const frames = new Lru<Asset>(BUDGET.cachedFrames);
+  const indexFile = join(web, 'index.html');
+  const index = existsSync(indexFile)
+    ? readFileSync(indexFile, 'utf8')
+    : '<!doctype html><title>Formulast</title>';
+
+  const policy = (ancestors: string) =>
+    [
+      "default-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "worker-src 'self'",
+      `frame-src ${config.frameOrigin}`,
+      `frame-ancestors ${ancestors}`,
+      "base-uri 'none'",
+      "form-action 'none'",
+      "object-src 'none'",
+    ].join('; ');
+
+  const boot = `<meta name="formulast-frames" content="${escapeHtml(config.frameOrigin)}">`;
+  const page = (title?: string, summary?: string) => {
+    let html = index.replace('</head>', `${boot}</head>`);
+    if (title) {
+      html = html
+        .replace(/<title>.*?<\/title>/, () => `<title>${escapeHtml(title)} · Formulast</title>`)
+        .replace(
+          /(<meta name="description" content=")[^"]*/,
+          (_, a) => a + escapeHtml(summary ?? ''),
+        );
+    }
+    return html;
+  };
+  const catalog = asset(JSON.stringify({ ...store.catalog, frames: config.frameOrigin }));
+  const etag = `"${store.catalog.version}"`;
+
+  const client = (req: IncomingMessage) => {
+    const fwd =
+      config.trustProxy &&
+      String(req.headers['x-forwarded-for'] ?? '')
+        .split(',')
+        .pop()
+        ?.trim();
+    return fwd || req.socket.remoteAddress || 'unknown';
+  };
+
+  async function serveMcp(req: IncomingMessage, res: ServerResponse) {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, { ...CORS, 'access-control-max-age': '86400' });
+      return res.end();
+    }
+    const wait = limit(client(req));
+    if (wait)
+      return fail(
+        req,
+        res,
+        new ToolError('rate_limited', 'Too many requests. Slow down.', { retryAfterMs: wait }),
+        {
+          ...CORS,
+          'retry-after': String(Math.ceil(wait / 1000)),
+        },
+      );
+    let body: Buffer | undefined;
+    if (req.method === 'POST') {
+      const b = await readBody(req, BUDGET.bodyBytes);
+      if (!b)
+        return json(
+          req,
+          res,
+          413,
+          {
+            error: { code: 'invalid_argument', message: 'Request body is too large.', status: 413 },
+          },
+          { ...CORS, connection: 'close' },
+        );
+      body = b;
+    }
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+    const gone = new AbortController();
+    res.on('close', () => gone.abort());
+    const r = await mcp.fetch(
+      new Request(`${config.origin}/mcp`, {
+        method: req.method,
+        headers,
+        body: body as any,
+        signal: gone.signal,
+      }),
+    );
+    res.writeHead(r.status, { ...Object.fromEntries(r.headers), ...CORS });
+    if (!r.body) return res.end();
+    Readable.fromWeb(r.body as any)
+      .on('error', () => res.destroy())
+      .pipe(res);
+  }
+
+  function serveFile(req: IncomingMessage, res: ServerResponse, path: string) {
+    const file = normalize(join(web, path));
+    if (!file.startsWith(web + sep) || !TYPES[extname(file)] || extname(file) === '.html')
+      return false;
+    if (!existsSync(file) || !statSync(file).isFile()) return false;
+    const ext = extname(file);
+    const a = files.get(file, () => asset(readFileSync(file), !['.woff2', '.png'].includes(ext)));
+    send(req, res, 200, a, {
+      'content-type': TYPES[ext],
+      'cache-control': path.startsWith('/assets/') ? IMMUTABLE : 'public, max-age=300',
+    });
+    return true;
+  }
+
+  async function site(req: IncomingMessage, res: ServerResponse) {
+    const url = new URL(req.url ?? '/', config.origin);
+    const path = url.pathname;
+    if (path === '/mcp') return serveMcp(req, res);
+    if (req.method !== 'GET' && req.method !== 'HEAD')
+      return send(req, res, 405, 'Method not allowed', { allow: 'GET, HEAD' });
+    if (path === '/health')
+      return json(req, res, 200, { ok: true, formulas: store.catalog.formulas.length });
+    if (path === '/api/catalog') {
+      if (req.headers['if-none-match'] === etag) return res.writeHead(304, { etag }).end();
+      return send(req, res, 200, catalog, {
+        'content-type': TYPES['.json'],
+        etag,
+        'cache-control': 'no-cache',
+      });
+    }
+    let m = /^\/api\/formulas\/([a-z0-9-]+)(\/widget)?$/.exec(path);
+    if (m) {
+      const b = store.get(m[1]);
+      if (!b) return missing(req, res);
+      const cache = {
+        'cache-control':
+          url.searchParams.get('v') === store.catalog.version ? IMMUTABLE : 'no-cache',
+      };
+      if (m[2])
+        return send(req, res, 200, asset(b.widget), {
+          ...cache,
+          'content-type': 'text/plain; charset=utf-8',
+          'content-disposition': `attachment; filename="${m[1]}.widget.js"`,
+        });
+      return send(req, res, 200, asset(JSON.stringify(b.loaded)), {
+        ...cache,
+        'content-type': TYPES['.json'],
+      });
+    }
+    if (path.startsWith('/api/') || path.startsWith('/f/')) return missing(req, res);
+    if (serveFile(req, res, path)) return;
+    if (path.startsWith('/assets/')) return missing(req, res);
+
+    // Locally, keep visitors on the origin frames trust.
+    const host = req.headers.host;
+    const home = new URL(config.origin);
+    if (
+      host &&
+      host !== home.host &&
+      /^(localhost|127\.0\.0\.1):\d+$/.test(host) &&
+      home.port &&
+      !config.ancestors.length
+    ) {
+      res.writeHead(302, { location: `${config.origin}${path}${url.search}` });
+      return res.end();
+    }
+
+    m = /^\/(formulas|embed)\/([a-z0-9-]+)\/?$/.exec(path);
+    const entry = m ? store.entry(m[2]) : undefined;
+    const embed = m?.[1] === 'embed';
+    const known = m
+      ? !!entry
+      : path === '/' || path === '/agents' || /^\/(formulas|c\/[a-z]+)\/?$/.test(path);
+    send(
+      req,
+      res,
+      known ? 200 : 404,
+      asset(page(entry?.title ?? (path === '/agents' ? 'For agents' : undefined), entry?.summary)),
+      {
+        'content-type': TYPES['.html'],
+        'cache-control': 'no-cache',
+        'content-security-policy': policy(embed ? '*' : "'none'"),
+        'referrer-policy': 'strict-origin-when-cross-origin',
+        ...(embed ? {} : { 'x-frame-options': 'DENY' }),
+      },
+    );
+  }
+
+  const ancestors = [config.origin, ...config.ancestors];
+  function frameSite(req: IncomingMessage, res: ServerResponse) {
+    const url = new URL(req.url ?? '/', config.frameOrigin);
+    if (req.method !== 'GET' && req.method !== 'HEAD')
+      return send(req, res, 405, 'Method not allowed', {});
+    if (url.pathname === '/health') return json(req, res, 200, { ok: true });
+    const m = /^\/f\/([\w-]+)$/.exec(url.pathname);
+    const doc = m && store.frame(m[1]);
+    if (!doc) return send(req, res, 404, 'Not found', { 'content-type': 'text/plain' });
+    // Browsers check every ancestor, so a frame inside an embed must allow any site.
+    const headers = frameHeaders(doc.headers, {
+      ancestor: url.searchParams.has('embed') ? '*' : ancestors,
+    });
+    send(
+      req,
+      res,
+      200,
+      frames.get(m[1], () => asset(doc.body)),
+      headers,
+    );
+  }
+
+  const wrap = (h: (q: IncomingMessage, s: ServerResponse) => unknown): Server => {
+    const s = createServer((req, res) => {
+      Promise.resolve()
+        .then(() => h(req, res))
+        .catch((e) => {
+          console.error(e);
+          if (res.headersSent) res.destroy();
+          else fail(req, res, new ToolError('internal', 'Something went wrong.'));
+        });
+    });
+    s.requestTimeout = 15_000;
+    s.headersTimeout = 10_000;
+    return s;
+  };
+  return { site: wrap(site), frames: wrap(frameSite), close: () => mcp.close() };
+}

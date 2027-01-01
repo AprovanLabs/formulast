@@ -1,0 +1,52 @@
+{
+  "name": "formulast-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node dist/server.mjs",
+    "mcp": "node dist/mcp.mjs",
+    "formulas": "node scripts/formulas.mjs",
+    "vendor": "node scripts/vendor.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@aprovan/docs": "0.1.0",
+    "@aprovan/patchwork": "0.4.0",
+    "@aprovan/rules-sandbox": "0.2.0",
+    "@biomejs/biome": "^2.6.12",
+    "@fontsource-variable/inter": "^5.2.0",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "24",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "esbuild": "^0.28.2",
+    "formulast": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "@aprovan/patchwork": "file:vendor/aprovan-patchwork-0.4.0.tgz",
+      "@aprovan/rules-sandbox": "file:vendor/aprovan-rules-sandbox-0.2.0.tgz",
+      "@aprovan/docs": "file:vendor/aprovan-docs-0fd49f7.tgz"
+    }
+  }
+}

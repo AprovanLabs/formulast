@@ -1,0 +1,13 @@
+{
+  "name": "@formulast/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aprovan/patchwork": "0.4.0",
+    "@aprovan/rules-sandbox": "0.2.0",
+    "@fontsource-variable/inter": "^5.2.0",
+    "formulast": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

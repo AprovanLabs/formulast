@@ -1,0 +1,68 @@
+/** Every bound the server keeps. */
+export const BUDGET = {
+  bodyBytes: 128 * 1024,
+  /** MCP requests per client per minute, and the burst allowed. */
+  perMinute: 120,
+  burst: 40,
+  clients: 10_000,
+  /** Formulas and assembled frames held in memory. */
+  cachedFormulas: 64,
+  cachedFrames: 24,
+  workers: 2,
+  queue: 32,
+  waitMs: 3000,
+  timeoutMs: 4000,
+  bytecodeBytes: 4 * 1024 * 1024,
+  searchLimit: 50,
+  listLimit: 500,
+};
+
+export interface Config {
+  host: string;
+  port: number;
+  framePort: number;
+  /** Public origin of the site. */
+  origin: string;
+  /** Public origin that serves frames. Must differ from `origin`. */
+  frameOrigin: string;
+  /** Further origins allowed to show frames, such as a dev server. */
+  ancestors: string[];
+  /** Whether to trust the last X-Forwarded-For entry. */
+  trustProxy: boolean;
+  perMinute: number;
+}
+
+const originOf = (name: string, v: string) => {
+  try {
+    const u = new URL(v);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin;
+  } catch {}
+  throw new Error(`${name} must be an http(s) origin`);
+};
+const int = (name: string, v: string | undefined, d: number) => {
+  if (v === undefined || v === '') return d;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number`);
+  return n;
+};
+
+export function readConfig(env: Record<string, string | undefined>): Config {
+  const port = int('PORT', env.PORT, 3800);
+  const framePort = int('FRAME_PORT', env.FRAME_PORT, port + 1);
+  const origin = originOf('PUBLIC_ORIGIN', env.PUBLIC_ORIGIN || `http://127.0.0.1:${port}`);
+  const frameOrigin = originOf('FRAME_ORIGIN', env.FRAME_ORIGIN || `http://localhost:${framePort}`);
+  if (origin === frameOrigin) throw new Error('FRAME_ORIGIN must differ from PUBLIC_ORIGIN');
+  return {
+    host: env.HOST || '127.0.0.1',
+    port,
+    framePort,
+    origin,
+    frameOrigin,
+    ancestors: (env.EXTRA_ORIGINS || '')
+      .split(',')
+      .filter(Boolean)
+      .map((o) => originOf('EXTRA_ORIGINS', o.trim())),
+    trustProxy: env.TRUST_PROXY === '1',
+    perMinute: int('RATE_PER_MINUTE', env.RATE_PER_MINUTE, BUDGET.perMinute) || BUDGET.perMinute,
+  };
+}
