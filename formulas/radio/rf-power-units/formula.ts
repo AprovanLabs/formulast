@@ -26,12 +26,12 @@ export default defineFormula({
   solve: { inputs: ['dbm', 'watts', 'milliwatts', 'dbw', 'microvolts', 'dbuv'], count: 1 },
   headline: 'lead',
   inputs: {
-    dbm: opt('dBm', 'dBm', -200, 120),
+    dbm: opt('Power in dBm', 'dBm', -200, 120),
     watts: opt('Watts', 'W', 1e-20, 1e9),
     milliwatts: opt('Milliwatts', 'mW', 1e-17, 1e12),
-    dbw: opt('dBW', 'dBW', -230, 90),
+    dbw: opt('Power in dBW', 'dBW', -230, 90),
     microvolts: opt('Microvolts RMS', 'µV', 0.001, 1e10),
-    dbuv: opt('dBµV', 'dBµV', -60, 200),
+    dbuv: opt('Voltage in dBµV', 'dBµV', -60, 200),
     z: f.number({ label: 'Impedance', unit: 'Ω', min: 1, max: 10000, default: 50 }),
     band: f.choice({
       label: 'S-meter scale',

@@ -26,6 +26,7 @@ export default defineFormula({
   inputs: {
     stages: f.table({
       label: 'Stages from the antenna',
+      help: 'For a passive loss, enter negative gain and leave the noise figure empty.',
       min: 1,
       max: 20,
       columns: {
@@ -67,9 +68,9 @@ export default defineFormula({
       label: 'Along the chain',
       columns: {
         name: f.text({ label: 'Stage' }),
-        cumGain: f.number({ label: 'Gain so far', unit: 'dB', decimals: 2 }),
-        cumNf: f.number({ label: 'Noise figure so far', unit: 'dB', decimals: 2 }),
-        share: f.percent({ label: 'Share of added noise', decimals: 1 }),
+        cumGain: f.number({ label: 'Total gain', unit: 'dB', decimals: 2 }),
+        cumNf: f.number({ label: 'Total NF', unit: 'dB', decimals: 2 }),
+        share: f.percent({ label: 'Noise share', decimals: 1 }),
       },
     }),
   },

@@ -28,7 +28,7 @@ function share(x: number, method: string) {
   const s = Math.min(5, Math.floor(x * 6));
   return (CUM[s] + (CUM[s + 1] - CUM[s]) * (x * 6 - s)) / 12;
 }
-const time = (label: string) => f.text({ label, maxLength: 12, help: 'Such as 14:30 or 2:30 pm.' });
+const time = (label: string, help?: string) => f.text({ label, maxLength: 12, help });
 
 export default defineFormula({
   title: 'Tide height',
@@ -58,7 +58,7 @@ export default defineFormula({
   },
   inputs: {
     units: unitsIn(),
-    startTime: time('Time of first tide'),
+    startTime: time('Time of first tide', 'Such as 14:30 or 2:30 pm.'),
     startHeight: f.number({ label: 'Height of first tide', ...len, min: -20, max: 80 }),
     endTime: time('Time of next tide'),
     endHeight: f.number({ label: 'Height of next tide', ...len, min: -20, max: 80 }),

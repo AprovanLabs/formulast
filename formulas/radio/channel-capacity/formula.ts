@@ -79,7 +79,7 @@ export default defineFormula({
       ratio = Math.expm1(eff * Math.LN2);
     }
     const c = B * eff;
-    const mid = Math.round(db(ratio));
+    const mid = Math.round(db(ratio) / 5) * 5;
     return {
       capacity: c,
       needed: i.find === 'snr' ? db(ratio) : null,

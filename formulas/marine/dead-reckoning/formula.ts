@@ -60,6 +60,7 @@ export default defineFormula({
         min: 0.1,
         max: 100,
         help: 'Optional when finding a course.',
+        follows: { find: { position: { help: 'Speed over the ground.' } } },
       }),
     ),
     hours: f.optional(f.number({ label: 'Time run', unit: 'h', min: 0.01, max: 1000, when: run })),

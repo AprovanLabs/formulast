@@ -1,6 +1,6 @@
 import { formatNumber } from 'formulast';
 import type { ViewProps } from 'formulast/ui';
-import { ACCENT, BAD, Figured, LINE, WASH } from '../_shared/figure';
+import { ACCENT, BAD, Figured, LINE, MUTED, WASH } from '../_shared/figure';
 
 type P = { arm: number; weight: number };
 
@@ -19,7 +19,7 @@ export default function View({ inputs, outputs: o, spec }: ViewProps) {
   };
   const [x0, x1] = span(all.map((p) => p.arm));
   const [y0, y1] = span(all.map((p) => p.weight));
-  const [L, R, T, B] = [56, 388, 12, 222];
+  const [L, R, T, B] = [56, 388, 24, 222];
   const x = (v: number) => L + ((v - x0) / (x1 - x0)) * (R - L);
   const y = (v: number) => B - ((v - y0) / (y1 - y0)) * (B - T);
   const short = (v: number) => formatNumber(Number(v.toPrecision(4)));
@@ -32,7 +32,9 @@ export default function View({ inputs, outputs: o, spec }: ViewProps) {
         x={x(p.arm)}
         y={y(p.weight) + (below ? 19 : -10)}
         textAnchor="middle"
-        style={{ fill: p.ok ? ACCENT : BAD }}
+        strokeWidth={4}
+        paintOrder="stroke"
+        style={{ fill: p.ok ? ACCENT : BAD, stroke: WASH }}
       >
         {name}
       </text>
@@ -49,7 +51,7 @@ export default function View({ inputs, outputs: o, spec }: ViewProps) {
       <polygon
         points={env.map((p) => `${x(p.arm)},${y(p.weight)}`).join(' ')}
         strokeWidth={1.5}
-        style={{ fill: WASH, stroke: 'var(--muted, #6b6b74)' }}
+        style={{ fill: WASH, stroke: MUTED }}
       />
       {[Math.min(...arms), Math.max(...arms)].map((v) => (
         <text key={v} x={x(v)} y={B + 16} textAnchor="middle" style={{ fontSize: 11 }}>

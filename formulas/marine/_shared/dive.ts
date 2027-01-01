@@ -22,7 +22,6 @@ export const ata = (depth: number, units: string) => 1 + depth / perAtm(units);
 export const depthUnit = { unit: 'm', follows: us('ft') };
 export const pressureUnit = { unit: 'bar', follows: us('psi') };
 export const volumeUnit = { unit: 'L', follows: us('ft³') };
-export const flowUnit = { unit: 'L/min', follows: us('ft³/min') };
 
 export const cylinderIn = () => ({
   cylinder: f.number({

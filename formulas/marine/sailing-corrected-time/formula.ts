@@ -62,6 +62,7 @@ export default defineFormula({
     ),
     fleet: f.table({
       label: 'Finishers',
+      help: 'Rating in seconds per mile, as a time correction factor, or as a Portsmouth number.',
       min: 1,
       max: 100,
       columns: {

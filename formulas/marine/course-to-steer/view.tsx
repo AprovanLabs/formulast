@@ -1,5 +1,5 @@
 import { formatValue, leadOf, radians } from 'formulast';
-import { Headline, Results, type ViewProps } from 'formulast/ui';
+import { Figures, Headline, Results, type ViewProps } from 'formulast/ui';
 import type { ReactNode } from 'react';
 
 const INK = 'var(--ink, #18181b)';
@@ -21,8 +21,13 @@ function Figured({
   children: ReactNode;
 }) {
   const lead = leadOf(spec, inputs, outputs);
-  const rest = { ...spec, headline: undefined, outputs: { ...spec.outputs } };
-  if (lead) delete rest.outputs[lead];
+  const keys = Object.keys(spec.outputs).filter((k) => k !== lead && outputs[k] != null);
+  const many = keys.filter((k) => Array.isArray(outputs[k]));
+  const tables = {
+    ...spec,
+    headline: undefined,
+    outputs: Object.fromEntries(many.map((k) => [k, spec.outputs[k]])),
+  };
   const text = lead ? formatValue(spec.outputs[lead], outputs[lead]) : '';
   return (
     <>
@@ -52,7 +57,16 @@ function Figured({
       >
         {children}
       </svg>
-      <Results spec={rest} outputs={outputs} inputs={inputs} />
+      <Figures
+        items={keys
+          .filter((k) => !many.includes(k))
+          .map((k) => ({
+            label: spec.outputs[k].label,
+            help: spec.outputs[k].help,
+            value: <span data-output={k}>{formatValue(spec.outputs[k], outputs[k])}</span>,
+          }))}
+      />
+      {many.length > 0 && <Results spec={tables} outputs={outputs} inputs={inputs} />}
     </>
   );
 }
