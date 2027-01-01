@@ -70,10 +70,8 @@ export default defineFormula({
     result: f.optional(f.text({ label: 'Resulting timestamp' })),
     lead: f.text({ label: 'Lead' }),
     description: f.text({ label: 'In words' }),
-    seconds: f.optional(f.number({ label: 'Total seconds', unit: 's', decimals: 6 })),
-    elapsed: f.optional(
-      f.number({ label: 'Seconds moved from the timestamp', unit: 's', decimals: 6 }),
-    ),
+    seconds: f.optional(f.number({ label: 'Total seconds', unit: 's' })),
+    elapsed: f.optional(f.number({ label: 'Seconds moved from the timestamp', unit: 's' })),
     note: f.optional(f.text({ label: 'Note' })),
     readAs: f.text({ label: 'Read as' }),
     forms: f.table({
