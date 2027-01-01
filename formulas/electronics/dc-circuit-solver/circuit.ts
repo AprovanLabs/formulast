@@ -143,11 +143,11 @@ export function parse(text: string): Circuit {
         notes.push(`${at}: ignored ${clip(head)}; only the DC operating point is solved.`);
       continue;
     }
-    const kind = head[0].toUpperCase();
+    const kind = head.charAt(0).toUpperCase();
     if (kind !== 'R' && kind !== 'V' && kind !== 'I') {
       const why = OTHER.get(kind);
       fail(
-        `${at}: ${why && w.length >= 3 ? `${why}.` : `"${clip(head)}" isn’t an element.`} Start each line with R, V, or I, such as "R1 in out 1k", and comments with *.`,
+        `${at}: ${why && w.length >= 3 ? `${why}.` : `"${clip(head || t.trim())}" isn’t an element.`} Start each line with R, V, or I, such as "R1 in out 1k", and comments with *.`,
       );
     }
     if (head.length > 24 || !/^[A-Za-z0-9_.:+\-#$]+$/.test(head))

@@ -48,6 +48,13 @@ describe('dc circuit solver', () => {
     expect(run(formula, p as Record<string, any>).elements.length).toBeGreaterThan(80);
   });
 
+  it('refuses lines made only of separators', () => {
+    for (const junk of [',', '()', ' , ( ) ', ',, ; note', ',\n+ )'])
+      expect(no(`V1 1 0 5\n${junk}`)).toMatch(/Line 2: "[(), ]+" isn’t an element/);
+    expect(no('(')).toContain('Line 1');
+    expect(no('V1 (1,0) 5\nR1 1 0 r=\n')).toContain('can’t read');
+  });
+
   it('refuses bad netlists', () => {
     expect(no('')).toContain('at least one');
     expect(no('R1 a b 1')).toContain('ground');

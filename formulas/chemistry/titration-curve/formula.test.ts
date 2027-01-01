@@ -41,6 +41,45 @@ describe('titration curve', () => {
     expect(run(formula, { ...std, analyte: 'acetic' }).indicator).toContain('Phenolphthalein');
   });
 
+  it('suggests an approximate indicator for the carbonate titration', () => {
+    for (const concentration of [0.05, 0.1]) {
+      const o = run(formula, { ...std, analyte: 'carbonate', concentration });
+      expect(o.indicator).toMatch(/^(Methyl orange|Bromocresol green)/);
+      expect(o.indicator).toContain('second equivalence');
+      expect(o.indicator).toContain('approximate');
+      // Reference jumps: 0.417 at the first equivalence, 0.876 and 0.974 at the second.
+      close(o.points[2].jump, 0.417, 0.005);
+      close(o.points[4].jump, concentration === 0.05 ? 0.876 : 0.974, 0.005);
+      expect(o.points[2].indicator).toMatch(/^Cresol red.*approximate/);
+      expect(o.points[4].indicator).toMatch(/^Methyl orange.*approximate/);
+    }
+  });
+
+  it('grades indicators by the size of the jump', () => {
+    const sharp = run(formula, { ...std, analyte: 'carbonate', concentration: 1, titrant: 1 });
+    expect(sharp.indicator).toBe('Methyl orange (pH 3.1–4.4) for the second equivalence');
+    expect(sharp.points[4].indicator).toBe('Methyl orange (pH 3.1–4.4)');
+    const dilute = run(formula, {
+      ...std,
+      analyte: 'carbonate',
+      concentration: 1e-4,
+      titrant: 1e-4,
+    });
+    expect(dilute.indicator).toContain('None');
+    // Constants 4 apart are the usual limit for separate endpoints.
+    const tri = run(formula, {
+      ...std,
+      analyte: 'triproticAcid',
+      pk1: 2.5,
+      pk2: 6.5,
+      pk3: 10.5,
+      titrant: 0.2,
+    });
+    expect(tri.points[2].indicator).toContain('approximate');
+    expect(tri.points[4].indicator).toContain('approximate');
+    expect(tri.points[6].indicator).toBeNull();
+  });
+
   it('handles equal constants and extremes', () => {
     run(formula, { ...std, analyte: 'triproticAcid', pk1: 5, pk2: 5, pk3: 5 });
     run(formula, {

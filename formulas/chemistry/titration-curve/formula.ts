@@ -75,13 +75,21 @@ const INDICATORS: [string, number, number][] = [
   ['Methyl red', 4.4, 6.2],
   ['Bromothymol blue', 6.0, 7.6],
   ['Phenol red', 6.8, 8.4],
+  ['Cresol red', 7.2, 8.8],
   ['Phenolphthalein', 8.2, 10.0],
   ['Thymolphthalein', 9.3, 10.5],
   ['Alizarin yellow R', 10.1, 12.0],
 ];
 
+/**
+ * Smallest pH jumps over ±1% of an equivalent for a sharp and for an approximate endpoint.
+ * Constants 4 pKa units apart, the usual limit for telling two endpoints apart, give about 0.4.
+ */
+const SHARP = 1;
+const USABLE = 0.35;
+
 function indicatorFor(ph: number, jump: number): string | null {
-  if (jump < 1) return null;
+  if (jump < USABLE) return null;
   let best: [string, number, number] | null = null;
   let gap = Infinity;
   for (const ind of INDICATORS) {
@@ -123,7 +131,7 @@ export default defineFormula({
   summary:
     'Plots pH against titrant volume and finds the equivalence points of an acid-base titration.',
   about:
-    'Solves the full charge balance at every point, including the ions from water and dilution by the titrant, so it holds for very dilute and polyprotic cases where shortcut equations fail. Acids are titrated with a strong base and bases with a strong acid, each exchanging one proton per mole. Equivalence volumes are stoichiometric. The jump is the pH change from 1% of one equivalent before to 1% after; below 1 pH unit no indicator is suggested, otherwise the one centered nearest the equivalence pH. Named compounds use approximate constants at 25 °C. Solutions are treated as ideal and closed, so concentrated solutions and open carbonate systems drift from this.',
+    'Solves the full charge balance at every point, including the ions from water and dilution by the titrant, so it holds for very dilute and polyprotic cases where shortcut equations fail. Acids are titrated with a strong base and bases with a strong acid, each exchanging one proton per mole. Equivalence volumes are stoichiometric. The jump is the pH change from 1% of one equivalent before to 1% after. The suggested indicator is the one centered nearest the equivalence pH. Below a jump of 1 pH unit its endpoint is approximate, and below 0.35 none is suggested. Named compounds use approximate constants at 25 °C. Solutions are treated as ideal and closed, so concentrated solutions and open carbonate systems drift from this.',
   tags: [
     'titration',
     'titration curve',
@@ -344,7 +352,13 @@ export default defineFormula({
       const jump = Math.abs(at(v + 0.01 * veq) - at(v - 0.01 * veq));
       const ind = indicatorFor(p, jump);
       eq.push({ v, ph: p, jump, ind });
-      points.push({ point: word('equivalence'), volume: v, ph: p, jump, indicator: ind });
+      points.push({
+        point: word('equivalence'),
+        volume: v,
+        ph: p,
+        jump,
+        indicator: ind && jump < SHARP ? `${ind}, approximate` : ind,
+      });
     }
     let pick = -1;
     for (let k = 0; k < n; k++) if (eq[k].ind && (pick < 0 || eq[k].jump > eq[pick].jump)) pick = k;
@@ -354,6 +368,7 @@ export default defineFormula({
         : n > 1
           ? `${eq[pick].ind} for the ${ORDINAL[pick].toLowerCase()} equivalence`
           : eq[pick].ind!;
+    const rough = pick >= 0 && eq[pick].jump < SHARP;
 
     let volumeForTarget: number | null = null;
     let targetNote: string | null = null;
@@ -417,7 +432,7 @@ export default defineFormula({
       phAtAdded: i.added === null ? null : at(i.added),
       volumeForTarget,
       targetNote,
-      indicator,
+      indicator: rough ? `${indicator} (approximate; match against a reference color)` : indicator,
       points,
       curve,
       species: { columns: strong ? [] : ['Titrant added (mL)', ...names], rows },
@@ -501,11 +516,17 @@ export default defineFormula({
     {
       title: 'Sodium carbonate with HCl',
       inputs: { analyte: 'carbonate', concentration: 0.05, volume: 25, titrant: 0.1 },
-      outputs: { initialPh: 11.50029, equivalencePh: 8.33859, secondPh: 3.97695 },
+      outputs: {
+        initialPh: 11.50029,
+        equivalencePh: 8.33859,
+        secondPh: 3.97695,
+        indicator:
+          'Methyl orange (pH 3.1–4.4) for the second equivalence (approximate; match against a reference color)',
+      },
       tolerance: 0.0001,
     },
     {
-      title: 'Triprotic acid with three clear jumps',
+      title: 'Triprotic acid with well-spaced constants',
       inputs: {
         analyte: 'triproticAcid',
         pk1: 2.5,
