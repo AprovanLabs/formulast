@@ -72,10 +72,18 @@ export default defineFormula({
     },
   ],
   inputs: {
+    mode: f.choice({
+      label: 'Input is',
+      default: 'decimal',
+      options: { decimal: 'A decimal number', bits: 'Hex bits' },
+    }),
     value: f.text({
-      label: 'Value',
+      label: 'Decimal value',
       maxLength: 80,
-      help: 'A decimal such as -12.375 or 6.02e23, or hex bits when decoding.',
+      help: 'For example -12.375, 6.02e23, inf, or nan.',
+      follows: {
+        mode: { bits: { label: 'Hex bits', help: 'For example 0x3DCCCCCD.' } },
+      },
     }),
     format: f.choice<Format>({
       label: 'Format',
@@ -87,14 +95,12 @@ export default defineFormula({
         double: 'Double (64-bit)',
       },
     }),
-    mode: f.choice({
-      label: 'Input is',
-      default: 'decimal',
-      options: { decimal: 'A decimal number', bits: 'Hex bits' },
-    }),
   },
   outputs: {
-    result: f.text({ label: 'Result' }),
+    result: f.text({
+      label: 'Hex bits',
+      follows: { mode: { bits: { label: 'Stored value' } } },
+    }),
     hexadecimal: f.text({ label: 'Hex bits' }),
     stored: f.text({ label: 'Stored value' }),
     exactValue: f.text({ label: 'Exact stored value' }),

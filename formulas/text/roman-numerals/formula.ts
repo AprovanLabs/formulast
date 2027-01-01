@@ -51,7 +51,7 @@ export default defineFormula({
   },
   outputs: {
     result: f.text({ label: 'Converted' }),
-    number: f.integer({ label: 'Number' }),
+    number: f.integer({ label: 'Number', grouping: false }),
     roman: f.text({ label: 'Roman numeral' }),
     breakdown: f.text({ label: 'Breakdown' }),
   },

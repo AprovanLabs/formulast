@@ -9,6 +9,12 @@ const UNITS = {
 } as const;
 type Unit = keyof typeof UNITS;
 
+const byUnit = (show: (u: string) => string) => ({
+  timeUnit: Object.fromEntries(Object.entries(UNITS).map(([k, [u]]) => [k, { unit: show(u) }])),
+});
+const perUnit = byUnit((u) => `per ${u === 'days' ? 'day' : u}`);
+const inUnit = byUnit((u) => u);
+
 export default defineFormula({
   title: 'Little’s law',
   summary: 'Relates the items in a system, their arrival rate, and the time each spends inside.',
@@ -33,36 +39,39 @@ export default defineFormula({
     },
   ],
   inputs: {
-    arrivalRate: f.optional(
-      f.number({
-        label: 'Arrival rate',
-        min: 1e-9,
-        max: 1e12,
-        help: 'Items arriving per time unit chosen below.',
-      }),
-    ),
-    timeInSystem: f.optional(
-      f.number({
-        label: 'Average time in system',
-        min: 1e-9,
-        max: 1e12,
-        help: 'In the same time unit.',
-      }),
-    ),
-    inSystem: f.optional(f.number({ label: 'Average items in system', min: 1e-9, max: 1e15 })),
     timeUnit: f.choice<Unit>({
       label: 'Time unit',
       default: 's',
       options: { ms: 'Milliseconds', s: 'Seconds', min: 'Minutes', h: 'Hours', d: 'Days' },
     }),
+    arrivalRate: f.optional(
+      f.number({
+        label: 'Arrival rate',
+        unit: 'per s',
+        follows: perUnit,
+        min: 1e-9,
+        max: 1e12,
+      }),
+    ),
+    timeInSystem: f.optional(
+      f.number({
+        label: 'Average time in system',
+        unit: 's',
+        follows: inUnit,
+        min: 1e-9,
+        max: 1e12,
+      }),
+    ),
+    inSystem: f.optional(f.number({ label: 'Average items in system', min: 1e-9, max: 1e15 })),
   },
   outputs: {
     answer: f.text({ label: 'Solved value' }),
     concurrency: f.number({ label: 'Items in system (L)' }),
-    throughput: f.number({ label: 'Arrival rate (λ)', help: 'Per chosen time unit.' }),
-    latency: f.number({ label: 'Time in system (W)', help: 'In the chosen time unit.' }),
+    throughput: f.number({ label: 'Arrival rate (λ)', unit: 'per s', follows: perUnit }),
+    latency: f.number({ label: 'Time in system (W)', unit: 's', follows: inUnit }),
     perSecond: f.number({ label: 'Arrival rate per second', unit: '/s' }),
   },
+  solve: { inputs: ['arrivalRate', 'timeInSystem', 'inSystem'], count: 2 },
   compute: ({ arrivalRate, timeInSystem, inSystem, timeUnit }) => {
     const [u, secs] = UNITS[timeUnit];
 

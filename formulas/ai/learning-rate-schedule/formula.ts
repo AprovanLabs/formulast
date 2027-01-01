@@ -2,6 +2,8 @@ import { check, defineFormula, f } from 'formulast';
 
 type Kind = 'cosine' | 'linear' | 'constant' | 'step' | 'exponential' | 'invsqrt' | 'wsd';
 
+const DECAY = { schedule: ['step', 'exponential'] };
+
 export default defineFormula({
   title: 'Learning rate schedule',
   summary: 'Gives the learning rate at any training step and draws the whole schedule.',
@@ -54,6 +56,7 @@ export default defineFormula({
       max: 10,
       step: 0.00001,
       default: 0,
+      when: { schedule: ['cosine', 'linear', 'wsd', 'step', 'exponential', 'invsqrt'] },
     }),
     gamma: f.number({
       label: 'Decay factor',
@@ -61,8 +64,7 @@ export default defineFormula({
       max: 1,
       step: 0.05,
       default: 0.5,
-      advanced: true,
-      help: 'For step and exponential decay.',
+      when: DECAY,
     }),
     interval: f.integer({
       label: 'Decay interval',
@@ -70,8 +72,7 @@ export default defineFormula({
       min: 1,
       max: 1e9,
       default: 1000,
-      advanced: true,
-      help: 'For step and exponential decay.',
+      when: DECAY,
     }),
   },
   outputs: {
@@ -191,6 +192,11 @@ export default defineFormula({
       title: 'Warmup-stable-decay',
       inputs: { schedule: 'wsd', peak: 0.01, totalSteps: 1000, step: 900 },
       outputs: { rate: 0.005 },
+    },
+    {
+      title: 'Constant rate',
+      inputs: { schedule: 'constant', peak: 0.01, totalSteps: 100, step: 60 },
+      outputs: { rate: 0.01, average: 0.01, phase: 'Steady' },
     },
   ],
   refusals: [

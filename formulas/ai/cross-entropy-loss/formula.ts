@@ -1,6 +1,8 @@
 import { check, defineFormula, f, sum } from 'formulast';
 import { softmax, vector } from '../_shared/ml';
 
+const ONE = { kind: ['probabilities', 'logits'] };
+
 export default defineFormula({
   title: 'Cross-entropy loss',
   summary:
@@ -36,13 +38,22 @@ export default defineFormula({
         batch: 'True-class probability of each example',
       },
     }),
-    values: vector('Values', { lo: -1e6, hi: 1e6 }),
+    values: vector('Class probabilities', {
+      lo: -1e6,
+      hi: 1e6,
+      follows: {
+        kind: {
+          logits: { label: 'Class logits' },
+          batch: { label: 'True-class probabilities' },
+        },
+      },
+    }),
     trueClass: f.integer({
       label: 'True class (from 1)',
       min: 1,
       max: 1000,
       default: 1,
-      help: 'Ignored for a batch.',
+      when: ONE,
     }),
     smoothing: f.number({
       label: 'Label smoothing',
@@ -51,7 +62,7 @@ export default defineFormula({
       step: 0.05,
       default: 0,
       advanced: true,
-      help: 'For one example only.',
+      when: ONE,
     }),
   },
   outputs: {
@@ -60,7 +71,7 @@ export default defineFormula({
     probability: f.percent({
       label: 'Probability of the true class',
       decimals: 2,
-      help: 'Geometric mean for a batch.',
+      follows: { kind: { batch: { label: 'Geometric mean true-class probability' } } },
     }),
     baseline: f.optional(
       f.number({ label: 'Loss of uniform guessing', unit: 'nats', decimals: 4 }),
