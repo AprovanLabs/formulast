@@ -509,3 +509,64 @@ it('tells remainders from percentages', () => {
   expect(ev('10% + 5%').result).toBe('15%');
   expect(ev('200 m - 10%').result).toBe('180 m');
 });
+
+describe('compound and inverse rotation', () => {
+  it.each([
+    ['1 W/Hz to W/rpm', 1 / 60],
+    ['1 W/rpm to W/Hz', 60],
+    ['1 W/Hz + 0.5 W/rpm to W/Hz', 31],
+    ['1 W/rpm + 60 W/Hz to W/rpm', 2],
+    ['1 Hz^2 to rpm^2', 3600],
+    ['3600 rpm^2 to Hz^2', 1],
+    ['(2 Hz)^2 to (rad/s)^2', 16 * Math.PI ** 2],
+    ['(60 rpm)^2 / 60 rpm to Hz', 1],
+    ['1 / 60 rpm to s', 1],
+    ['1/3000rpm to ms', 20],
+    ['1 / 2 rev/s to s', 0.5],
+    ['(60 rpm)^-1 to s', 1],
+    ['1 / (1 / 60 rpm) to rpm', 60],
+    ['60 rpm * (1 / 60 rpm)', 1],
+    ['(1 / 60 rpm) * 60 rpm', 1],
+    ['1 / 60 rpm to 1/rpm', 1 / 60],
+    ['1 / 2 rad/s to s', 0.5],
+  ])('%s', (e, want) => near(ev(e).value, want));
+
+  it('shows the time for one turn', () => {
+    expect(ev('1 / 60 rpm').result).toBe('1 s');
+    near(ev('1 W/Hz', { target: 'W/rpm' }).value, 1 / 60);
+  });
+
+  it.each([
+    ['60 rpm * 1 min', '60 rev'],
+    ['1000 rpm * 3 min', '3,000 rev'],
+    ['2 min * 30 rpm', '60 rev'],
+    ['round(61.2 rpm * 1 min)', '61 rev'],
+    ['(60 rpm to 1/s) * 1 min', '60 rev'],
+    ['3 rad/s * 2 s', '6 rad'],
+    ['10 °/s * 3 s', '30°'],
+  ])('%s counts turns', (e, want) => {
+    const o = ev(e);
+    expect([o.result, o.dimension]).toEqual([want, 'Angle']);
+    expect(o.alternatives.map((a) => a.unit)).not.toContain('%');
+  });
+});
+
+describe('a dollar sign after an amount', () => {
+  it.each([
+    ['100 dollars - 5 dollars', 95],
+    ['100 USD - 5 USD', 95],
+    ['100 $ - 5 $', 95],
+    ['100$-5$', 95],
+    ['$100 USD - $5', 95],
+    ['100 dollars - 10%', 90],
+    ['(60 + 40) $ - 5 $', 95],
+    ['$-5 + $10', 5],
+    ['$10 + $-5', 5],
+    ['max($-5, $-2)', -2],
+  ])('%s', (e, want) => near(ev(e).value, want));
+
+  it('subtracts after a variable', () => {
+    near(ev('cost $ - 5 $', { variables: 'cost = 100' }).value, 95);
+    expect(refusal(formula, { expression: '100 $ - 5' })).toContain("Can't subtract");
+  });
+});

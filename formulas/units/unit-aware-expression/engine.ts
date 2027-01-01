@@ -8,7 +8,6 @@ import {
   powDims,
   type Spin,
   sameDims,
-  spinFactor,
   spinOf,
   type Unit,
   unitNamed,
@@ -18,6 +17,10 @@ import data from './units.json';
 type Terms = [string, number][];
 export interface Shown extends Unit {
   name: string;
+  /** For a compound target: how it counts turns, and to which power. */
+  spin?: Spin;
+  pow?: number;
+  arc?: string;
 }
 
 // kinds: name|SI unit|metric units|US units
@@ -99,7 +102,7 @@ const ODD = 'º˚−–×✕·⋅∙•÷[]';
 const EVEN = '°°--******/()';
 
 function normalize(src: string, vars: string[] = []): string {
-  const s = src
+  let s = src
     .replace(/\s+/g, ' ')
     .replace(
       /(\d?)\s*([½¼¾⅓⅔⅛])/g,
@@ -126,17 +129,9 @@ function normalize(src: string, vars: string[] = []): string {
     .replace(
       /\b(sq\.?|square|cu\.?|cubic)\s+([A-Za-z]+)/gi,
       (_, q, w) => w + (/^s/i.test(q) ? '^2' : '^3'),
-    )
-    .replace(/\bsqft\b/gi, 'ft^2')
-    .replace(/(\d)\s*(?:"|″|”|'')/g, '$1 in ')
-    .replace(/(\d)\s*['′’]/g, '$1 ft ')
-    .replace(/([A-Za-z)])\s+[xX]\s+(?=[\d(.$])/g, '$1 * ')
-    .replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1 * ')
-    .replace(/\bnautical miles?\b/gi, 'nmi')
-    .replace(/\blight[- ]years?\b/gi, 'ly')
-    .replace(/\bkilowatt[- ]hours?\b/gi, 'kWh')
-    .replace(/\b(?:US\$|USD\b|dollars?\b)/g, ' $')
-    .replace(/\$ ?(\d(?:[\d.,]*\d)?) ? ?\$(?! ?[\d.(-])/g, '$$$1')
+    );
+  for (const [re, flags, to] of data.rewrites) s = s.replace(new RegExp(re, flags), to);
+  s = s
     .replace(/([\d)])\s*(?:percent|pct)\b/gi, '$1%')
     .replace(/\b[a-z]{6,}\b/g, (w) => (vars.includes(w) ? w : prefixed(w)));
   return thousands(s).trim();
@@ -204,11 +199,14 @@ function scan(s: string, vars: string[] = [], whole = false, left = { n: 3000 })
   });
   const close = (i: number) => ends[i] ?? -1;
   const opAt = (i: number) => (at(i) === '*' ? '*' : at(i) === '/' || at(i) === 'per' ? '/' : '');
+  const name = (k: number) => isW(k) && !unit(k) && !KEY.test(at(k));
+  // In "100 $ - 5" the $ closes the amount and the minus subtracts.
+  const closes = (i: number) => isN(i - 1) || at(i - 1) === ')' || name(i - 1);
   const cash = (i: number) =>
     at(i) === '$' &&
-    (isN(i + 1) || (at(i + 1) === '-' && isN(i + 2)) || (at(i + 1) === '(' && isN(i + 2)));
-
-  const name = (k: number) => isW(k) && !unit(k) && !KEY.test(at(k));
+    (isN(i + 1) ||
+      (at(i + 1) === '-' && isN(i + 2) && !closes(i)) ||
+      (at(i + 1) === '(' && isN(i + 2)));
   const expo = (i: number, n = 0): [string, number] => {
     if (n > 8) deep();
     let [j, e] = [i, ''];
@@ -454,6 +452,10 @@ export interface Q {
   bare?: boolean;
   /** Counts cycles (Hz) or turns (rpm, rad/s). */
   spin?: Spin;
+  /** The power of that count: -1 in W/Hz, 2 in Hz². */
+  pow?: number;
+  /** The angle unit behind a speed counted in turns. */
+  arc?: string;
 }
 
 const plain = (v: number, u: Shown | null = null): Q => ({
@@ -503,7 +505,7 @@ function target(n: Node, vars = new Map<string, Q>()): Shown {
   if (per && n.op === '/' && n.b.op === '*')
     name = `${unitExpr(n.a, vars)}/${explain(n.b.a)} ${unitExpr(n.b.b, vars)}`;
   else if (q.u && /[⁻)]|^1\/.*·/.test(name) && q.u.name !== 'Hz') name = q.u.name;
-  return { name, factor: q.v, dims: q.d };
+  return { name, factor: q.v, dims: q.d, spin: q.spin, pow: q.pow ?? 1, arc: q.arc };
 }
 
 export function readUnit(text: string, field: string): Shown {
@@ -527,7 +529,7 @@ function unread(text: string, field: string): never {
   );
 }
 
-const KEEP = 'abs min max sum avg mean median stdev hypot clamp mod _r';
+const KEEP = data.keep;
 const ROUND = 'floor ceil round trunc';
 function apply(name: string, xs: number[]): number {
   if (name === '_r') return xs[0] % xs[1];
@@ -594,7 +596,7 @@ function merge(a: Terms, b: Terms, sign: number): Terms {
   return out.filter(([, k]) => k !== 0);
 }
 
-const SPLIT: Record<string, string> = { 'km/h': 'km h', mph: 'mi h', kn: 'nmi h', psi: 'lbf in' };
+const SPLIT: Record<string, string> = data.split;
 function termsOf(name: string): Terms {
   if (Object.hasOwn(SPLIT, name)) {
     const [a, b] = SPLIT[name].split(' ');
@@ -646,11 +648,20 @@ const isLiteral = (n: Node): boolean =>
 
 /** A written "5 °C" as five degrees of difference. */
 const relative = (n: Node, q: Q): Q => (q.abs && isLiteral(n) ? diff(q, shift(q)) : q);
-/** `b` counted the way `a` counts: one cycle is a full turn. */
-const onto = (a: Q, b: Q): Q => {
-  const k = spinFactor(b.spin, a.spin);
-  return k === 1 ? b : { ...b, v: b.v * k, spin: a.spin };
+const TURN = 2 * Math.PI;
+/** One cycle is a full turn, for each power of the count. */
+export function bridge(from: Spin | undefined, to: Spin | undefined, e = 1, f = e): number {
+  if (!from || !to || from === to) return 1;
+  if (Math.abs(e - f) > 1e-9)
+    refuse("Can't mix hertz and angles raised to different powers. Convert one side first.");
+  return TURN ** (from === 'cycles' ? e : -e);
+}
+/** `b` counted the way `a` counts. */
+const onto = (a: Q, b: Q, f = a.pow ?? 1): Q => {
+  const k = bridge(b.spin, a.spin, b.pow, f);
+  return k === 1 ? b : { ...b, v: b.v * k, spin: a.spin, arc: a.arc };
 };
+const arcOf = (s: string) => (s === 'rpm' ? 'rev' : spinOf(s) === 'angle' ? s : undefined);
 function alike(ns: Node[], xs: Q[], verb: string): Q[] {
   for (const x of xs) match(xs[0], x, verb);
   const first = xs.find((x) => x.spin);
@@ -671,15 +682,22 @@ const lead = (xs: Q[]) =>
   xs.find((x) => x.abs || x.was) ?? xs.find((x) => x.rel) ?? xs.find((x) => x.u) ?? xs[0];
 
 // °C or °F inside a compound unit measures a difference.
-function built(r: Q, a: Q, b: Q): Q {
-  const spin = a.spin && b.spin && a !== b ? undefined : (a.spin ?? b.spin);
+function built(r: Q, a: Q, b: Q, k = 1): Q {
+  const e = (a.spin ? (a.pow ?? 1) : 0) + (b.spin ? k * (b.pow ?? 1) : 0);
+  const spin = Math.abs(e) > 1e-9 ? (a.spin ?? b.spin) : undefined;
+  const arc = spin && (a.arc ?? b.arc);
   // An angular speed never reads as hertz.
-  const u = spin === 'angle' && r.u && spinOf(r.u.name) === 'cycles' ? null : r.u;
+  let u = spin === 'angle' && r.u && spinOf(r.u.name) === 'cycles' ? null : r.u;
+  const t = u === r.u ? r.t : [];
+  // "60 rpm * 1 min" is 60 rev.
+  if (arc && e === 1 && isPlain(r.d) && !r.u) u = unitQ(arc).u;
   return {
     ...r,
     u,
-    t: u === r.u ? r.t : [],
+    t,
     spin,
+    pow: e,
+    arc,
     rel: (a.rel || b.rel || a.u?.offset !== undefined || b.u?.offset !== undefined) && r.d[4] !== 0,
     bare: a.bare && b.bare,
   };
@@ -687,11 +705,20 @@ function built(r: Q, a: Q, b: Q): Q {
 
 function raise(a: Q, k: number): Q {
   if (k === 1) return a.bare ? a : keep(a, a.v);
-  if (isPlain(a.d)) return { ...plain(a.v ** k), spin: a.spin };
+  if (isPlain(a.d)) return period(a, k, { ...a, v: a.v ** k, u: null, t: [], bare: false });
   noAbs(a);
   if (Math.abs(k) > 12) refuse('Keep exponents on units between -12 and 12.');
   const t: Terms = a.t.map(([s, e]) => [s, e * k]);
-  return built(combine(a.v ** k, powDims(a.d, k), t), a, a);
+  const r = built(combine(a.v ** k, powDims(a.d, k), t), a, plain(1));
+  return period(a, k, r);
+}
+/** Raises the power of a count. The inverse of rpm is the time for one turn. */
+function period(a: Q, k: number, r: Q): Q {
+  if (!a.spin) return r;
+  const e = a.pow ?? 1;
+  if (k === -1 && !a.bare && a.arc === 'rev' && e === 1 && kindOf(a.d)?.name === 'Frequency')
+    return { v: r.v * TURN, d: r.d, u: null, t: [], spin: 'cycles', pow: -1 };
+  return { ...r, pow: e * k };
 }
 function convertTo(q: Q, u: Shown): Q {
   if (!sameDims(q.d, u.dims)) {
@@ -702,10 +729,20 @@ function convertTo(q: Q, u: Shown): Q {
     return { v: 1 / q.v, d: u.dims, u, t: [] };
   }
   const t = termsOf(u.name).length ? termsOf(u.name) : q.t;
-  const spin = spinOf(u.name) ?? q.spin;
+  const into = u.pow === undefined ? spinOf(u.name) : u.spin;
+  const spin = into ?? q.spin;
   if (spin) {
-    const k = spinFactor(q.spin, spin);
-    return { v: q.v * k, d: q.d, u, t: k === 1 ? t : termsOf(u.name), spin };
+    const k = bridge(q.spin, into, q.pow, u.pow ?? 1);
+    const { pow, arc } = into ? { pow: u.pow, arc: u.arc ?? arcOf(u.name) } : q;
+    return {
+      v: q.v * k,
+      d: q.d,
+      u,
+      t: k === 1 ? t : termsOf(u.name),
+      spin,
+      pow,
+      arc,
+    };
   }
   if (q.rel || (!isTemp(q) && /°[CF]/.test(u.name)))
     return { v: q.v, d: q.d, u: rel(u), t, rel: true };
@@ -748,6 +785,7 @@ function unitQ(name: string): Q {
     t: termsOf(s),
     bare: true,
     spin: spinOf(s),
+    arc: arcOf(s),
   };
 }
 function amount(n: number, q: Q): Q {
@@ -758,13 +796,14 @@ function amount(n: number, q: Q): Q {
 const settled = (q: Q) => (q.bare ? amount(1, q) : q);
 
 function product(a: Q, b: Q, k: number): Q {
-  b = onto(a, b);
+  b = onto(a, b, b.pow ?? 1);
   const d = snap(mixDims(a.d, b.d, k));
   // "6 rev / 2 min" stays in rev/min.
   const kept = (q: Q): Terms =>
     isAngle(q) && kindOf(d)?.name === 'Frequency' ? termsOf(q.u!.name) : q.t;
   const r = combine(k > 0 ? a.v * b.v : a.v / b.v, d, merge(kept(a), kept(b), k));
-  return built(r, a, b);
+  if (k < 0 && isPlain(a.d) && !a.spin && b.spin) return period(b, -1, built(r, b, plain(1)));
+  return built(r, a, b, k);
 }
 
 function call(f: string, args: Node[], xs: Q[]): Q {
@@ -860,8 +899,8 @@ function evaluate(n: Node, vars: Map<string, Q>): Q {
     case '/':
       noAbs(a);
       if (pb) {
-        const r = keep(a, a.v / onto(a, b).v);
-        return b.spin && !pa ? built(r, a, b) : r;
+        const r = keep(a, a.v / onto(a, b, b.pow ?? 1).v);
+        return b.spin && !pa ? built(r, a, b, -1) : r;
       }
       noAbs(b);
       return product(isOne(n.a) ? { ...a, bare: true } : a, b, -1);

@@ -1,8 +1,9 @@
 import { check, defineFormula, f, formatNumber, refuse } from 'formulast';
-import { parseUnit, sameDims, spinFactor, spinOf } from 'formulast/lib/units';
+import { parseUnit, sameDims } from 'formulast/lib/units';
 import data from './content.json';
 import {
   baseName,
+  bridge,
   clip,
   formulaOf,
   inShown,
@@ -52,8 +53,7 @@ function show(x: number, unit: string, n: number): string {
 
 const named = (c: string): Shown => ({ ...parseUnit(c)!, name: pretty(c) });
 
-const US =
-  /(^|[·/(])(in|ft|yd|mi|lb|oz|ton|gal|qt|pt|cup|fl oz|tbsp|tsp|acre|mph|lbf|psi|hp|BTU|inHg|°F)(?![a-zA-Z])/;
+const US = new RegExp(data.us);
 
 function nicest(v: number, list: string[]): Shown | null {
   let best: Shown | null = null;
@@ -75,8 +75,7 @@ function nicest(v: number, list: string[]): Shown | null {
 
 export default defineFormula({
   title: 'Unit-aware expression',
-  summary:
-    'Evaluates arithmetic that mixes units, names the kind of quantity, and catches mismatches.',
+  summary: data.summary,
   about: data.about,
   tags: data.tags,
   equation: 'value in unit = (SI value − offset) ÷ unit factor',
@@ -85,13 +84,13 @@ export default defineFormula({
     expression: f.text({
       label: 'Expression',
       maxLength: 400,
-      help: 'For example 3 ft * 20 in to m², 250 mi / 4.5 h to km/h, or 98.6 °F to °C.',
+      help: data.help[0],
     }),
     target: f.optional(
       f.text({
         label: 'Show in unit',
         maxLength: 60,
-        help: 'Optional. Overrides a unit after "to".',
+        help: data.help[1],
       }),
     ),
     variables: f.optional(
@@ -100,7 +99,7 @@ export default defineFormula({
         multiline: true,
         maxLength: 600,
         advanced: true,
-        help: 'Named quantities, one per line or split by semicolons, such as width = 12 ft; depth = 4 in.',
+        help: data.help[2],
       }),
     ),
     system: f.choice({
@@ -108,7 +107,7 @@ export default defineFormula({
       options: { auto: 'As written', metric: 'Metric', us: 'US customary', si: 'SI' },
       default: 'auto',
       advanced: true,
-      help: 'Used when no target unit is given.',
+      help: data.help[3],
     }),
     precision: f.integer({
       label: 'Significant digits',
@@ -136,7 +135,7 @@ export default defineFormula({
     base: f.optional(f.text({ label: 'SI base units' })),
     formula: f.text({
       label: 'Dimensional formula',
-      help: 'L length, M mass, T time, I current, Θ temperature, N amount, J luminous intensity.',
+      help: data.help[4],
     }),
     read: f.text({ label: 'Read as' }),
     exponents: f.hidden(f.json({ label: 'Dimension exponents', shape: 'object' })),
@@ -195,9 +194,16 @@ export default defineFormula({
     if (kind) {
       const list = US.test(u.name) ? [...kind.us, ...kind.metric] : [...kind.metric, ...kind.us];
       for (const c of list) cands.push(delta ? rel(named(c)) : named(c));
-      if (q.spin && (kind.name === 'Frequency' || kind.name === 'Angular speed')) {
+      if (
+        q.spin &&
+        (q.pow ?? 1) === 1 &&
+        (kind.name === 'Frequency' || kind.name === 'Angular speed')
+      ) {
         const w = named(q.spin === 'angle' ? 'Hz' : 'rpm');
-        cands.push({ ...w, factor: w.factor * spinFactor(spinOf(w.name), q.spin) });
+        cands.push({
+          ...w,
+          factor: w.factor * bridge(q.spin === 'angle' ? 'cycles' : 'angle', q.spin),
+        });
       }
     } else if (angle) cands.push(...['°', 'rad', 'rev'].map(named));
     else if (isPlain(q.d)) cands.push(si, readUnit('%', ''));
@@ -287,16 +293,7 @@ export default defineFormula({
     'A plain number has no exponents': (o) =>
       o.dimension !== 'Dimensionless' || Object.keys(o.exponents as object).length === 0,
   },
-  probes: [
-    { expression: `${'1 km + '.repeat(50)}1 m` },
-    { expression: '1e300 km * 1e300 km' },
-    { expression: '1e-300 m to ly' },
-    { expression: '3 kg^7 * 2 s^5 / (4 A)^3 * 1 mol' },
-    { expression: 'a * b', variables: 'a = 3 m; b = a^2' },
-  ],
-  refusals: [
-    { inputs: { expression: '5 kg + 3 m' }, message: "Can't add mass (kg) and length (m)" },
-    { inputs: { expression: '10 km to L' }, message: "Can't convert length (km) to volume (L)" },
-  ],
+  probes: data.probes,
+  refusals: data.refusals,
   examples: data.examples,
 });

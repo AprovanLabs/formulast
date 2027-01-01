@@ -113,7 +113,7 @@
       }
     }
   ],
-  "about": "Type a calculation such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Mismatches, like adding a length to a time, are refused. End with \"to\" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, 8 L/100 km, or 3 (m/s)^2, where the exponent applies to the unit only. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference that stays one through later steps and conversions; adding to a temperature shifts it. Percentages add to each other and scale other amounts. rpm is an angular speed, so torque times rpm is power, and one cycle in Hz is one turn. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.",
+  "about": "Type a calculation such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Mismatches, like adding a length to a time, are refused. End with \"to\" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, 8 L/100 km, or 3 (m/s)^2, where the exponent applies to the unit only. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference that stays one through later steps and conversions; adding to a temperature shifts it. Percentages add to each other and scale other amounts. rpm is an angular speed, one cycle in Hz is one turn, and 1 / 60 rpm is the time per turn. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.",
   "tags": [
     "unit calculator",
     "dimensional analysis",
@@ -124,5 +124,46 @@
     "how to convert compound units",
     "si units",
     "physics calculator"
-  ]
+  ],
+  "probes": [
+    {
+      "expression": "1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 m"
+    },
+    {
+      "expression": "1e300 km * 1e300 km"
+    },
+    {
+      "expression": "1e-300 m to ly"
+    },
+    {
+      "expression": "3 kg^7 * 2 s^5 / (4 A)^3 * 1 mol"
+    },
+    {
+      "expression": "a * b",
+      "variables": "a = 3 m; b = a^2"
+    }
+  ],
+  "refusals": [
+    {
+      "inputs": {
+        "expression": "5 kg + 3 m"
+      },
+      "message": "Can't add mass (kg) and length (m)"
+    },
+    {
+      "inputs": {
+        "expression": "10 km to L"
+      },
+      "message": "Can't convert length (km) to volume (L)"
+    }
+  ],
+  "summary": "Evaluates arithmetic that mixes units, names the kind of quantity, and catches mismatches.",
+  "help": [
+    "For example 3 ft * 20 in to m², 250 mi / 4.5 h to km/h, or 98.6 °F to °C.",
+    "Optional. Overrides a unit after \"to\".",
+    "Named quantities, one per line or split by semicolons, such as width = 12 ft; depth = 4 in.",
+    "Used when no target unit is given.",
+    "L length, M mass, T time, I current, Θ temperature, N amount, J luminous intensity."
+  ],
+  "us": "(^|[·/(])(in|ft|yd|mi|lb|oz|ton|gal|qt|pt|cup|fl oz|tbsp|tsp|acre|mph|lbf|psi|hp|BTU|inHg|°F)(?![a-zA-Z])"
 }

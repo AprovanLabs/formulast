@@ -301,7 +301,7 @@ export function evaluateSheet(text: string, o: Options) {
     }
     if (++used > MAX_LINES) refuse(`Keep the sheet to ${MAX_LINES} lines.`, 'notes');
 
-    let body = clean.replace(/#(\d+)(?=\w)/g, 'line$1 ').replace(/#(\d+)/g, 'line$1');
+    let body = clean.replace(/#(\d+)(?=[A-Za-z_])/g, 'line$1 ').replace(/#(\d+)/g, 'line$1');
     let label: string | null = null;
     const lab = /^([^:?=()"']{1,60}?|"[^"]{1,60}")\s*:(?!=)\s*(.*)$/.exec(body);
     if (lab && /[^\d\s.]/.test(lab[1])) {

@@ -105,5 +105,19 @@
     "Money per area|$/m^2|$/m^2 $/ha|$/ft^2 $/acre",
     "Money per volume|$/m^3|$/L $/m^3|$/gal $/yd^3",
     "Money per energy|$/J|$/kWh $/MWh|$/BTU"
+  ],
+  "keep": "abs min max sum avg mean median stdev hypot clamp mod _r",
+  "split": { "km/h": "km h", "mph": "mi h", "kn": "nmi h", "psi": "lbf in" },
+  "rewrites": [
+    ["\\bsqft\\b", "gi", "ft^2"],
+    ["(\\d)\\s*(?:\"|″|”|'')", "g", "$1 in "],
+    ["(\\d)\\s*['′’]", "g", "$1 ft "],
+    ["([A-Za-z)])\\s+[xX]\\s+(?=[\\d(.$])", "g", "$1 * "],
+    ["(\\d)\\s*[xX]\\s*(?=\\d)", "g", "$1 * "],
+    ["\\bnautical miles?\\b", "gi", "nmi"],
+    ["\\blight[- ]years?\\b", "gi", "ly"],
+    ["\\bkilowatt[- ]hours?\\b", "gi", "kWh"],
+    ["\\b(?:US\\$|USD\\b|dollars?\\b)", "g", " $"],
+    ["\\$ ?(\\d(?:[\\d.,]*\\d)?) ? ?\\$(?! ?[\\d.(])", "g", "$$$1"]
   ]
 }

@@ -352,3 +352,19 @@ it('answers or refuses malformed input', () => {
     expect(sheet(lines.join('\n')).lines.length).toBeGreaterThan(1);
   }
 });
+
+it('reads references to line 10 and beyond', () => {
+  const o = sheet(`${'100\n'.repeat(10)}#10 * 2`);
+  expect(o.lines[10].value).toBe(200);
+  expect(o.value).toBe(1200);
+  const many = '4\n'.repeat(120);
+  for (const [e, want] of [
+    ['#10', 4],
+    ['2 * #11', 8],
+    ['(#12 + #9) / 2', 4],
+    ['#10x3', 12],
+    ['max(#10, #100)', 4],
+    ['#120 - #15 + 1', 1],
+  ] as const)
+    expect(one(many + e).value).toBe(want);
+});
