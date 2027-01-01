@@ -105,7 +105,7 @@ export default defineFormula({
     savings: f.optional(f.money({ label: 'First-year value' })),
     lifetimeSavings: f.optional(f.money({ label: 'Lifetime value' })),
     byYear: f.table({
-      label: 'Output by year',
+      label: 'Yearly output',
       columns: {
         year: f.integer({ label: 'Year' }),
         kwh: f.number({ label: 'Output', unit: 'kWh', decimals: 0 }),

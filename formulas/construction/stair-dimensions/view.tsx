@@ -1,6 +1,7 @@
-import type { ViewProps } from 'formulast/ui';
+import { formatValue } from 'formulast';
+import { Figures, Headline, type ViewProps } from 'formulast/ui';
 
-export default function View({ outputs: o, standard }: ViewProps) {
+export default function View({ outputs: o, spec }: ViewProps) {
   const n: number = o.risers;
   const r: number = o.riserMm;
   const g: number = o.treadMm;
@@ -11,9 +12,13 @@ export default function View({ outputs: o, standard }: ViewProps) {
   const y0 = 215;
   let d = `M${x0 - 15} ${y0}H${x0}`;
   for (let i = 0; i < n; i++) d += `v${-r * k}h${g * k}`;
+  const show = (key: string) => (
+    <span data-output={key}>{formatValue(spec.outputs[key], o[key])}</span>
+  );
+  const rest = ['riserHeight', 'treads', 'totalRun', 'stringer', 'pitch', 'comfort', 'code'];
   return (
     <>
-      {standard}
+      <Headline label={spec.outputs.risers.label} value={show('risers')} />
       <svg
         viewBox="0 0 400 230"
         role="img"
@@ -31,6 +36,7 @@ export default function View({ outputs: o, standard }: ViewProps) {
           strokeDasharray="4 3"
         />
       </svg>
+      <Figures items={rest.map((key) => ({ label: spec.outputs[key].label, value: show(key) }))} />
     </>
   );
 }
