@@ -36,6 +36,18 @@ function spread(total: bigint, weights: bigint[]): bigint[] {
 
 const add = (xs: bigint[]) => xs.reduce((a, b) => a + b, 0n);
 
+/** Rounds each n ÷ d so the parts add up to `total`, moving no part by a whole unit or more. */
+function apportion(total: bigint, nums: bigint[], d: bigint): bigint[] {
+  const parts = nums.map((n) => (n >= 0n ? n / d : -((-n + d - 1n) / d)));
+  const rest = nums.map((n, i) => n - parts[i] * d);
+  let left = Number(total - add(parts));
+  const order = nums
+    .map((_, i) => i)
+    .sort((a, b) => (rest[a] === rest[b] ? a - b : rest[a] > rest[b] ? -1 : 1));
+  for (let i = 0; left > 0; i++, left--) parts[order[i]] += 1n;
+  return parts;
+}
+
 export default defineFormula({
   title: 'Invoice totals',
   summary:
@@ -176,8 +188,14 @@ export default defineFormula({
             taxes[i] = parts[k];
           });
         } else {
-          const big = ix.reduce((a, i) => (abs(base[i]) > abs(base[a]) ? i : a));
-          taxes[big] += t - add(ix.map((i) => taxes[i]));
+          const parts = apportion(
+            t,
+            ix.map((i) => base[i] * r),
+            included ? FULL + r : FULL,
+          );
+          ix.forEach((i, k) => {
+            taxes[i] = parts[k];
+          });
         }
       }
       const n = netOf(b, t);

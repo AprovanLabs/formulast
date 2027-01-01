@@ -4,6 +4,8 @@ import { clean, currencyInput, inCurrency } from 'formulast/lib/money';
 const MAX = 1e12;
 const money = (label: string, help?: string) => f.money({ label, help, follows: inCurrency() });
 
+type Curve = (g: number) => number;
+
 /** Present value at log growth g = ln(1 + r), measured at the first or last date so nothing overflows. */
 function valueAt(t: number[], v: number[], g: number): number {
   const at = g >= 0 ? 0 : t[t.length - 1];
@@ -12,13 +14,28 @@ function valueAt(t: number[], v: number[], g: number): number {
   return total;
 }
 
+/** Value and slope at g, both measured at the date `ref` and scaled alike. */
+function slopeAt(t: number[], v: number[], g: number, ref: number) {
+  const at = g >= 0 ? 0 : t[t.length - 1];
+  let value = 0;
+  let slope = 0;
+  let size = 0;
+  for (let i = 0; i < t.length; i++) {
+    const x = v[i] * Math.exp(-g * (t[i] - at));
+    value += x;
+    slope -= x * (t[i] - ref);
+    size += Math.abs(x);
+  }
+  return { value, slope, size };
+}
+
 /** Illinois false position inside a bracket. */
-function refine(t: number[], v: number[], a: number, fa: number, b: number, fb: number) {
+function refine(f: Curve, a: number, fa: number, b: number, fb: number) {
   let side = 0;
   for (let i = 0; i < 120 && b - a > 1e-14; i++) {
     let c = (a * fb - b * fa) / (fb - fa);
     if (!(c > a && c < b)) c = (a + b) / 2;
-    const fc = valueAt(t, v, c);
+    const fc = f(c);
     if (fc === 0) return c;
     if (fc < 0 === fb < 0) {
       b = c;
@@ -40,16 +57,44 @@ function rates(t: number[], v: number[]): number[] {
   const lo = Math.log(1e-4);
   const hi = Math.log(10001);
   const n = t.length > 100 ? 160 : 300;
+  const value: Curve = (g) => valueAt(t, v, g);
+  let turns = 0;
+  for (let i = 1; i < v.length; i++) if (v[i] < 0 !== v[i - 1] < 0) turns++;
+  const several = turns > 1;
+  const ref = t[t.length - 1] / 2;
+  const slope: Curve = (g) => slopeAt(t, v, g, ref).slope;
   const out: number[] = [];
+  const add = (g: number) => out.push(Math.expm1(g));
   let a = lo;
-  let fa = valueAt(t, v, a);
+  let fa = value(a);
+  let sa = several ? slope(a) : 0;
   for (let i = 1; i <= n && out.length < 6; i++) {
     const b = lo + ((hi - lo) * i) / n;
-    const fb = valueAt(t, v, b);
-    if (fa === 0) out.push(Math.expm1(a));
-    else if (fb !== 0 && fa < 0 !== fb < 0) out.push(Math.expm1(refine(t, v, a, fa, b, fb)));
+    let fb: number;
+    let sb = 0;
+    if (several) ({ value: fb, slope: sb } = slopeAt(t, v, b, ref));
+    else fb = value(b);
+    if (fa === 0) add(a);
+    else if (fb !== 0 && fa < 0 !== fb < 0) add(refine(value, a, fa, b, fb));
+    // The curve heads toward zero and turns back inside this step, which can hide two roots.
+    else if (
+      several &&
+      fb !== 0 &&
+      sa !== 0 &&
+      sa < 0 !== fa < 0 &&
+      (sb === 0 || sb < 0 === fb < 0)
+    ) {
+      const m = sb === 0 ? b : refine(slope, a, sa, b, sb);
+      const mid = slopeAt(t, v, m, ref);
+      if (Math.abs(mid.value) <= 1e-13 * mid.size) add(m);
+      else if (mid.value < 0 !== fa < 0) {
+        add(refine(value, a, fa, m, mid.value));
+        add(refine(value, m, mid.value, b, fb));
+      }
+    }
     a = b;
     fa = fb;
+    sa = sb;
   }
   return out;
 }
@@ -153,11 +198,13 @@ export default defineFormula({
   },
   compute: ({ flows, discount }) => {
     const byDay = new Map<number, number>();
+    const gross = new Map<number, number>();
     let invested = 0;
     let received = 0;
     for (const { date, amount } of flows) {
       const d = dayNumber(date);
       byDay.set(d, (byDay.get(d) ?? 0) + amount);
+      gross.set(d, (gross.get(d) ?? 0) + Math.abs(amount));
       if (amount < 0) invested -= amount;
       else received += amount;
     }
@@ -167,6 +214,8 @@ export default defineFormula({
       'flows',
     );
     const all = [...byDay.keys()].sort((a, b) => a - b);
+    // Flows that cancel on one day can leave a rounding residue, which far-off rates would magnify.
+    for (const d of all) if (Math.abs(byDay.get(d)!) <= 1e-12 * gross.get(d)!) byDay.set(d, 0);
     const first = all[0];
     const days = all[all.length - 1] - first;
     check(days > 0, 'Enter cash flows on at least two different dates.', 'flows');
