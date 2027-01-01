@@ -8,7 +8,7 @@ export default defineFormula({
   title: 'Cooling tower water use',
   summary: 'Estimates evaporation, blowdown, and makeup water for an open cooling tower.',
   about:
-    'Most of the heat a cooling tower rejects leaves as evaporated water, and the rest warms the air. If all the heat left as vapor, about 1% of circulation would evaporate for each 10 °F (5.6 K) of range. The common design rule of 0.85% per 10 °F is the default here; the share falls in cold weather. Dissolved solids stay behind, so some water is bled off to hold the cycles of concentration. Drift carries the same concentrated water and counts toward blowdown. Makeup equals evaporation plus blowdown plus drift. Raising cycles saves the most water below about five cycles.',
+    'Most of the heat a cooling tower rejects leaves as evaporated water, and the rest warms the air. If all the heat left as vapor, just under 1% of circulation would evaporate for each 10 °F (5.6 K) of range. Taking 85% of that is close to the common design rule of 0.85% per 10 °F; the share falls in cold weather. Dissolved solids stay behind, so some water is bled off to hold the cycles of concentration. Drift carries the same concentrated water and counts toward blowdown. Makeup equals evaporation plus blowdown plus drift. Raising cycles saves the most water below about five cycles.',
   tags: [
     'cooling tower',
     'blowdown',
@@ -130,7 +130,7 @@ export default defineFormula({
       },
     },
     {
-      title: 'Rule of thumb: 1% per 10 °F',
+      title: 'All heat removed by evaporation',
       inputs: {
         units: 'us',
         basis: 'flow',
@@ -140,8 +140,7 @@ export default defineFormula({
         cycles: 3,
         drift: 0,
       },
-      outputs: { evaporation: 10, blowdown: 5, makeup: 15 },
-      tolerance: 0.1,
+      outputs: { evaporation: 9.57018747, blowdown: 4.78509374, makeup: 14.3552812 },
     },
     {
       title: '400 tons of heat rejection',
