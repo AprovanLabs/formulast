@@ -30,7 +30,7 @@ export interface Piece {
   leg: number;
   /** Minutes, or -1 for a night whose length depends on the clock. */
   length: number;
-  /** Shortest length of a night. */
+  /** Shortest length of a night: the stay asked for at that stop. */
   least?: number;
   /** A night taken on the way to the stop. */
   midway?: boolean;
@@ -83,7 +83,7 @@ export function layout(legs: readonly Leg[], r: Rules): Piece[] {
   };
   const night = (leg: number, least: number, midway: boolean) => {
     flush();
-    out.push({ kind: 'night', leg, length: -1, least: Math.max(MIN_NIGHT, least), midway });
+    out.push({ kind: 'night', leg, length: -1, least, midway });
   };
 
   let today = 0;
@@ -127,10 +127,14 @@ export interface Timed extends Piece {
   end: number;
 }
 
+/** The end of a piece. A night lasts until the morning start, or the end of a longer stay. */
+const endOf = (p: Piece, at: number, resume: number) =>
+  p.kind === 'night' ? Math.max(at + (p.least ?? 0), wake(at, MIN_NIGHT, resume)) : at + p.length;
+
 export function schedule(pieces: readonly Piece[], start: number, resume: number): Timed[] {
   let at = start;
   return pieces.map((p) => {
-    const end = p.kind === 'night' ? wake(at, p.least ?? MIN_NIGHT, resume) : at + p.length;
+    const end = endOf(p, at, resume);
     const t = { ...p, start: at, end, length: end - at };
     at = end;
     return t;
@@ -139,8 +143,7 @@ export function schedule(pieces: readonly Piece[], start: number, resume: number
 
 export const finish = (pieces: readonly Piece[], start: number, resume: number) => {
   let at = start;
-  for (const p of pieces)
-    at = p.kind === 'night' ? wake(at, p.least ?? MIN_NIGHT, resume) : at + p.length;
+  for (const p of pieces) at = endOf(p, at, resume);
   return at;
 };
 
@@ -153,7 +156,7 @@ export function departureFor(pieces: readonly Piece[], target: number, resume: n
   const nights = pieces.filter((p) => p.kind === 'night');
   const fixed = pieces.reduce((t, p) => t + (p.kind === 'night' ? 0 : p.length), 0);
   if (!nights.length) return target - fixed;
-  const least = nights.reduce((t, p) => t + (p.least ?? MIN_NIGHT), 0);
+  const least = nights.reduce((t, p) => t + Math.max(MIN_NIGHT, p.least ?? 0), 0);
   // Arrival never gets earlier when departure gets later.
   let hi = target - fixed - least + 1;
   let lo = hi - (nights.length + 1) * PER_DAY;

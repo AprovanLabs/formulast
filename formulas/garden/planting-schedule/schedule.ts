@@ -51,6 +51,7 @@ export function latestPlanting(crop: Crop, fall: number, allow: number, fallFact
   );
 }
 
+/** With `after`, the fall planting follows that spring planting of the same crop. */
 export function fallPlan(
   crop: Crop,
   method: Method,
@@ -58,14 +59,18 @@ export function fallPlan(
   fall: number,
   allow: number,
   fallFactor: number,
+  after?: Plan | null,
 ): Plan | null {
   const b = latestPlanting(crop, fall, allow, fallFactor);
-  const earliest = springWindow(crop, spring)[0];
+  const earliest = after ? after.plant[1] + 1 : springWindow(crop, spring)[0];
   if (b < earliest) return null;
   const a = Math.max(b - 14, earliest);
   const grow = crop.days + fallFactor;
+  const sow = sowSpan(crop, method, [a, b]);
+  // Seedlings for the fall planting are started once the spring sowing is over.
+  if (sow && after?.sow) sow[0] = Math.max(sow[0], after.sow[1] + 1);
   return {
-    sow: sowSpan(crop, method, [a, b]),
+    sow,
     plant: [a, b],
     harvest: [a + grow, b + grow + Math.min(allow, crop.harvest)],
     trimmed: a > b - 14,

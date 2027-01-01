@@ -41,7 +41,7 @@ export default defineFormula({
   summary:
     'Works out when to sow, transplant, and harvest vegetables from your spring and fall frost dates.',
   about:
-    'Spring planting follows each crop’s frost tolerance: hardy crops go out 2–4 weeks before the average last frost, semi-hardy ones 0–2 weeks before, tender ones in the 2 weeks after, and very tender ones 2–4 weeks after. Indoor sowing is timed so seedlings are ready when that window opens. Fall planting counts back from the first fall frost, adding time for slower growth and two more weeks for frost-tender crops. Days to maturity count from outdoor planting and default to the middle of a typical range; enter your seed packet’s figure if you have it. A harvest window spans the earliest possible picking to the end of the latest, and stops at frost for tender crops. Regional guides differ by a couple of weeks, and soil warmth matters too. Seasons that cross New Year work as well.',
+    'Spring planting follows each crop’s frost tolerance: hardy crops go out 2–4 weeks before the average last frost, semi-hardy ones 0–2 weeks before, tender ones in the 2 weeks after, and very tender ones 2–4 weeks after. Indoor sowing is timed so seedlings are ready when that window opens. Fall planting counts back from the first fall frost, adding time for slower growth and two more weeks for frost-tender crops. Days to maturity count from outdoor planting and default to the middle of a typical range; enter your seed packet’s figure if you have it. A harvest window spans the earliest possible picking to the end of the latest, and stops at frost for tender crops. Regional guides differ by a couple of weeks, and soil warmth matters too. When both seasons are planned, a fall planting must come after the spring one. Seasons that cross New Year work as well.',
   tags: [
     'planting calendar',
     'seed starting',
@@ -307,16 +307,23 @@ export default defineFormula({
 
     const seasons: ('spring' | 'fall')[] = i.season === 'both' ? ['spring', 'fall'] : [i.season];
     const plans: { crop: string; season: 'spring' | 'fall'; method: Method; p: Plan }[] = [];
+    const autumn = (crop: Crop, method: Method, before: Plan | null) =>
+      fallPlan(crop, method, spring, fall, i.fallHarvest, i.fallFactor, before);
     for (const { crop, method } of chosen)
       for (const season of seasons) {
         if (season === 'fall' && crop.springOnly) {
           notes.push(`${crop.name} is left out of the fall plan; it is usually a spring planting.`);
           continue;
         }
-        const p =
-          season === 'spring'
-            ? springPlan(crop, method, spring, fall)
-            : fallPlan(crop, method, spring, fall, i.fallHarvest, i.fallFactor);
+        const early = springPlan(crop, method, spring, fall);
+        const before = i.season === 'both' ? early : null;
+        const p = season === 'spring' ? early : autumn(crop, method, before);
+        if (!p && before && autumn(crop, method, null)) {
+          notes.push(
+            `${crop.name}: this season has no room for a separate fall planting after the spring one.`,
+          );
+          continue;
+        }
         if (!p) {
           notes.push(
             `${crop.name} (${season}) needs ${crop.days} days and doesn’t fit this season. Try a faster variety.`,
@@ -325,7 +332,9 @@ export default defineFormula({
         }
         if (p.trimmed)
           notes.push(
-            `${crop.name} (${season}): the planting window is cut short to fit the season.`,
+            season === 'fall' && before
+              ? `${crop.name} (fall): the planting window is cut short to follow the spring one.`
+              : `${crop.name} (${season}): the planting window is cut short to fit the season.`,
           );
         plans.push({ crop: crop.name, season, method, p });
       }
@@ -406,8 +415,8 @@ export default defineFormula({
       })),
       deadlines: chosen.map(({ crop, method }) => {
         const latest = latestPlanting(crop, fall, i.fallHarvest, i.fallFactor);
-        const fits =
-          !crop.springOnly && fallPlan(crop, method, spring, fall, i.fallHarvest, i.fallFactor);
+        const before = i.season === 'both' ? springPlan(crop, method, spring, fall) : null;
+        const fits = !crop.springOnly && autumn(crop, method, before);
         return {
           crop: crop.name,
           group: crop.group,
@@ -425,6 +434,14 @@ export default defineFormula({
     'Harvest follows planting': (o) =>
       o.firstHarvest > o.firstTask && o.lastHarvest >= o.firstHarvest,
     'Calendar fits': (o) => o.calendar.length <= 50000,
+    'Fall plantings follow spring ones': (o) => {
+      const ends = new Map<string, string>();
+      for (const w of o.windows)
+        if (w.season === 'spring' && w.task !== 'harvest') ends.set(`${w.task} ${w.crop}`, w.end);
+      return o.windows.every(
+        (w) => w.season === 'spring' || w.start > (ends.get(`${w.task} ${w.crop}`) ?? ''),
+      );
+    },
   },
   probes: [
     {

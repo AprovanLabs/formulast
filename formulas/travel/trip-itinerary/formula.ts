@@ -9,7 +9,7 @@ import {
   writeDuration,
   writeTime,
 } from 'formulast/lib/clock';
-import { departureFor, type Kind, layout, PER_DAY, schedule } from './plan';
+import { departureFor, type Kind, layout, MIN_NIGHT, PER_DAY, schedule, wake } from './plan';
 
 const mins = (s: number) => Math.round(s / MINUTE);
 const at = (m: number) => writeDateTime(m * MINUTE, 'time');
@@ -38,7 +38,7 @@ export default defineFormula({
   summary:
     'Works out arrival and departure times at every stop of a drive, adding rest breaks along the way.',
   about:
-    'List the stops in order with the driving time to each. A break goes in after every two hours at the wheel by default, as the UK Highway Code advises, or the same number of breaks can be spread evenly. Driving adds up across stops shorter than a break, and longer stops count as one. No break is added when the next rest is only minutes away. Times roll past midnight onto the right date. An overnight stop, or reaching a daily driving limit, holds the trip until the next morning start at least six hours later. When you plan backward from an arrival time over such a night, you leave at that morning start on the latest day that works. All times share one clock, with no time zone or daylight saving changes, and are rounded to the minute.',
+    'List the stops in order with the driving time to each. A break goes in after every two hours at the wheel by default, as the UK Highway Code advises, or the same number of breaks can be spread evenly. Driving adds up across stops shorter than a break, and longer stops count as one. No break is added when the next rest is only minutes away. Times roll past midnight onto the right date. An overnight stop, or reaching a daily driving limit, holds the trip until the next morning start at least six hours later, or until a longer stay there ends. When you plan backward from an arrival time over such a night, you leave at that morning start on the latest day that works. All times share one clock, with no time zone or daylight saving changes, and are rounded to the minute.',
   tags: [
     'road trip planner',
     'when will i arrive',
@@ -99,10 +99,14 @@ export default defineFormula({
             label: 'Stay',
             min: 0,
             max: 72 * HOUR,
-            help: 'Time spent there. Ignored at the final stop.',
+            help: 'Time spent there. On an overnight stop you leave then or at the morning start, whichever is later. Ignored at the final stop.',
           }),
         ),
-        overnight: f.boolean({ label: 'Overnight', default: false }),
+        overnight: f.boolean({
+          label: 'Overnight',
+          default: false,
+          help: 'Rest here until the morning start time.',
+        }),
       },
     }),
     breaks: f.choice({
@@ -270,7 +274,9 @@ export default defineFormula({
         nights.push(
           p.midway
             ? `Overnight rest on the way to ${r.stop}, from ${clock(p.start)} to ${clock(p.end)}.`
-            : `Overnight at ${r.stop} until ${clock(p.end)}.`,
+            : p.end > wake(p.start, MIN_NIGHT, resume)
+              ? `Overnight at ${r.stop} until ${clock(p.end)}, when your ${span(p.length)} stay ends.`
+              : `Overnight at ${r.stop} until ${clock(p.end)}.`,
         );
       if (p.leg + 1 < rows.length) rows[p.leg + 1].begin = p.end;
     }
@@ -288,7 +294,7 @@ export default defineFormula({
       );
     if (i.plan === 'arrive' && end < given)
       notes.push(
-        `That is ${span(given - end)} early, because driving resumes at ${writeTime(resume * 60)} after a night.`,
+        `That is ${span(given - end)} early, because overnight stops set the timing of the rest of the trip.`,
       );
     notes.push(...nights);
     const last = legs[legs.length - 1];

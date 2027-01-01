@@ -68,6 +68,40 @@ describe('planting schedule', () => {
     expect(o.deadlines[0].latest).toBeNull();
   });
 
+  it('plans one crop when no separate fall planting fits', () => {
+    const o = run(formula, { ...base, firstFrost: '2027-09-20', season: 'both' });
+    expect(o.plan).toHaveLength(1);
+    expect(o.windows.every((w: any) => w.season === 'spring')).toBe(true);
+    expect(o.calendar).not.toContain('(fall)');
+    expect(o.notes).toContain('no room for a separate fall planting');
+    expect(o.deadlines[0].latest).toBeNull();
+    // On its own, the same date is still a valid latest planting.
+    expect(run(formula, { ...base, firstFrost: '2027-09-20', season: 'fall' }).plan).toHaveLength(
+      1,
+    );
+  });
+
+  it('starts a fall planting after the spring one', () => {
+    // Latest tomato planting is 122 days before Sep 23, so May 24.
+    const o = run(formula, { ...base, firstFrost: '2027-09-23', season: 'both' });
+    const fall = o.windows.filter((w: any) => w.season === 'fall');
+    expect(fall[0]).toMatchObject({ task: 'indoors', start: '2027-03-29', end: '2027-04-12' });
+    expect(fall[1]).toMatchObject({ task: 'transplant', start: '2027-05-24', end: '2027-05-24' });
+    expect(o.deadlines[0].latest).toBe('2027-05-24');
+  });
+
+  it('never overlaps spring and fall plantings for any crop', () => {
+    const keys = [...CROPS.keys()];
+    for (let len = 100; len <= 240; len += 20)
+      for (let i = 0; i < keys.length; i += 16)
+        run(formula, {
+          ...base,
+          firstFrost: addDays(base.lastFrost, len),
+          season: 'both',
+          crops: [{ crop: 'radish' }, ...keys.slice(i, i + 16).map((crop) => ({ crop }))],
+        });
+  });
+
   it('fits the largest calendar', () => {
     const o = run(formula, { ...base, ...(formula.spec.probes![0] as any) });
     expect(o.calendar.length).toBeLessThanOrEqual(50000);

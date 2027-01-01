@@ -33,7 +33,7 @@ describe('trip itinerary', () => {
 
   it('finds a departure over nights that no later minute beats by a day', () => {
     const legs = [
-      { drive: 400, stay: 30, night: false },
+      { drive: 480, stay: 1500, night: false },
       { drive: 500, stay: 0, night: true },
       { drive: 200, stay: 0, night: false },
     ];
@@ -71,6 +71,22 @@ describe('trip itinerary', () => {
     );
     expect(o.itinerary[0].leave).toBe('2027-06-02T08:00');
     expect(o.arrival).toBe('2027-06-02T09:00');
+  });
+
+  it('ends an overnight stay at the later of the stay and the morning start', () => {
+    const stops = (stay: number, overnight = true) => [
+      { place: 'Hotel', drive: 21600, stay, overnight },
+      { place: 'Home', drive: 7200 },
+    ];
+    const at = (stay: number, more = {}, overnight = true) =>
+      trip(stops(stay, overnight), { time: '2027-06-01T08:00', breaks: 'none', ...more });
+    const long = at(86400);
+    expect(long.itinerary[0].leave).toBe('2027-06-02T14:00');
+    expect(long.notes).toContain('stay ends');
+    expect(at(3600).itinerary[0].leave).toBe('2027-06-02T08:00');
+    expect(at(86400, { perDay: 6 * 3600 }, false).itinerary[0].leave).toBe('2027-06-02T14:00');
+    const back = at(86400, { plan: 'arrive', time: '2027-06-02T16:00' });
+    expect(back.departure).toBe('2027-06-01T08:00');
   });
 
   it('fits the largest trip', () => {
