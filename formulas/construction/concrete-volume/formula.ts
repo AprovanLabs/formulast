@@ -26,7 +26,7 @@ const BAGS = {
 type Bag = keyof typeof BAGS;
 
 export default defineFormula({
-  title: 'How much concrete do I need?',
+  title: 'Concrete volume',
   summary:
     'Works out the concrete volume and number of premix bags for a slab, footing, or post hole.',
   about:
@@ -41,6 +41,7 @@ export default defineFormula({
     'concrete bags',
     'quikrete',
     'diy',
+    'how much concrete do i need',
   ],
   equation:
     'slab = length × width × thickness\nround = π × (diameter/2)² × depth\nbags = ceil(volume × (1 + waste) ÷ bag yield)',

@@ -22,7 +22,7 @@ const AREA: Record<string, number> = {
 const PROOF = { c46: 225, c88: 580, c109: 830, c129: 970 };
 
 export default defineFormula({
-  title: 'What torque should I tighten this bolt to?',
+  title: 'Bolt torque',
   summary: 'Estimates tightening torque and clamp load for a metric steel bolt.',
   about:
     'Tightening stretches a bolt so it clamps the joint. The usual target is 75% of the proof load for joints that come apart again and up to 90% for permanent ones. Torque follows from the short-form relation with a nut factor K: about 0.2 for plain or zinc-plated steel as received, 0.15 to 0.18 when lightly oiled, and near 0.12 with anti-seize. Scatter of ±25% in clamp load is normal with a torque wrench.',
@@ -35,6 +35,7 @@ export default defineFormula({
     'torque spec',
     'iso 898',
     'nut factor',
+    'how tight should a bolt be',
   ],
   equation: 'proof load = As × Sp\npreload F = proof load × target share\nT = K × F × d',
   sources: [

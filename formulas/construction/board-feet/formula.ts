@@ -2,11 +2,21 @@ import { defineFormula, f, sum } from 'formulast';
 import { CUFT, cost, costOf, FT, price, scale, waste } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How many board feet is my lumber?',
+  title: 'Board feet',
   summary: 'Totals board feet and cost for a list of boards.',
   about:
     'A board foot is 144 cubic inches of wood, the volume of a piece 1 inch thick, 12 inches wide, and 1 foot long. Hardwood is sold by its rough thickness in quarters of an inch, so 4/4 is 1 in and 8/4 is 2 in. For planed softwood, use the nominal size, such as 2 × 4 for a stud. Some yards charge boards thinner than 1 inch as a full inch.',
-  tags: ['board feet', 'board foot', 'lumber', 'timber', 'woodworking', 'hardwood', 'bf', 'fbm'],
+  tags: [
+    'board feet',
+    'board foot',
+    'lumber',
+    'timber',
+    'woodworking',
+    'hardwood',
+    'bf',
+    'fbm',
+    'how many board feet',
+  ],
   equation:
     'board feet = thickness (in) × width (in) × length (ft) ÷ 12\n1 board foot = 144 in³ = 0.00236 m³',
   sources: [{ title: 'Board foot', url: 'https://en.wikipedia.org/wiki/Board_foot' }],

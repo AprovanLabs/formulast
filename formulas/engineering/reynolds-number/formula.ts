@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { exactly, fluidInputs, fluidOf, optional, regime } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What is the Reynolds number of my flow?',
+  title: 'Reynolds number',
   summary: 'Finds the Reynolds number in a pipe and whether the flow is laminar or turbulent.',
   about:
     'The Reynolds number compares inertia with viscosity in a moving fluid. In a round pipe, flow is usually smooth and laminar below about 2,300, unsettled up to about 4,000, and turbulent above. Give either the mean velocity or the flow rate. For ducts that aren’t round, use the hydraulic diameter.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'viscosity',
     'pipe flow',
     'fluid mechanics',
+    'is my flow laminar or turbulent',
   ],
   equation: 'Re = ρ × v × D ÷ µ\nv = Q ÷ (πD²/4)',
   sources: [

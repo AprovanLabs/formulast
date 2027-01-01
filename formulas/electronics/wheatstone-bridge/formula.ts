@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { given } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What does my Wheatstone bridge read?',
+  title: 'Wheatstone bridge',
   summary: 'Finds the output of a Wheatstone bridge, or the unknown resistance behind a reading.',
   about:
     'A Wheatstone bridge compares two voltage dividers. R1 sits above R2 on the left, R3 above Rx on the right, and the output is the right midpoint minus the left. It reads zero when R1/R2 equals R3/Rx. Strain gauges, load cells, and resistance thermometers use this to turn tiny resistance changes into a measurable voltage. The output assumes a high-impedance meter.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'sensor',
     'resistor',
     'voltage divider',
+    'how to find unknown resistance',
   ],
   equation: 'Vout = Vs × (Rx/(R3 + Rx) − R2/(R1 + R2))\nbalanced when Rx = R3 × R2 ÷ R1',
   inputs: {

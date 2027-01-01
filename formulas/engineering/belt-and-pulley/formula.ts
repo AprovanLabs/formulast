@@ -1,7 +1,7 @@
 import { check, defineFormula, degrees, f } from 'formulast';
 
 export default defineFormula({
-  title: 'How long a belt do my pulleys need?',
+  title: 'Belt and pulley drive',
   summary: 'Finds belt length, speed ratio, and wrap angle for a two-pulley drive.',
   about:
     'Gives the exact geometric length of a belt around two pulleys. Measure diameters at the pitch line, where the belt’s cords run, which sits slightly inside the rim of a V-belt pulley. Choose the nearest stock belt and take up the difference with adjustment or a tensioner. A small wrap angle on the little pulley makes flat and V-belts slip more easily.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'pulley ratio',
     'rpm',
     'drivetrain',
+    'how long a belt do i need',
   ],
   equation:
     'open: L = 2C·cos β + π(D₁ + D₂)/2 + β(D₂ − D₁), sin β = (D₂ − D₁)/2C\ncrossed: L = 2C·cos β + (π/2 + β)(D₁ + D₂), sin β = (D₁ + D₂)/2C\noutput rpm = input rpm × D₁ ÷ D₂',

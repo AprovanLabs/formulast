@@ -9,7 +9,7 @@ const feetInches = (m: number) => {
 };
 
 export default defineFormula({
-  title: 'How long should my antenna be?',
+  title: 'Antenna length',
   summary: 'Gives the length of a half-wave dipole or quarter-wave vertical for a radio frequency.',
   about:
     'A resonant wire antenna is a little shorter than its free-space share of a wavelength. The usual 95% factor matches the ham radio rule of 468 ÷ MHz feet for a dipole. Height, nearby objects, insulation, and element thickness all move the tuning point, so cut a few percent long and trim while watching the SWR.',
@@ -22,6 +22,7 @@ export default defineFormula({
     'wavelength',
     'ground plane',
     'rf',
+    'how long should my antenna be',
   ],
   equation: 'λ = c ÷ f\ndipole = k × λ/2\nquarter wave = k × λ/4',
   sources: [{ title: 'ARRL Antenna Book (the 468/f rule for half-wave dipoles)' }],

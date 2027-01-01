@@ -15,7 +15,7 @@ import {
 } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How much paint do I need for a room?',
+  title: 'Paint needed',
   summary: 'Estimates the paint for a room’s walls and ceiling after doors and windows.',
   about:
     'Adds up the four walls, takes off doors and windows, and multiplies by the number of coats. Each door counts as 21 ft² (about 1.95 m²) and each window as 15 ft² (about 1.4 m²). Smooth primed walls take around 10 m² per liter or 350 to 400 ft² per gallon; check the can, and expect less on rough or bare surfaces.',
@@ -28,6 +28,7 @@ export default defineFormula({
     'coverage',
     'renovation',
     'diy',
+    'how much paint do i need',
   ],
   equation:
     'area = 2 × (length + width) × height − openings (+ ceiling)\npaint = area × coats ÷ coverage',

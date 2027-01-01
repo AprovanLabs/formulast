@@ -37,7 +37,7 @@ const custom = (label: string, min = 0.5) =>
   );
 
 export default defineFormula({
-  title: 'How many bricks do I need?',
+  title: 'Brick count',
   summary: 'Counts bricks or blocks and estimates mortar for a wall.',
   about:
     'Each brick takes up its own face plus one mortar joint in each direction. The count assumes a single layer in running bond; double it for a two-layer wall. Mortar is the volume filling the joints. The Brick Industry Association suggests adding at least 5% for bricks and 15 to 25% for mortar. Hollow concrete blocks are usually bedded only on their outer shells, so their mortar figure runs high.',
@@ -50,6 +50,7 @@ export default defineFormula({
     'concrete block',
     'wall',
     'bricklaying',
+    'how many bricks do i need',
   ],
   equation:
     'bricks per area = 1 ÷ ((L + joint) × (H + joint))\nmortar per brick = ((L + joint) × (H + joint) − L × H) × depth',

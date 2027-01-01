@@ -13,7 +13,7 @@ import {
 } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How many boxes of flooring do I need?',
+  title: 'Flooring needed',
   summary: 'Counts the boxes of laminate, vinyl, or wood flooring for one or more rooms.',
   about:
     'Totals the floor area, adds an allowance for offcuts, and rounds up to whole boxes. About 10% suits straight layouts; use 15% for diagonal or herringbone patterns and rooms with many corners. The coverage per box is printed on the packaging. Buying everything at once keeps the color batch consistent.',
@@ -27,6 +27,7 @@ export default defineFormula({
     'square footage',
     'renovation',
     'diy',
+    'how much flooring do i need',
   ],
   equation: 'boxes = ceil(total area × (1 + waste) ÷ coverage per box)',
   inputs: {

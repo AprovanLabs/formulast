@@ -15,7 +15,7 @@ import {
 } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How much roofing material do I need?',
+  title: 'Roofing material',
   summary: 'Estimates sloped roof area, roofing squares, and bundles or packs to order.',
   about:
     'Start from the flat footprint the roof covers, including overhangs. Multiplying by the pitch factor gives the true surface for gable and hip roofs whose faces share one pitch. A roofing square is 100 ft², and three bundles of asphalt shingles usually cover one. For tiles or metal, enter the coverage of one pack or sheet. Allow about 10% waste on a simple gable and 15% or more on roofs with hips and valleys.',
@@ -27,6 +27,7 @@ export default defineFormula({
     'bundles',
     'roof replacement',
     'roof pitch',
+    'how much roofing do i need',
   ],
   equation:
     'roof area = footprint × √(1 + slope²)\nsquares = ft² ÷ 100\npacks = ceil(roof area × (1 + waste) ÷ coverage)',

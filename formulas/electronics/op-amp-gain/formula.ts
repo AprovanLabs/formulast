@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { given } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What gain does my op-amp circuit have?',
+  title: 'Op-amp gain',
   summary: 'Finds the gain, output voltage, and bandwidth of a basic op-amp amplifier.',
   about:
     'Two resistors set the gain of an ideal op-amp. The inverting circuit flips the signal and presents R1 as its input impedance. The non-inverting circuit keeps the polarity and barely loads the source. The difference circuit amplifies the gap between two inputs, assuming matched resistor pairs. Give the supply rails to catch clipping and the gain-bandwidth product to estimate bandwidth.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'non-inverting',
     'amplifier',
     'circuit',
+    'what is my op amp gain',
   ],
   equation:
     'inverting: G = −Rf ÷ R1\nnon-inverting: G = 1 + Rf ÷ R1\ndifference: G = Rf ÷ R1\nbandwidth ≈ GBW ÷ (1 + Rf/R1)',

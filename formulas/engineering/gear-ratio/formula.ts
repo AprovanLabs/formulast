@@ -2,7 +2,7 @@ import { check, defineFormula, f, formatNumber, gcd } from 'formulast';
 import { optional } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What is my gear ratio and output speed?',
+  title: 'Gear ratio',
   summary: 'Works out the ratio, output speed, and torque of one gear pair or a multi-stage train.',
   about:
     'The gear ratio is the driven gear’s teeth divided by the driving gear’s. Above 1 the output turns slower with more torque; below 1 it turns faster. Add a row for each stage of a compound gearbox. An idler gear between two others changes direction only, so leave it out. The same arithmetic covers chain sprockets.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'torque',
     'rpm',
     'drivetrain',
+    'what is my gear ratio',
   ],
   equation:
     'ratio = ∏ (driven teeth ÷ driving teeth)\noutput speed = input speed ÷ ratio\noutput torque = input torque × ratio × efficiency',

@@ -13,7 +13,7 @@ import {
 } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How many rolls of wallpaper do I need?',
+  title: 'Wallpaper rolls',
   summary: 'Counts wallpaper rolls from full-height strips, allowing for trim and pattern repeat.',
   about:
     'Wallpaper goes up in full-height strips, so counting strips is more reliable than dividing areas. Each strip is the wall height plus trim, rounded up to a whole number of pattern repeats. The defaults are a standard European roll (53 cm × 10.05 m) or a US double roll (20.5 in × 33 ft). Doors and windows are left in as a safety margin; subtract their width from the perimeter only if they are large.',
@@ -25,6 +25,7 @@ export default defineFormula({
     'decorating',
     'renovation',
     'diy',
+    'how much wallpaper do i need',
   ],
   equation:
     'strip = ceil((height + trim) ÷ repeat) × repeat\nstrips = ceil(perimeter ÷ roll width)\nrolls = ceil(strips ÷ floor(roll length ÷ strip))',

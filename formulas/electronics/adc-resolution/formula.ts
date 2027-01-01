@@ -1,7 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'What resolution does my ADC have?',
+  title: 'ADC resolution',
   summary: 'Works out an ADC’s step size, ideal signal-to-noise ratio, and the code for a voltage.',
   about:
     'An analog-to-digital converter splits its input range into 2ⁿ steps. Each extra bit halves the step and adds about 6 dB to the ideal signal-to-noise ratio for a full-scale sine wave. Real converters fall short of that, so enter the SINAD from the datasheet to see the effective number of bits. The code shown truncates toward the step below, as many converters do.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'quantization',
     'microcontroller',
     'sensor',
+    'what resolution does my adc have',
   ],
   equation:
     'LSB = (Vref − Vmin) ÷ 2ⁿ\nSNR = 6.02n + 1.76 dB\nENOB = (SINAD − 1.76) ÷ 6.02\ncode = floor((V − Vmin) ÷ LSB)',

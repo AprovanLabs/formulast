@@ -27,7 +27,7 @@ const SHEETS = {
 type Sheet = keyof typeof SHEETS;
 
 export default defineFormula({
-  title: 'How many sheets of drywall do I need?',
+  title: 'Drywall needed',
   summary: 'Estimates drywall sheets, screws, tape, and joint compound for a room.',
   about:
     'Divides the wall and ceiling area by the size of one sheet and adds waste. Many installers skip deducting small openings because the offcuts around them go unused. Accessories follow USG’s estimating rates per 1,000 ft² of board: about 1,000 screws on 16 in framing, 370 ft of tape, and 10 gallons of all-purpose premixed compound. Tape and compound cover the outer layer only.',
@@ -40,6 +40,7 @@ export default defineFormula({
     'joint compound',
     'renovation',
     'diy',
+    'how much drywall do i need',
   ],
   equation:
     'area = 2 × (length + width) × height (+ ceiling) − openings\nsheets = ceil(area × layers × (1 + waste) ÷ sheet area)',

@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { given, nearestStandard } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What voltage comes out of my divider?',
+  title: 'Voltage divider',
   summary:
     'Finds the output of a two-resistor voltage divider, or the resistor for a target voltage.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'thevenin',
     'circuit',
     'e24',
+    'what voltage does a divider give',
   ],
   equation:
     'Vout = Vin × R₂ ÷ (R₁ + R₂)\nR₂ = R₁ × Vout ÷ (Vin − Vout)\nwith a load, R₂ becomes R₂ ∥ Rload',

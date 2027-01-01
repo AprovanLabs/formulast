@@ -2,7 +2,7 @@ import { check, defineFormula, f, steps } from 'formulast';
 import { given } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What is the cutoff frequency of my RC filter?',
+  title: 'RC filter cutoff',
   summary: 'Finds the cutoff of a first-order RC filter and its gain and phase at any frequency.',
   about:
     'A single resistor and capacitor form a gentle filter. At the cutoff frequency the output is 3 dB down, about 71% of the input voltage, and beyond it the response falls 20 dB per decade. The result assumes a low-impedance source and a high-impedance load. Leave the capacitor blank and give a target cutoff to size the capacitor instead.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'bode',
     'capacitor',
     'filter',
+    'what is the cutoff frequency',
   ],
   equation:
     'fc = 1 ÷ (2πRC)\nlow-pass gain = 1 ÷ √(1 + (f/fc)²)\nhigh-pass gain = (f/fc) ÷ √(1 + (f/fc)²)\ngain in dB = 20 log₁₀(gain)',

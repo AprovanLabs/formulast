@@ -1,7 +1,7 @@
 import { check, defineFormula, f, sum } from 'formulast';
 
 export default defineFormula({
-  title: 'How much heat flows through this wall?',
+  title: 'Heat conduction',
   summary: 'Finds steady heat flow through one or more flat layers by conduction.',
   about:
     'Fourier’s law gives the heat crossing a flat slab once temperatures have settled. Stack layers in series and their thermal resistances add. Typical conductivities in W/m·K are about 0.04 for mineral wool, 0.13 for softwood, 0.7 for brick, 1.4 for concrete, 1 for glass, and 50 for steel. Surface air films add resistance too; enter their combined value if your temperatures are air temperatures.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'u value',
     'thermal resistance',
     'insulation',
+    'how much heat flows through',
   ],
   equation: 'R = Σ (thickness ÷ k) + surface resistance\nQ = A × ΔT ÷ R\nU = 1 ÷ R',
   inputs: {

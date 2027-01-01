@@ -2,21 +2,21 @@ import { defineFormula, f } from 'formulast';
 import { exactly, given, si } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What do Ohm’s law and power give for my circuit?',
+  title: 'Ohm’s law and power',
   summary: 'Finds voltage, current, resistance, and power from any two of the four.',
   about:
     'Fill in the two values you know and leave the other two blank. Ohm’s law ties voltage, current, and resistance together, and power follows from them. It holds for resistors and other ohmic loads on DC or resistive AC. Diodes, lamps warming up, and motors change their resistance, so treat the result for those as one operating point.',
   tags: [
     "ohm's law",
-    'ohms law',
     'voltage',
     'current',
     'resistance',
     'power',
     'watts',
     'amps',
-    'circuit',
+    'ohms law',
     'resistor',
+    'how to calculate current',
   ],
   equation: 'V = I × R\nP = V × I = I² × R = V² ÷ R',
   inputs: {

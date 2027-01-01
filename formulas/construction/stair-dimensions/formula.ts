@@ -2,7 +2,7 @@ import { check, defineFormula, degrees, f } from 'formulast';
 import { dim, fraction, IN, lengthText, scale, sized, unitsInput, up } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How many steps do my stairs need?',
+  title: 'Stair dimensions',
   summary: 'Lays out a straight flight of stairs with equal risers, treads, and total run.',
   about:
     'Splits the floor-to-floor height into the fewest equal risers that stay under your maximum. Normally the upper floor serves as the last step, so there is one tread fewer than risers. Tread depth is measured nosing to nosing. Twice the riser plus the tread, Blondel’s rule, lands near 550 to 700 mm on comfortable stairs. The check compares against the US International Residential Code or England’s Approved Document K for homes.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'steps',
     'blondel',
     'carpentry',
+    'how many steps do i need',
   ],
   equation:
     'risers = ceil(total rise ÷ max riser)\nriser = total rise ÷ risers\ntotal run = treads × tread depth\npitch = atan(riser ÷ tread)\n2R + T = 2 × riser + tread',

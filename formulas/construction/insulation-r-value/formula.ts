@@ -20,7 +20,7 @@ type Material = keyof typeof MATERIALS;
 const SURFACES = { none: 0, wall: 0.17, roof: 0.14, floor: 0.21 };
 
 export default defineFormula({
-  title: 'What R-value does this insulation give?',
+  title: 'Insulation R-value',
   summary: 'Finds the R-value and U-value of an insulation layer, or the thickness for a target.',
   about:
     'R-value measures resistance to heat flow and grows in proportion to thickness. The US R-value is about 5.68 times the metric RSI value, and the U-value is its inverse. Presets are typical figures, so use the product’s data sheet when it matters. Add the R-value of existing layers, or enter a target to see how much insulation you need. Framing that bridges the insulation lowers real performance.',
@@ -34,6 +34,7 @@ export default defineFormula({
     'spray foam',
     'fiberglass',
     'u-factor',
+    'how much insulation do i need',
   ],
   equation: 'R = thickness × R per unit thickness\nR (US) = RSI × 5.678\nU = 1 ÷ total R',
   sources: [

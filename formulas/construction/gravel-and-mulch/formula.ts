@@ -31,7 +31,7 @@ const MATERIALS = {
 type Material = keyof typeof MATERIALS;
 
 export default defineFormula({
-  title: 'How much gravel or mulch do I need?',
+  title: 'Gravel and mulch',
   summary: 'Works out the volume, weight, and bag count of gravel, sand, soil, or mulch.',
   about:
     'Multiplies the area by the depth you want, then converts that volume to weight with a typical loose density. Moisture and grading change weight a lot, so enter your supplier’s figure when you have one. Mulch is usually sold by volume; the wood chip density here is for fresh chips, and bagged bark can be heavier. For a compacted gravel base, add 10 to 20% extra.',
@@ -45,6 +45,7 @@ export default defineFormula({
     'driveway',
     'garden bed',
     'crushed stone',
+    'how much gravel do i need',
   ],
   equation:
     'volume = area × depth × (1 + extra)\nweight = volume × density\nbags = ceil(volume ÷ bag size)',

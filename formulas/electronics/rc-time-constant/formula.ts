@@ -2,7 +2,7 @@ import { defineFormula, f, steps } from 'formulast';
 import { si } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'How long does my RC circuit take to charge?',
+  title: 'RC time constant',
   summary: 'Works out the RC time constant and how a capacitor charges or discharges over time.',
   about:
     'One time constant τ is the time a capacitor needs to cover 63.2% of the way to its final voltage through a resistor. After 5τ it is within 1% and usually counted as settled. Use it for delays, debouncing, and reset circuits. Leakage and the wide tolerance of electrolytic capacitors make real timings drift.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'discharge',
     'delay',
     'debounce',
+    'how long to charge a capacitor',
   ],
   equation:
     'τ = R × C\ncharging: V(t) = Vs × (1 − e^(−t/τ))\ndischarging: V(t) = Vs × e^(−t/τ)\nt = −τ × ln(1 − fraction)',

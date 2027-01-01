@@ -1,7 +1,7 @@
 import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'What spindle speed and feed should I use?',
+  title: 'Machining speeds and feeds',
   summary:
     'Turns cutting speed and chip load into spindle rpm and table feed for milling or drilling.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'sfm',
     'machining',
     'rpm',
+    'what spindle speed should i use',
   ],
   equation:
     'rpm = 1000 × Vc ÷ (π × D)  (m/min, mm)\nrpm = 12 × SFM ÷ (π × D)  (ft/min, in)\nfeed = rpm × teeth × chip load',

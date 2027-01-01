@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { optional } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What is the spring rate of my coil spring?',
+  title: 'Spring rate',
   summary: 'Finds the stiffness of a helical compression spring and the stress under load.',
   about:
     'A helical spring’s rate climbs with the fourth power of wire diameter and falls with coil diameter and the number of active coils. Springs with closed and ground ends have about two fewer active coils than total coils. Shear modulus is near 79.3 GPa for carbon spring steel and 69 GPa for stainless. A spring index between 4 and 12 is easiest to make. Stress uses the Bergsträsser correction for coil curvature.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'helical spring',
     'stiffness',
     'wahl factor',
+    'how stiff is my spring',
   ],
   equation: 'k = G·d⁴ ÷ (8·D³·n)\nC = D ÷ d, K = (4C + 2) ÷ (4C − 3)\nτ = K × 8FD ÷ (πd³)',
   sources: [{ title: 'Budynas and Nisbett, Shigley’s Mechanical Engineering Design, chapter 10' }],

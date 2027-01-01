@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { MAINS_CAUTION } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'How much capacitance corrects my power factor?',
+  title: 'Power factor correction',
   summary: 'Sizes the capacitor bank that raises a load’s power factor to a target.',
   about:
     'Motors and transformers draw reactive power that loads the supply without doing work. Capacitors in parallel supply it locally, which cuts line current and frees capacity. The result gives the bank rating in kvar and the capacitance per phase. It assumes sinusoidal current; harmonics need detuned reactors, and correcting all the way to 1 risks overcorrection at light load.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'reactive power',
     'three phase',
     'electrical',
+    'how much capacitance do i need',
   ],
   equation:
     'Qc = P × (tan(acos PF₁) − tan(acos PF₂))\nC = Qc ÷ (2πf × V²)\nthree phase, per phase: delta C = Qc ÷ (3 × 2πf × V²), star C = 3 × that',

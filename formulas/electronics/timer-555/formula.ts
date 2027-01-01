@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { given } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What frequency does my 555 timer produce?',
+  title: '555 timer',
   summary:
     'Works out the frequency and duty cycle of a 555 oscillator, or the pulse of a one-shot.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'duty cycle',
     'timer',
     'capacitor',
+    'what frequency is my 555 timer',
   ],
   equation:
     't high = ln 2 × (R1 + R2) × C\nt low = ln 2 × R2 × C\nf = 1 ÷ (ln 2 × (R1 + 2R2) × C)\nduty = (R1 + R2) ÷ (R1 + 2R2)\nmonostable pulse = ln 3 × R1 × C',

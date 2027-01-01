@@ -35,7 +35,7 @@ const TCR: Record<string, number> = {
 const digit = (label: string) => f.choice({ label, options: pick(DIGITS, (k) => String(MULT[k])) });
 
 export default defineFormula({
-  title: 'What value is this resistor’s color code?',
+  title: 'Resistor color code',
   summary: 'Reads the resistance, tolerance, and range from the colored bands on a resistor.',
   about:
     'Read the bands from the end where they sit closest; the tolerance band is usually set apart. Three- and four-band parts carry two digits, and five- and six-band parts carry three. The sixth band gives the temperature coefficient. Colors follow IEC 60062:2016. Some older or high-voltage parts use gray for 0.05%, or yellow and gray in place of gold and silver.',
@@ -48,6 +48,7 @@ export default defineFormula({
     'tolerance',
     'ohms',
     'circuit',
+    'what value is this resistor',
   ],
   equation: 'R = digits × 10^multiplier\nrange = R × (1 ± tolerance)',
   sources: [{ title: 'IEC 60062:2016, Marking codes for resistors and capacitors' }],

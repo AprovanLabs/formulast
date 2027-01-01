@@ -4,7 +4,7 @@ import { modulusOf, optional, STRUCTURAL_CAUTION, solidInputs } from '../_shared
 const K = { pinned: 1, fixedFree: 2, fixedPinned: 0.7, fixed: 0.5 };
 
 export default defineFormula({
-  title: 'At what load will my column buckle?',
+  title: 'Column buckling',
   summary: 'Estimates the critical buckling load of a column with the Euler and Johnson formulas.',
   about:
     'Slender columns bow sideways under compression before the material crushes. Euler’s formula covers long columns. For shorter ones, where that would overshoot, give a yield strength and Johnson’s parabola takes over. Use the smallest second moment of area of the section. Both formulas assume a straight column loaded on its axis, so real columns fail earlier; apply a generous safety factor.',
@@ -17,6 +17,7 @@ export default defineFormula({
     'slenderness ratio',
     'johnson parabola',
     'structural',
+    'when will my column buckle',
   ],
   equation:
     'slenderness λ = K·L ÷ r, r = √(I/A)\nEuler: Pcr = π²EI ÷ (KL)²\nJohnson, when λ < √(2π²E/σy): σcr = σy − (σy·λ/2π)² ÷ E',

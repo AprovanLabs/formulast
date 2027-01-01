@@ -1,7 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'What is my overall equipment effectiveness?',
+  title: 'Overall equipment effectiveness',
   summary: 'Scores a production run by availability, performance, and quality.',
   about:
     'Overall equipment effectiveness is the share of planned production time that made good parts at full speed. It splits losses three ways: stops hurt availability, slow running hurts performance, and rejects hurt quality. Planned time excludes breaks and unscheduled hours. Around 85% is often quoted as world class for discrete manufacturing. Performance over 100% means the ideal cycle time is set too slow.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'downtime',
     'production',
     'six sigma',
+    'what is my oee',
   ],
   equation:
     'availability = run time ÷ planned time\nperformance = ideal cycle time × total count ÷ run time\nquality = good count ÷ total count\nOEE = availability × performance × quality',

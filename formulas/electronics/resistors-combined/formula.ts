@@ -2,7 +2,7 @@ import { defineFormula, f, sum } from 'formulast';
 import { given } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What is the total resistance in series or parallel?',
+  title: 'Series and parallel resistors',
   summary: 'Combines any number of resistors wired in series or in parallel.',
   about:
     'Resistors in series add up. In parallel, the total is always below the smallest one. Add a supply voltage to see the total current and how voltage, current, and heat split across each resistor. For a mixed network, combine one group at a time and feed its total into the next.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'total resistance',
     'circuit',
     "ohm's law",
+    'how to find total resistance',
   ],
   equation: 'series: R = R₁ + R₂ + … + Rₙ\nparallel: 1/R = 1/R₁ + 1/R₂ + … + 1/Rₙ',
   inputs: {

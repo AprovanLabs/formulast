@@ -49,7 +49,7 @@ const CASES = {
 type Case = keyof typeof CASES;
 
 export default defineFormula({
-  title: 'How much will my beam deflect?',
+  title: 'Beam deflection',
   summary: 'Estimates the sag and bending moment of a beam under a point or uniform load.',
   about:
     'Uses Euler–Bernoulli beam theory for a straight beam of constant section. For a uniform load, enter the total spread over the whole span. Find the second moment of area in a section table or work it out from the cross-section. The theory suits slender beams and small deflections. It leaves out shear deformation, the beam’s own weight unless you add it to the load, and creep in timber. Fixed ends are rarely fully rigid in practice.',
@@ -62,6 +62,7 @@ export default defineFormula({
     'bending moment',
     'joist',
     'shelf',
+    'how much will my beam deflect',
   ],
   equation:
     'simply supported: δ = PL³/48EI (point), 5WL³/384EI (uniform)\ncantilever: δ = PL³/3EI (point), WL³/8EI (uniform)\nfixed ends: δ = PL³/192EI (point), WL³/384EI (uniform)\nσ = M × c ÷ I',

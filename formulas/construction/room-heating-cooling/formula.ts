@@ -21,7 +21,7 @@ const CHART = [
 ];
 
 export default defineFormula({
-  title: 'What size air conditioner or heater do I need?',
+  title: 'Room heating and cooling size',
   summary: 'Estimates cooling and heating capacity for one room in BTU/h and kilowatts.',
   about:
     'Cooling follows the ENERGY STAR chart for room air conditioners, which assumes an 8 ft (2.4 m) ceiling. Heavy shade cuts it by 10%, strong sun adds 10%, each person beyond two adds 600 BTU/h, and a kitchen adds 4,000. Rooms under 100 ft² get the smallest size. Heating uses a common rule of 10 W per ft² for supplemental heat and 15 W per ft² when the heater is the only source or the room is poorly insulated.',
@@ -35,6 +35,7 @@ export default defineFormula({
     'space heater',
     'mini split',
     'tons of cooling',
+    'what size ac do i need',
   ],
   equation:
     'cooling = chart BTU/h × sun factor + 600 × (people − 2) + 4,000 if kitchen\nheating (W) = ft² × 10 or 15',

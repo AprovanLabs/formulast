@@ -14,7 +14,7 @@ import {
 } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How many tiles do I need?',
+  title: 'Tiles needed',
   summary: 'Counts tiles and boxes for a floor or wall, allowing for grout joints and waste.',
   about:
     'Each tile covers its own face plus one grout joint in each direction. The count divides the surface by that footprint and adds waste. Use about 10% for a straight grid and 15% for diagonal layouts or large tiles in small rooms. Subtract fixtures and openings you won’t tile.',
@@ -28,6 +28,7 @@ export default defineFormula({
     'porcelain',
     'renovation',
     'diy',
+    'how many tiles do i need',
   ],
   equation:
     'footprint = (tile length + joint) × (tile width + joint)\ntiles = ceil(area × (1 + waste) ÷ footprint)',

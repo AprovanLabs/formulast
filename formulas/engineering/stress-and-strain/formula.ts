@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { modulusOf, optional, PSI, STRUCTURAL_CAUTION, solidInputs } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What stress and strain does this load cause?',
+  title: 'Stress and strain',
   summary: 'Finds axial stress, strain, and stretch in a bar, rod, or tie under load.',
   about:
     'Stress is force spread over the cross-section, and strain is the stretch as a fraction of length. While the material stays elastic, the two are linked by Young’s modulus. Add the yield strength to get a safety factor. The result assumes an even axial load. Slender parts in compression may buckle well before they yield.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'safety factor',
     'structural',
     'tensile',
+    'how much will this bar stretch',
   ],
   equation: 'σ = F ÷ A\nε = σ ÷ E\nΔL = F·L ÷ (A·E)\nsafety factor = σy ÷ σ',
   caution: STRUCTURAL_CAUTION,

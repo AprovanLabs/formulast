@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { optional } from '../_shared/common';
 
 export default defineFormula({
-  title: 'What is the moment of inertia of this cross-section?',
+  title: 'Section moment of inertia',
   summary: 'Computes area, second moment of area, and section modulus for common beam shapes.',
   about:
     'The second moment of area, often called the area moment of inertia, measures how well a shape resists bending. Ix is about the horizontal axis through the centroid, for loads pushing down on the section as drawn. Use these values for beam deflection, bending stress, and buckling. Corners are taken as sharp, so rolled steel shapes differ slightly from catalog tables.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'radius of gyration',
     'structural',
     'beam deflection',
+    'what is the moment of inertia',
   ],
   equation:
     'rectangle: Ix = b·h³/12\ncircle: I = π·d⁴/64\nhollow shapes and I-beams: outer shape minus the voids\nS = I ÷ c, r = √(I/A)',

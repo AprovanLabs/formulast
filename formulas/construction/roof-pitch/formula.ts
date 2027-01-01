@@ -1,7 +1,7 @@
 import { check, defineFormula, degrees, f, formatNumber, radians } from 'formulast';
 
 export default defineFormula({
-  title: 'What is my roof pitch in degrees?',
+  title: 'Roof pitch',
   summary:
     'Converts roof pitch between rise over 12, degrees, and percent, and gives rafter length.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'roofing',
     'carpentry',
     'angle',
+    'what is my roof pitch',
   ],
   equation:
     'slope = rise ÷ run\nangle = atan(slope)\narea factor = √(1 + slope²)\nrafter = run × area factor',

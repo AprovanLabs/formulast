@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { exactly, HP, LBF_FT, optional } from '../_shared/common';
 
 export default defineFormula({
-  title: 'How do torque, power, and rpm relate?',
+  title: 'Torque, power, and speed',
   summary: 'Finds shaft torque, power, or speed from the other two.',
   about:
     'Rotating power is torque times angular speed, so a shaft delivering the same power at half the speed carries twice the torque. Give any two values. This is the working point of a motor, engine, or gearbox output; it says nothing about how torque varies across the speed range.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'kw to nm',
     'hp to torque',
     'drivetrain',
+    'how to convert torque to power',
   ],
   equation:
     'P = T × ω, with ω = 2π × rpm ÷ 60\nP (kW) ≈ T (N·m) × rpm ÷ 9549\nhp ≈ T (lbf·ft) × rpm ÷ 5252',

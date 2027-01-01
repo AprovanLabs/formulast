@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { dim, lengthText, scale, sized, unitsInput, up, waste } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How much fencing material do I need?',
+  title: 'Fence materials',
   summary: 'Counts posts, panels or pickets, and rails for a fence.',
   about:
     'Divides the fence into equal sections no longer than your maximum post spacing. An open run needs one more post than it has sections, while a closed loop needs the same number. Each gate takes the place of one section. For a picket fence, pickets are counted across the full fenced length; for a panel fence, use the panel count and set rails to zero.',
@@ -15,6 +15,7 @@ export default defineFormula({
     'rails',
     'yard',
     'garden fence',
+    'how many fence posts do i need',
   ],
   equation:
     'sections = ceil(length ÷ max spacing)\nposts = sections + 1 (open) or sections (closed)\npickets = ceil(fenced length ÷ (picket width + gap) × (1 + waste))',

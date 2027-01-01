@@ -16,7 +16,7 @@ import {
 } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How many deck boards do I need?',
+  title: 'Deck boards',
   summary: 'Estimates decking boards, joists, and screws for a rectangular deck.',
   about:
     'Boards run along the length of the deck and joists run across it. The number of rows comes from the board width plus the gap. When a row is longer than one board, each row takes whole boards and offcuts are not reused; for short rows, several pieces are cut from one board. Use the actual board width, such as 5.5 in for a 6 in board. Composite decking often needs closer joists than wood.',
@@ -29,6 +29,7 @@ export default defineFormula({
     'composite decking',
     'patio',
     'outdoor',
+    'how many deck boards do i need',
   ],
   equation:
     'rows = ceil((width + gap) ÷ (board width + gap))\njoists = ceil(length ÷ joist spacing) + 1\nscrews = rows × joists × screws per crossing',

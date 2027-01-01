@@ -2,11 +2,22 @@ import { check, defineFormula, f } from 'formulast';
 import { exactly } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'How do I convert between decibels and a ratio?',
+  title: 'Decibel ratio',
   summary: 'Converts a gain or loss between decibels, a plain ratio, and two measured levels.',
   about:
     'Decibels express a ratio on a log scale. Power ratios use 10 × log₁₀, and voltage or current ratios across the same impedance use 20 × log₁₀, so doubling power is +3 dB and doubling voltage is +6 dB. Give the decibels, the ratio, or both measured levels.',
-  tags: ['decibel', 'db', 'gain', 'attenuation', 'loss', 'ratio', 'amplifier', 'rf', 'signal'],
+  tags: [
+    'decibel',
+    'db',
+    'gain',
+    'attenuation',
+    'loss',
+    'ratio',
+    'amplifier',
+    'rf',
+    'signal',
+    'how to convert db to a ratio',
+  ],
   equation: 'power: dB = 10 log₁₀(P₂/P₁)\nvoltage or current: dB = 20 log₁₀(V₂/V₁)',
   inputs: {
     kind: f.choice({

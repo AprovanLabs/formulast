@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { optional } from '../_shared/common';
 
 export default defineFormula({
-  title: 'How much force does my hydraulic cylinder give?',
+  title: 'Hydraulic cylinder force',
   summary: 'Finds push and pull force, and travel speed, of a hydraulic or pneumatic cylinder.',
   about:
     'Cylinder force is pressure times piston area. On the return stroke the rod takes up part of that area, so the cylinder pulls with less force and moves faster for the same flow. Seal friction typically costs 5 to 10%. The same arithmetic gives the theoretical force of an air cylinder, though its speed depends on more than flow.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'pneumatic cylinder',
     'actuator',
     'hydraulics',
+    'how much force does it give',
   ],
   equation: 'A push = πD²/4, A pull = π(D² − d²)/4\nF = p × A × efficiency\nspeed = Q ÷ A',
   inputs: {

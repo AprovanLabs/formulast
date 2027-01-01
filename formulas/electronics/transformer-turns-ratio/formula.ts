@@ -2,7 +2,7 @@ import { check, defineFormula, f, formatNumber } from 'formulast';
 import { given } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'What turns ratio does my transformer need?',
+  title: 'Transformer turns ratio',
   summary:
     'Relates a transformer’s voltages, turns, currents, and impedance through its turns ratio.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'winding',
     'impedance matching',
     'electrical',
+    'how many turns do i need',
   ],
   equation: 'a = Np ÷ Ns = Vp ÷ Vs = Is ÷ Ip\nZp = a² × Zs',
   inputs: {

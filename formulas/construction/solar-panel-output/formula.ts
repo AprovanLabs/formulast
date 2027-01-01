@@ -1,7 +1,7 @@
 import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'How much electricity will my solar panels make?',
+  title: 'Solar panel output',
   summary: 'Estimates daily, yearly, and lifetime output of a solar array from peak sun hours.',
   about:
     'Peak sun hours express a day of sunlight as hours at full strength (1,000 W/m²). Yearly averages run from about 2.5 to 3 in northern Europe to 5 or 6 in sunny deserts; use the figure for your panel tilt if you have it. Losses, inverter efficiency, and aging default to values from the PVWatts model. Panels also lose output when hotter than 25 °C, which you can add as an average cell temperature. Winter days produce far less than this average.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'solar production',
     'kwh',
     'renewable energy',
+    'how much power will solar make',
   ],
   equation:
     'kW = panels × watts ÷ 1000\ndaily kWh = kW × sun hours × (1 − losses) × inverter × (1 + coeff × (cell °C − 25))\nyear n = first year × (1 − degradation)^(n − 1)',

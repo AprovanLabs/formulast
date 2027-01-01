@@ -4,7 +4,7 @@ import { G, HP } from '../_shared/common';
 const FLOW = { m3h: 1 / 3600, lpm: 1 / 60000, lps: 0.001, gpm: 0.003785411784 / 60 };
 
 export default defineFormula({
-  title: 'How much power does my pump need?',
+  title: 'Pump power',
   summary: 'Estimates the hydraulic, shaft, and electrical power to pump a liquid.',
   about:
     'The power that reaches the liquid depends on flow, total head, and density. Total head is the lift plus friction losses and any pressure needed at the outlet. Dividing by pump efficiency gives the power at the shaft, and dividing again by motor efficiency gives what the supply provides. Small centrifugal pumps often run at 40 to 70% efficiency and large ones at 70 to 90%. Pick a motor with some margin above the shaft power.',
@@ -17,6 +17,7 @@ export default defineFormula({
     'flow rate',
     'fluid mechanics',
     'water pump',
+    'how much power does a pump need',
   ],
   equation:
     'P hydraulic = ρ × g × Q × H\nP shaft = P hydraulic ÷ η pump\nP input = P shaft ÷ η motor',

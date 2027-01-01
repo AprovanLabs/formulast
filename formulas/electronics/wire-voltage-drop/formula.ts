@@ -26,7 +26,7 @@ const METAL = {
 };
 
 export default defineFormula({
-  title: 'How much voltage will my wire drop?',
+  title: 'Wire voltage drop',
   summary: 'Estimates voltage lost along a cable run and the smallest wire that meets your limit.',
   about:
     'Every wire has resistance, so some voltage is lost on the way to the load. Enter the one-way length; the return path is included for DC and single-phase runs. Many codes recommend keeping drop under about 3% on a branch circuit and 5% overall. The estimate uses solid-conductor resistance and ignores AC reactance, which matters on large cables. A wire that passes on voltage drop can still be too thin for the current.',
@@ -39,6 +39,7 @@ export default defineFormula({
     'wiring',
     'conductor',
     'electrical',
+    'what size wire do i need',
   ],
   equation:
     'R = ρ × L ÷ A, with ρ = ρ₂₀ × (1 + α(T − 20))\nDC or single phase: drop = 2 × I × R\nthree phase: drop = √3 × I × R',

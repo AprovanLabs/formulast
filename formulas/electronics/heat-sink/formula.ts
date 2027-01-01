@@ -1,7 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'What heat sink does my component need?',
+  title: 'Heat sink sizing',
   summary: 'Finds the thermal resistance a heat sink needs to keep a chip below its limit.',
   about:
     'Heat flows from the silicon junction to the case, through a pad or paste, and out through the heat sink. Each step has a thermal resistance in °C per watt. Subtract the first two from the total budget to get the highest rating the heat sink can have; lower is better. Take junction-to-case resistance from the datasheet. Thermal grease adds roughly 0.1 to 0.5 °C/W and insulating pads 0.5 to 2.',
@@ -13,6 +13,7 @@ export default defineFormula({
     'thermal design',
     'cooling',
     'power dissipation',
+    'what heat sink do i need',
   ],
   equation:
     'θ total = (Tj max − Ta) ÷ P\nθ sink = θ total − θjc − θcs\nTj = Ta + P × (θjc + θcs + θ sink)',

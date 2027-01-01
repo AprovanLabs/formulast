@@ -12,7 +12,7 @@ function duration(hours: number) {
 }
 
 export default defineFormula({
-  title: 'How long will my battery last?',
+  title: 'Battery life',
   summary:
     'Estimates battery runtime from capacity and the current a device draws awake and asleep.',
   about:
@@ -26,6 +26,7 @@ export default defineFormula({
     'duty cycle',
     'iot',
     'power',
+    'how long will my battery last',
   ],
   equation:
     'I avg = I awake × duty + I asleep × (1 − duty) + self-discharge\nruntime = capacity × usable share ÷ I avg',

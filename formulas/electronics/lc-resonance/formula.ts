@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { exactly, given } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'At what frequency does my LC circuit resonate?',
+  title: 'LC resonance',
   summary:
     'Finds the resonant frequency of an inductor and capacitor, or the part needed to hit one.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'q factor',
     'reactance',
     'filter',
+    'what is the resonant frequency',
   ],
   equation: 'f₀ = 1 ÷ (2π√(LC))\nX = √(L/C)\nQ = X ÷ R (series RLC)\nbandwidth = f₀ ÷ Q',
   inputs: {

@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { exactly, given, MAINS_CAUTION } from '../_shared/parts';
 
 export default defineFormula({
-  title: 'How much power or current is on my three-phase line?',
+  title: 'Three-phase power',
   summary:
     'Converts between current and real, apparent, and reactive power on a three-phase supply.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'power factor',
     'apparent power',
     'electrical',
+    'how many amps on three phase',
   ],
   equation: 'S = √3 × V × I\nP = S × PF\nQ = √(S² − P²)',
   caution: MAINS_CAUTION,

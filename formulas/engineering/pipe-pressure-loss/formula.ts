@@ -26,7 +26,7 @@ function friction(re: number, rel: number) {
 }
 
 export default defineFormula({
-  title: 'How much pressure is lost in my pipe?',
+  title: 'Pipe pressure loss',
   summary: 'Estimates friction loss in a full pipe with the Darcy–Weisbach equation.',
   about:
     'Friction along a pipe costs pressure. The friction factor is 64/Re for laminar flow and comes from solving the Colebrook–White equation otherwise. Add up the K factors of bends and valves to include fittings; a standard elbow is roughly 0.3 to 0.9. Roughness values are for new pipe, and old pipe can be far rougher. Results in the transitional range are uncertain, and gases are treated as incompressible.',
@@ -40,6 +40,7 @@ export default defineFormula({
     'moody',
     'fluid mechanics',
     'plumbing',
+    'how much pressure is lost',
   ],
   equation:
     'Δp = (f·L/D + ΣK) × ρv²/2\nlaminar: f = 64/Re\nturbulent: 1/√f = −2 log₁₀(ε/3.7D + 2.51/(Re√f))\nhead loss = Δp ÷ ρg',

@@ -3,7 +3,7 @@ import { defineFormula, f } from 'formulast';
 const MIL = 0.0254;
 
 export default defineFormula({
-  title: 'How wide should my PCB trace be?',
+  title: 'PCB trace width',
   summary: 'Estimates the copper trace width that carries a current within a set temperature rise.',
   about:
     'Uses the curve fit to the IPC-2221 charts that most trace calculators share. Inner layers get half the current of outer ones for the same copper, a conservative legacy assumption that the newer IPC-2152 relaxes. The charts behind the fit cover up to 35 A, 10 to 100 °C rise, 0.5 to 3 oz copper, and widths up to 400 mil. Add margin for vias, nearby heat, and enclosed boards.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'copper weight',
     'current capacity',
     'circuit board',
+    'how wide should my trace be',
   ],
   equation:
     'I = k × ΔT^0.44 × A^0.725 (A in mil²)\nk = 0.048 outer, 0.024 inner\nwidth = A ÷ thickness (1 oz/ft² = 1.378 mil)',
