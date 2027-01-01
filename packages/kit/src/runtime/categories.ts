@@ -117,6 +117,21 @@ export const CATEGORIES: Category[] = [
     'Wind chill, heat index, dew point, sunrise, moon phase, telescope magnification, solar output.',
   ),
   c(
+    'aviation',
+    'Aviation and spaceflight',
+    'Crosswind, wind triangle, weight and balance, fuel planning, METAR decoding, drones, orbits.',
+  ),
+  c(
+    'marine',
+    'Boating, sailing, and diving',
+    'Hull speed, anchor scope, tides, course to steer, dead reckoning, fish weight, nitrox limits.',
+  ),
+  c(
+    'radio',
+    'Radio and RF',
+    'Link budget, SWR, dBm conversion, coax loss, grid locators, matching networks, LoRa airtime.',
+  ),
+  c(
     'media',
     'Photo, audio, video, and design',
     'Depth of field, exposure, crop factor, aspect ratio, BPM delay, audio file size, contrast ratio, type scale.',

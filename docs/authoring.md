@@ -219,6 +219,9 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `garden` | Garden, outdoors, and pets |
 | `travel` | Travel and automotive |
 | `earth` | Earth, weather, and astronomy |
+| `aviation` | Aviation and spaceflight |
+| `marine` | Boating, sailing, and diving |
+| `radio` | Radio and RF |
 | `media` | Photo, audio, video, and design |
 | `games` | Games, sports, and hobbies |
 | `text` | Text and encoding |
