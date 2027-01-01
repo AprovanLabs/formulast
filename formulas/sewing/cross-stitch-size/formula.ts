@@ -4,22 +4,22 @@ import { CM_PER_IN, sizeText, system, unitsInput, upTo } from '../_shared/units'
 const u = system();
 
 const COMMON: [number, number, string][] = [
-  [11, 1, '11-count Aida'],
-  [14, 1, '14-count Aida'],
-  [16, 1, '16-count Aida'],
-  [18, 1, '18-count Aida'],
-  [25, 2, '25-count evenweave over 2'],
-  [28, 2, '28-count linen over 2'],
-  [32, 2, '32-count linen over 2'],
-  [36, 2, '36-count linen over 2'],
-  [40, 2, '40-count linen over 2'],
+  [11, 1, '11 Aida'],
+  [14, 1, '14 Aida'],
+  [16, 1, '16 Aida'],
+  [18, 1, '18 Aida'],
+  [25, 2, '25 linen over 2'],
+  [28, 2, '28 linen over 2'],
+  [32, 2, '32 linen over 2'],
+  [36, 2, '36 linen over 2'],
+  [40, 2, '40 linen over 2'],
 ];
 
 export default defineFormula({
   title: 'Cross stitch size',
   summary: 'Finds the finished size of a cross stitch design and how much fabric to cut for it.',
   about:
-    'Fabric count is the number of squares or threads in one inch, even where fabric is sold in centimeters. Aida takes one stitch per square. Linen and evenweave usually take one stitch over two threads, which halves the count, so 28-count over two matches 14-count Aida. The fabric to cut adds a margin on every side and rounds up to the next quarter inch or half centimeter. About 3 in (7.5 cm) per side is usual for framing. The table compares the same design on other common fabrics.',
+    'Fabric count is the number of squares or threads in one inch, even where fabric is sold in centimeters. Aida takes one stitch per square. Linen and evenweave usually take one stitch over two threads, which halves the count, so 28-count over two matches 14-count Aida. The fabric to cut adds a margin on every side and rounds up to the next quarter inch or half centimeter. About 3 in (7.5 cm) per side is usual for framing. The table compares the finished size of the same design on other common fabrics.',
   tags: [
     'cross stitch',
     'aida',
@@ -71,7 +71,6 @@ export default defineFormula({
       columns: {
         fabric: f.text({ label: 'Fabric' }),
         design: f.text({ label: 'Design' }),
-        cut: f.text({ label: 'Fabric to cut' }),
       },
     }),
   },
@@ -105,7 +104,6 @@ export default defineFormula({
         return {
           fabric,
           design: sizeText(t.width, t.height, units),
-          cut: sizeText(t.cutW, t.cutH, units),
         };
       }),
     };
@@ -124,7 +122,7 @@ export default defineFormula({
       },
     },
     {
-      title: '32-count linen over two',
+      title: 'AIDA over two',
       inputs: { across: 200, down: 150, count: 32, over: 'two' },
       outputs: {
         designWidth: 12.5,
