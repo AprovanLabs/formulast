@@ -166,3 +166,14 @@ it('bounds the result and the work', () => {
   expect(refusal(formula, { data: a, query: '$[*]' })).toContain('limit');
   expect(refusal(formula, { data: a, query: '$[?count($[*]) > 0]' })).toBeTruthy();
 });
+
+it('runs pattern filters over documents near the size limit', () => {
+  const query = "$[?match(@.name, '[a-z]+-[0-9]+@example\\\\.com')]";
+  const same = Array.from({ length: 450 }, () => ({ name: 'customer-123@example.com' }));
+  expect(q(same, query).count).toBe(450);
+  const distinct = Array.from({ length: 800 }, (_, i) => ({ name: `customer-${i}@example.com` }));
+  expect(q(distinct, query).count).toBe(800);
+  expect(q(distinct, "$[?search(@.name, '-79[0-9]@')]").count).toBe(10);
+  expect(q(['abc', 'abcd'], "$[?match(@, '.{0,3}')]").count).toBe(1);
+  expect(q(['abc'], "$[?match(@, '[a-z]{1,5000}c')]").count).toBe(1);
+});

@@ -93,7 +93,7 @@ export function runQuery(src: string, doc: Json, field: string) {
   const notes = new Dict<true>();
   const spend: Spend = meter(
     50000,
-    'This query takes too much work on this document. Narrow it or use a smaller document.',
+    'This query takes more than 50,000 work steps on this document. Narrow it or use a smaller document.',
     field,
   );
   const fail = (m: string, at = i): never =>
@@ -233,7 +233,7 @@ export function runQuery(src: string, doc: Json, field: string) {
   const pattern = (p: string): Matcher | null => {
     let m = patterns.get(p);
     if (m === undefined) {
-      spend(20 + p.length * 4);
+      spend(20 + p.length * 3);
       try {
         m = compileRegex(p, 'iregexp', spend);
       } catch (e) {

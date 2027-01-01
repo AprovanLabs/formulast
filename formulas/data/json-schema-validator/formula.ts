@@ -45,7 +45,7 @@ export default defineFormula({
   title: 'JSON Schema validator',
   summary: 'Validates a JSON document against a JSON Schema and lists every error with its path.',
   about:
-    'Checks a subset of draft 2020-12: type, enum, const, properties, patternProperties, additionalProperties, propertyNames, required, dependentRequired, dependentSchemas, items, prefixItems, contains, min/maxContains, all numeric, length, and size bounds, multipleOf, uniqueItems, pattern, allOf, anyOf, oneOf, not, if/then/else, and local $ref pointers such as #/$defs/name. unevaluated*, $anchor, $dynamicRef, remote refs, nested $id, other drafts, and legacy keywords are refused. Annotations, including format, are ignored; unknown keywords are ignored and listed. Patterns are ECMAScript without lookaround or backreferences. Lengths count code points, numbers are 64-bit floats, and multipleOf uses exact decimals. anyOf, oneOf, and not report one error each. Limits: 200 listed errors, 120 nested schema levels, and a fixed work budget.',
+    'Checks draft 2020-12 with local $ref pointers. unevaluated*, $anchor, $dynamicRef, $vocabulary, remote refs, nested $id, other drafts, and legacy keywords are refused. Annotations, including format, are ignored; unknown keywords are ignored and listed. Patterns are ECMAScript with Unicode properties and any repeat count, minus lookaround, backreferences, inline flags, patterns over 2,000 characters, and groups nested over 50 deep. Lengths count code points, numbers are 64-bit floats, and multipleOf is exact. anyOf, oneOf, and not report one error each. Limits: 200 listed errors, 120 nested schema levels, and 30,000 work steps. A typical pattern costs about one step per character checked, so a full 20,000-character document fits; many patterns on the same text, thousands of distinct characters, or intricate repetitions can exceed it.',
   tags: [
     'json',
     'json schema',
@@ -126,6 +126,30 @@ export default defineFormula({
       data: Array.from({ length: 800 }, (_, i) => i / 100),
     },
     { schema: { pattern: '^(a+)+$' }, data: `${'a'.repeat(3000)}!` },
+    {
+      schema: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            email: { type: 'string', pattern: '^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$' },
+          },
+        },
+      },
+      data: Array.from({ length: 500 }, (_, i) => ({
+        email: `user${i.toString(36)}.name@example.com`,
+      })),
+    },
+    {
+      schema: {
+        items: { allOf: [{ pattern: '^.{0,1000}$' }, { pattern: '^[a-z]{1,5000}\\d?$' }] },
+      },
+      data: Array.from({ length: 800 }, (_, i) => `value${'x'.repeat(i % 20)}${i % 10}`),
+    },
+    {
+      schema: { pattern: '[ab]*a[ab]{12}c|d' },
+      data: Array.from({ length: 15000 }, (_, i) => 'ab'[((i * i + (i >> 3)) % 7) & 1]).join(''),
+    },
   ],
   examples: [
     {

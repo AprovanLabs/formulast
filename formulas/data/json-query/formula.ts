@@ -66,7 +66,7 @@ export default defineFormula({
   summary:
     'Extracts values and their paths from a JSON document with a JSONPath or JSON Pointer query.',
   about:
-    'Runs RFC 9535 JSONPath: names, wildcards, negative indexes, slices, selector lists, descendants, and filters with comparisons, &&, ||, !, existence tests, and the functions length, count, match, search, and value. Other dialects, such as script expressions or =~, are refused. match and search take I-Regexp (RFC 9485), where ^ and $ are literal and \\d, \\w, and \\s do not exist; an invalid pattern matches nothing, as the standard requires, and a note says so. A query starting with / or # is read as an RFC 6901 JSON Pointer; choose JSON Pointer to use the empty pointer. Paths are normalized JSONPath. Object members come in document order, except that integer-like keys come first. Numbers are 64-bit floats. Limits: 30,000 characters of JSON, 1,000 matches, and a fixed work budget.',
+    'Runs RFC 9535 JSONPath: names, wildcards, negative indexes, slices, selector lists, descendants, and filters with comparisons, &&, ||, !, existence tests, and the functions length, count, match, search, and value. Other dialects, such as script expressions or =~, are refused. match and search take I-Regexp (RFC 9485), where ^ and $ are literal and \\d, \\w, and \\s do not exist; an invalid pattern matches nothing, as the standard requires, with a note. A query starting with / or # is an RFC 6901 JSON Pointer; choose JSON Pointer for the empty pointer. Paths are normalized; integer-like keys come first. Numbers are 64-bit floats. Limits: 30,000 characters of JSON, 1,000 matches, and 50,000 work steps. A typical pattern costs about one step per character, so one pass over a full document fits; nested filters, many distinct patterns, or intricate repetitions can exceed it.',
   tags: [
     'json',
     'jsonpath',
@@ -167,6 +167,10 @@ export default defineFormula({
     'One path per value': (o) => o.count === o.values.length && o.count === o.paths.length,
   },
   probes: [
+    {
+      data: Array.from({ length: 800 }, (_, i) => ({ name: `customer-${i}@example.com` })),
+      query: "$[?match(@.name, '[a-z]+-[0-9]+@example\\\\.com')]",
+    },
     { data: rows(500), query: '$..*' },
     { data: rows(500), query: "$[?@.id > 100 && search(@.name, '[0-9]{2}$|9')].name" },
     { data: rows(500), query: '$[?count($[?@.id < 5]) > 2 && value($[0].id) == 0]' },

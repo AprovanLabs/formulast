@@ -74,7 +74,7 @@ export function validate(schema: Json, data: Json) {
   let formats = false;
   const spend = meter(
     30000,
-    'Validating this document against this schema takes too much work. Simplify the schema or use a smaller document.',
+    'Validating this document against this schema takes more than 30,000 work steps. Simplify the schema or its patterns, or use a smaller document.',
   );
   const bad = (at: string, m: string): never =>
     refuse(`Schema${at ? ` at ${clip(at, 80)}` : ''}: ${m}`, 'schema');
@@ -93,6 +93,7 @@ export function validate(schema: Json, data: Json) {
 
   const regex = (p: Json, at: string): Matcher => {
     if (typeof p !== 'string') return bad(at, 'a pattern must be a string.');
+    spend(10 + p.length * 2);
     try {
       return compileRegex(p, 'ecma', spend);
     } catch (e) {

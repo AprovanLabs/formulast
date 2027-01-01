@@ -138,7 +138,7 @@ it('guards recursion and work', () => {
     defs[`d${i}`] = { allOf: [r, r] };
   }
   expect(refusal(formula, { schema: { $defs: defs, $ref: '#/$defs/d24' }, data: 1 })).toContain(
-    'too much work',
+    'work steps',
   );
   expect(ok({ pattern: '^(a+)+$' }, `${'a'.repeat(200)}!`)).toBe(false);
   const o = go({ items: false, prefixItems: [true] }, [1, 2]);
@@ -148,4 +148,55 @@ it('guards recursion and work', () => {
     Array.from({ length: 250 }, () => 0),
   );
   expect([many.errorCount, many.errors.length]).toEqual([250, 200]);
+});
+
+it('checks patterns across documents near the size limit', () => {
+  const schema = {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { email: { type: 'string', pattern: '^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$' } },
+    },
+  };
+  const same = Array.from({ length: 145 }, () => ({ email: 'ada.lovelace@example.com' }));
+  expect(ok(schema, same)).toBe(true);
+  const distinct = Array.from({ length: 500 }, (_, i) => ({
+    email: `ada${i.toString(36)}.lovelace@example.com`,
+  }));
+  expect(ok(schema, distinct)).toBe(true);
+  distinct[499].email = 'broken@example';
+  expect(go(schema, distinct).errors[0].path).toBe('/499/email');
+  const words = Array.from({ length: 1500 }, (_, i) => `w${i.toString(36)}x`);
+  expect(ok({ items: { pattern: '^w[a-z0-9]+x$' } }, words)).toBe(true);
+  expect(ok({ items: { pattern: 'w.*x' } }, words)).toBe(true);
+});
+
+it('supports long repetitions, long patterns, and Unicode properties', () => {
+  const m = (pattern: string, s: string) => ok({ pattern }, s);
+  expect(m('^.{0,1000}$', 'hello')).toBe(true);
+  expect(m('^.{0,1000}$', 'a'.repeat(1001))).toBe(false);
+  expect(m('^.{0,1000}$', '😀'.repeat(1000))).toBe(true);
+  expect(m('^[a-z]{2,5000}@[a-z.]{1,5000}$', 'ab@c.d')).toBe(true);
+  expect(m('^[a-z]{2,5000}@[a-z.]{1,5000}$', 'a@c.d')).toBe(false);
+  expect(m('^(?:ab|cd){1,3000}$', 'abcdab')).toBe(true);
+  expect(m('^(?:ab|cd){1,3000}$', 'abc')).toBe(false);
+  expect(m('^a{1500,1600}b?$', `${'a'.repeat(1550)}b`)).toBe(true);
+  expect(m('^a{1500,1600}b?$', 'a'.repeat(1601))).toBe(false);
+  expect(m('^(?:ab){700,800}$', 'ab'.repeat(750))).toBe(true);
+  expect(m('^(?:ab){700,800}$', 'ab'.repeat(801))).toBe(false);
+  expect(m('^(?:ab){700,800}$', 'ab')).toBe(false);
+  expect(m(`^(?:${Array.from({ length: 150 }, (_, i) => `w${i}`).join('|')})$`, 'w149')).toBe(true);
+  expect(m('^\\p{Script=Latin}+$', 'abc')).toBe(true);
+  expect(m('^\\p{Script=Latin}+$', 'αβγ')).toBe(false);
+  expect(m('\\p{Emoji_Presentation}', 'hi 😀')).toBe(true);
+  expect(m('^\\cJ$', '\n')).toBe(true);
+  expect(refusal(formula, { schema: { pattern: '\\p{Nope}' }, data: 'a' })).toContain('Unknown');
+  expect(refusal(formula, { schema: { pattern: 'a'.repeat(2001) }, data: 'a' })).toContain('2000');
+});
+
+it('refuses Unicode properties named like object keys', () => {
+  for (const name of ['constructor', '__proto__', 'toString'])
+    expect(refusal(formula, { schema: { pattern: `\\p{${name}}` }, data: 'a' })).toContain(
+      'Unknown',
+    );
 });
