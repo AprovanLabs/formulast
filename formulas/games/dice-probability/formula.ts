@@ -41,7 +41,16 @@ export default defineFormula({
     }),
   },
   outputs: {
-    probability: f.percent({ label: 'Probability', decimals: 2 }),
+    probability: f.percent({
+      label: 'Chance of the target or more',
+      decimals: 2,
+      follows: {
+        compare: {
+          atMost: { label: 'Chance of the target or less' },
+          exactly: { label: 'Chance of exactly the target' },
+        },
+      },
+    }),
     odds: f.text({ label: 'Odds against' }),
     average: f.number({ label: 'Average roll', decimals: 2 }),
     range: f.text({ label: 'Possible totals' }),

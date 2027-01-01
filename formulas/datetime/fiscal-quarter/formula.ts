@@ -23,6 +23,7 @@ export default defineFormula({
     naming: f.choice({
       label: 'Name the fiscal year by',
       default: 'end',
+      when: { startMonth: MONTH_KEYS.filter((m) => m !== 'jan') },
       advanced: true,
       options: { end: 'The year it ends in', start: 'The year it starts in' },
     }),

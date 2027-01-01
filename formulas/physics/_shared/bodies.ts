@@ -35,8 +35,8 @@ export const bodyInputs = () => ({
       unit: '×10²⁴ kg',
       min: 1e-12,
       max: 1e12,
-      help: 'Used only for a custom body. Earth is about 5.97.',
-      advanced: true,
+      help: 'Earth is about 5.97.',
+      when: { body: 'custom' },
     }),
   ),
   customRadius: f.optional(
@@ -45,8 +45,7 @@ export const bodyInputs = () => ({
       unit: 'km',
       min: 0.001,
       max: 1e10,
-      help: 'Used only for a custom body.',
-      advanced: true,
+      when: { body: 'custom' },
     }),
   ),
 });

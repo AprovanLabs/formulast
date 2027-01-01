@@ -18,6 +18,11 @@ export default defineFormula({
     'how to dilute a solution',
   ],
   equation: 'C₁·V₁ = C₂·V₂\nsolvent to add = V₂ − V₁',
+  headline: 'solved',
+  solve: {
+    inputs: ['stockConcentration', 'stockVolume', 'finalConcentration', 'finalVolume'],
+    count: 3,
+  },
   inputs: {
     stockConcentration: f.optional(
       f.number({ label: 'Stock concentration (C₁)', min: 1e-12, max: 1e12 }),
@@ -31,7 +36,6 @@ export default defineFormula({
         label: 'Final volume (V₂)',
         min: 1e-12,
         max: 1e12,
-        help: 'Leave exactly one of the four blank.',
       }),
     ),
   },
@@ -74,7 +78,6 @@ export default defineFormula({
         stockConcentration: 5,
         stockVolume: 20,
         finalVolume: 100,
-        finalConcentration: null,
       },
       outputs: { c2: 1, added: 80 },
     },
@@ -84,7 +87,6 @@ export default defineFormula({
         stockConcentration: 2,
         stockVolume: 50,
         finalConcentration: 0.5,
-        finalVolume: null,
       },
       outputs: { v2: 200, added: 150 },
     },

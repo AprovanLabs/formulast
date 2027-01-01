@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { C, exactly } from '../_shared/common';
+import { C, exactly, unitsBy } from '../_shared/common';
 
 const MEDIA = {
   air: 343,
@@ -10,6 +10,8 @@ const MEDIA = {
 type Medium = keyof typeof MEDIA | 'custom';
 const SCALE = { hz: 1, khz: 1e3, mhz: 1e6, ghz: 1e9, thz: 1e12 };
 const LEN = { m: 1, cm: 0.01, mm: 0.001, um: 1e-6, nm: 1e-9 };
+const byFreq = unitsBy('frequencyUnit', { khz: 'kHz', mhz: 'MHz', ghz: 'GHz', thz: 'THz' });
+const byLen = unitsBy('lengthUnit', { cm: 'cm', mm: 'mm', um: 'µm', nm: 'nm' });
 
 export default defineFormula({
   title: 'Wave speed and wavelength',
@@ -27,6 +29,7 @@ export default defineFormula({
     'what is the wavelength',
   ],
   equation: 'v = f·λ\nT = 1 ÷ f',
+  headline: 'solved',
   inputs: {
     medium: f.choice<Medium>({
       label: 'Wave and medium',
@@ -39,13 +42,17 @@ export default defineFormula({
         custom: 'Custom or unknown speed',
       },
     }),
-    frequency: f.optional(f.number({ label: 'Frequency', min: 1e-9, max: 1e15 })),
+    frequency: f.optional(
+      f.number({ label: 'Frequency', unit: 'Hz', follows: byFreq, min: 1e-9, max: 1e15 }),
+    ),
     frequencyUnit: f.choice({
       label: 'Frequency unit',
       default: 'hz',
       options: { hz: 'Hz', khz: 'kHz', mhz: 'MHz', ghz: 'GHz', thz: 'THz' },
     }),
-    wavelength: f.optional(f.number({ label: 'Wavelength', min: 1e-9, max: 1e15 })),
+    wavelength: f.optional(
+      f.number({ label: 'Wavelength', unit: 'm', follows: byLen, min: 1e-9, max: 1e15 }),
+    ),
     lengthUnit: f.choice({
       label: 'Wavelength unit',
       default: 'm',
@@ -57,13 +64,14 @@ export default defineFormula({
         unit: 'm/s',
         min: 1e-6,
         max: C,
-        help: 'Only for a custom medium. Leave blank to solve for it.',
+        when: { medium: 'custom' },
+        help: 'Clear this and fill in both frequency and wavelength to solve for the speed.',
       }),
     ),
   },
   outputs: {
-    lambda: f.number({ label: 'Wavelength', help: 'In the wavelength unit chosen.' }),
-    freq: f.number({ label: 'Frequency', help: 'In the frequency unit chosen.' }),
+    lambda: f.number({ label: 'Wavelength', unit: 'm', follows: byLen }),
+    freq: f.number({ label: 'Frequency', unit: 'Hz', follows: byFreq }),
     v: f.number({ label: 'Wave speed', unit: 'm/s' }),
     period: f.number({ label: 'Period', unit: 's' }),
     solved: f.text({ label: 'Solved for' }),
@@ -107,7 +115,6 @@ export default defineFormula({
         wavelength: 500,
         lengthUnit: 'nm',
         frequencyUnit: 'thz',
-        frequency: null,
       },
       outputs: { freq: 599.584916 },
     },
@@ -115,6 +122,12 @@ export default defineFormula({
       title: 'Ripples in a tank',
       inputs: { medium: 'custom', frequency: 20, wavelength: 1.5, lengthUnit: 'cm' },
       outputs: { v: 0.3, period: 0.05 },
+    },
+    {
+      title: 'Sound in cold air',
+      inputs: { medium: 'custom', frequency: 500, speed: 330 },
+      outputs: { lambda: 0.66, period: 0.002 },
+      tolerance: 1e-9,
     },
   ],
   refusals: [{ inputs: { frequency: 10, wavelength: 2 }, message: 'either' }],

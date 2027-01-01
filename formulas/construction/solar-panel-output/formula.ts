@@ -105,6 +105,7 @@ export default defineFormula({
     }),
   },
   chart: {
+    scale: 'fit',
     type: 'line',
     table: 'byYear',
     x: 'year',

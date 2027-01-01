@@ -89,6 +89,12 @@ export default defineFormula({
       outputs: { escape: 617.6, gravity: 274 },
       tolerance: 0.2,
     },
+    {
+      title: 'Custom body the size of Ceres',
+      inputs: { body: 'custom', customMass: 0.000939, customRadius: 470 },
+      outputs: { escape: 0.516418, gravity: 0.283711 },
+      tolerance: 0.000001,
+    },
   ],
   refusals: [{ inputs: { body: 'custom' }, message: 'mass' }],
 });

@@ -46,6 +46,7 @@ export default defineFormula({
   equation:
     'a ÷ sin A = b ÷ sin B = c ÷ sin C = 2R\nc² = a² + b² − 2ab cos C\nA + B + C = 180°\narea = √(s(s − a)(s − b)(s − c)), s = (a + b + c)/2',
   sources: [{ title: 'W. Kahan, Miscalculating Area and Angles of a Needle-like Triangle (2014)' }],
+  solve: { inputs: ['a', 'b', 'c', 'angleA', 'angleB', 'angleC'], count: 3 },
   inputs: {
     a: maybeLength('Side a'),
     b: maybeLength('Side b'),
@@ -179,22 +180,22 @@ export default defineFormula({
     },
     {
       title: 'Two sides and the included angle',
-      inputs: { b: 5, c: 8, angleA: 60, a: null },
+      inputs: { b: 5, c: 8, angleA: 60 },
       outputs: { sideA: 7, degB: 38.2132107, area: 17.32050808 },
     },
     {
       title: 'Two angles and the side between',
-      inputs: { c: 10, angleA: 50, angleB: 60, a: null, b: null },
+      inputs: { c: 10, angleA: 50, angleB: 60 },
       outputs: { degC: 70, sideA: 8.152074691, sideB: 9.216049851 },
     },
     {
       title: 'Two angles and another side',
-      inputs: { a: 6, angleA: 30, angleB: 45, b: null, c: null },
+      inputs: { a: 6, angleA: 30, angleB: 45 },
       outputs: { sideB: 8.485281374, degC: 105 },
     },
     {
       title: 'Ambiguous case',
-      inputs: { a: 6, b: 8, angleA: 40, c: null },
+      inputs: { a: 6, b: 8, angleA: 40 },
       outputs: { degB: 58.98696953, sideC: 9.21975356 },
     },
     {

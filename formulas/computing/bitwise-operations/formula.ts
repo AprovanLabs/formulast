@@ -16,6 +16,10 @@ const OPS = {
 } as const;
 type Op = keyof typeof OPS;
 
+const TWO = (Object.keys(OPS) as Op[]).filter((o) => o !== 'not');
+const SHIFT = { label: 'Places to shift' };
+const TURN = { label: 'Places to rotate' };
+
 function read(text: string, w: number, field: string): bigint {
   const m = /^([+-]?)(0x[0-9a-f]+|0b[01]+|0o[0-7]+|\d+)$/.exec(
     text.toLowerCase().replace(/[\s_]/g, ''),
@@ -57,7 +61,8 @@ export default defineFormula({
       label: 'Second operand (b)',
       maxLength: 100,
       default: '0',
-      help: 'Ignored for NOT. A count for shifts and rotations.',
+      when: { operation: TWO },
+      follows: { operation: { shl: SHIFT, shr: SHIFT, sar: SHIFT, rol: TURN, ror: TURN } },
     }),
     width: f.choice({
       label: 'Width',

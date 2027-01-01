@@ -65,12 +65,13 @@ export default defineFormula({
   },
   outputs: {
     local: f.text({ label: 'Date and time' }),
-    seconds: f.number({ label: 'Unix seconds' }),
-    milliseconds: f.integer({ label: 'Unix milliseconds' }),
+    seconds: f.number({ label: 'Unix seconds', grouping: false }),
+    milliseconds: f.integer({ label: 'Unix milliseconds', grouping: false }),
     utc: f.text({ label: 'UTC' }),
     weekday: f.text({ label: 'Day of the week' }),
     readAs: f.text({ label: 'Input read as' }),
   },
+  headline: { readAs: { 'Calendar date': 'seconds' } },
   compute: ({ value, zone, unit }) => {
     const t = value.trim();
     const off = offsetMinutes(zone);

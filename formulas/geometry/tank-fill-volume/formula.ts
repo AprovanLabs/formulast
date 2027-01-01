@@ -5,6 +5,14 @@ import { need } from '../_shared/geo';
 const CUBIC = { m: 1, cm: 1e-6, mm: 1e-9, ft: 0.3048 ** 3, in: 0.0254 ** 3 };
 const GALLON = 0.003785411784;
 
+/** Lengths carry the unit chosen for them. */
+const measured = {
+  unit: 'm',
+  follows: {
+    unit: { cm: { unit: 'cm' }, mm: { unit: 'mm' }, ft: { unit: 'ft' }, in: { unit: 'in' } },
+  },
+};
+
 /** Area of a circular segment of height h. */
 function segment(r: number, h: number): number {
   if (h <= 0) return 0;
@@ -33,6 +41,7 @@ export default defineFormula({
   ],
   equation:
     'horizontal cylinder: V = L [r² acos((r − h)/r) − (r − h)√(2rh − h²)]\nsphere: V = ⅓πh²(3r − h)\nvertical cylinder: V = πr²h',
+  headline: { unit: { ft: 'gallons', in: 'gallons' } },
   inputs: {
     shape: f.choice({
       label: 'Tank shape',
@@ -49,16 +58,18 @@ export default defineFormula({
       default: 'm',
       options: { m: 'Meters', cm: 'Centimeters', mm: 'Millimeters', ft: 'Feet', in: 'Inches' },
     }),
-    diameter: f.number({ label: 'Inside diameter', min: 0.001, max: 1e6 }),
+    diameter: f.number({ label: 'Inside diameter', min: 0.001, max: 1e6, ...measured }),
     length: f.optional(
       f.number({
         label: 'Length or height',
-        help: 'Height for a vertical tank. Not used for a sphere.',
+        help: 'Height for a vertical tank; for a capsule, only the straight section.',
+        when: { shape: ['horizontal', 'capsule', 'vertical'] },
+        ...measured,
         min: 0.001,
         max: 1e6,
       }),
     ),
-    depth: f.number({ label: 'Liquid depth', min: 0, max: 1e6 }),
+    depth: f.number({ label: 'Liquid depth', min: 0, max: 1e6, ...measured }),
   },
   outputs: {
     liters: f.number({ label: 'Liquid volume', unit: 'L' }),
@@ -71,7 +82,7 @@ export default defineFormula({
     chart: f.table({
       label: 'Dipstick chart',
       columns: {
-        depth: f.number({ label: 'Depth' }),
+        depth: f.number({ label: 'Depth', ...measured }),
         liters: f.number({ label: 'Liters', decimals: 1 }),
         gallons: f.number({ label: 'US gallons', decimals: 1 }),
         filled: f.percent({ label: 'Filled', decimals: 1 }),
@@ -134,7 +145,7 @@ export default defineFormula({
     },
     {
       title: 'Spherical tank',
-      inputs: { shape: 'sphere', diameter: 3, depth: 1, length: null },
+      inputs: { shape: 'sphere', diameter: 3, depth: 1 },
       outputs: { cubic: 3.665191429 },
     },
   ],

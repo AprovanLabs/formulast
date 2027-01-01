@@ -40,14 +40,14 @@ export default defineFormula({
     k: f.number({ label: 'K-factor', min: 1, max: 200, default: 20 }),
   },
   outputs: {
-    newRating: f.number({ label: 'New rating', decimals: 1 }),
+    newRating: f.number({ label: 'New rating', decimals: 1, grouping: false }),
     change: f.number({ label: 'Change', decimals: 1 }),
     score: f.number({ label: 'Your score' }),
     expectedScore: f.number({ label: 'Expected score', decimals: 2 }),
     breakdown: f.table({
       label: 'Game by game',
       columns: {
-        opponent: f.number({ label: 'Opponent' }),
+        opponent: f.number({ label: 'Opponent', grouping: false }),
         expected: f.percent({ label: 'Expected', decimals: 1 }),
         points: f.number({ label: 'Score' }),
         delta: f.number({ label: 'Change', decimals: 1 }),

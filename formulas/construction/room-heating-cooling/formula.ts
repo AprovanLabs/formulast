@@ -79,6 +79,7 @@ export default defineFormula({
     heatBtu: f.number({ label: 'Heating in BTU/h', unit: 'BTU/h', decimals: 0 }),
     ...areaOut,
   },
+  headline: { units: { metric: 'coolingKw' } },
   compute: (i) => {
     const s = scale(i.units);
     const area = s.long(i.length) * s.long(i.width);

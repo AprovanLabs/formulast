@@ -1,5 +1,5 @@
 import { check, defineFormula, f, refuse, round } from 'formulast';
-import { G_PER_LB, span } from '../_shared/units';
+import { G_PER_LB, span, unitBy } from '../_shared/units';
 
 // [from lb, to lb, low, high, per pound?] in minutes
 type Band = [number, number, number, number, boolean?];
@@ -166,7 +166,12 @@ export default defineFormula({
         string
       >,
     }),
-    weight: f.number({ label: 'Weight', min: 0.5, max: 30 }),
+    weight: f.number({
+      label: 'Weight',
+      ...unitBy('units', { lb: 'lb', kg: 'kg' }),
+      min: 0.5,
+      max: 30,
+    }),
     units: f.choice({ label: 'Units', default: 'lb', options: { lb: 'Pounds', kg: 'Kilograms' } }),
     serveAt: f.optional(
       f.text({ label: 'Serving time', maxLength: 12, help: 'For example 18:00 or 6 pm.' }),

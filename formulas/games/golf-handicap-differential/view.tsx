@@ -2,15 +2,19 @@ import type { ViewProps } from 'formulast/ui';
 import { Shown } from '../_shared/view';
 
 export default function View({ outputs, spec }: ViewProps) {
-  const { index: _i, ...shown } = spec.outputs;
-  const patch =
+  const headline =
     outputs.index === null
       ? {
-          headline: {
-            label: 'Score differential',
-            help: 'Three rounds are needed for a handicap index.',
-          },
+          ...spec.outputs.headline,
+          label: 'Score differential',
+          help: 'Three rounds are needed for a handicap index.',
         }
-      : { headline: { label: 'Handicap index' } };
-  return <Shown spec={{ ...spec, outputs: shown }} outputs={outputs} patch={patch} />;
+      : { ...spec.outputs.headline, label: 'Handicap index' };
+  return (
+    <Shown
+      spec={{ ...spec, outputs: { ...spec.outputs, headline } }}
+      outputs={outputs}
+      hide={['index']}
+    />
+  );
 }

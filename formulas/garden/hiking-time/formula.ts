@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { qty, span, unitSystem } from '../_shared/units';
+import { qty, span, unitOf, unitSystem } from '../_shared/units';
 
 export default defineFormula({
   title: 'Hiking time',
@@ -32,13 +32,13 @@ export default defineFormula({
     'A planning estimate only. Check the weather and route, and carry what you need for delays.',
   inputs: {
     units: unitSystem('km, m', 'mi, ft'),
-    distance: f.number({ label: 'Distance', min: 0.1, max: 200, help: 'Kilometers or miles.' }),
+    distance: f.number({ label: 'Distance', ...unitOf('km', 'mi'), min: 0.1, max: 200 }),
     ascent: f.number({
       label: 'Total climb',
       min: 0,
       max: 30000,
       default: 0,
-      help: 'Meters or feet.',
+      ...unitOf('m', 'ft'),
     }),
     terrain: f.choice({
       label: 'Terrain',
@@ -55,7 +55,8 @@ export default defineFormula({
         min: 1,
         max: 20,
         advanced: true,
-        help: 'km/h or mph. Replaces the terrain pace.',
+        ...unitOf('km/h', 'mph'),
+        help: 'Replaces the terrain pace.',
       }),
     ),
     gentleDescent: f.number({
@@ -64,7 +65,7 @@ export default defineFormula({
       max: 30000,
       default: 0,
       advanced: true,
-      help: 'Meters or feet.',
+      ...unitOf('m', 'ft'),
     }),
     steepDescent: f.number({
       label: 'Steep descent (over 12°)',
@@ -72,7 +73,7 @@ export default defineFormula({
       max: 30000,
       default: 0,
       advanced: true,
-      help: 'Meters or feet.',
+      ...unitOf('m', 'ft'),
     }),
   },
   outputs: {

@@ -46,12 +46,15 @@ export default defineFormula({
     length: f.number({ label: 'Total length', unit: 'm', decimals: 3 }),
     imperial: f.text({ label: 'Total length in feet and inches' }),
     element: f.number({
-      label: 'Length of each element',
+      label: 'Length of each leg',
+      follows: { kind: { quarter: { label: 'Length of vertical and each radial' } } },
       unit: 'm',
       decimals: 3,
-      help: 'One leg of a dipole, or the vertical and each radial.',
     }),
-    elementImperial: f.text({ label: 'Each element in feet and inches' }),
+    elementImperial: f.text({
+      label: 'Each leg in feet and inches',
+      follows: { kind: { quarter: { label: 'Vertical and radials in feet and inches' } } },
+    }),
     wavelength: f.number({ label: 'Free-space wavelength', unit: 'm', decimals: 3 }),
   },
   compute: ({ frequency, kind, factor }) => {

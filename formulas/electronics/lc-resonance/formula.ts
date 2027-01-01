@@ -21,7 +21,7 @@ export default defineFormula({
   ],
   equation: 'f₀ = 1 ÷ (2π√(LC))\nX = √(L/C)\nQ = X ÷ R (series RLC)\nbandwidth = f₀ ÷ Q',
   inputs: {
-    inductance: given('Inductance', 'µH', 0.001, 1e9, 'Give any two and clear the third.'),
+    inductance: given('Inductance', 'µH', 0.001, 1e9),
     capacitance: given('Capacitance', 'nF', 0.0001, 1e9),
     frequency: given('Frequency', 'kHz', 0.0001, 1e8),
     resistance: f.optional(
@@ -41,7 +41,10 @@ export default defineFormula({
     reactance: f.number({ label: 'Reactance at resonance', unit: 'Ω' }),
     q: f.optional(f.number({ label: 'Quality factor Q' })),
     bandwidth: f.optional(f.number({ label: 'Bandwidth', unit: 'kHz' })),
+    solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
+  solve: { inputs: ['inductance', 'capacitance', 'frequency'], count: 2 },
+  headline: 'solved',
   compute: ({ inductance, capacitance, frequency, resistance }) => {
     exactly(
       2,
@@ -55,6 +58,7 @@ export default defineFormula({
     const reactance = Math.sqrt(l / c);
     const q = resistance === null ? null : reactance / resistance;
     return {
+      solved: inductance === null ? 'inductor' : capacitance === null ? 'capacitor' : 'resonance',
       resonance: hz / 1000,
       inductor: l * 1e6,
       capacitor: c * 1e9,
@@ -72,7 +76,7 @@ export default defineFormula({
     {
       title: 'Capacitor for 1 MHz',
       inputs: { inductance: 250, frequency: 1000 },
-      outputs: { capacitor: 0.101321184 },
+      outputs: { solved: 'capacitor', capacitor: 0.101321184 },
     },
     {
       title: 'Inductor for 455 kHz',

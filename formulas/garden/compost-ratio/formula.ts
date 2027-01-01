@@ -1,6 +1,8 @@
 import { check, defineFormula, f } from 'formulast';
 import { qty } from '../_shared/units';
 
+const mass = { unit: 'kg', follows: { weightUnit: { lb: { unit: 'lb' } } } };
+
 // [name, % nitrogen by dry weight, C:N, % moisture by wet weight]
 const MATERIALS: Record<string, [string, number, number, number]> = {
   grass: ['Grass clippings', 3.4, 17, 82],
@@ -68,7 +70,7 @@ export default defineFormula({
       max: 20,
       columns: {
         material: f.choice({ label: 'Material', options }),
-        weight: f.number({ label: 'Fresh weight', min: 0.01, max: 1e7 }),
+        weight: f.number({ label: 'Fresh weight', ...mass, min: 0.01, max: 1e7 }),
       },
     }),
     weightUnit: f.choice({
@@ -97,8 +99,8 @@ export default defineFormula({
     cnRatio: f.number({ label: 'C:N as a number', decimals: 1 }),
     addAmount: f.number({
       label: 'Amount to add',
+      ...mass,
       decimals: 1,
-      help: 'In the weight unit you chose.',
     }),
     breakdown: f.table({
       label: 'Share of each ingredient',

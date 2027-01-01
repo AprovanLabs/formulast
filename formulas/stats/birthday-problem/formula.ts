@@ -28,8 +28,8 @@ export default defineFormula({
     }),
   },
   outputs: {
-    shared: f.percent({ label: 'Chance of a shared birthday', decimals: 2 }),
-    matchesYou: f.percent({ label: 'Chance someone shares yours', decimals: 2 }),
+    shared: f.percent({ label: 'Chance of a shared birthday' }),
+    matchesYou: f.percent({ label: 'Chance someone shares yours' }),
     pairs: f.integer({ label: 'Pairs in the group' }),
     expectedPairs: f.number({ label: 'Expected matching pairs' }),
     needed: f.integer({ label: 'Group size for the target chance' }),
@@ -37,7 +37,7 @@ export default defineFormula({
       label: 'Chance by group size',
       columns: {
         size: f.integer({ label: 'People' }),
-        chance: f.percent({ label: 'Chance of a match', decimals: 2 }),
+        chance: f.percent({ label: 'Chance of a match' }),
       },
     }),
   },

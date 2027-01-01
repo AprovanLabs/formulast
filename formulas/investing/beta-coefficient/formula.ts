@@ -1,5 +1,5 @@
 import { check, defineFormula, f, mean, sum } from 'formulast';
-import { ADVICE, frequency, num, PERIODS, pct, returns } from '../_shared/fields';
+import { ADVICE, byPeriod, frequency, num, PERIODS, pct, returns } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Beta coefficient',
@@ -31,13 +31,14 @@ export default defineFormula({
     adjusted: num('Adjusted beta'),
     correlation: num('Correlation'),
     rSquared: pct('R² (variance explained)', 1),
-    alpha: pct(
-      'Alpha per period',
-      3,
-      'The intercept of the fitted line, before any risk-free adjustment.',
-    ),
+    alpha: f.percent({
+      label: 'Alpha per period',
+      decimals: 3,
+      help: 'The intercept of the fitted line, before any risk-free adjustment.',
+      follows: byPeriod('Alpha per {per}'),
+    }),
     annualAlpha: pct('Annualized alpha'),
-    count: f.integer({ label: 'Periods used' }),
+    count: f.integer({ label: 'Periods used', follows: byPeriod('{Each} used') }),
   },
   compute: ({ asset, market, frequency: fr }) => {
     check(

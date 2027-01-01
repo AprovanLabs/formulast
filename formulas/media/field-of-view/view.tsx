@@ -1,15 +1,13 @@
 import type { ViewProps } from 'formulast/ui';
-import { Shown } from '../_shared/view';
 
-export default function View({ inputs, outputs: o, spec }: ViewProps) {
+export default function View({ outputs: o, standard }: ViewProps) {
   const half = (o.horizontal * Math.PI) / 360;
   const r = 130;
   const dx = r * Math.sin(half);
   const dy = r * Math.cos(half);
-  const p = { unit: inputs.unit, help: undefined };
   return (
     <>
-      <Shown spec={spec} outputs={o} patch={{ frameWidth: p, frameHeight: p }} />
+      {standard}
       <svg
         viewBox="0 0 280 150"
         role="img"

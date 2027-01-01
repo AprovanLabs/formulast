@@ -1,5 +1,5 @@
 import { check, defineFormula, f, round } from 'formulast';
-import { massUnits } from '../_shared/body';
+import { mass, massUnits } from '../_shared/body';
 
 const SETS = {
   kg: { bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25] },
@@ -27,20 +27,29 @@ export default defineFormula({
   caution: 'Load both sides evenly and use collars. Choose weights you can control safely.',
   inputs: {
     units: massUnits(),
-    target: f.number({ label: 'Target weight', min: 1, max: 1200 }),
+    target: f.number({ label: 'Target weight', ...mass, min: 1, max: 1200 }),
     bar: f.optional(
-      f.number({ label: 'Bar weight', min: 0, max: 150, help: 'Blank means 20 kg or 45 lb.' }),
+      f.number({
+        label: 'Bar weight',
+        unit: 'kg',
+        min: 0,
+        max: 150,
+        help: 'Blank means 20 kg.',
+        follows: { units: { lb: { unit: 'lb', help: 'Blank means 45 lb.' } } },
+      }),
     ),
     plates: f.list({
       label: 'Available plate sizes',
-      of: f.number({ label: 'Plate', min: 0.25, max: 100 }),
+      of: f.number({ label: 'Plate', ...mass, min: 0.25, max: 100 }),
       max: 12,
       default: [],
       advanced: true,
-      help: 'Blank uses a standard gym set.',
+      help: 'Blank uses a standard gym set in kg.',
+      follows: { units: { lb: { help: 'Blank uses a standard gym set in lb.' } } },
     }),
     collars: f.number({
       label: 'Collars, both together',
+      ...mass,
       min: 0,
       max: 20,
       default: 0,
@@ -49,13 +58,13 @@ export default defineFormula({
   },
   outputs: {
     perSide: f.text({ label: 'Plates on each side' }),
-    loaded: f.number({ label: 'Total on the bar', decimals: 2 }),
-    shortBy: f.number({ label: 'Short of target', decimals: 2 }),
-    barWeight: f.number({ label: 'Bar and collars', decimals: 2 }),
+    loaded: f.number({ label: 'Total on the bar', ...mass, decimals: 2 }),
+    shortBy: f.number({ label: 'Short of target', ...mass, decimals: 2 }),
+    barWeight: f.number({ label: 'Bar and collars', ...mass, decimals: 2 }),
     stack: f.table({
       label: 'Each side, inside out',
       columns: {
-        plate: f.number({ label: 'Plate' }),
+        plate: f.number({ label: 'Plate', ...mass }),
         count: f.integer({ label: 'Count' }),
       },
     }),

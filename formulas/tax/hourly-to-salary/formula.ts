@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { amount, money, PERIOD_NAMES, PERIODS } from '../_shared/money';
+import { MAX, money, PERIOD_NAMES, PERIODS } from '../_shared/money';
 
 const NAMES = { hourly: 'Hourly', daily: 'Daily', ...PERIOD_NAMES };
 
@@ -22,8 +22,23 @@ export default defineFormula({
   equation:
     'yearly = hourly × hours per week × (52 − unpaid weeks)\nmonthly = yearly ÷ 12\nevery two weeks = weekly × 2',
   inputs: {
-    pay: amount('Pay'),
     period: f.choice({ label: 'Per', default: 'hourly', options: NAMES }),
+    pay: f.money({
+      label: 'Pay',
+      min: 1,
+      max: MAX,
+      follows: {
+        period: {
+          hourly: { label: 'Pay per hour' },
+          daily: { label: 'Pay per day' },
+          weekly: { label: 'Pay per week' },
+          biweekly: { label: 'Pay every two weeks' },
+          semimonthly: { label: 'Pay twice a month' },
+          monthly: { label: 'Pay per month' },
+          annually: { label: 'Pay per year' },
+        },
+      },
+    }),
     hours: f.number({ label: 'Hours per week', unit: 'hours', min: 1, max: 168, default: 40 }),
     days: f.number({
       label: 'Days worked per week',
@@ -52,6 +67,7 @@ export default defineFormula({
     monthly: money('Monthly (average)', 'Yearly pay spread over 12 months.'),
     paidHours: f.number({ label: 'Paid hours per year', unit: 'hours' }),
   },
+  headline: { period: { annually: 'hourly' } },
   compute: ({ pay, period, hours, days, unpaid }) => {
     check(
       hours / days <= 24,
@@ -115,6 +131,16 @@ export default defineFormula({
       title: 'Same pay entered weekly',
       inputs: { pay: 1000, period: 'weekly', unpaid: 12 },
       outputs: { yearly: 40000, hourly: 25, biweekly: 2000 },
+    },
+    {
+      title: 'Monthly pay',
+      inputs: { pay: 5200, period: 'monthly' },
+      outputs: { yearly: 62400, hourly: 30, semimonthly: 2600 },
+    },
+    {
+      title: 'Paid twice a month',
+      inputs: { pay: 2600, period: 'semimonthly' },
+      outputs: { yearly: 62400, weekly: 1200 },
     },
   ],
   refusals: [{ inputs: { pay: 20, hours: 60, days: 2 }, message: '24 hours' }],

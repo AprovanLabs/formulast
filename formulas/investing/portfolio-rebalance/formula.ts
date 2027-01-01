@@ -24,17 +24,25 @@ export default defineFormula({
       min: 2,
       max: 30,
       columns: {
-        name: f.text({ label: 'Holding', maxLength: 60 }),
+        name: f.text({ label: 'Holding', maxLength: 60, default: '' }),
         value: f.money({ label: 'Value', min: 0, max: MAX }),
         target: f.percent({ label: 'Target', min: 0, max: 100 }),
       },
     }),
     cash: f.money({
-      label: 'Cash to add',
+      label: 'Cash to add or withdraw',
       min: -MAX,
       max: MAX,
       default: 0,
       help: 'Use a negative number to withdraw.',
+      follows: {
+        mode: {
+          buyOnly: {
+            label: 'Cash to add',
+            help: 'Buy-only rebalancing invests this cash without selling.',
+          },
+        },
+      },
     }),
     mode: f.choice({
       label: 'Method',

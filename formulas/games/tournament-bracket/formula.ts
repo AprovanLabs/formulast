@@ -32,7 +32,7 @@ export default defineFormula({
     thirdPlace: f.boolean({
       label: 'Play a third-place match',
       default: false,
-      help: 'Single elimination only.',
+      when: { format: 'single' },
     }),
     names: f.list({
       label: 'Entrant names in seed order',
@@ -44,23 +44,26 @@ export default defineFormula({
   },
   outputs: {
     matches: f.integer({ label: 'Total matches' }),
-    rounds: f.integer({ label: 'Rounds' }),
+    rounds: f.integer({
+      label: 'Rounds',
+      follows: { format: { double: { label: 'Rounds on the longest path' } } },
+    }),
     size: f.integer({ label: 'Bracket size' }),
     byes: f.integer({ label: 'First-round byes' }),
     resetMatches: f.optional(f.integer({ label: 'Matches if the grand final resets' })),
+    stages: f.table({
+      label: 'Matches per round',
+      columns: {
+        stage: f.text({ label: 'Round' }),
+        games: f.integer({ label: 'Matches' }),
+      },
+    }),
     draw: f.table({
       label: 'First-round draw',
       columns: {
         match: f.integer({ label: 'Match' }),
         top: f.text({ label: 'Higher seed' }),
         bottom: f.text({ label: 'Opponent' }),
-      },
-    }),
-    stages: f.table({
-      label: 'Matches per round',
-      columns: {
-        stage: f.text({ label: 'Round' }),
-        games: f.integer({ label: 'Matches' }),
       },
     }),
   },

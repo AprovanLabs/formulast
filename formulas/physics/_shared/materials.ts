@@ -2,7 +2,7 @@ import { check, f } from 'formulast';
 
 type Table = Record<string, readonly [string, number]>;
 
-/** A material picker with a custom value under "More options". */
+/** A material picker with a custom value shown only when chosen. */
 export function materialInputs<T extends Table>(
   table: T,
   first: keyof T & string,
@@ -27,8 +27,7 @@ export function materialInputs<T extends Table>(
         unit,
         min,
         max,
-        advanced: true,
-        help: 'Used only when the material is set to custom.',
+        when: { material: 'custom' },
       }),
     ),
   };

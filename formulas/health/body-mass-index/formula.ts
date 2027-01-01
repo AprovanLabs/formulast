@@ -21,8 +21,20 @@ export default defineFormula({
       default: 'metric',
       options: { metric: 'Metric (cm, kg)', imperial: 'Imperial (in, lb)' },
     }),
-    height: f.number({ label: 'Height', min: 20, max: 280, help: 'Centimeters, or total inches.' }),
-    weight: f.number({ label: 'Weight', min: 10, max: 1400, help: 'Kilograms, or pounds.' }),
+    height: f.number({
+      label: 'Height',
+      unit: 'cm',
+      min: 20,
+      max: 280,
+      follows: { units: { imperial: { unit: 'in', help: 'Total inches: 5 ft 10 in is 70.' } } },
+    }),
+    weight: f.number({
+      label: 'Weight',
+      unit: 'kg',
+      min: 10,
+      max: 1400,
+      follows: { units: { imperial: { unit: 'lb' } } },
+    }),
   },
   outputs: {
     bmi: f.number({ label: 'BMI', unit: 'kg/m²', decimals: 1 }),
