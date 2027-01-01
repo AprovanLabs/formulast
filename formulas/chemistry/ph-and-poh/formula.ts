@@ -49,13 +49,30 @@ export default defineFormula({
         weakBase: 'Weak base concentration in mol/L',
       },
     }),
-    value: f.number({ label: 'Value', min: -2, max: 16 }),
+    value: f.number({
+      label: 'pH',
+      min: -2,
+      max: 16,
+      follows: {
+        known: {
+          poh: { label: 'pOH' },
+          h: { label: '[H⁺]', unit: 'mol/L', min: 1e-16, max: 10 },
+          oh: { label: '[OH⁻]', unit: 'mol/L', min: 1e-16, max: 10 },
+          strongAcid: { label: 'Strong acid concentration', unit: 'mol/L', min: 1e-16, max: 10 },
+          strongBase: { label: 'Strong base concentration', unit: 'mol/L', min: 1e-16, max: 10 },
+          weakAcid: { label: 'Weak acid concentration', unit: 'mol/L', min: 1e-16, max: 10 },
+          weakBase: { label: 'Weak base concentration', unit: 'mol/L', min: 1e-16, max: 10 },
+        },
+      },
+    }),
     constant: f.optional(
       f.number({
         label: 'Ka or Kb',
         min: 1e-14,
         max: 10,
-        help: 'Only for a weak acid or weak base, such as 1.8e-5.',
+        when: { known: ['weakAcid', 'weakBase'] },
+        follows: { known: { weakAcid: { label: 'Ka' }, weakBase: { label: 'Kb' } } },
+        help: 'The dissociation constant, such as 1.8e-5.',
       }),
     ),
   },

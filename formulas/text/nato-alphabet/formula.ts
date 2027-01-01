@@ -62,6 +62,7 @@ export default defineFormula({
     }),
     digits: f.choice({
       label: 'Digits',
+      when: { direction: ['auto', 'encode'] },
       default: 'plain',
       options: { plain: 'Plain (Three, Nine)', radio: 'Radio (Tree, Niner)' },
     }),

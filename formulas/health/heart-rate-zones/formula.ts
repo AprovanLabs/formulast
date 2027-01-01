@@ -60,6 +60,7 @@ export default defineFormula({
       label: 'Estimate maximum with',
       default: 'tanaka',
       advanced: true,
+      when: { measuredMax: null },
       options: { tanaka: 'Tanaka (208 − 0.7 × age)', classic: 'Classic (220 − age)' },
     }),
   },

@@ -33,10 +33,10 @@ export default defineFormula({
       max: 60,
       help: 'Bonus adds points for weighted courses, such as 1 for AP. Leave it at 0 otherwise.',
       columns: {
-        name: f.text({ label: 'Course', maxLength: 60 }),
+        name: f.text({ label: 'Course', maxLength: 60, default: '' }),
         grade: f.choice({ label: 'Grade', options: GRADES }),
         credits: f.number({ label: 'Credits', min: 0, max: 100 }),
-        bonus: f.number({ label: 'Bonus', min: 0, max: 2 }),
+        bonus: f.number({ label: 'Bonus', min: 0, max: 2, default: 0 }),
       },
     }),
     priorGpa: f.optional(
@@ -98,7 +98,7 @@ export default defineFormula({
     {
       title: 'Cumulative',
       inputs: {
-        courses: [{ name: 'Biology', grade: 'A', credits: 10, bonus: 0 }],
+        courses: [{ grade: 'A', credits: 10 }],
         priorGpa: 3,
         priorCredits: 30,
       },

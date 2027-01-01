@@ -23,6 +23,7 @@ import { zoneName, zoneNames } from '../lib/zones';
 import {
   cellDraft,
   cellFrom,
+  fitting,
   gridFromText,
   gridRoom,
   isSpread,
@@ -313,12 +314,20 @@ export function GridInput({ spec, value, onChange, name }: Props) {
   const [text, setText] = useState<string | null>(null);
   const room = gridRoom(spec);
   const least = Math.max(spec.minColumns ?? 1, spec.square ? (spec.min ?? 0) : 0);
+  const [refused, setRefused] = useState<string>();
   const put = (next: Grid) => onChange(next);
   const load = (t: string, headed = false) => {
-    const next = gridFromText(spec, t, g, headed);
-    if (!next) return 'That holds no table.';
-    put(next);
+    const r = fitting(t, (over) => gridFromText(spec, t, g, headed, over));
+    if (r.error !== undefined) return r.error;
+    if (!r.value) return 'That holds no table.';
+    setRefused(undefined);
+    put(r.value);
   };
+  const notice = refused && (
+    <p className="fx-error" role="alert">
+      {refused}
+    </p>
+  );
   const drop = (i: number) =>
     put({
       columns: spec.square ? g.columns.filter((_, j) => j !== i) : g.columns,
@@ -345,11 +354,19 @@ export function GridInput({ spec, value, onChange, name }: Props) {
           value={text}
           onChange={(e) => {
             setText(e.target.value);
-            load(e.target.value, true);
+            const bad = e.target.value.trim() ? load(e.target.value, true) : undefined;
+            setRefused(bad && `${bad} The grid keeps its last values that fit.`);
           }}
         />
+        {notice}
         <div className="fx-acts">
-          <Action label="Edit as grid" run={() => setText(null)} />
+          <Action
+            label="Edit as grid"
+            run={() => {
+              setRefused(undefined);
+              setText(null);
+            }}
+          />
           <OpenFile
             name={name}
             label={spec.label}
@@ -420,9 +437,16 @@ export function GridInput({ spec, value, onChange, name }: Props) {
                         if (!isSpread(t)) return;
                         e.preventDefault();
                         const cells = pasted(t, true);
+                        let bad: string | undefined;
                         // A whole sheet pasted into the corner replaces the grid.
-                        if (i === 0 && j === 0 && !spec.of && cells.length > 1) load(t);
-                        else put(pasteGrid(spec, g, cells, i, j));
+                        if (i === 0 && j === 0 && !spec.of && cells.length > 1)
+                          bad = load(t) || undefined;
+                        else {
+                          const r = fitting(t, (over) => pasteGrid(spec, g, cells, i, j, over));
+                          bad = r.error;
+                          if (r.error === undefined) put(r.value);
+                        }
+                        setRefused(bad && `${bad} Nothing was pasted.`);
                       }}
                     />
                   </td>
@@ -467,9 +491,16 @@ export function GridInput({ spec, value, onChange, name }: Props) {
             </button>
           </>
         )}
-        <Action label="Edit as text" run={() => setText(gridCsv(g, '\t'))} />
+        <Action
+          label="Edit as text"
+          run={() => {
+            setRefused(undefined);
+            setText(gridCsv(g, '\t'));
+          }}
+        />
         {file}
       </div>
+      {notice}
     </div>
   );
 }

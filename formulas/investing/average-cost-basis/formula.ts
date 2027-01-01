@@ -6,7 +6,7 @@ export default defineFormula({
   summary:
     'Tracks the average cost per share across purchases and sales, and the gain realized so far.',
   about:
-    'The average cost method pools every purchase of one security. Buying fees are added to cost. A sale removes shares at the running average cost, leaves that average unchanged, and books the difference from the net proceeds as a realized gain. Enter trades in date order. Tax rules decide which method you may use; in the United States average cost is generally limited to mutual funds and dividend reinvestment plans. Wash sales and splits are not handled.',
+    'The average cost method pools every purchase of one security. Buying fees are added to cost. Set one fee for all trades, or give any trade its own. A sale removes shares at the running average cost, leaves that average unchanged, and books the difference from the net proceeds as a realized gain. Enter trades in date order. Tax rules decide which method you may use; in the United States average cost is generally limited to mutual funds and dividend reinvestment plans. Wash sales and splits are not handled.',
   tags: [
     'cost basis',
     'average cost',
@@ -30,16 +30,18 @@ export default defineFormula({
   inputs: {
     trades: f.table({
       label: 'Trades in date order',
+      help: 'Leave a fee blank to use the default fee.',
       min: 1,
       max: 100,
       columns: {
-        side: f.choice({ label: 'Side', options: { buy: 'Buy', sell: 'Sell' } }),
+        side: f.choice({ label: 'Side', default: 'buy', options: { buy: 'Buy', sell: 'Sell' } }),
         shares: f.number({ label: 'Shares', min: 0.0001, max: 1e10 }),
         price: f.money({ label: 'Price', min: 0, max: 1e8 }),
+        fee: f.optional(f.money({ label: 'Fee', min: 0, max: 1e7 })),
       },
     }),
     current: f.optional(f.money({ label: 'Current price', min: 0, max: 1e8 })),
-    fee: f.money({ label: 'Fee per trade', min: 0, max: 1e7, default: 0 }),
+    fee: f.money({ label: 'Default fee per trade', min: 0, max: 1e7, default: 0 }),
   },
   outputs: {
     average: money('Average cost per share'),
@@ -58,11 +60,14 @@ export default defineFormula({
       },
     }),
   },
-  compute: ({ trades, current, fee }) => {
+  // With nothing left, the realized gain is the result that matters.
+  headline: { held: { 0: 'realized' } },
+  compute: ({ trades, current, fee: usual }) => {
     let held = 0;
     let basis = 0;
     let realized = 0;
     const ledger = trades.map((t, i) => {
+      const fee = t.fee ?? usual;
       let gain = 0;
       if (t.side === 'buy') {
         held += t.shares;
@@ -128,6 +133,18 @@ export default defineFormula({
         fee: 0,
       },
       outputs: { average: 70, held: 40, basis: 2800, unrealized: null },
+    },
+    {
+      title: 'A different fee on each trade',
+      inputs: {
+        trades: [
+          { shares: 20, price: 50, fee: 10 },
+          { shares: 30, price: 40 },
+          { side: 'sell', shares: 25, price: 60, fee: 0 },
+        ],
+        fee: 5,
+      },
+      outputs: { average: 44.3, held: 25, basis: 1107.5, realized: 392.5 },
     },
     {
       title: 'Fully sold',

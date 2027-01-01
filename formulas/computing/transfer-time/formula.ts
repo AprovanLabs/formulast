@@ -1,5 +1,7 @@
 import { defineFormula, f } from 'formulast';
 import {
+  followsRate,
+  followsSize,
   RATE_UNITS,
   rateUnit,
   SIZE_UNITS,
@@ -35,9 +37,21 @@ export default defineFormula({
   ],
   equation: 'time = size in bits ÷ (speed in bits per second × efficiency)',
   inputs: {
-    size: f.number({ label: 'Data size', min: 0.001, max: 1e9 }),
+    size: f.number({
+      label: 'Data size',
+      unit: 'GB',
+      follows: followsSize('sizeUnit'),
+      min: 0.001,
+      max: 1e9,
+    }),
     sizeUnit: sizeUnit('Size unit', 'GB'),
-    speed: f.number({ label: 'Connection speed', min: 0.001, max: 1e9 }),
+    speed: f.number({
+      label: 'Connection speed',
+      unit: 'Mbit/s',
+      follows: followsRate('speedUnit'),
+      min: 0.001,
+      max: 1e9,
+    }),
     speedUnit: rateUnit('Speed unit', 'Mbps'),
     efficiency: f.percent({
       label: 'Share of speed achieved',

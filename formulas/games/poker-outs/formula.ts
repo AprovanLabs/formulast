@@ -38,11 +38,16 @@ export default defineFormula({
     seeBoth: f.boolean({
       label: 'Will see both cards for this price',
       default: false,
+      when: { street: 'flop' },
       help: 'For example when the call puts you all in on the flop.',
     }),
   },
   outputs: {
-    chance: f.percent({ label: 'Chance of hitting', decimals: 1 }),
+    chance: f.percent({
+      label: 'Chance on the next card',
+      follows: { seeBoth: { true: { label: 'Chance by the river' } } },
+      decimals: 1,
+    }),
     odds: f.text({ label: 'Odds against' }),
     nextCard: f.percent({ label: 'On the next card', decimals: 1 }),
     byRiver: f.percent({ label: 'By the river', decimals: 1 }),
@@ -62,7 +67,7 @@ export default defineFormula({
     const left = street === 'flop' ? 2 : 1;
     const next = hit(outs, unseen, 1);
     const river = hit(outs, unseen, left);
-    const both = seeBoth && left === 2;
+    const both = seeBoth;
     const p = both ? river : next;
     const need = pot !== null && call !== null ? call / (pot + call) : null;
     return {

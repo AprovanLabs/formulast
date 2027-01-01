@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { ellipsePerimeter, length, out } from '../_shared/geo';
+import { ellipsePerimeter, labels, length, linked, out } from '../_shared/geo';
 
 export default defineFormula({
   title: 'Ellipse area and perimeter',
@@ -30,8 +30,12 @@ export default defineFormula({
       default: 'full',
       options: { full: 'Full axes (across)', semi: 'Semi-axes (center to edge)' },
     }),
-    first: length('First axis'),
-    second: length('Second axis'),
+    first: linked(length('First axis'), {
+      follows: labels('measure', { full: 'First full axis', semi: 'First semi-axis' }),
+    }),
+    second: linked(length('Second axis'), {
+      follows: labels('measure', { full: 'Second full axis', semi: 'Second semi-axis' }),
+    }),
   },
   outputs: {
     area: out('Area'),

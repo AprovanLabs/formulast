@@ -22,13 +22,27 @@ export default defineFormula({
   equation:
     'P hydraulic = ρ × g × Q × H\nP shaft = P hydraulic ÷ η pump\nP input = P shaft ÷ η motor',
   inputs: {
-    flow: f.number({ label: 'Flow rate', min: 0.001, max: 1e7 }),
+    flow: f.number({
+      unit: 'm³/h',
+      follows: {
+        flowUnit: { lpm: { unit: 'L/min' }, lps: { unit: 'L/s' }, gpm: { unit: 'US gal/min' } },
+      },
+      label: 'Flow rate',
+      min: 0.001,
+      max: 1e7,
+    }),
     flowUnit: f.choice({
       label: 'Flow unit',
       default: 'm3h',
       options: { m3h: 'm³/h', lpm: 'L/min', lps: 'L/s', gpm: 'US gal/min' },
     }),
-    head: f.number({ label: 'Total head', min: 0.01, max: 1e4 }),
+    head: f.number({
+      unit: 'm',
+      follows: { headUnit: { ft: { unit: 'ft' } } },
+      label: 'Total head',
+      min: 0.01,
+      max: 1e4,
+    }),
     headUnit: f.choice({ label: 'Head unit', default: 'm', options: { m: 'Meters', ft: 'Feet' } }),
     efficiency: f.percent({ label: 'Pump efficiency', min: 1, max: 100, default: 70 }),
     motor: f.percent({ label: 'Motor efficiency', min: 1, max: 100, default: 90, advanced: true }),
@@ -49,6 +63,7 @@ export default defineFormula({
     overall: f.percent({ label: 'Wire-to-water efficiency', decimals: 1 }),
     pressure: f.number({ label: 'Pressure rise', unit: 'kPa', decimals: 1 }),
   },
+  headline: { flowUnit: { gpm: 'shaftHp' } },
   compute: ({ flow, flowUnit, head, headUnit, efficiency, motor, density }) => {
     const h = headUnit === 'ft' ? head * 0.3048 : head;
     const dp = density * G * h;
@@ -75,6 +90,16 @@ export default defineFormula({
       // classic rule: water hp = gpm × ft / 3960
       outputs: { shaftHp: 4.20875421 },
       tolerance: 0.02,
+    },
+    {
+      title: '600 L/min against 20 m',
+      inputs: { flow: 600, flowUnit: 'lpm', head: 20 },
+      outputs: { hydraulic: 1.96133 },
+    },
+    {
+      title: '10 L/s against 20 m',
+      inputs: { flow: 10, flowUnit: 'lps', head: 20 },
+      outputs: { hydraulic: 1.96133 },
     },
   ],
 });

@@ -1,9 +1,7 @@
 import type { ViewProps } from 'formulast/ui';
 import { sensorSize } from '../_shared/camera';
-import { Shown } from '../_shared/view';
 
-export default function View({ inputs: i, outputs, spec }: ViewProps) {
-  const results = <Shown spec={spec} outputs={outputs} />;
+export default function View({ inputs: i, standard: results }: ViewProps) {
   if (i.factor !== null && i.factor !== undefined) return results;
   const { w, h } = sensorSize({
     sensor: i.sensor,

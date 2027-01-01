@@ -9,15 +9,7 @@ export default defineFormula({
   summary: 'Totals assets and liabilities and works out the owners’ equity left over.',
   about:
     'A balance sheet lists what a business owns and owes on one date. Equity is whatever remains of the assets after every liability is paid, so the two sides always balance. Equipment is carried at cost less the depreciation recorded so far.',
-  tags: [
-    'balance sheet',
-    'accounting',
-    'assets',
-    'liabilities',
-    'equity',
-    'net worth',
-    'book value',
-  ],
+  tags: ['balance sheet', 'accounting', 'assets', 'liabilities', 'equity', 'book value'],
   equation: 'assets = liabilities + equity\nequity = total assets − total liabilities',
   inputs: {
     cash: amount('Cash'),

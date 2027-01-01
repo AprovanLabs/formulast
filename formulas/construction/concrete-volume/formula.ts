@@ -5,6 +5,7 @@ import {
   cost,
   costOf,
   dim,
+  dimWhen,
   price,
   scale,
   unitsInput,
@@ -58,20 +59,9 @@ export default defineFormula({
       default: 'slab',
       options: { slab: 'Slab or footing', round: 'Round column or hole' },
     }),
-    length: f.optional(
-      f.number({ label: 'Length', min: 0.01, max: 10000, help: 'In m or ft. Slabs only.' }),
-    ),
-    width: f.optional(
-      f.number({ label: 'Width', min: 0.01, max: 10000, help: 'In m or ft. Slabs only.' }),
-    ),
-    diameter: f.optional(
-      f.number({
-        label: 'Diameter',
-        min: 0.1,
-        max: 10000,
-        help: 'In cm or in. Round shapes only.',
-      }),
-    ),
+    length: dimWhen({ shape: 'slab' }, 'Length', 'm', 'ft'),
+    width: dimWhen({ shape: 'slab' }, 'Width', 'm', 'ft'),
+    diameter: dimWhen({ shape: 'round' }, 'Diameter', 'cm', 'in', 0.1),
     depth: dim('Thickness or depth', 'cm', 'in', 0.1, 10000),
     count: f.integer({ label: 'How many', min: 1, max: 10000, default: 1 }),
     bag: f.choice({
@@ -140,6 +130,11 @@ export default defineFormula({
       title: 'Six post holes',
       inputs: { units: 'imperial', shape: 'round', diameter: 12, depth: 36, count: 6, extra: 0 },
       outputs: { ft3: 14.1371669, bags: 24 },
+    },
+    {
+      title: 'Four round piers',
+      inputs: { shape: 'round', diameter: 30, depth: 100, count: 4, extra: 0 },
+      outputs: { net: 0.282743339 },
     },
   ],
   refusals: [{ inputs: { shape: 'round', depth: 50 }, message: 'diameter' }],

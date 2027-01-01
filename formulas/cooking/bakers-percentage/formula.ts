@@ -31,8 +31,13 @@ export default defineFormula({
       max: 40,
       columns: {
         name: f.text({ label: 'Ingredient', maxLength: 60 }),
-        amount: f.number({ label: 'Amount', min: 0, max: 1e6 }),
-        flour: f.boolean({ label: 'Flour?' }),
+        amount: f.number({
+          label: 'Baker’s %',
+          min: 0,
+          max: 1e6,
+          follows: { given: { weight: { label: 'Weight', unit: 'g' } } },
+        }),
+        flour: f.boolean({ label: 'Flour?', default: false }),
       },
     }),
     basis: f.choice({
@@ -45,12 +50,13 @@ export default defineFormula({
       },
     }),
     batch: f.number({
-      label: 'Batch weight',
+      label: 'Dough weight',
       unit: 'g',
       min: 1,
       max: 1e6,
       default: 1000,
-      help: 'Ignored when keeping the weights given.',
+      when: { basis: ['dough', 'flour'] },
+      follows: { basis: { flour: { label: 'Flour weight' } } },
     }),
   },
   outputs: {

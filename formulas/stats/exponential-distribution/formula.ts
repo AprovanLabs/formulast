@@ -29,7 +29,12 @@ export default defineFormula({
       default: 'mean',
       options: { mean: 'Average wait', rate: 'Events per unit of time (λ)' },
     }),
-    amount: f.number({ label: 'Average wait or rate', min: 1e-9, max: 1e12 }),
+    amount: f.number({
+      label: 'Average wait or rate',
+      min: 1e-9,
+      max: 1e12,
+      follows: { given: { mean: { label: 'Average wait' }, rate: { label: 'Rate (λ)' } } },
+    }),
     time: f.number({ label: 'Time (t)', min: 0, max: 1e12 }),
     percentile: f.percent({
       label: 'Percentile to look up',

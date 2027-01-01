@@ -33,8 +33,8 @@ export default defineFormula({
   ],
   equation: 'E = h·f = h·c ÷ λ\nh = 6.62607015 × 10⁻³⁴ J·s\n1 eV = 1.602176634 × 10⁻¹⁹ J',
   sources: [CODATA],
+  headline: { given: { ev: 'wavelength', kev: 'wavelength' } },
   inputs: {
-    value: f.number({ label: 'Value', min: 1e-12, max: 1e30 }),
     given: f.choice({
       label: 'Given as',
       default: 'nm',
@@ -47,6 +47,23 @@ export default defineFormula({
         hz: 'Frequency in Hz',
         ev: 'Energy in eV',
         kev: 'Energy in keV',
+      },
+    }),
+    value: f.number({
+      label: 'Wavelength',
+      unit: 'nm',
+      min: 1e-12,
+      max: 1e30,
+      follows: {
+        given: {
+          um: { unit: 'µm' },
+          m: { unit: 'm' },
+          thz: { label: 'Frequency', unit: 'THz' },
+          ghz: { label: 'Frequency', unit: 'GHz' },
+          hz: { label: 'Frequency', unit: 'Hz' },
+          ev: { label: 'Energy', unit: 'eV' },
+          kev: { label: 'Energy', unit: 'keV' },
+        },
       },
     }),
     power: f.optional(f.number({ label: 'Beam power', unit: 'mW', min: 1e-9, max: 1e12 })),
@@ -96,15 +113,21 @@ export default defineFormula({
     },
     {
       title: 'A 2 eV photon',
-      inputs: { value: 2, given: 'ev', power: null },
+      inputs: { value: 2, given: 'ev' },
       outputs: { wavelength: 619.921, band: 'Visible orange' },
       tolerance: 0.001,
     },
     {
       title: 'Microwave oven',
-      inputs: { value: 2.45, given: 'ghz', power: null },
+      inputs: { value: 2.45, given: 'ghz' },
       outputs: { ev: 1.01324e-5, perMole: 0.000977627, band: 'Microwaves' },
       tolerance: 1e-9,
+    },
+    {
+      title: 'X-ray photon',
+      inputs: { value: 10, given: 'kev' },
+      outputs: { wavelength: 0.123984, band: 'X-rays' },
+      tolerance: 0.000001,
     },
   ],
 });

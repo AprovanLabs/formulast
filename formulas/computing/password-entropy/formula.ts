@@ -52,7 +52,6 @@ export default defineFormula({
   caution:
     'Valid only for secrets generated at random. Passwords people choose themselves are far weaker than this suggests.',
   inputs: {
-    length: f.integer({ label: 'Length in characters or words', min: 1, max: 1000 }),
     alphabet: f.choice<Pool>({
       label: 'Drawn from',
       default: 'printable',
@@ -61,12 +60,24 @@ export default defineFormula({
         string
       >,
     }),
+    length: f.integer({
+      label: 'Length in characters',
+      min: 1,
+      max: 1000,
+      follows: {
+        alphabet: {
+          diceware: { label: 'Length in words' },
+          bip39: { label: 'Length in words', help: 'Standard mnemonics have 12 to 24 words.' },
+          custom: { label: 'Length in symbols' },
+        },
+      },
+    }),
     customSize: f.integer({
       label: 'Custom alphabet size',
       min: 2,
       max: 1e9,
       default: 32,
-      advanced: true,
+      when: { alphabet: 'custom' },
     }),
     guessRate: f.number({
       label: 'Guesses per second',

@@ -97,7 +97,8 @@ const TABLE: [string, number, string, number?][] = [
   ['*W|watt|watts', 1, 'kg m2 s-3'],
   ['hp', 745.69987158227, 'kg m2 s-3'],
   ['*Hz|hertz', 1, 's-1'],
-  ['rpm', 1 / 60, 's-1'],
+  // An angular speed, so that torque times rpm is power. `convert` bridges it to Hz.
+  ['rpm', (2 * Math.PI) / 60, 's-1'],
   ['*V|volt|volts', 1, 'kg m2 s-3 A-1'],
   ['*Ω|ohm|ohms', 1, 'kg m2 s-3 A-2'],
   ['*C|coulomb|coulombs', 1, 'A s'],
@@ -248,13 +249,37 @@ export function parseUnit(text: string): Unit | null {
   return u && i === toks.length ? u : null;
 }
 
+const words = (t: string) => t.match(/[A-Za-zµμΩ°$]+/g) ?? [];
+const TURN = 2 * Math.PI;
+
+/** Whether a unit counts cycles (`Hz`) or turns (`rpm`, `rev`, `rad/s`). */
+export function spinOf(text: string): 'cycles' | 'angle' | undefined {
+  let found: 'cycles' | 'angle' | undefined;
+  for (const w of words(text)) {
+    if (w === 'hertz' || (w.endsWith('Hz') && unitNamed(w))) found = 'cycles';
+    else if (/^(rpm|rad|radians?|deg|degrees?|°|rev|turns?)$/.test(w)) found = 'angle';
+  }
+  return found;
+}
+
+/** `degrees` marks a plain number of degrees from inverse trigonometry. */
+export type Spin = 'cycles' | 'angle' | 'degrees';
+
+/**
+ * The factor between the bases of two units. It is 1 except between cycles and angles,
+ * where one cycle is a full turn.
+ */
+export const spinFactor = (a?: Spin, b?: Spin) =>
+  !a || !b || a === b || a === 'degrees' || b === 'degrees' ? 1 : a === 'cycles' ? TURN : 1 / TURN;
+
 /** Converts between units written as text: `convert(5, 'mi', 'km')`. Refuses mismatches. */
 export function convert(x: number, from: string, to: string, field?: string): number {
   const a = parseUnit(from) ?? refuse(`Unknown unit "${from.slice(0, 30)}".`, field);
   const b = parseUnit(to) ?? refuse(`Unknown unit "${to.slice(0, 30)}".`, field);
   if (!sameDims(a.dims, b.dims))
     refuse(`Can't convert ${from.slice(0, 30)} to ${to.slice(0, 30)}.`, field);
-  return (x * a.factor + (a.offset ?? 0) - (b.offset ?? 0)) / b.factor;
+  const turn = spinFactor(spinOf(from), spinOf(to));
+  return (x * a.factor * turn + (a.offset ?? 0) - (b.offset ?? 0)) / b.factor;
 }
 
 export type System = 'metric' | 'us';

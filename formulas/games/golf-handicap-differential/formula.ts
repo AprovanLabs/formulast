@@ -155,7 +155,7 @@ export default defineFormula({
           [95, 71.5, 125],
           [97, 73.8, 140],
           [85, 68.7, 117],
-        ].map(([score, rating, slope]) => ({ score, rating, slope, pcc: 0 })),
+        ].map(([score, rating, slope]) => ({ score, rating, slope })),
       },
       outputs: { index: 9.4, used: 'Lowest 2 of 8' },
     },
@@ -191,9 +191,9 @@ export default defineFormula({
       title: 'Three rounds',
       inputs: {
         rounds: [
-          { score: 95, rating: 71.5, slope: 125, pcc: null },
-          { score: 97, rating: 73.8, slope: 140, pcc: null },
-          { score: 90, rating: 66.1, slope: 105, pcc: null },
+          { score: 95, rating: 71.5, slope: 125 },
+          { score: 97, rating: 73.8, slope: 140 },
+          { score: 90, rating: 66.1, slope: 105 },
         ],
       },
       outputs: {
@@ -207,7 +207,7 @@ export default defineFormula({
     },
     {
       title: 'One round',
-      inputs: { rounds: [{ score: 85, rating: 68.7, slope: 117, pcc: null }] },
+      inputs: { rounds: [{ score: 85, rating: 68.7, slope: 117 }] },
       outputs: { headline: '15.7', index: null },
     },
     {
@@ -217,7 +217,6 @@ export default defineFormula({
           score,
           rating: 71.4,
           slope: 113,
-          pcc: null,
         })),
         playRating: 71,
         playSlope: 125,
@@ -229,7 +228,7 @@ export default defineFormula({
     {
       title: 'Plus handicap',
       inputs: {
-        rounds: [68, 68, 68, 68, 68].map((score) => ({ score, rating: 70, slope: 113, pcc: null })),
+        rounds: [68, 68, 68, 68, 68].map((score) => ({ score, rating: 70, slope: 113 })),
       },
       outputs: { headline: '+2.0', index: -2 },
     },

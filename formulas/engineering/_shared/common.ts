@@ -1,4 +1,4 @@
-import { check, f } from 'formulast';
+import { check, type Follows, f, type When } from 'formulast';
 
 export const G = 9.80665;
 export const LBF_FT = 1.3558179483314; // N·m
@@ -16,6 +16,16 @@ export const optional = (
   help?: string,
   advanced?: boolean,
 ) => f.optional(f.number({ label, unit, min, max, help, advanced }));
+
+/** An optional input shown only while `when` holds. */
+export const only = (
+  when: When,
+  label: string,
+  unit: string,
+  min: number,
+  max: number,
+  extra: { help?: string; follows?: Follows<number> } = {},
+) => f.optional(f.number({ label, unit, min, max, when, ...extra }));
 
 export function exactly(count: number, values: (number | null)[], message: string) {
   check(values.filter((v) => v !== null).length === count, message);
@@ -44,13 +54,7 @@ export const solidInputs = {
       string
     >,
   }),
-  modulus: optional(
-    'Custom Young’s modulus',
-    'GPa',
-    0.001,
-    2000,
-    'Used when the material is Custom.',
-  ),
+  modulus: only({ material: 'custom' }, 'Custom Young’s modulus', 'GPa', 0.001, 2000),
 };
 
 export function modulusOf(material: Solid, custom: number | null): number {
@@ -78,8 +82,10 @@ export const fluidInputs = {
       string
     >,
   }),
-  density: optional('Custom density', 'kg/m³', 0.01, 30000, 'Used when the fluid is Custom.', true),
-  viscosity: optional('Custom dynamic viscosity', 'mPa·s', 0.001, 1e7, '1 mPa·s = 1 cP.', true),
+  density: only({ fluid: 'custom' }, 'Custom density', 'kg/m³', 0.01, 30000),
+  viscosity: only({ fluid: 'custom' }, 'Custom dynamic viscosity', 'mPa·s', 0.001, 1e7, {
+    help: '1 mPa·s = 1 cP.',
+  }),
 };
 
 export function fluidOf(fluid: Fluid, density: number | null, viscosity: number | null) {

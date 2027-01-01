@@ -306,8 +306,10 @@ export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promis
   if (!spec?.inputs || !spec.outputs)
     throw new Error('formula.ts must `export default defineFormula({...})`');
 
-  // Only formulas with zone fields carry the list of zones.
-  if (JSON.stringify([spec.inputs, spec.outputs]).includes('"kind":"zone"')) {
+  // Only formulas with zone fields carry the list of zones. One that already carries it
+  // and writes calendar files gets the same setup, so those files describe their zone.
+  const zoned = program.includes('BEGIN:VCALENDAR') && program.includes('Unknown time zone');
+  if (zoned || JSON.stringify([spec.inputs, spec.outputs]).includes('"kind":"zone"')) {
     const zones = JSON.stringify(join(kit.src, 'lib/zones.ts'));
     setup = `import { installZones } from ${zones}; installZones(); `;
     main = await wrap('guest');

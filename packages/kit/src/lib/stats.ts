@@ -28,11 +28,66 @@ export const lchoose = (n: number, k: number) => lgamma(n + 1) - lgamma(k + 1) -
 
 const unit = (p: number) => clamp(p, 0, 1);
 
+/** x ln(x/m) + m − x, without cancellation when x is near m (Loader's bd0). */
+function deviance(x: number, m: number): number {
+  if (Math.abs(x - m) >= 0.1 * (x + m)) return x * Math.log(x / m) + m - x;
+  const v = (x - m) / (x + m);
+  let s = (x - m) * v;
+  let ej = 2 * x * v;
+  const v2 = v * v;
+  for (let j = 1; j < 1000; j++) {
+    ej *= v2;
+    const next = s + ej / (2 * j + 1);
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
+/** ln(n!) − ((n + ½) ln n − n + ½ ln 2π), for n ≥ 15. */
+function stirling(n: number): number {
+  const r = 1 / n;
+  const r2 = r * r;
+  return r * (1 / 12 - r2 * (1 / 360 - r2 * (1 / 1260 - r2 / 1680)));
+}
+
+/** ln of mⁿ e⁻ᵐ / n!, accurate for large n. */
+const poissonLog = (n: number, m: number) =>
+  -stirling(n) - deviance(n, m) - LN_SQRT_2PI - 0.5 * Math.log(n);
+
+/** Temme's expansion of the incomplete gamma function, for shapes too large to sum. */
+function wideTails(a: number, x: number): [number, number] {
+  const mu = (x - a) / a;
+  const half = deviance(a, x) / a;
+  const eta = (mu < 0 ? -1 : 1) * Math.sqrt(2 * half);
+  let c0: number;
+  let c1: number;
+  if (Math.abs(mu) < 1e-3) {
+    c0 = -1 / 3 + eta * (1 / 12 - eta * (2 / 135 - eta / 864));
+    c1 = -1 / 540 - eta / 288;
+  } else {
+    c0 = 1 / mu - 1 / eta;
+    c1 = 1 / (eta * eta * eta) - (1 + mu + (mu * mu) / 12) / (mu * mu * mu);
+  }
+  const z = eta * Math.sqrt(a);
+  const fix = Math.exp(-a * half - LN_SQRT_2PI - 0.5 * Math.log(a)) * (c0 + c1 / a);
+  if (z >= 0) {
+    const q = unit(normSf(z) + fix);
+    return [1 - q, q];
+  }
+  const p = unit(normSf(-z) - fix);
+  return [p, 1 - p];
+}
+
 /** Regularized incomplete gamma: [lower P(a, x), upper Q(a, x)]. */
 export function gammaTails(a: number, x: number): [number, number] {
   if (x <= 0) return [0, 1];
   if (x === Infinity) return [1, 0];
-  const front = Math.exp(a * Math.log(x) - x - lgamma(a));
+  if (a > 1e5) return wideTails(a, x);
+  // Large terms cancel in the direct form, which costs digits at big shapes.
+  const front = Math.exp(
+    a > 100 ? poissonLog(a, x) + Math.log(a) : a * Math.log(x) - x - lgamma(a),
+  );
   if (x < a + 1) {
     let term = 1 / a;
     let total = term;
@@ -244,7 +299,13 @@ export function binomTails(k: number, n: number, p: number): [number, number] {
 }
 
 export const poissonPmf = (k: number, mean: number) =>
-  k < 0 ? 0 : unit(Math.exp(k * Math.log(mean) - mean - lgamma(k + 1)));
+  k < 0
+    ? 0
+    : unit(
+        Math.exp(
+          k > 100 && mean > 0 ? poissonLog(k, mean) : k * Math.log(mean) - mean - lgamma(k + 1),
+        ),
+      );
 /** [P(X ≤ k), P(X > k)]. */
 export function poissonTails(k: number, mean: number): [number, number] {
   if (k < 0) return [0, 1];

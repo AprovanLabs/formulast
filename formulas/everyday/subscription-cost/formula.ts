@@ -26,7 +26,7 @@ export default defineFormula({
       min: 1,
       max: 50,
       columns: {
-        name: f.text({ label: 'Service', maxLength: 60 }),
+        name: f.text({ label: 'Service', maxLength: 60, default: '' }),
         price: f.money({ label: 'Price', min: 0, max: 1e7 }),
         billing: f.choice({
           label: 'Billed every',

@@ -51,7 +51,9 @@ export default defineFormula({
     change: f.percent({ label: 'Output as share of input' }),
     nepers: f.number({ label: 'In nepers', unit: 'Np', decimals: 4 }),
     meaning: f.text({ label: 'Meaning' }),
+    solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
+  headline: 'solved',
   compute: ({ kind, db, ratio, inputLevel, outputLevel }) => {
     check(
       (inputLevel === null) === (outputLevel === null),
@@ -64,6 +66,7 @@ export default defineFormula({
     const factor = db !== null ? 10 ** (db / k) : (ratio ?? measured!);
     const decibels = db ?? k * Math.log10(factor);
     return {
+      solved: db === null ? 'decibels' : 'factor',
       decibels,
       factor,
       change: factor * 100,

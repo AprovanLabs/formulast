@@ -1,4 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
+import { unitsBy } from '../_shared/common';
+
+const follows = unitsBy('speedUnit', { ms: 'm/s', mph: 'mph' });
 
 export default defineFormula({
   title: 'Doppler effect',
@@ -20,12 +23,16 @@ export default defineFormula({
     frequency: f.number({ label: 'Emitted frequency', unit: 'Hz', min: 0.001, max: 1e12 }),
     sourceSpeed: f.number({
       label: 'Source speed toward listener',
+      unit: 'km/h',
+      follows,
       min: -10000,
       max: 10000,
       help: 'Negative when moving away.',
     }),
     listenerSpeed: f.number({
       label: 'Listener speed toward source',
+      unit: 'km/h',
+      follows,
       min: -10000,
       max: 10000,
       default: 0,
@@ -92,6 +99,12 @@ export default defineFormula({
         soundSpeed: 340,
       },
       outputs: { heard: 941.176, after: null },
+      tolerance: 0.001,
+    },
+    {
+      title: 'Siren approaching at 60 mph',
+      inputs: { frequency: 500, sourceSpeed: 60, speedUnit: 'mph' },
+      outputs: { heard: 542.417 },
       tolerance: 0.001,
     },
   ],

@@ -1,5 +1,5 @@
 import { check, defineFormula, f, formatNumber } from 'formulast';
-import { confidence, fromEdge, out, places, spread, value } from '../_shared/common';
+import { confidence, fromEdge, linked, places, spread, value } from '../_shared/common';
 import { binomTails, normIsf, tIsf } from '../_shared/dist';
 
 /** The p at which a rising tail probability reaches target. */
@@ -13,6 +13,16 @@ function solveP(g: (p: number) => number, target: number) {
   }
   return (lo + hi) / 2;
 }
+
+/** A bound that reads as a percentage for proportions. */
+const bound = (label: string, help?: string) => {
+  const pct = { label: `${label} (%)` };
+  return f.number({
+    label,
+    help,
+    follows: { method: { wilson: pct, exact: pct, wald: pct } },
+  });
+};
 
 export default defineFormula({
   title: 'Confidence interval',
@@ -56,20 +66,34 @@ export default defineFormula({
       },
     }),
     n: f.integer({ label: 'Sample size (n)', min: 2, max: 1000000 }),
-    mean: f.optional(value('Sample mean', 'For a mean.')),
-    sd: f.optional(spread('Standard deviation', 'For a mean.')),
+    mean: f.optional(linked(value('Sample mean'), { when: { method: ['t', 'z'] } })),
+    sd: f.optional(
+      linked(spread('Standard deviation'), {
+        when: { method: ['t', 'z'] },
+        follows: {
+          method: {
+            t: { label: 'Sample standard deviation (s)' },
+            z: { label: 'Population standard deviation (σ)' },
+          },
+        },
+      }),
+    ),
     successes: f.optional(
-      f.integer({ label: 'Number of successes', help: 'For a proportion.', min: 0, max: 1000000 }),
+      f.integer({
+        label: 'Number of successes',
+        when: { method: ['wilson', 'exact', 'wald'] },
+        min: 0,
+        max: 1000000,
+      }),
     ),
     level: confidence,
   },
   outputs: {
     interval: f.text({ label: 'Confidence interval' }),
-    lower: out('Lower bound'),
-    upper: out('Upper bound'),
-    estimate: out('Point estimate'),
-    margin: out('Half-width', 'Half the width of the interval.'),
-    scale: f.text({ label: 'Scale of the bounds' }),
+    lower: bound('Lower bound'),
+    upper: bound('Upper bound'),
+    estimate: bound('Point estimate'),
+    margin: bound('Half-width', 'Half the width of the interval.'),
   },
   compute: ({ method, n, mean, sd, successes: k, level }) => {
     const a = (1 - level / 100) / 2;
@@ -126,38 +150,37 @@ export default defineFormula({
       upper,
       estimate,
       margin: half,
-      scale: isMean ? 'Same units as the mean' : 'Percent',
     };
   },
   examples: [
     {
       title: 'Mean delivery time',
-      inputs: { method: 't', n: 25, mean: 42.5, sd: 6, successes: 10 },
-      outputs: { lower: 40.02332173, upper: 44.97667827 },
+      inputs: { method: 't', n: 100, mean: 42.5, sd: 12 },
+      outputs: { lower: 40.11893966, upper: 44.88106034 },
     },
     {
       title: 'Known population spread, 99%',
-      inputs: { method: 'z', n: 100, mean: 500, sd: 20, level: 99, successes: null },
+      inputs: { method: 'z', n: 100, mean: 500, sd: 20, level: 99 },
       outputs: { margin: 5.151658607 },
     },
     {
       title: 'Survey share, Wilson',
-      inputs: { method: 'wilson', n: 200, successes: 26, mean: null, sd: null },
+      inputs: { method: 'wilson', n: 200, successes: 26 },
       outputs: { lower: 9.02820228, upper: 18.36635187, estimate: 13 },
     },
     {
       title: 'No failures, exact',
-      inputs: { method: 'exact', n: 50, successes: 0, mean: null, sd: null },
+      inputs: { method: 'exact', n: 50, successes: 0 },
       outputs: { lower: 0, upper: 7.112173646 },
     },
     {
       title: 'Exact interval, 90%',
-      inputs: { method: 'exact', n: 40, successes: 12, level: 90, mean: null, sd: null },
+      inputs: { method: 'exact', n: 40, successes: 12, level: 90 },
       outputs: { lower: 18.31212706, upper: 44.02797378 },
     },
     {
       title: 'Wald interval',
-      inputs: { method: 'wald', n: 400, successes: 180, mean: null, sd: null },
+      inputs: { method: 'wald', n: 400, successes: 180 },
       outputs: { lower: 40.12465115, upper: 49.87534885 },
     },
     {

@@ -53,7 +53,7 @@ export default defineFormula({
     lsb: f.number({ label: 'Step size (1 LSB)', unit: 'mV' }),
     levels: f.integer({ label: 'Number of levels' }),
     snr: f.number({ label: 'Ideal SNR', unit: 'dB', decimals: 2 }),
-    code: f.optional(f.integer({ label: 'Output code' })),
+    code: f.optional(f.integer({ grouping: false, label: 'Output code' })),
     hex: f.optional(f.text({ label: 'Output code in hex' })),
     enob: f.optional(f.number({ label: 'Effective number of bits', unit: 'bits', decimals: 2 })),
   },

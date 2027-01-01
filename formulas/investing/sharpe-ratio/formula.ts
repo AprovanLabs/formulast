@@ -1,5 +1,14 @@
 import { check, defineFormula, f, mean, stdev } from 'formulast';
-import { ADVICE, frequency, num, PERIODS, pct, perPeriod, returns } from '../_shared/fields';
+import {
+  ADVICE,
+  byPeriod,
+  frequency,
+  num,
+  PERIODS,
+  pct,
+  perPeriod,
+  returns,
+} from '../_shared/fields';
 
 export default defineFormula({
   title: 'Sharpe ratio',
@@ -36,11 +45,15 @@ export default defineFormula({
   },
   outputs: {
     sharpe: num('Annualized Sharpe ratio'),
-    periodic: num('Sharpe ratio per period', 3),
+    periodic: f.number({
+      label: 'Sharpe ratio per period',
+      decimals: 3,
+      follows: byPeriod('Sharpe ratio per {per}'),
+    }),
     average: pct('Annualized average return', 2, 'Mean return per period times periods per year.'),
     volatility: pct('Annualized volatility'),
     excess: pct('Annualized excess return'),
-    count: f.integer({ label: 'Periods used' }),
+    count: f.integer({ label: 'Periods used', follows: byPeriod('{Each} used') }),
   },
   compute: ({ returns: xs, riskFree, frequency: fr }) => {
     const k = PERIODS[fr];

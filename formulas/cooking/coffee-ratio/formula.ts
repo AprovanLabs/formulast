@@ -1,4 +1,4 @@
-import { check, defineFormula, f, round } from 'formulast';
+import { check, defineFormula, f } from 'formulast';
 import { ML_PER_FLOZ } from '../_shared/units';
 
 export default defineFormula({
@@ -29,7 +29,13 @@ export default defineFormula({
       default: 'water',
       options: { water: 'Water in ml or g', floz: 'Water in US fl oz', coffee: 'Coffee in g' },
     }),
-    amount: f.number({ label: 'Amount', min: 1, max: 20000 }),
+    amount: f.number({
+      label: 'Water',
+      unit: 'ml',
+      min: 1,
+      max: 20000,
+      follows: { known: { floz: { unit: 'fl oz' }, coffee: { label: 'Coffee', unit: 'g' } } },
+    }),
     ratio: f.number({
       label: 'Parts water per part coffee',
       min: 1,
@@ -40,20 +46,19 @@ export default defineFormula({
     }),
   },
   outputs: {
-    recipe: f.text({ label: 'Brew with' }),
     coffee: f.number({ label: 'Coffee', unit: 'g', decimals: 1 }),
     water: f.number({ label: 'Water', unit: 'ml', decimals: 0 }),
     waterOz: f.number({ label: 'Water in fluid ounces', unit: 'fl oz', decimals: 1 }),
     perLiter: f.number({ label: 'Strength', unit: 'g/L', decimals: 1 }),
     brewed: f.optional(f.number({ label: 'Approximate brewed yield', unit: 'ml', decimals: 0 })),
   },
+  headline: { known: { coffee: 'water' } },
   compute: ({ known, amount, ratio }) => {
     const water =
       known === 'coffee' ? amount * ratio : known === 'floz' ? amount * ML_PER_FLOZ : amount;
     const coffee = water / ratio;
     check(coffee <= 5000, 'That is a very large batch. Check the amount.', 'amount');
     return {
-      recipe: `${round(coffee, 1)} g : ${round(water)} ml`,
       coffee,
       water,
       waterOz: water / ML_PER_FLOZ,

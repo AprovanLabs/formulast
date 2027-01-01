@@ -5,6 +5,7 @@ import { currencySign } from '../core/format';
 import {
   BARE,
   blank,
+  fitting,
   isSpread,
   nowFor,
   pasted,
@@ -225,6 +226,7 @@ function TableInput({ spec, value, onChange }: Props) {
   const helped = cols.filter(([, c]) => c.help);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(Infinity);
+  const [refused, setRefused] = useState<string>();
   // Measured once per opening, so typing never reflows the table.
   const [needs] = useState(() => Object.fromEntries(every.map(([k, c]) => [k, room(c, rows, k)])));
   useLayoutEffect(() => {
@@ -236,7 +238,23 @@ function TableInput({ spec, value, onChange }: Props) {
     return () => o.disconnect();
   }, []);
   const need = cols.reduce((t, [k]) => t + needs[k] * 9.5 + 26, 28);
-  const stack = cols.length > 2 && width < need;
+  // A date and time can't be cut short, so it takes a line of its own when half a row is too narrow.
+  const clock = cols.find(([, c]) => c.kind === 'datetime');
+  const stack = (cols.length > 2 || (!!clock && cols.length > 1)) && width < need;
+  const wide = !!clock && (width - 44) / 2 < needs[clock[0]] * 9.5 + 20;
+  const at: Record<string, string> = {};
+  if (wide) {
+    let side = 1;
+    for (const [k, c] of cols) {
+      if (c.kind === 'datetime') {
+        at[k] = 'both';
+        side = 1;
+      } else {
+        at[k] = String(side);
+        side = 3 - side;
+      }
+    }
+  }
   return (
     <div className="fx-grid" ref={box} data-stack={stack || undefined}>
       <div className="fx-scroll">
@@ -258,12 +276,17 @@ function TableInput({ spec, value, onChange }: Props) {
                   <td
                     key={k}
                     data-kind={c.kind}
+                    data-at={at[k]}
                     onPaste={(e) => {
                       const t = e.clipboardData.getData('text');
                       if (!isSpread(t)) return;
                       e.preventDefault();
                       const j = cols.findIndex(([o]) => o === k);
-                      onChange(pasteTable(spec, rows as Row[], pasted(t), i, j));
+                      const r = fitting(t, (over) =>
+                        pasteTable(spec, rows as Row[], pasted(t), i, j, over),
+                      );
+                      setRefused(r.error && `${r.error} Nothing was pasted.`);
+                      if (r.error === undefined) onChange(r.value);
                     }}
                   >
                     <span className="fx-cell" aria-hidden="true">
@@ -313,6 +336,11 @@ function TableInput({ spec, value, onChange }: Props) {
       >
         Add row
       </button>
+      {refused && (
+        <p className="fx-error" role="alert">
+          {refused}
+        </p>
+      )}
       {helped.length > 0 && (
         <dl className="fx-help fx-colhelp">
           {helped.map(([k, c]) => (

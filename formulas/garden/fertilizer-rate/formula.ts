@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { KG_PER_LB, qty, unitSystem, up } from '../_shared/units';
+import { KG_PER_LB, qty, unitOf, unitSystem, up } from '../_shared/units';
 
 export default defineFormula({
   title: 'Fertilizer rate',
@@ -29,7 +29,7 @@ export default defineFormula({
   ],
   inputs: {
     units: unitSystem('m², kg', 'ft², lb'),
-    area: f.number({ label: 'Area', min: 0.1, max: 1e8, help: 'Square meters or square feet.' }),
+    area: f.number({ label: 'Area', ...unitOf('m²', 'ft²'), min: 0.1, max: 1e8 }),
     n: f.percent({ label: 'Nitrogen (N)', min: 0, max: 100 }),
     p: f.percent({ label: 'Phosphate (P)', min: 0, max: 100 }),
     k: f.percent({ label: 'Potash (K)', min: 0, max: 100 }),
@@ -38,15 +38,15 @@ export default defineFormula({
         label: 'Nitrogen wanted',
         min: 0.001,
         max: 10000,
-        help: 'Grams per 100 m², or pounds per 1,000 ft².',
+        ...unitOf('g/100 m²', 'lb/1,000 ft²'),
       }),
     ),
     product: f.optional(
       f.number({
-        label: 'Or: product you will spread',
+        label: 'Product to spread',
         min: 0.001,
         max: 1e7,
-        help: 'Kilograms or pounds. Fill this in instead of a nitrogen target.',
+        ...unitOf('kg', 'lb'),
       }),
     ),
     bagSize: f.optional(
@@ -55,14 +55,23 @@ export default defineFormula({
         min: 0.1,
         max: 100000,
         advanced: true,
-        help: 'Kilograms or pounds.',
+        ...unitOf('kg', 'lb'),
       }),
     ),
   },
   outputs: {
-    answer: f.text({ label: 'Result' }),
-    productKg: f.number({ label: 'Product in kg', unit: 'kg', decimals: 2 }),
-    productLb: f.number({ label: 'Product in lb', unit: 'lb', decimals: 2 }),
+    productKg: f.number({
+      label: 'Fertilizer to spread',
+      unit: 'kg',
+      decimals: 2,
+      follows: { units: { imperial: { label: 'Fertilizer in kg' } } },
+    }),
+    productLb: f.number({
+      label: 'Fertilizer in lb',
+      unit: 'lb',
+      decimals: 2,
+      follows: { units: { imperial: { label: 'Fertilizer to spread' } } },
+    }),
     nitrogenRate: f.text({ label: 'Nitrogen rate' }),
     bags: f.optional(f.integer({ label: 'Bags needed' })),
     nutrients: f.table({
@@ -73,7 +82,10 @@ export default defineFormula({
         perArea: f.text({ label: 'Rate' }),
       },
     }),
+    solved: f.text({ label: 'Solved for', help: 'The name of the output worked out.' }),
   },
+  headline: 'solved',
+  solve: { inputs: ['rate', 'product'], count: 1 },
   compute: ({ units, area, n, p, k, rate, product, bagSize }) => {
     check(
       n + p + k <= 100 && n + p + k > 0,
@@ -107,7 +119,7 @@ export default defineFormula({
       };
     };
     return {
-      answer: rate !== null ? qty(amount, w, 2) : rateText((amount * n) / 100),
+      solved: rate === null ? 'nitrogenRate' : metric ? 'productKg' : 'productLb',
       productKg: kg,
       productLb: kg / KG_PER_LB,
       nitrogenRate: rateText((amount * n) / 100),
@@ -120,7 +132,8 @@ export default defineFormula({
       title: 'Feeding a 200 m² lawn',
       inputs: { area: 200, n: 10, p: 5, k: 5, rate: 500, bagSize: 5 },
       outputs: {
-        answer: '10 kg',
+        solved: 'productKg',
+        productKg: 10,
         productLb: 22.0462,
         bags: 2,
         nutrients: [
@@ -135,7 +148,8 @@ export default defineFormula({
       title: '1 lb nitrogen per 1,000 ft²',
       inputs: { units: 'imperial', area: 5000, n: 20, p: 5, k: 10, rate: 1 },
       outputs: {
-        answer: '25 lb',
+        solved: 'productLb',
+        productLb: 25,
         nutrients: [{ total: '5 lb' }, { total: '1.25 lb' }, { total: '2.5 lb' }],
       },
     },
@@ -143,7 +157,8 @@ export default defineFormula({
       title: 'What one 40 lb bag delivers',
       inputs: { units: 'imperial', area: 10000, n: 24, p: 0, k: 6, product: 40 },
       outputs: {
-        answer: '0.96 lb/1,000 ft²',
+        solved: 'nitrogenRate',
+        nitrogenRate: '0.96 lb/1,000 ft²',
         nutrients: [{ total: '9.6 lb' }, { total: '0 lb' }, { perArea: '0.24 lb/1,000 ft²' }],
       },
     },

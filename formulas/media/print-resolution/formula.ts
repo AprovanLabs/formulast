@@ -1,5 +1,7 @@
 import { check, defineFormula, f, formatNumber, round } from 'formulast';
 
+const size = { unit: 'in', follows: { unit: { cm: { unit: 'cm' } } } };
+
 export default defineFormula({
   title: 'Print resolution',
   summary:
@@ -22,9 +24,15 @@ export default defineFormula({
     pixelWidth: f.optional(f.integer({ label: 'Image width', unit: 'px', min: 1, max: 200000 })),
     pixelHeight: f.optional(f.integer({ label: 'Image height', unit: 'px', min: 1, max: 200000 })),
     printWidth: f.optional(
-      f.number({ label: 'Print width', min: 0.1, max: 10000, help: 'Leave blank to work it out.' }),
+      f.number({
+        label: 'Print width',
+        ...size,
+        min: 0.1,
+        max: 10000,
+        help: 'Leave blank to work it out.',
+      }),
     ),
-    printHeight: f.optional(f.number({ label: 'Print height', min: 0.1, max: 10000 })),
+    printHeight: f.optional(f.number({ label: 'Print height', ...size, min: 0.1, max: 10000 })),
     unit: f.choice({
       label: 'Print unit',
       default: 'in',

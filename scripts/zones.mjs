@@ -44,7 +44,7 @@ function posix(src) {
   const O = '([+-]?[\\d:]+)';
   const m = new RegExp(`^${N}${O}(?:${N}${O}?)?$`).exec(head);
   const std = -clock(m[2]) || 0;
-  if (!m[3]) return () => std;
+  if (!m[3]) return Object.assign(() => std, { at: () => [] });
   const dst = m[4] ? -clock(m[4]) || 0 : std + 3600;
   const when = (t, y) => {
     const [d, at = '2'] = t.split('/');
@@ -54,11 +54,13 @@ function posix(src) {
     if (day > new Date(Date.UTC(y, mo, 0)).getUTCDate()) day -= 7;
     return Date.UTC(y, mo - 1, day) / 1000 + clock(at);
   };
-  return (u) => {
+  const at = (y) => [when(a, y) - std, when(b, y) - dst];
+  const f = (u) => {
     const y = new Date((u + std) * 1000).getUTCFullYear();
-    const [s, e] = [when(a, y) - std, when(b, y) - dst];
+    const [s, e] = at(y);
     return (s < e ? u >= s && u < e : u >= s || u < e) ? dst : std;
   };
+  return Object.assign(f, { at });
 }
 
 const byRule = new Map();
@@ -70,9 +72,17 @@ for (const n of names) {
   const f = posix(rule);
   const start = list.findLast((x) => x.at <= FROM);
   const inside = list.filter((x) => x.at > FROM && x.at < TO);
+  // The listed changes hold up to the last of them. A change the rule makes before then
+  // that the list leaves out is a mismatch too.
+  const last = list.length ? list[list.length - 1].at : FROM;
+  const listed = (u) => list.findLast((x) => x.at <= u)?.off;
+  const invented = [];
+  for (let y = 2024; y <= 2036; y++)
+    for (const u of f.at(y)) if (u > FROM && u < Math.min(TO, last)) invented.push(u);
   const off =
     (start && f(FROM) !== start.off) ||
-    inside.some((x, i) => f(x.at) !== x.off || f(x.at - 1) !== (i ? inside[i - 1] : start).off);
+    inside.some((x, i) => f(x.at) !== x.off || f(x.at - 1) !== (i ? inside[i - 1] : start).off) ||
+    invented.some((u) => f(u) !== listed(u));
   if (!off) continue;
   const key = [start, ...inside]
     .map((x, i) => `${i ? Math.round(x.at / 60) : 0}:${x.off / 60}:${x.name}`)

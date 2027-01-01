@@ -46,19 +46,21 @@ export const RATE_UNITS = {
 } as const;
 export type RateUnit = keyof typeof RATE_UNITS;
 
+const RATE_NAMES: Record<RateUnit, string> = {
+  kbps: 'kbit/s',
+  Mbps: 'Mbit/s',
+  Gbps: 'Gbit/s',
+  Tbps: 'Tbit/s',
+  kBps: 'kB/s',
+  MBps: 'MB/s',
+  GBps: 'GB/s',
+};
+
 export const rateUnit = (label: string, def: RateUnit) =>
   f.choice<RateUnit>({
     label,
     default: def,
-    options: {
-      kbps: 'kbit/s',
-      Mbps: 'Mbit/s',
-      Gbps: 'Gbit/s',
-      Tbps: 'Tbit/s',
-      kBps: 'kB/s',
-      MBps: 'MB/s',
-      GBps: 'GB/s',
-    },
+    options: RATE_NAMES,
   });
 
 const scaled = (v: number, names: string[], k: number) => {
@@ -113,3 +115,14 @@ export function showDuration(seconds: number): string {
 
 /** Rounds up, forgiving floating-point noise just above a whole number. */
 export const ceilSafe = (x: number) => Math.ceil(x - Math.abs(x) * 1e-12);
+
+const each = (input: string, units: Record<string, string>) => ({
+  [input]: Object.fromEntries(Object.entries(units).map(([k, unit]) => [k, { unit }])),
+});
+
+/** Makes a field's unit follow a `sizeUnit` choice. */
+export const followsSize = (input: string) =>
+  each(input, Object.fromEntries(Object.keys(SIZE_UNITS).map((k) => [k, k])));
+
+/** Makes a field's unit follow a `rateUnit` choice. */
+export const followsRate = (input: string) => each(input, RATE_NAMES);

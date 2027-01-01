@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { ceilSafe, RATE_UNITS, rateUnit, showBytes, showRate } from '../_shared/units';
+import { ceilSafe, followsRate, RATE_UNITS, rateUnit, showBytes, showRate } from '../_shared/units';
 
 export default defineFormula({
   title: 'Bandwidth-delay product',
@@ -27,7 +27,13 @@ export default defineFormula({
     },
   ],
   inputs: {
-    bandwidth: f.number({ label: 'Bandwidth', min: 0.001, max: 1e9 }),
+    bandwidth: f.number({
+      label: 'Bandwidth',
+      unit: 'Mbit/s',
+      follows: followsRate('bandwidthUnit'),
+      min: 0.001,
+      max: 1e9,
+    }),
     bandwidthUnit: rateUnit('Bandwidth unit', 'Mbps'),
     rtt: f.number({ label: 'Round-trip time', unit: 'ms', min: 0.001, max: 1e6 }),
     window: f.number({

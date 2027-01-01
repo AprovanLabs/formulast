@@ -7,7 +7,7 @@ export default defineFormula({
   title: 'Julian day number',
   summary: 'Converts between calendar dates and the Julian day count used in astronomy.',
   about:
-    'The Julian day is a continuous count of days used by astronomers. Each Julian day begins at noon, so midnight starts halfway through one. The Julian day number is the whole number for that calendar date, and the modified Julian date starts at midnight on November 17, 1858. Fill in a date, or clear it and fill in a Julian date to convert back. Dates use the Gregorian calendar throughout.',
+    'The Julian day is a continuous count of days used by astronomers. Each Julian day begins at noon, so midnight starts halfway through one. The Julian day number is the whole number for that calendar date, and the modified Julian date starts at midnight on November 17, 1858. Fill in a date, or fill in a Julian date to convert back. Dates use the Gregorian calendar throughout.',
   tags: [
     'julian day',
     'julian date',
@@ -26,27 +26,27 @@ export default defineFormula({
       url: 'https://aa.usno.navy.mil/data/JulianDate',
     },
   ],
+  solve: { inputs: ['date', 'julian'], count: 1 },
   inputs: {
     date: f.optional(f.date({ label: 'Date' })),
-    time: f.text({ label: 'Time of day (UT)', maxLength: 12, default: '00:00' }),
-    julian: f.optional(
-      f.number({
-        label: 'Or a Julian date',
-        min: 1721426,
-        max: 5373484,
-        help: 'Clear the date above to convert from a Julian date.',
-      }),
-    ),
+    julian: f.optional(f.number({ label: 'Julian date', min: 1721426, max: 5373484 })),
+    time: f.text({
+      label: 'Time of day (UT)',
+      maxLength: 12,
+      default: '00:00',
+      when: { julian: null },
+    }),
   },
   outputs: {
-    julianDate: f.number({ label: 'Julian date', decimals: 5 }),
+    julianDate: f.number({ label: 'Julian date', decimals: 5, grouping: false }),
     calendar: f.text({ label: 'Calendar date and time' }),
-    jdn: f.integer({ label: 'Julian day number' }),
-    mjd: f.number({ label: 'Modified Julian date', decimals: 5 }),
+    jdn: f.integer({ label: 'Julian day number', grouping: false }),
+    mjd: f.number({ label: 'Modified Julian date', decimals: 5, grouping: false }),
     sinceJ2000: f.number({ label: 'Days since J2000.0', decimals: 3 }),
-    rataDie: f.integer({ label: 'Rata Die day number' }),
+    rataDie: f.integer({ label: 'Rata Die day number', grouping: false }),
     weekday: f.text({ label: 'Day of the week' }),
   },
+  headline: { date: { null: 'calendar' } },
   compute: ({ date, time, julian }) => {
     check(
       (date === null) !== (julian === null),

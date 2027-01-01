@@ -110,13 +110,20 @@ export default defineFormula({
     },
   ],
   inputs: {
-    data: f.text({ label: 'Data', maxLength: 4000, multiline: true }),
-    algorithm: f.choice<Algo>({ label: 'Algorithm', default: 'crc32', options: NAMES }),
     encoding: f.choice({
       label: 'Read data as',
       default: 'text',
       options: { text: 'UTF-8 text', hex: 'Hex bytes' },
     }),
+    data: f.text({
+      label: 'Data',
+      maxLength: 4000,
+      multiline: true,
+      follows: {
+        encoding: { hex: { label: 'Data in hex', help: 'For example 01 03 00 00 00 0A.' } },
+      },
+    }),
+    algorithm: f.choice<Algo>({ label: 'Algorithm', default: 'crc32', options: NAMES }),
     expected: f.optional(
       f.text({
         label: 'Expected checksum (hex)',
@@ -127,7 +134,7 @@ export default defineFormula({
   },
   outputs: {
     checksum: f.text({ label: 'Checksum' }),
-    decimal: f.integer({ label: 'Decimal' }),
+    decimal: f.integer({ label: 'Decimal', grouping: false }),
     littleEndian: f.text({ label: 'Bytes, little-endian' }),
     length: f.integer({ label: 'Input length', unit: 'bytes' }),
     matches: f.optional(f.boolean({ label: 'Matches expected' })),

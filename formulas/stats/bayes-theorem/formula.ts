@@ -1,6 +1,6 @@
 import { check, defineFormula, f } from 'formulast';
 
-const pct = (label: string, help?: string) => f.percent({ label, help, decimals: 2 });
+const pct = (label: string, help?: string) => f.percent({ label, help });
 
 export default defineFormula({
   title: 'Bayes’ theorem',

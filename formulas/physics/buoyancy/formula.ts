@@ -78,6 +78,11 @@ export default defineFormula({
       outputs: { submerged: 89.4634 },
       tolerance: 0.0001,
     },
+    {
+      title: 'Floating in a custom fluid',
+      inputs: { mass: 6, volume: 10, fluid: 'custom', customDensity: 1200 },
+      outputs: { outcome: 'Floats', submerged: 50, spare: 6 },
+    },
   ],
   refusals: [{ inputs: { mass: 1, volume: 1, fluid: 'custom' }, message: 'density' }],
 });

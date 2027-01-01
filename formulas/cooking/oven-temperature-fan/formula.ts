@@ -42,7 +42,19 @@ export default defineFormula({
     },
   ],
   inputs: {
-    temperature: f.number({ label: 'Recipe temperature', min: 0.25, max: 550 }),
+    temperature: f.number({
+      label: 'Recipe temperature',
+      unit: '°C',
+      min: 0.25,
+      max: 550,
+      follows: {
+        scale: {
+          f: { unit: '°F' },
+          fanF: { unit: '°F' },
+          gas: { label: 'Recipe gas mark', unit: 'gas mark', step: 0.25 },
+        },
+      },
+    }),
     scale: f.choice({
       label: 'Given as',
       default: 'c',
@@ -63,6 +75,7 @@ export default defineFormula({
     gasMark: f.text({ label: 'Nearest gas mark' }),
     heat: f.text({ label: 'Oven heat' }),
   },
+  headline: { scale: { f: 'fanFahrenheit', fanC: 'celsius', fanF: 'fahrenheit' } },
   compute: ({ temperature: t, scale }) => {
     let c: number;
     let fh: number;

@@ -29,8 +29,8 @@ export default defineFormula({
       columns: {
         name: f.text({ label: 'Who', maxLength: 30 }),
         size: f.number({ label: 'Size', min: 1, max: 100000 }),
-        premium: f.money({ label: 'Extras', min: 0, max: 1e7 }),
-        people: f.integer({ label: 'People', min: 1, max: 10 }),
+        premium: f.money({ label: 'Extras', min: 0, max: 1e7, default: 0 }),
+        people: f.integer({ label: 'People', min: 1, max: 10, default: 1 }),
       },
     }),
     shared: rate('Portion for shared space', { default: 50, step: 5 }),
@@ -96,8 +96,8 @@ export default defineFormula({
         rent: 2400,
         shared: 50,
         rooms: [
-          { name: 'Couple', size: 150, premium: 0, people: 2 },
-          { name: 'Single', size: 150, premium: 0, people: 1 },
+          { name: 'Couple', size: 150, people: 2 },
+          { name: 'Single', size: 150 },
         ],
       },
       outputs: { average: 800, shares: [{ pays: 1400, each: 700 }, { pays: 1000 }] },

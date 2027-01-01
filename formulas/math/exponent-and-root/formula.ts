@@ -50,7 +50,13 @@ export default defineFormula({
       options: { power: 'x raised to y', root: 'yth root of x' },
     }),
     x: f.number({ label: 'x', min: -1e300, max: 1e300 }),
-    y: f.number({ label: 'y (exponent or root index)', min: -1e6, max: 1e6, default: 2 }),
+    y: f.number({
+      label: 'y (exponent or root index)',
+      min: -1e6,
+      max: 1e6,
+      default: 2,
+      follows: { mode: { power: { label: 'Exponent (y)' }, root: { label: 'Root index (y)' } } },
+    }),
   },
   outputs: {
     result: out('Result'),

@@ -36,7 +36,6 @@ export default defineFormula({
   ],
   equation: 'a mod m = a − m⌊a ÷ m⌋\na ÷ b ≡ a × b⁻¹ (mod m), where b × b⁻¹ ≡ 1',
   inputs: {
-    a: f.text({ label: 'a', maxLength: 140 }),
     operation: f.choice({
       label: 'Operation',
       default: 'power',
@@ -49,7 +48,15 @@ export default defineFormula({
         divide: 'a ÷ b',
       },
     }),
-    b: f.optional(f.text({ label: 'b', help: 'Not needed for a mod m.', maxLength: 140 })),
+    a: f.text({ label: 'a', maxLength: 140 }),
+    b: f.optional(
+      f.text({
+        label: 'b',
+        maxLength: 140,
+        when: { operation: ['power', 'add', 'subtract', 'multiply', 'divide'] },
+        follows: { operation: { power: { label: 'Exponent b' } } },
+      }),
+    ),
     modulus: f.text({ label: 'Modulus (m)', maxLength: 140 }),
   },
   outputs: {
@@ -118,7 +125,7 @@ export default defineFormula({
     },
     {
       title: 'Negative remainder',
-      inputs: { a: '-7', operation: 'mod', modulus: '26', b: null },
+      inputs: { a: '-7', operation: 'mod', modulus: '26' },
       outputs: { result: '19' },
     },
     {
