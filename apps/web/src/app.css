@@ -180,6 +180,29 @@ main.wrap {
   font-weight: 600;
   background: var(--wash);
 }
+.cats a[data-none]:not([aria-current]) {
+  color: var(--muted);
+  opacity: 0.7;
+}
+@media (min-width: 721px) {
+  .cats {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    margin-left: -10px;
+    padding-left: 10px;
+    scrollbar-width: thin;
+  }
+}
+@media (min-width: 1000px) {
+  .groups[data-many] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 40px;
+  }
+}
 .count {
   color: var(--muted);
   font-weight: 400;

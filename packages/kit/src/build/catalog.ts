@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBytecodeCache, createSandbox } from '@aprovan/rules-sandbox';
 import type { Outcome } from '../core/formula';
+import { SHARED_FRAME } from '../runtime/bridge';
 import { type Built, type BuiltCatalog, FILES } from '../runtime/built';
 import {
   type Catalog,
@@ -107,7 +108,9 @@ export function writeCatalog(out: string, built: Awaited<ReturnType<typeof build
   const catalog: Catalog = { version: hash.digest('hex').slice(0, 12), formulas: entries };
   const index: BuiltCatalog = {
     ...catalog,
-    frames: Object.fromEntries(built.compiled.map((c) => [c.frame, c.found.id])),
+    frames: Object.fromEntries(
+      built.compiled.map((c) => [c.frame, c.custom ? c.found.id : SHARED_FRAME]),
+    ),
   };
   writeFileSync(join(out, FILES.index), JSON.stringify(index));
   writeFileSync(join(out, FILES.kit), JSON.stringify(built.kit.frame));

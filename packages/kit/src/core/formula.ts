@@ -10,6 +10,20 @@ export interface Chart {
   /** One to four number columns. */
   y: string[];
   title?: string;
+  /** `fit` leaves out zero when the values lie far from it. `log` spaces values by powers of ten. */
+  scale?: 'fit' | 'log';
+}
+
+/**
+ * Which output leads. A name is an output whose value names the leading output; that output
+ * itself is hidden. A map picks by the value of an input or output: `{ from: { c: 'inF' } }`.
+ */
+export type Lead = string | Record<string, Record<string, string>>;
+
+/** Inputs of which a caller gives exactly `count`; the formula works out the rest. */
+export interface Solve {
+  inputs: string[];
+  count: number;
 }
 
 /** Expected results may name only some columns of a table. */
@@ -17,10 +31,15 @@ type Expected<O> = {
   [K in keyof O]?: O[K] extends (infer R)[] ? (R extends object ? Partial<R>[] : O[K]) : O[K];
 };
 
+/** Given inputs may leave out table cells that are optional or have a default. */
+type Given<I> = {
+  [K in keyof I]?: I[K] extends (infer R)[] ? (R extends object ? Partial<R>[] : I[K]) : I[K];
+};
+
 export interface Example<I = Values, O = Values> {
   /** A few words naming the case. */
   title: string;
-  inputs: Partial<I>;
+  inputs: Given<I>;
   /** Expected results. Name at least one. */
   outputs: Expected<O>;
   /** Allowed difference for numbers. Defaults to a millionth of the value. */
@@ -54,6 +73,8 @@ export interface Meta {
   /** A caution shown with results, for health, safety, legal, or money topics. */
   caution?: string;
   chart?: Chart;
+  headline?: Lead;
+  solve?: Solve;
 }
 
 export interface Definition<I extends Fields, O extends Fields> extends Meta {
@@ -62,7 +83,7 @@ export interface Definition<I extends Fields, O extends Fields> extends Meta {
   outputs: O;
   compute: (inputs: Infer<I>) => Infer<O>;
   examples: Example<Infer<I>, Infer<O>>[];
-  refusals?: { inputs: Partial<Infer<I>>; message?: string }[];
+  refusals?: { inputs: Given<Infer<I>>; message?: string }[];
 }
 
 /** Everything about a formula except its code. */

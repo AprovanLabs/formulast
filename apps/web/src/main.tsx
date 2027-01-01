@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter/wght.css';
 import './app.css';
+import { initialInputs } from 'formulast';
 import { categoryOf, fromQuery } from 'formulast/runtime';
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -145,7 +146,7 @@ function Embed({ id }: { id: string }) {
           <FormulaFrame
             formula={got.data.f}
             origin={got.data.origin}
-            inputs={fromQuery(got.data.f.inputs, location.search)}
+            inputs={fromQuery(got.data.f.inputs, location.search, initialInputs(got.data.f))}
             embed
           />
           <a className="credit" href={`/formulas/${id}`} target="_blank" rel="noreferrer">

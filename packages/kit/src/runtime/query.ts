@@ -1,5 +1,5 @@
 import { initialInputs, problem, withDefaults } from '../core/evaluate';
-import type { Spec, Values } from '../core/fields';
+import { inOrder, resolve, type Spec, type Values } from '../core/fields';
 
 /** Inputs as a query string, for links and embeds. */
 export function toQuery(specs: Record<string, Spec>, inputs: Values): string {
@@ -28,11 +28,20 @@ export function runQuery(spec: Parameters<typeof initialInputs>[0], given: Value
   return toQuery(spec.inputs, out);
 }
 
-/** Reads inputs from a query string and skips any that don't fit. */
-export function fromQuery(specs: Record<string, Spec>, query: string): Values {
+/**
+ * Reads inputs from a query string and skips any that don't fit. `base` holds the inputs the
+ * query leaves out, for fields whose bounds follow another input.
+ */
+export function fromQuery(
+  specs: Record<string, Spec>,
+  query: string,
+  base: Partial<Values> = {},
+): Values {
   const q = new URLSearchParams(query);
   const out: Values = {};
-  for (const [k, s] of Object.entries(specs)) {
+  const now = { ...withDefaults(specs, {}), ...base };
+  for (const k of inOrder(specs)) {
+    const s = resolve(specs[k], now);
     const raw = q.get(k);
     if (raw === null) continue;
     let v: unknown = raw;
@@ -44,7 +53,7 @@ export function fromQuery(specs: Record<string, Spec>, query: string): Values {
     } catch {
       continue;
     }
-    if (!problem(s, v)) out[k] = v as Values[string];
+    if (!problem(s, v)) now[k] = out[k] = v as Values[string];
   }
   return out;
 }

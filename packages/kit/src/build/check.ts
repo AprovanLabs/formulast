@@ -1,10 +1,22 @@
 import { checkOutputs, prepareInputs, widgetOf } from '@aprovan/docs/widget-def';
 import type { Executor } from '@aprovan/rules-sandbox/host';
-import { initialInputs, prepare, problem } from '../core/evaluate';
-import { isScalar, LIMITS, type Spec, type Value, type Values } from '../core/fields';
+import { initialInputs, pointerOf, prepare, problem, withDefaults } from '../core/evaluate';
+import {
+  applies,
+  changesOf,
+  dependsOn,
+  isRequired,
+  isScalar,
+  LIMITS,
+  resolve,
+  type Spec,
+  type Value,
+  type Values,
+} from '../core/fields';
 import type { Specs } from '../core/formula';
 import { RUN_LIMITS, type RunResult, runFormula } from '../runtime/run';
 import type { Compiled } from './compile';
+import { exampleInputs } from './export';
 
 /** Examples must finish in half the budget a run gets. */
 export const CHECK_TICKS = 100;
@@ -21,6 +33,7 @@ const RESERVED = new Set([
   'constructor',
   'prototype',
 ]);
+const CHANGES = ['label', 'help', 'unit', 'min', 'max', 'step', 'decimals', 'default'];
 const META = [
   'title',
   'summary',
@@ -30,6 +43,8 @@ const META = [
   'sources',
   'caution',
   'chart',
+  'headline',
+  'solve',
   'inputs',
   'outputs',
   'examples',
@@ -70,7 +85,12 @@ function textProblem(what: string, v: unknown, min: number, max: number) {
   return null;
 }
 
-function fieldProblems(name: string, s: Spec, input: boolean, nested = false): string[] {
+function fieldProblems(
+  name: string,
+  s: Spec,
+  input: boolean,
+  nested: false | 'item' | 'column' = false,
+): string[] {
   const out: string[] = [];
   const bad = (m: string) => out.push(`${input ? 'input' : 'output'} ${name}: ${m}`);
   if (!NAME.test(name)) bad('use a camelCase name');
@@ -102,20 +122,117 @@ function fieldProblems(name: string, s: Spec, input: boolean, nested = false): s
     if (s.max !== undefined && s.max > LIMITS.itemsMax) bad(`max is at most ${LIMITS.itemsMax}`);
     if (s.kind === 'list') {
       if (s.of!.optional) bad('list items cannot be optional');
-      out.push(...fieldProblems(`${name}`, s.of!, input, true));
+      out.push(...fieldProblems(`${name}`, s.of!, input, 'item'));
     } else {
       const cols = Object.entries(s.columns!);
       if (!cols.length || cols.length > LIMITS.columns) bad(`give 1 to ${LIMITS.columns} columns`);
-      for (const [k, c] of cols) out.push(...fieldProblems(k, c, input, true));
+      for (const [k, c] of cols) out.push(...fieldProblems(k, c, input, 'column'));
     }
   }
   if (s.default !== undefined) {
-    if (!input || nested) bad('only top-level inputs take a default');
+    if (!input || nested === 'item') bad('only inputs and their table columns take a default');
     const p = problem(s, s.default);
     if (p) bad(`default ${p}`);
   }
   if (s.advanced && s.default === undefined && !s.optional)
     bad('an advanced input needs a default');
+  if (s.when !== undefined) {
+    if (!input || nested) bad('only top-level inputs take `when`');
+    else if (isRequired(s)) bad('an input with `when` needs a default or f.optional');
+    if (!Object.keys(s.when ?? {}).length) bad('`when` names no input');
+  }
+  if (s.follows !== undefined) {
+    if (Object.keys(s.follows ?? {}).length !== 1) bad('`follows` takes exactly one input');
+    for (const [k, v, c] of changesOf(s)) {
+      const at = `when ${k} is ${v}`;
+      for (const p of Object.keys(c))
+        if (!CHANGES.includes(p)) bad(`${at}: \`follows\` can't change ${p}`);
+      if (c.default !== undefined && s.default === undefined)
+        bad(`${at}: give the field a default of its own too`);
+      const { follows: _f, ...rest } = { ...s, ...c };
+      for (const m of fieldProblems(name, rest, input, nested)) out.push(`${m} (${at})`);
+    }
+  }
+  return out;
+}
+
+const isRecord = (v: unknown): v is Record<string, any> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Problems with how fields depend on one another. */
+function linkProblems(s: Specs): string[] {
+  const out: string[] = [];
+  const input = (k: string) => (Object.hasOwn(s.inputs, k) ? s.inputs[k] : undefined);
+  const output = (k: string) => (Object.hasOwn(s.outputs, k) ? s.outputs[k] : undefined);
+  const cases = (f: Spec) =>
+    f.kind === 'choice'
+      ? Object.keys(f.options ?? {})
+      : f.kind === 'boolean'
+        ? ['true', 'false']
+        : null;
+  const fits = (f: Spec, v: unknown) => (v === null ? !!f.optional : !problem(f, v, false));
+
+  const walk = (at: string, f: Spec) => {
+    if (f.when)
+      for (const [k, want] of Object.entries(f.when)) {
+        const c = input(k);
+        if (!c || !isScalar(c)) out.push(`${at}: \`when\` needs a single-value input, not ${k}`);
+        else
+          for (const v of [want].flat())
+            if (!fits(c, v)) out.push(`${at}: ${k} can't be ${JSON.stringify(v)}`);
+      }
+    for (const [k, v] of changesOf(f)) {
+      const c = input(k);
+      const ok = c && cases(c);
+      if (!ok) out.push(`${at}: \`follows\` needs a choice or boolean input, not ${k}`);
+      else if (!ok.includes(v)) out.push(`${at}: ${k} has no value ${v}`);
+    }
+    if (f.of) walk(at, f.of);
+    for (const [c, col] of Object.entries(f.columns ?? {})) walk(`${at}.${c}`, col);
+  };
+  for (const [k, f] of Object.entries(s.inputs)) {
+    walk(`input ${k}`, f);
+    const seen = new Set<string>();
+    const loops = (d: string): boolean => {
+      if (d === k) return true;
+      if (seen.has(d) || !input(d)) return false;
+      seen.add(d);
+      return dependsOn(input(d)!).some(loops);
+    };
+    if (dependsOn(f).some(loops)) out.push(`input ${k} depends on itself`);
+  }
+  for (const [k, f] of Object.entries(s.outputs)) walk(`output ${k}`, f);
+
+  const single = (k: unknown) => typeof k === 'string' && !!output(k) && isScalar(output(k)!);
+  const h = s.headline;
+  if (typeof h === 'string') {
+    if (!['text', 'choice'].includes(output(h)?.kind ?? ''))
+      out.push(`headline ${h} must be a text or choice output that names another output`);
+  } else if (h !== undefined) {
+    if (!isRecord(h) || Object.keys(h).length !== 1)
+      out.push('headline takes one output name or a map over one field');
+    else {
+      const [k, map] = Object.entries(h)[0];
+      const c = input(k) ?? output(k);
+      if (!c || !isScalar(c)) out.push(`headline: no single-value field ${k}`);
+      for (const [v, to] of Object.entries(isRecord(map) ? map : {})) {
+        const ok = c && cases(c);
+        if (ok && !ok.includes(v)) out.push(`headline: ${k} has no value ${v}`);
+        if (!single(to)) out.push(`headline: ${to} is not a single-value output`);
+      }
+    }
+  }
+  if (s.solve !== undefined) {
+    const { inputs, count } = s.solve ?? ({} as any);
+    if (!Array.isArray(inputs) || new Set(inputs).size !== inputs.length)
+      out.push('solve.inputs must list distinct inputs');
+    else {
+      for (const k of inputs)
+        if (!input(k)?.optional) out.push(`solve input ${k} must be an optional input`);
+      if (!Number.isInteger(count) || count < 1 || count >= inputs.length)
+        out.push('solve.count must be at least 1 and below the number of inputs');
+    }
+  }
   return out;
 }
 
@@ -155,8 +272,12 @@ export function specProblems(s: Specs): string[] {
     if (Object.hasOwn(s.inputs, k)) out.push(`${k} is both an input and an output`);
     out.push(...fieldProblems(k, f, false));
   }
+  if (!out.length) out.push(...linkProblems(s));
   if (s.chart) {
-    const { type, table, x, y } = s.chart;
+    const { type, table, x, y, scale } = s.chart;
+    if (scale !== undefined && scale !== 'fit' && scale !== 'log')
+      out.push('chart scale is fit or log');
+    else if (scale && type === 'bar') out.push('chart scale applies to line charts');
     const cols = s.outputs[table]?.columns;
     if (type !== 'line' && type !== 'bar') out.push('chart type is line or bar');
     if (!cols) out.push(`chart table ${table} is not a table output`);
@@ -246,10 +367,21 @@ export async function checkFormula(
     initial ??= r;
     const m = mismatch(e.outputs, r.outputs, e.tolerance);
     if (m) problems.push(`${at}: ${m}`);
+    const pointer = pointerOf(s);
+    if (pointer) {
+      const to = r.outputs[pointer] as string;
+      if (to === pointer || !Object.hasOwn(s.outputs, to) || !isScalar(s.outputs[to]))
+        problems.push(`${at}: ${pointer} is "${to}", which names no single-value output`);
+    }
+    if (s.solve) {
+      const given = s.solve.inputs.filter((k) => (e.inputs[k] ?? null) !== null).length;
+      if (given !== s.solve.count)
+        problems.push(`${at}: gives ${given} of the solve inputs, not ${s.solve.count}`);
+    }
     const again = await runFormula(exec, c.program, e.inputs);
     if (JSON.stringify(again) !== JSON.stringify(r)) problems.push(`${at}: two runs differ`);
     try {
-      const ready = prepareInputs(w.def, e.inputs as any);
+      const ready = prepareInputs(w.def, exampleInputs(s, e.inputs) as any);
       if (ready.problems.length) throw new Error(ready.problems[0]);
       const got = checkOutputs(w.def, await exec.run(exported, [ready.inputs], RUN_LIMITS));
       const d = mismatch(r.outputs, got, 0);
@@ -270,11 +402,39 @@ export async function checkFormula(
 
   const base = initialInputs(s);
   const probes: Values[] = [];
-  for (const [k, f] of Object.entries(s.inputs))
-    for (const v of edges(f, base[k])) probes.push({ ...base, [k]: v });
+  for (const [k, f] of Object.entries(s.inputs)) {
+    // A field that depends on others is also tried in each example that sets it up differently.
+    const starts = [base];
+    if (dependsOn(f).length) {
+      const seen = new Set([JSON.stringify([applies(f, base), resolve(f, base)])]);
+      for (const e of s.examples.slice(1)) {
+        const other = withDefaults(s.inputs, e.inputs);
+        const key = JSON.stringify([applies(f, other), resolve(f, other)]);
+        if (!seen.has(key)) starts.push(other);
+        seen.add(key);
+      }
+    }
+    for (const from of starts) {
+      if (!applies(f, from)) continue;
+      for (const v of edges(resolve(f, from), from[k])) {
+        const p = { ...from, [k]: v };
+        for (const [d, g] of Object.entries(s.inputs)) {
+          if (!g.follows?.[k]) continue;
+          const next = resolve(g, p);
+          if (
+            next.default !== undefined &&
+            (p[d] === resolve(g, from).default || problem(next, p[d]))
+          )
+            p[d] = next.default;
+        }
+        probes.push(p);
+      }
+    }
+  }
   for (const end of ['min', 'max'] as const) {
     const all = { ...base };
-    for (const [k, f] of Object.entries(s.inputs)) if (f.kind === 'number') all[k] = f[end]!;
+    for (const [k, f] of Object.entries(s.inputs))
+      if (f.kind === 'number') all[k] = resolve(f, base)[end]!;
     probes.push(all);
   }
   let found = 0;

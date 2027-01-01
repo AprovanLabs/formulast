@@ -38,6 +38,20 @@ describe('search', () => {
     expect(ids('zzzz')).toEqual([]);
     expect(search.related('loan-payment').map((x) => x.id)).toEqual(['compound-interest']);
   });
+  it('answers questions with a short list', () => {
+    const many = createSearch([
+      e('retirement', 'finance', 'Retirement savings', ['retire early']),
+      e('rent-or-buy', 'housing', 'Rent or buy', ['renting vs buying']),
+      e('paint', 'construction', 'Paint needed', ['walls'], 'How much paint a room needs.'),
+      ...Array.from({ length: 40 }, (_, i) =>
+        e(`other-${i}`, 'math', `Other thing ${i}`, ['misc'], 'Works out a number for a room.'),
+      ),
+    ]);
+    const top = (q: string) => many.find(q).map((x) => x.id);
+    expect(top('when can I retire')).toEqual(['retirement']);
+    expect(top('should I rent or buy')[0]).toBe('rent-or-buy');
+    expect(top('how much paint for a 120 by 140 room')).toEqual(['paint']);
+  });
 });
 
 describe('schemas and links', () => {

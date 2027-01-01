@@ -1,14 +1,23 @@
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
-import { initialInputs, prepare, problem } from '../core/evaluate';
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { initialInputs, leadOf, pointerOf, prepare, problem, resolved } from '../core/evaluate';
 import { isScalar, type Spec, type Value, type Values } from '../core/fields';
 import { formatValue } from '../core/format';
-import type { Specs } from '../core/formula';
-import { BRIDGE, type FrameInputs } from '../runtime/bridge';
+import { BRIDGE, type FrameInputs, type Shown } from '../runtime/bridge';
 import type { RunResult } from '../runtime/run';
+import { edit, formOf } from './edit';
 import { FieldInput } from './inputs';
 import { Chart, Figures, Headline, Note, Section, Table } from './pieces';
 
-export type Shown = Omit<Specs, 'about' | 'refusals' | 'sources'>;
+export type { Shown };
 
 /** What a custom view in `view.tsx` receives. It replaces the results area. */
 export interface ViewProps<I = Record<string, any>, O = Record<string, any>> {
@@ -25,24 +34,75 @@ type Call = (op: string, args: Record<string, unknown>) => Promise<any>;
 
 const hostCall: Call = (op, args) => (window as any).__patchwork.call(BRIDGE, op, args);
 
-/** The standard results for any formula. */
-export function Results({ spec, outputs }: { spec: Shown; outputs: Values }) {
-  const keys = Object.keys(spec.outputs);
+const empty = (v: Value | undefined) =>
+  v === null || v === undefined || (Array.isArray(v) && !v.length);
+
+/** The outputs worth showing for one run, headline first. */
+function present(spec: Shown, outputs: Values, inputs: Values = {}) {
+  const head = leadOf(spec, inputs, outputs);
+  const pointer = pointerOf(spec);
+  const keys = Object.keys(spec.outputs).filter((k) => k !== pointer && !empty(outputs[k]));
+  return { head, keys: head ? [head, ...keys.filter((k) => k !== head)] : keys };
+}
+
+const show = (spec: Shown, outputs: Values, k: string, head?: string) => {
+  const s = spec.outputs[k];
+  const t = formatValue(s, outputs[k]);
+  const lines = k === head && s.kind === 'text' && t.trim().includes('\n');
+  return (
+    <span
+      data-output={k}
+      data-lines={lines || undefined}
+      data-long={(k === head && t.length > 18) || undefined}
+      data-longer={(k === head && t.length > 26 && s.kind === 'number') || undefined}
+      className={s.kind === 'number' ? 'fx-n' : undefined}
+    >
+      {t}
+    </span>
+  );
+};
+
+/** A list on one line, or one item per line when items are long or hold commas themselves. */
+function Items({ spec, items }: { spec: Spec; items: Value[] }) {
+  const texts = items.map((v) => formatValue(spec.of!, v));
+  const apart =
+    spec.of!.kind === 'text' &&
+    items.length > 1 &&
+    texts.some((t) => /[,;\n]/.test(t) || t.length > 24);
+  if (!apart) return <p className="fx-list">{texts.join(', ')}</p>;
+  return (
+    <ul className="fx-list fx-items">
+      {texts.map((t, i) => (
+        <li key={i}>{t}</li>
+      ))}
+    </ul>
+  );
+}
+
+const RunInputs = createContext<Values>({});
+
+/** The standard results for any formula. Empty outputs are left out. */
+export function Results({
+  spec,
+  outputs,
+  inputs,
+}: {
+  spec: Shown;
+  outputs: Values;
+  inputs?: Values;
+}) {
+  const around = useContext(RunInputs);
+  const { head, keys } = present(spec, outputs, inputs ?? around);
   const single = keys.filter((k) => isScalar(spec.outputs[k]));
   const many = keys.filter((k) => !isScalar(spec.outputs[k]));
-  const head = isScalar(spec.outputs[keys[0]]) ? keys[0] : undefined;
-  const text = (k: string) => formatValue(spec.outputs[k], outputs[k]);
-  const chart = spec.chart;
+  const chart = spec.chart && keys.includes(spec.chart.table) ? spec.chart : undefined;
+  if (!keys.length) return <p className="fx-muted">No results.</p>;
   return (
     <>
       {head && (
         <Headline
           label={spec.outputs[head].label}
-          value={
-            <span data-output={head} data-long={text(head).length > 18 || undefined}>
-              {text(head)}
-            </span>
-          }
+          value={show(spec, outputs, head, head)}
           note={spec.outputs[head].help}
         />
       )}
@@ -52,7 +112,7 @@ export function Results({ spec, outputs }: { spec: Shown; outputs: Values }) {
           .map((k) => ({
             label: spec.outputs[k].label,
             help: spec.outputs[k].help,
-            value: <span data-output={k}>{text(k)}</span>,
+            value: show(spec, outputs, k),
           }))}
       />
       {chart && (
@@ -70,7 +130,7 @@ export function Results({ spec, outputs }: { spec: Shown; outputs: Values }) {
           s.kind === 'table' ? (
             <Table columns={s.columns!} rows={outputs[k] as any} />
           ) : (
-            <p className="fx-list">{text(k) || 'None'}</p>
+            <Items spec={s} items={outputs[k] as Value[]} />
           );
         return chart?.table === k ? (
           <details key={k} className="fx-more">
@@ -87,8 +147,8 @@ export function Results({ spec, outputs }: { spec: Shown; outputs: Values }) {
   );
 }
 
-const asText = (specs: Record<string, Spec>, out: Values) =>
-  Object.keys(specs)
+const asText = (specs: Record<string, Spec>, out: Values, keys: string[]) =>
+  keys
     .map(
       (k) =>
         `${specs[k].label}:${specs[k].kind === 'table' ? '\n' : ' '}${formatValue(specs[k], out[k])}`,
@@ -113,12 +173,14 @@ export function FormulaWidget({
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
   const seen = useRef(start.revision);
+  const touched = useRef<string[]>([]);
   const latest = useRef(start);
   latest.current = start;
 
   useEffect(() => {
     if (seen.current === start.revision) return;
     seen.current = start.revision;
+    touched.current = [];
     setValues({ ...initialInputs(spec), ...latest.current.inputs });
   }, [start.revision, spec]);
 
@@ -139,11 +201,12 @@ export function FormulaWidget({
   const ready = prepare(spec.inputs, values);
   useEffect(() => {
     const q = queue.current;
-    if (!prepare(spec.inputs, values).ok) {
+    const now = prepare(spec.inputs, values);
+    if (!now.ok) {
       q.next = null;
       return;
     }
-    q.next = values;
+    q.next = now.inputs;
     if (q.busy) return;
     q.busy = true;
     (async () => {
@@ -164,9 +227,15 @@ export function FormulaWidget({
     })();
   }, [values, spec, call]);
 
-  const set = (k: string, v: Value) => setValues((old) => ({ ...old, [k]: v }));
+  const set = (k: string, v: Value) => {
+    const before = touched.current;
+    touched.current = [...before.filter((t) => t !== k), k];
+    setValues((old) => edit(spec, old, k, v, before));
+  };
+  const { specs: form, keys } = useMemo(() => formOf(spec.inputs, values), [spec, values]);
+  const shown = useMemo(() => (good ? resolved(spec, good.inputs) : spec), [spec, good]);
   const errorOf = (k: string) => {
-    const s = spec.inputs[k];
+    const s = form[k];
     const v = values[k];
     if (typeof v === 'number' && Number.isNaN(v)) return 'Enter a number.';
     if (s.kind === 'date' && v === '') return 'Enter a date.';
@@ -175,23 +244,27 @@ export function FormulaWidget({
     return result && !result.ok && result.field === k ? result.error : undefined;
   };
 
-  const keys = Object.keys(spec.inputs);
-  const basic = keys.filter((k) => !spec.inputs[k].advanced);
-  const extra = keys.filter((k) => spec.inputs[k].advanced);
+  const basic = keys.filter((k) => !form[k].advanced);
+  const extra = keys.filter((k) => form[k].advanced);
+  const group = spec.solve;
   const field = (k: string) => (
     <FieldInput
       key={k}
-      spec={spec.inputs[k]}
+      spec={form[k]}
       value={values[k]}
       onChange={(v) => set(k, v)}
       error={errorOf(k)}
+      placeholder={group?.inputs.includes(k) ? 'Blank to solve' : undefined}
     />
   );
-  const wide = !!spec.chart || !!View || keys.some((k) => spec.inputs[k].kind === 'table');
+  // Tables of three or more columns get the full width, with results below.
+  const wide = Object.values(spec.inputs).some(
+    (s) => s.kind === 'table' && Object.keys(s.columns!).length > 2,
+  );
   const failed = !ready.ok
     ? 'Check the highlighted input.'
     : result && !result.ok
-      ? result.field && spec.inputs[result.field]
+      ? result.field && keys.includes(result.field)
         ? 'Check the highlighted input.'
         : result.error
       : null;
@@ -202,6 +275,12 @@ export function FormulaWidget({
       {start.titled && <h2 className="fx-title">{spec.title}</h2>}
       <div className="fx-body">
         <form className="fx-form" onSubmit={(e) => e.preventDefault()} noValidate>
+          {group && (
+            <p className="fx-help fx-group">
+              Fill in any {group.count} of {group.inputs.map((k) => form[k].label).join(', ')}. The
+              rest is worked out.
+            </p>
+          )}
           <div className="fx-fields">{basic.map(field)}</div>
           {extra.length > 0 && (
             <details
@@ -224,15 +303,17 @@ export function FormulaWidget({
           {good && (
             <div className="fx-out" data-stale={failed ? true : undefined}>
               {View ? (
-                <View
-                  inputs={good.inputs}
-                  outputs={good.outputs}
-                  spec={spec}
-                  set={set}
-                  standard={<Results spec={spec} outputs={good.outputs} />}
-                />
+                <RunInputs.Provider value={good.inputs}>
+                  <View
+                    inputs={good.inputs}
+                    outputs={good.outputs}
+                    spec={shown}
+                    set={set}
+                    standard={<Results spec={shown} {...good} />}
+                  />
+                </RunInputs.Provider>
               ) : (
-                <Results spec={spec} outputs={good.outputs} />
+                <Results spec={shown} {...good} />
               )}
             </div>
           )}
@@ -242,7 +323,13 @@ export function FormulaWidget({
               type="button"
               className="fx-link fx-copy"
               onClick={() =>
-                call('copy', { text: asText(spec.outputs, good.outputs).slice(0, 50_000) }).then(
+                call('copy', {
+                  text: asText(
+                    shown.outputs,
+                    good.outputs,
+                    present(shown, good.outputs, good.inputs).keys,
+                  ).slice(0, 50_000),
+                }).then(
                   () => {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
@@ -260,9 +347,11 @@ export function FormulaWidget({
   );
 }
 
-/** The component a compiled frame exports. */
-export function formulaWidget(spec: Shown, view?: ComponentType<ViewProps>) {
+/** The component a compiled frame exports. Without a spec it shows the one the host passes. */
+export function formulaWidget(spec?: Shown, view?: ComponentType<ViewProps>) {
   return function Widget(props: FrameInputs) {
-    return <FormulaWidget spec={spec} view={view} start={props} />;
+    // Each update carries a fresh copy of the same definition; keep the first.
+    const [given] = useState(props.spec);
+    return <FormulaWidget spec={spec ?? given!} view={view} start={props} />;
   };
 }

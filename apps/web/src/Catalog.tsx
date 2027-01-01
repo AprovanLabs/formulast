@@ -52,8 +52,25 @@ export function CatalogPage({
   }, [site]);
   const cats = CATEGORIES.filter((c) => counts.has(c.id));
   const q = text.trim();
-  const hits = useMemo(() => searchOf(site).find(q, category), [site, q, category]);
+  const everywhere = useMemo(() => searchOf(site).find(q), [site, q]);
+  const hits = useMemo(
+    () => (category ? searchOf(site).find(q, category) : everywhere),
+    [site, q, category, everywhere],
+  );
+  // While searching, each category counts its matches.
+  const shownCounts = useMemo(() => {
+    if (!q) return counts;
+    const m = new Map<string, number>();
+    for (const e of everywhere) m.set(e.category, (m.get(e.category) ?? 0) + 1);
+    return m;
+  }, [q, counts, everywhere]);
+  const count = (id: string) => (id === category ? hits.length : (shownCounts.get(id) ?? 0));
   const href = (path: string) => (q ? `${path}?q=${encodeURIComponent(q)}` : path);
+
+  // Follow the address when it changes from outside, as with the site's own links.
+  useEffect(() => {
+    setText((t) => (t.trim() === query ? t : query));
+  }, [query]);
 
   useEffect(() => {
     document.title = cat ? `${cat.title} · Formulast` : 'Formulast';
@@ -119,10 +136,10 @@ export function CatalogPage({
             value={category ?? ''}
             onChange={(e) => go(href(e.target.value ? `/c/${e.target.value}` : '/'))}
           >
-            <option value="">All categories</option>
+            <option value="">All categories{q ? ` (${everywhere.length})` : ''}</option>
             {cats.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.title} ({counts.get(c.id)})
+                {c.title} ({count(c.id)})
               </option>
             ))}
           </select>
@@ -130,7 +147,7 @@ export function CatalogPage({
             <li>
               <Link href={href('/')} aria-current={!category ? 'page' : undefined}>
                 <span>All formulas</span>
-                <span className="count">{site.formulas.length}</span>
+                <span className="count">{everywhere.length}</span>
               </Link>
             </li>
             {cats.map((c) => (
@@ -138,9 +155,10 @@ export function CatalogPage({
                 <Link
                   href={href(`/c/${c.id}`)}
                   aria-current={category === c.id ? 'page' : undefined}
+                  data-none={count(c.id) ? undefined : true}
                 >
                   <span>{c.title}</span>
-                  <span className="count">{counts.get(c.id)}</span>
+                  <span className="count">{count(c.id)}</span>
                 </Link>
               </li>
             ))}
@@ -148,22 +166,24 @@ export function CatalogPage({
         </nav>
         <div className="results">
           {grouped ? (
-            cats.map((c) => {
-              const items = hits.filter((e) => e.category === c.id);
-              return (
-                <section key={c.id} className="group">
-                  <h2>
-                    <Link href={`/c/${c.id}`}>{c.title}</Link>
-                    {items.length > 6 && (
-                      <Link className="more" href={`/c/${c.id}`}>
-                        All {items.length}
-                      </Link>
-                    )}
-                  </h2>
-                  <Rows items={items.slice(0, 6)} />
-                </section>
-              );
-            })
+            <div className="groups" data-many={hits.length > PAGE || undefined}>
+              {cats.map((c) => {
+                const items = hits.filter((e) => e.category === c.id);
+                return (
+                  <section key={c.id} className="group">
+                    <h2>
+                      <Link href={`/c/${c.id}`}>{c.title}</Link>
+                      {items.length > 6 && (
+                        <Link className="more" href={`/c/${c.id}`}>
+                          All {items.length}
+                        </Link>
+                      )}
+                    </h2>
+                    <Rows items={items.slice(0, 6)} />
+                  </section>
+                );
+              })}
+            </div>
           ) : (
             <>
               <p className="muted tally" role="status">

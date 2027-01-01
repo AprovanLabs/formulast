@@ -7,6 +7,7 @@ import {
   createSearch,
   type Entry,
   FILES,
+  SHARED_FRAME,
   toolName,
 } from 'formulast/runtime';
 import { type FrameKit, formulaFrame } from 'formulast/runtime/frame';
@@ -55,7 +56,8 @@ export function openStore(dir: string) {
       if (!Object.hasOwn(frames, hash)) return undefined;
       return docs.get(hash, () => {
         kit ??= read<FrameKit>(FILES.kit);
-        const doc = formulaFrame(frames[hash], get(frames[hash])!.code, kit);
+        const id = frames[hash];
+        const doc = formulaFrame(id, id === SHARED_FRAME ? kit.shared : get(id)!.code!, kit);
         return { body: Buffer.from(doc.html), headers: doc.headers };
       });
     },
