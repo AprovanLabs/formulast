@@ -11,15 +11,7 @@ import {
   readColumns,
   sheet,
 } from '../_shared/w3-stats-data';
-import {
-  components,
-  distances,
-  type Grouping,
-  kmeans,
-  MAX_STEPS,
-  REFERENCES,
-  silhouettes,
-} from './kmeans';
+import { components, distances, type Grouping, kmeans, MAX_STEPS, silhouettes } from './kmeans';
 
 const ROWS = 200;
 const COLS = 8;
@@ -97,7 +89,7 @@ const score = (label: string, help?: string) => f.number({ label, help, decimals
 export default defineFormula({
   title: 'Cluster analysis',
   summary: 'Groups similar rows of a table with k-means and shows what sets each group apart.',
-  about: `K-means places centers so that each row sits close to the center of its group. Starts are chosen by k-means++, and the tightest of several starts is kept, each limited to ${MAX_STEPS} steps. Standardizing divides each column by its standard deviation (dividing by n), so columns in different units count equally. The silhouette score runs from −1 to 1; above 0.5 suggests clear groups and below 0.25 little structure. Beyond ${REFERENCES} rows each score is measured against ${REFERENCES} evenly spaced rows. Automatic mode tries 2 to ${SEARCH} groups and keeps the best score. With more than two columns the chart shows the first two principal components, while grouping uses every column. The first text column names the rows, constant columns are ignored, and rows with blanks are dropped. Groups are numbered from left to right on the chart. K-means favors round groups and may find a local optimum, so try another seed.`,
+  about: `K-means places centers so that each row sits close to the center of its group. Starts are chosen by k-means++, and the tightest of several starts is kept, each limited to ${MAX_STEPS} steps. Standardizing divides each column by its standard deviation (dividing by n), so columns in different units count equally. The silhouette score runs from −1 to 1; above 0.5 suggests clear groups and below 0.25 little structure. Automatic mode tries 2 to ${SEARCH} groups and keeps the best score. With more than two columns the chart shows the first two principal components, while grouping uses every column. The first text column names the rows, constant columns are ignored, and rows with blanks are dropped. Groups are numbered from left to right on the chart. K-means favors round groups and may find a local optimum, so try another seed.`,
   tags: [
     'k-means',
     'kmeans clustering',
@@ -314,8 +306,6 @@ export default defineFormula({
       if (a > mean + 1e-12) [best, sil, mean] = [g, s, a];
       return { k: t, silhouette: a, inertia: g.inertia * back * back };
     });
-    if (n > REFERENCES)
-      notes.push(`Silhouettes are estimated against ${REFERENCES} evenly spaced rows.`);
     if (fewest < starts)
       notes.push(`Used as few as ${plural(fewest, 'start')} to fit the work limit.`);
     const K = best.k;

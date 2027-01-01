@@ -1,5 +1,5 @@
 import { check, defineFormula, f, formatNumber, plural, refuse } from 'formulast';
-import { parseCsv } from 'formulast/lib/csv';
+import { parseCsv, readCell } from 'formulast/lib/csv';
 import { fSf, tIsf, tSf } from 'formulast/lib/stats';
 import {
   type Column,
@@ -444,7 +444,7 @@ export default defineFormula({
       const x0: number[] = [];
       let beyond = false;
       chosen.forEach((c, i) => {
-        const v = readValue(given[i], 0, c.name, 'predictFor');
+        const v = readValue(readCell(given[i]), 0, c.name, 'predictFor');
         if (c.kind === 'number') {
           check(typeof v === 'number', `Give a number for “${clip(c.name)}”.`, 'predictFor');
           const xs = terms[x0.length].xs;

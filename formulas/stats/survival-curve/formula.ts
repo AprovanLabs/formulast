@@ -1,4 +1,4 @@
-import { check, defineFormula, f, type Grid, refuse } from 'formulast';
+import { check, defineFormula, f, formatNumber, type Grid, refuse } from 'formulast';
 import { chi2Sf, normIsf } from 'formulast/lib/stats';
 import {
   BIG,
@@ -92,7 +92,7 @@ Hours,Failed
 
 const YES = new Set(['yes', 'y', 'true', 't', 'event', 'failed', 'fail', 'dead', 'churned']);
 const NO = new Set(['no', 'n', 'false', 'f', 'censored', 'censor', 'alive', 'active', 'running']);
-const COUNTS = /^(count|counts|n|freq|frequency|weight|weights|number)$/i;
+const COUNTS = /^(count|counts|n|freq|frequency)$/i;
 
 function eventOf(c: Cell, i: number, name: string): boolean {
   const v = readValue(c, i, name, 'data');
@@ -116,11 +116,15 @@ function midway(end: number) {
   return Number((Math.round(end / 2 / mag) * mag).toPrecision(6));
 }
 
+/** Past the end of follow-up a curve is unknown unless it reached zero. */
+const knownAt = (pts: Point[], t: number) => {
+  const end = pts[pts.length - 1];
+  return t <= end.t || end.s === 0;
+};
+
 const summarize = (pts: Point[], tau: number, at: number) => {
   const { last, atRisk } = readAt(pts, at);
-  const end = pts[pts.length - 1];
-  // Past the end of follow-up the curve is unknown unless it reached zero.
-  const known = at <= end.t || end.s === 0;
+  const known = knownAt(pts, at);
   const p = last ?? { s: 1, lo: 1, hi: 1 };
   return {
     subjects: pts[0].atRisk,
@@ -149,7 +153,7 @@ export default defineFormula({
   title: 'Survival curve',
   summary: 'Estimates how long things last from time-to-event data, including unfinished cases.',
   about:
-    'The Kaplan–Meier curve shows the share still going at each time: machines before failure, subscribers before cancelling. A censored case left observation without the event and counts as at risk up to that time; events at the same time come first. The median is the first time the curve is at or below 50%, and stays empty when it never gets there. Bands are pointwise intervals from Greenwood’s formula, by default on the log(−log) scale, and end when a curve hits zero. The median’s interval is where the bands cross 50%. The restricted mean is the area under the curve up to a common horizon, by default the earliest end of follow-up among groups. The log-rank test asks whether groups differ and works best when curves don’t cross. Censoring is assumed unrelated to the risk of the event.',
+    'The Kaplan–Meier curve shows the share still going at each time: machines before failure, subscribers before cancelling. A censored case left observation without the event and counts as at risk up to that time; events at the same time come first. The median is the first time the curve is at or below 50%, and stays empty when it never gets there. Bands are pointwise intervals from Greenwood’s formula, by default on the log(−log) scale, and end when a curve hits zero. The median’s interval is where the bands cross 50%. The restricted mean is the area under the curve up to a common horizon, by default the earliest end of follow-up among groups. It can’t pass the end of a curve still above zero. The log-rank test asks whether groups differ and works best when curves don’t cross. Censoring is assumed unrelated to the risk of the event.',
   tags: [
     'kaplan meier',
     'survival analysis',
@@ -183,7 +187,7 @@ export default defineFormula({
   inputs: {
     data: f.grid({
       label: 'Observations',
-      help: 'Columns in order: time, event (1 if it happened, 0 if censored), then optionally a group and a count of identical cases.',
+      help: 'Columns in order: time, event (1 if it happened, 0 if censored), then optionally a group and a count of identical cases. A third and last column named count, n, or frequency is read as counts.',
       min: 1,
       max: ROWS,
       minColumns: 2,
@@ -197,6 +201,17 @@ export default defineFormula({
         max: BIG,
       }),
     ),
+    third: f.choice({
+      label: 'Third of three columns holds',
+      help: 'Automatic reads counts only when the header is count, n, or frequency.',
+      default: 'auto',
+      advanced: true,
+      options: {
+        auto: 'Detect automatically',
+        group: 'Groups',
+        count: 'Counts of identical cases',
+      },
+    }),
     bands: f.boolean({ label: 'Show confidence bands', default: true }),
     interval: f.choice({
       label: 'Interval method',
@@ -208,7 +223,7 @@ export default defineFormula({
     horizon: f.optional(
       f.number({
         label: 'Horizon for the restricted mean',
-        help: 'Blank uses the earliest end of follow-up among the groups.',
+        help: 'Blank uses the earliest end of follow-up among the groups. It can’t pass the end of a curve still above zero.',
         min: 0,
         max: BIG,
         advanced: true,
@@ -231,6 +246,7 @@ export default defineFormula({
     restrictedTo: out('Restricted mean horizon'),
     subjects: f.integer({ label: 'Cases' }),
     events: f.integer({ label: 'Events' }),
+    notes: f.optional(f.text({ label: 'Notes' })),
     groups: f.table({
       label: 'Groups',
       columns: {
@@ -273,11 +289,17 @@ export default defineFormula({
     curve: 'step',
     yRange: [0, 100],
   },
-  compute: ({ data, at, interval, level, horizon }) => {
+  compute: ({ data, at, third, interval, level, horizon }) => {
     const head = data.columns.map((c, j) => c.trim() || `Column ${j + 1}`);
     let gi = head.length > 2 ? 2 : -1;
     let wi = head.length > 3 ? 3 : -1;
-    if (head.length === 3 && COUNTS.test(head[2])) [gi, wi] = [-1, 2];
+    let notes: string | null = null;
+    if (head.length === 3) {
+      const guess = third === 'auto' && COUNTS.test(head[2]);
+      if (third === 'count' || guess) [gi, wi] = [-1, 2];
+      if (guess)
+        notes = `Read “${clip(head[2])}” as counts of identical cases. Change the third-column setting to use it as groups.`;
+    }
 
     const index = new Map<string, number>();
     const obs: Obs[] = [];
@@ -327,6 +349,18 @@ export default defineFormula({
     const all = curves.length === 1 ? curves[0] : kaplanMeier(sorted, z, interval);
     const end = sorted[sorted.length - 1].t;
     const tau = horizon ?? Math.min(...curves.map((c) => c[c.length - 1].t));
+    let limit = -1;
+    const stop = (g: number) => curves[g][curves[g].length - 1].t;
+    curves.forEach((c, g) => {
+      if (!knownAt(c, tau) && (limit < 0 || stop(g) < stop(limit))) limit = g;
+    });
+    check(
+      limit < 0,
+      limit < 0
+        ? ''
+        : `Follow-up${curves.length > 1 ? ` for “${clip(names[limit])}”` : ''} ends at ${formatNumber(stop(limit))} with cases still going. Use a horizon of at most ${formatNumber(stop(limit))}.`,
+      'horizon',
+    );
     const time = at ?? midway(end);
     const whole = summarize(all, tau, time);
     const chi = curves.length > 1 ? logRank(sorted, curves.length) : null;
@@ -344,6 +378,7 @@ export default defineFormula({
       restrictedTo: tau,
       subjects: whole.subjects,
       events: whole.events,
+      notes,
       groups: curves.map((c, g) => ({ group: names[g], ...summarize(c, tau, time) })),
       curve: curves.flatMap((c, g) =>
         c.map((p) => ({

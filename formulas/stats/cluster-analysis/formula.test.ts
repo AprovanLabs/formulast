@@ -94,11 +94,14 @@ it('names rows, skips constant columns, and drops gaps', () => {
   expect(o.notes).toContain('same');
 });
 
-it('estimates silhouettes for large tables', () => {
-  const xs = Array.from({ length: 180 }, (_, i) => (i % 2) * 100 + (i % 7));
-  const o = run(formula, { data: col(...xs), k: 2 });
-  expect(o.silhouette).toBeGreaterThan(0.9);
-  expect(o.notes).toContain('estimated');
+it('scores silhouettes exactly when large tables interleave clusters', () => {
+  // Reference values from scikit-learn.
+  const mixed = (k: number) =>
+    col(...Array.from({ length: 200 }, (_, i) => 10 * (i % k) + (Math.floor(i / k) % 5)));
+  const two = run(formula, { data: mixed(2), k: 2 });
+  near(two.silhouette, 0.834445464748495);
+  expect(run(formula, { data: mixed(2), mode: 'auto' }).clusters).toBe(2);
+  near(run(formula, { data: mixed(4), k: 4 }).silhouette, 0.8213667285095856);
 });
 
 it('refuses unusable data', () => {

@@ -182,57 +182,49 @@ export function kmeans(p: Points, k: number, runs: number, rng: Random, budget: 
   return { best: best!, done, used: budget - work.left };
 }
 
-/** Most reference rows each silhouette is measured against. */
-export const REFERENCES = 100;
-
-export interface Near {
-  /** Evenly spaced rows that every row is compared with; all rows in small tables. */
-  refs: Int32Array;
-  /** Distances, one row of `refs.length` per point. */
-  m: Float64Array;
-}
-
-export function distances({ x, n, d }: Points): Near {
-  const r = Math.min(n, REFERENCES);
-  const refs = new Int32Array(r);
-  for (let q = 0; q < r; q++) refs[q] = Math.floor(((q + 0.5) * n) / r);
-  const m = new Float64Array(n * r);
-  for (let i = 0; i < n; i++)
-    for (let q = r === n ? i + 1 : 0; q < r; q++) {
-      const j = refs[q];
-      const e = Math.sqrt(dist2(x, i * d, x, j * d, d));
-      m[i * r + q] = e;
-      if (r === n) m[j * r + i] = e;
+/** Euclidean distances between all pairs, stored as a lower triangle. */
+export function distances({ x, n, d }: Points): Float64Array {
+  const m = new Float64Array((n * (n - 1)) / 2);
+  let at = 0;
+  for (let i = 1; i < n; i++)
+    for (let j = 0; j < i; j++) {
+      let s = 0;
+      const p = i * d;
+      const q = j * d;
+      for (let t = 0; t < d; t++) {
+        const e = x[p + t] - x[q + t];
+        s += e * e;
+      }
+      m[at++] = Math.sqrt(s);
     }
-  return { refs, m };
+  return m;
 }
 
 /** Silhouette of each point. A point alone in its cluster scores 0. */
-export function silhouettes({ refs, m }: Near, labels: Int32Array, k: number): Float64Array {
+export function silhouettes(m: Float64Array, labels: Int32Array, k: number): Float64Array {
   const n = labels.length;
-  const r = refs.length;
   const size = new Int32Array(k);
-  const group = new Int32Array(r);
-  const self = new Uint8Array(n);
-  for (let q = 0; q < r; q++) {
-    group[q] = labels[refs[q]];
-    size[group[q]]++;
-    self[refs[q]] = 1;
+  const acc = new Float64Array(n * k);
+  let at = 0;
+  for (let i = 0; i < n; i++) {
+    const li = labels[i];
+    size[li]++;
+    const row = i * k;
+    for (let j = 0; j < i; j++) {
+      const e = m[at++];
+      acc[row + labels[j]] += e;
+      acc[j * k + li] += e;
+    }
   }
   const out = new Float64Array(n);
-  const acc = new Float64Array(k);
   for (let i = 0; i < n; i++) {
     const own = labels[i];
-    const peers = size[own] - self[i];
-    if (peers < 1) continue;
-    acc.fill(0);
-    const row = i * r;
-    for (let q = 0; q < r; q++) acc[group[q]] += m[row + q];
-    const a = acc[own] / peers;
+    if (size[own] < 2) continue;
+    const a = acc[i * k + own] / (size[own] - 1);
     let b = Infinity;
-    for (let c = 0; c < k; c++) if (c !== own && size[c]) b = Math.min(b, acc[c] / size[c]);
+    for (let c = 0; c < k; c++) if (c !== own && size[c]) b = Math.min(b, acc[i * k + c] / size[c]);
     const top = Math.max(a, b);
-    out[i] = top > 0 && b < Infinity ? (b - a) / top : 0;
+    out[i] = top > 0 ? (b - a) / top : 0;
   }
   return out;
 }

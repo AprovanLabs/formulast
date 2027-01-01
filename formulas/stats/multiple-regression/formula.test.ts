@@ -169,3 +169,13 @@ it('refuses bad requests', () => {
   expect(run(formula, { data: lone }).fitted[0].cooks).toBeNull();
   expect(refusal(formula, { data: lone, errors: 'hc3' })).toContain('robust');
 });
+
+it('predicts from true and false for boolean predictors', () => {
+  const flags = {
+    columns: ['y', 'x', 'flag'],
+    rows: [1, 3, 4, 4, 7, 6].map((v, i) => [v, i + 1, i % 2 === 0]),
+  };
+  const at = (predictFor: string) => run(formula, { data: flags, predictFor }).predicted;
+  near(at('3, true'), 4);
+  near(at('3, FALSE'), 77 / 24);
+});

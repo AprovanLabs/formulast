@@ -116,3 +116,29 @@ it('refuses unusable data', () => {
     'above zero',
   );
 });
+
+it('detects numeric group codes and either column order', () => {
+  const years = [...Array(5).fill(2023), ...Array(5).fill(2024)];
+  const sales = [10, 12, 11, 13, 9, 20, 22, 21, 25, 19];
+  const names = (o: any) => o.groups.map((g: any) => g.group);
+  const o = run(formula, { data: { ...wide(years, sales), columns: ['year', 'sales'] } });
+  expect(names(o)).toEqual(['2023', '2024']);
+  expect(o.medianGap).toBe(10);
+  near(o.kruskalP, 0.009023438818080334);
+  expect(o.notes).toContain('Grouped by');
+  expect(names(run(formula, { data: wide(years, sales) }))).toEqual(['2023', '2024']);
+  const swapped = { ...wide(sales, years), columns: ['sales', 'year'] };
+  expect(names(run(formula, { data: swapped }))).toEqual(['2023', '2024']);
+  expect(names(run(formula, { data: swapped, layout: 'long' }))).toEqual(['2023', '2024']);
+  expect(names(run(formula, { data: swapped, layout: 'wide' }))).toEqual(['sales', 'year']);
+
+  const text = wide([1, 3, 5], ['a', 'a', 'b']);
+  for (const layout of ['auto', 'long'])
+    expect(names(run(formula, { data: text, layout }))).toEqual(['a', 'b']);
+
+  const unclear = run(formula, { data: wide([1, 2, 1, 2, 1, 2], [1, 2, 3, 4, 5, 6]) });
+  expect(names(unclear)).toEqual(['g1', 'g2']);
+  expect(unclear.notes).toContain('layout');
+  const ratings = run(formula, { data: wide([1, 2, 3, 1, 2, 3], [2, 3, 1, 3, 1, 2]) });
+  expect(names(ratings)).toEqual(['g1', 'g2']);
+});

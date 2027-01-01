@@ -120,3 +120,48 @@ it('refuses bad cells', () => {
     refusal(formula, { data: grid(Array.from({ length: 9 }, (_, i) => [i, 1, `g${i}`])) }),
   ).toContain('at most 8');
 });
+
+it('reads a third column as groups unless counts are clear or chosen', () => {
+  const rows = [
+    [2, 1, 70],
+    [3, 1, 80],
+    [5, 0, 70],
+    [6, 1, 80],
+  ];
+  for (const name of ['weight', 'number']) {
+    const o = run(formula, { data: grid(rows, ['months', 'died', name]) });
+    expect(o.subjects).toBe(4);
+    expect(o.groups.map((g: any) => g.group)).toEqual(['70', '80']);
+  }
+  const data = grid(rows, ['months', 'died', 'weight']);
+  expect(run(formula, { data, third: 'count' }).subjects).toBe(300);
+  const counted = grid(rows, ['months', 'died', 'n']);
+  const o = run(formula, { data: counted });
+  expect(o.subjects).toBe(300);
+  expect(o.notes).toContain('counts');
+  expect(run(formula, { data: counted, third: 'group' }).subjects).toBe(4);
+});
+
+it('refuses a horizon past the end of a curve above zero', () => {
+  const data = grid([
+    [2, 1],
+    [4, 1],
+    [6, 0],
+    [8, 0],
+  ]);
+  expect(refusal(formula, { data, horizon: 100 })).toContain('at most 8');
+  near(run(formula, { data, horizon: 8 }).restrictedMean, 5.5);
+  const split = grid([
+    [2, 1, 'a'],
+    [4, 0, 'a'],
+    [3, 1, 'b'],
+    [9, 1, 'b'],
+  ]);
+  expect(refusal(formula, { data: split, horizon: 6 })).toContain('“a”');
+  // A curve that reached zero stays there.
+  const done = grid([
+    [2, 1],
+    [4, 1],
+  ]);
+  near(run(formula, { data: done, horizon: 100 }).restrictedMean, 3);
+});

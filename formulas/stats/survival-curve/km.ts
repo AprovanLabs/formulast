@@ -78,7 +78,7 @@ export function reaches(pts: readonly Point[], q: number, pick: (p: Point) => nu
   return null;
 }
 
-/** Area under the curve from 0 to `tau`, holding the last value beyond the end. */
+/** Area under the curve from 0 to `tau`, holding the last value beyond the end, which only suits a curve at zero. */
 export function area(pts: readonly Point[], tau: number) {
   let a = 0;
   let s = 1;
