@@ -7,6 +7,7 @@ import {
   createSearch,
   type Entry,
   FILES,
+  MOVED,
   SHARED_FRAME,
   toolName,
 } from 'formulast/runtime';
@@ -33,7 +34,7 @@ export interface StoredFrame {
 }
 
 /** The built catalog. Only the index stays in memory; formulas load on demand. */
-export function openStore(dir: string) {
+export function openStore(dir: string, moved = MOVED) {
   const read = <T>(f: string): T => JSON.parse(readFileSync(join(dir, f), 'utf8'));
   const { frames, ...catalog } = read<BuiltCatalog>(FILES.index);
   const byId = new Map(catalog.formulas.map((e) => [e.id, e]));
@@ -51,6 +52,9 @@ export function openStore(dir: string) {
     entry: (id: string): Entry | undefined => byId.get(id),
     /** Finds a formula by tool name, or by its plain id. */
     find: (name: string): Entry | undefined => byTool.get(name) ?? byId.get(name),
+    /** The formula that replaced a former one, when only the replacement exists. */
+    successor: (id: string): Entry | undefined =>
+      !byId.has(id) && Object.hasOwn(moved, id) ? byId.get(moved[id]) : undefined,
     get,
     frame(hash: string): StoredFrame | undefined {
       if (!Object.hasOwn(frames, hash)) return undefined;

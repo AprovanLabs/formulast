@@ -171,6 +171,15 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
   // The frame origin can change while the catalog stays the same, as when moving hosts.
   const etag = `"${store.catalog.version}-${Buffer.from(config.frameOrigin).toString('base64url')}"`;
 
+  const home = new URL(config.origin);
+  /** Whether pages on another local hostname redirect home. */
+  const local = !!home.port && !config.ancestors.length;
+  // Browsers always ask again. Everything served with this is the same for every visitor.
+  const fresh = {
+    'cache-control':
+      config.cdnMaxAge && !local ? `public, max-age=0, s-maxage=${config.cdnMaxAge}` : 'no-cache',
+  };
+
   const client = (req: IncomingMessage) => {
     const fwd =
       config.trustProxy &&
@@ -275,21 +284,18 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
     if (path === '/health')
       return json(req, res, 200, { ok: true, formulas: store.catalog.formulas.length });
     if (path === '/api/catalog') {
-      if (req.headers['if-none-match'] === etag) return res.writeHead(304, { etag }).end();
-      return send(req, res, 200, catalog, {
-        'content-type': TYPES['.json'],
-        etag,
-        'cache-control': 'no-cache',
-      });
+      if (req.headers['if-none-match'] === etag)
+        return res.writeHead(304, { etag, ...fresh }).end();
+      return send(req, res, 200, catalog, { 'content-type': TYPES['.json'], etag, ...fresh });
     }
     let m = /^\/api\/formulas\/([a-z0-9-]+)(\/widget)?$/.exec(path);
     if (m) {
       const b = store.get(m[1]);
       if (!b) return missing(req, res);
-      const cache = {
-        'cache-control':
-          url.searchParams.get('v') === store.catalog.version ? IMMUTABLE : 'no-cache',
-      };
+      const cache =
+        url.searchParams.get('v') === store.catalog.version
+          ? { 'cache-control': IMMUTABLE }
+          : fresh;
       if (m[2])
         return send(req, res, 200, asset(b.widget), {
           ...cache,
@@ -307,14 +313,7 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
 
     // Locally, keep visitors on the origin frames trust.
     const host = req.headers.host;
-    const home = new URL(config.origin);
-    if (
-      host &&
-      host !== home.host &&
-      /^(localhost|127\.0\.0\.1):\d+$/.test(host) &&
-      home.port &&
-      !config.ancestors.length
-    ) {
+    if (local && host && host !== home.host && /^(localhost|127\.0\.0\.1):\d+$/.test(host)) {
       res.writeHead(302, { location: `${config.origin}${path}${url.search}` });
       return res.end();
     }
@@ -322,6 +321,9 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
     m = /^\/(formulas|embed)\/([a-z0-9-]+)\/?$/.exec(path);
     const entry = m ? store.entry(m[2]) : undefined;
     const embed = m?.[1] === 'embed';
+    const next = m && !entry ? store.successor(m[2]) : undefined;
+    if (next)
+      return send(req, res, 308, '', { location: `/${m![1]}/${next.id}${url.search}`, ...fresh });
     const known = m
       ? !!entry
       : path === '/' || path === '/agents' || /^\/(formulas|c\/[a-z]+)\/?$/.test(path);
@@ -332,7 +334,7 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
       asset(page(entry?.title ?? (path === '/agents' ? 'For agents' : undefined), entry?.summary)),
       {
         'content-type': TYPES['.html'],
-        'cache-control': 'no-cache',
+        ...(known ? fresh : { 'cache-control': 'no-cache' }),
         'content-security-policy': policy(embed ? '*' : "'none'"),
         'referrer-policy': 'strict-origin-when-cross-origin',
         ...(embed ? {} : { 'x-frame-options': 'DENY' }),

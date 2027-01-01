@@ -11,7 +11,7 @@ pnpm dev                              # see it in the browser
 
 Search `formulas/` first. If a formula already answers the question, improve that one.
 
-The slug is the formula's permanent address (`/formulas/<slug>`) and, with the category, its tool name (`finance.loanPayment`). It must be unique across the catalog. Use the name people search for, in lowercase words joined by dashes, starting with a letter. Leave out "calculator".
+The slug is the formula's permanent address (`/formulas/<slug>`) and, with the category, its tool name (`finance.loanPayment`). It must be unique across the catalog. Use the name people search for, in lowercase words joined by dashes, starting with a letter. Leave out "calculator". When a formula replaces one with another slug, add the old slug to `MOVED` in `packages/kit/src/runtime/curation.ts` so its links keep working.
 
 ## Folder contents
 

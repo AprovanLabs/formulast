@@ -43,6 +43,8 @@ export interface Config {
   trustProxy: boolean;
   perMinute: number;
   totalPerMinute: number;
+  /** Seconds a CDN in front may keep pages and catalog data. 0 keeps them out of it. */
+  cdnMaxAge: number;
 }
 
 const originOf = (name: string, v: string) => {
@@ -100,5 +102,6 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     totalPerMinute:
       int('TOTAL_PER_MINUTE', env.TOTAL_PER_MINUTE, 0) ||
       Math.max(BUDGET.totalPerMinute, perMinute),
+    cdnMaxAge: int('CDN_MAX_AGE', env.CDN_MAX_AGE, 0),
   };
 }

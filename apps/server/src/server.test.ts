@@ -238,8 +238,8 @@ const raw = (at: string, path: string, headers: Record<string, string> = {}, met
     r.end(method === 'POST' ? '{}' : undefined);
   });
 
-async function using<T>(c: Config, f: (s: typeof servers, at: string) => Promise<T>) {
-  const s = createServers(c, store, await openSandbox(), join(tmp, 'web'));
+async function using<T>(c: Config, f: (s: typeof servers, at: string) => Promise<T>, from = store) {
+  const s = createServers(c, from, await openSandbox(), join(tmp, 'web'));
   try {
     return await f(s, await listen(s.site));
   } finally {
@@ -301,6 +301,75 @@ describe('hosts', () => {
       expect(r.status).toBe(200);
       expect(JSON.parse(r.body).frames).toBe('https://moved.example');
     });
+  });
+
+  it('lets a CDN keep pages and data only when asked', async () => {
+    const paths = [
+      '/',
+      '/formulas',
+      '/c/math',
+      '/agents',
+      '/formulas/half',
+      '/embed/half',
+      '/api/catalog',
+      '/api/formulas/half',
+      '/api/formulas/half?v=old',
+      '/api/formulas/half/widget',
+    ];
+    const cache = async (at: string, path: string, headers = {}) =>
+      (await raw(at, path, headers)).headers['cache-control'] ?? '';
+    for (const path of paths) expect(await cache(site, path), path).toBe('no-cache');
+    const cdn = readConfig({
+      PUBLIC_ORIGIN: 'https://f.example',
+      FRAME_ORIGIN: 'https://frames.example',
+      CDN_MAX_AGE: '600',
+    });
+    const shared = 'public, max-age=0, s-maxage=600';
+    await using(cdn, async (_, at) => {
+      for (const path of paths) expect(await cache(at, path), path).toBe(shared);
+      const { etag } = (await raw(at, '/api/catalog')).headers;
+      expect(await cache(at, '/api/catalog', { 'if-none-match': etag })).toBe(shared);
+      expect(await cache(at, `/api/formulas/half?v=${store.catalog.version}`)).toContain(
+        'immutable',
+      );
+      for (const path of ['/health', '/formulas/nope', '/nope', '/api/formulas/nope', '/mcp'])
+        expect(await cache(at, path), path).not.toContain('s-maxage');
+      // The same path answers alike on every hostname that reaches the site.
+      const [a, b] = await Promise.all(
+        ['f.example', 'other.example'].map((host) => raw(at, '/formulas/half', { host })),
+      );
+      expect(b.body).toBe(a.body);
+      expect(b.headers['content-security-policy']).toBe(a.headers['content-security-policy']);
+    });
+    // Locally the answer depends on the hostname.
+    await using({ ...cdn, origin: 'http://127.0.0.1:4000' }, async (_, at) => {
+      expect(await cache(at, '/', { host: '127.0.0.1:4000' })).toBe('no-cache');
+    });
+  });
+
+  it('sends former addresses to the formula that replaced them', async () => {
+    const from = openStore(join(tmp, 'catalog'), {
+      quarter: 'half',
+      gone: 'nowhere',
+      half: 'trip',
+    });
+    await using(
+      config,
+      async (_, at) => {
+        for (const [path, to] of [
+          ['/formulas/quarter', '/formulas/half'],
+          ['/formulas/quarter/?value=4', '/formulas/half?value=4'],
+          ['/embed/quarter', '/embed/half'],
+        ]) {
+          const r = await raw(at, path);
+          expect([r.status, r.headers.location]).toEqual([308, to]);
+        }
+        expect((await raw(at, '/formulas/half')).status).toBe(200);
+        expect((await raw(at, '/formulas/gone')).status).toBe(404);
+        expect((await raw(at, '/formulas/constructor')).status).toBe(404);
+      },
+      from,
+    );
   });
 
   it('refuses one port for origins that share a hostname', () => {

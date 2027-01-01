@@ -17,6 +17,14 @@ it('serves both origins on one port behind the proxy', () => {
   });
 });
 
+it('lets the CDN keep pages and data', () => {
+  const settings = parseEnv(readFileSync('deploy/vercel/settings.env', 'utf8'));
+  const { cdnMaxAge } = readConfig(settings);
+  expect(cdnMaxAge).toBeGreaterThan(0);
+  // Vercel's longest.
+  expect(cdnMaxAge).toBeLessThanOrEqual(31_536_000);
+});
+
 const json = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
 const budget = readConfig(parseEnv(readFileSync('deploy/vercel/settings.env', 'utf8')));
 

@@ -125,6 +125,12 @@ test('shows missing pages and recovers from a failed load', async ({ page }) => 
   await expect(page.getByText('/mcp').first()).toBeVisible();
 });
 
+test('follows a link from the 2021 site', async ({ page }) => {
+  await page.goto('/formulas/hexadecimal-and-binary-converter');
+  await expect(page).toHaveURL(/\/formulas\/number-base-converter$/);
+  await expect(out(page, 'hex')).toBeVisible();
+});
+
 test('isolates the widget on another origin', async ({ page, baseURL }) => {
   await page.goto('/formulas/current-ratio');
   await expect(out(page, 'ratio')).toBeVisible();

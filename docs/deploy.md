@@ -21,6 +21,7 @@ By default the server listens on two ports: one for the site and MCP, and one fo
 | `TRUST_PROXY`      | off                                   | `1` reads the client address from the last `X-Forwarded-For` entry |
 | `RATE_PER_MINUTE`  | `120`                                 | Units of MCP work per client per minute                            |
 | `TOTAL_PER_MINUTE` | `600`, or `RATE_PER_MINUTE` if higher | Units of MCP work per minute for all clients together              |
+| `CDN_MAX_AGE`      | off                                   | Seconds a CDN may keep pages and catalog data                      |
 | `CATALOG`          | `dist/catalog`                        | Folder of the built catalog to serve                               |
 
 A separate registrable domain for frames gives the strongest isolation. Keep the response headers the server sends, especially `Content-Security-Policy`. Both ports answer `/health`.
@@ -42,6 +43,12 @@ PUBLIC_ORIGIN=https://example.com FRAME_ORIGIN=https://frames.example.net TRUST_
 ```
 
 Set `TRUST_PROXY=1` only when every request passes through a proxy that appends to `X-Forwarded-For`. One long-running process counts MCP work in memory.
+
+## Caching
+
+Pages, `/api/catalog`, and `/api/formulas/*` are the same for every visitor and change only with a release or new settings. By default browsers and caches ask the server each time. `CDN_MAX_AGE` lets a CDN in front keep them for that many seconds, while browsers still ask each time. `/mcp`, `/health`, and pages that don't exist are never kept.
+
+Set a long time only when the CDN starts empty with every release, as Vercel's does. Otherwise use a few minutes, or clear the CDN after each release. A stale page can point at scripts the new release no longer has, and a stale catalog at an old frame origin. The CDN must keep each hostname's answers apart, which CDNs do by default.
 
 ## MCP budget
 
@@ -76,7 +83,7 @@ Attach the proxy to the same network. It forwards the site to `formulast:3800` a
 
 1. Import the repository as a Vercel project with `main` as its production branch.
 2. Add two domains to the project, one for the site and one for frames. A second `*.vercel.app` domain works for frames and is a separate site.
-3. Set these environment variables for Production: `PORT=3800`, `FRAME_PORT=3800`, `TRUST_PROXY=1`, `RATE_PER_MINUTE=60`, and `TOTAL_PER_MINUTE=120` from `deploy/vercel/settings.env`, then `PUBLIC_ORIGIN`, `FRAME_ORIGIN`, and optionally `EXTRA_ORIGINS`. Vercel sends traffic to port 80 unless `PORT` is set in the project.
+3. Set these environment variables for Production: `PORT=3800`, `FRAME_PORT=3800`, `TRUST_PROXY=1`, `RATE_PER_MINUTE=60`, `TOTAL_PER_MINUTE=120`, and `CDN_MAX_AGE=86400` from `deploy/vercel/settings.env`, then `PUBLIC_ORIGIN`, `FRAME_ORIGIN`, and optionally `EXTRA_ORIGINS`. Vercel sends traffic to port 80 unless `PORT` is set in the project.
 4. Add the firewall rule in `deploy/vercel/firewall.json`, with `PATCH /v1/security/firewall/config` or in the dashboard: path equals `/mcp` and method is not `OPTIONS`, 300 requests per 600 seconds per IP, fixed window, answer 429.
 5. To hold releases for the browser tests too, require the GitHub check `Lint, types, tests, and build` under Deployment Checks in the project's settings. `vercel.json` has no setting for this.
 6. Deploy and run `deploy/smoke.mjs`.
@@ -96,7 +103,7 @@ Nothing is stored, so moving needs no migration. Both hosts can run side by side
 ### From Vercel to a container host
 
 1. Choose a frame hostname you control. A `*.vercel.app` name can't leave Vercel. Frames are loaded only by the site, so changing theirs breaks no links or embeds.
-2. Start the container with the same `PUBLIC_ORIGIN` and the new `FRAME_ORIGIN`. To test before DNS moves, add a temporary hostname to `EXTRA_ORIGINS`.
+2. Start the container with the same `PUBLIC_ORIGIN` and the new `FRAME_ORIGIN`. Leave out `CDN_MAX_AGE` unless a CDN sits in front of the new host. To test before DNS moves, add a temporary hostname to `EXTRA_ORIGINS`.
 3. Point the site's DNS at the new host and run `deploy/smoke.mjs`.
 4. Stop automatic deploys to Vercel: disconnect the repository in the project's Git settings. To drop Vercel for good, delete `vercel.json`, `deploy/vercel/`, and the settings it supplies to `deploy/smoke.sh`.
 

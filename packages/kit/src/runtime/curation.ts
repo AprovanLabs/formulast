@@ -93,6 +93,11 @@ const RANK = new Map(POPULAR.map((id, i) => [id, i]));
 /** Searches offered as a starting point. */
 export const SUGGESTIONS = ['mortgage', 'split a bill', 'days between dates', 'paint', 'BMI'];
 
+/** Former addresses of formulas, each with the formula that replaced it. */
+export const MOVED: Readonly<Record<string, string>> = {
+  'hexadecimal-and-binary-converter': 'number-base-converter',
+};
+
 /** The first example of a formula and its leading result, as text. */
 export interface Preview {
   example: string;

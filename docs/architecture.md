@@ -62,6 +62,8 @@ Formulas without a custom view share a single frame, and `FormulaFrame` passes t
 
 `limit.ts` charges each MCP request by the time it took and the bytes it moved, against a limit per client and one budget for all clients. `http.ts` refuses batched messages and reads each answer whole, so the cost is known and the answer can be compressed.
 
+`MOVED` in `runtime/curation.ts` maps former formula addresses to their replacements, and the server redirects them. With `CDN_MAX_AGE` set, pages and catalog data carry `s-maxage` so a CDN can keep them.
+
 Search runs over the index in memory, in the browser and on the server. Formulas load from disk on demand into a bounded cache.
 
 ## Limits
