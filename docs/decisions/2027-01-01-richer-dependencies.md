@@ -19,4 +19,5 @@ Authors of several hundred formulas kept working around the same limits: they in
 - An input that depends on an output costs a second run when its condition fails or the first run refuses, and at most three more.
 - Conversion and moved defaults happen only in the form and in links, through one function. `compute` and MCP calls take inputs as given.
 - Conversion is decided for the whole switch. Many existing formulas keep a related input, such as a price per unit, in the chosen unit without declaring it, and converting only the rest gives plausible wrong results. Because some of those inputs have no `follows` at all, the build also tries each conversion on the examples and turns it off when results change. Authors can override that with `convert` on the switching input.
+- A revealed optional input stays blank when the form opened with it blank in that same mode, since blank often means automatic there. Only required inputs borrow a value converted from another unit.
 - Links the site writes include any input needed to reopen the same values. Older links omit blank inputs, so a link never fills an optional input it leaves out.

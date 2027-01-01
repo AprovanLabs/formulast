@@ -331,6 +331,14 @@ describe('revealed inputs', () => {
     expect(edit(maybe, initialInputs(maybe), 'on', true).x).toBeNull();
     expect(edit(must, initialInputs(must), 'on', true).x).toBe(1);
   });
+  it('keeps an optional input blank when the form opens with it blank', () => {
+    const blank = form(f.optional(f.number(o)));
+    blank.examples = [{ inputs: { on: true } }, { inputs: { on: true, x: 7 } }];
+    const away = edit(blank, initialInputs(blank), 'on', false);
+    expect(edit(blank, away, 'on', true).x).toBeNull();
+    blank.examples.unshift({ inputs: {} });
+    expect(edit(blank, initialInputs(blank), 'on', true).x).toBe(7);
+  });
   it('leaves optional inputs blank in links', () => {
     expect(linkInputs(maybe, 'u=b&on=true')).toEqual({ u: 'b', on: true });
     expect(linkInputs(must, 'u=b&on=true')).toEqual({ u: 'b', on: true, x: 100 });

@@ -8,6 +8,7 @@ import {
   isSometimes,
   known,
   type Row,
+  readsOf,
   resolve,
   type Scalar,
   type Spec,
@@ -99,13 +100,24 @@ function seed(form: Form, k: string, now: Values): Value | undefined {
   const s = form.inputs[k];
   const deps = dependsOn(s);
   const is = resolve(s, now);
-  const runs = form.examples
-    .map((e) => withDefaults(form.inputs, e.inputs))
-    .filter((r) => applies(s, { ...known(form.inputs), ...r }) && !hollow(s, r[k]));
+  const all = form.examples.map((e) => withDefaults(form.inputs, e.inputs));
+  const on = (r: Values) => applies(s, { ...known(form.inputs), ...r });
+  const runs = all.filter((r) => on(r) && !hollow(s, r[k]));
   const near = runs.find((r) => deps.every((d) => r[d] === now[d]));
+  if (!isSometimes(s)) {
+    // Left blank, an optional input may mean "automatic", as it does when the form opens
+    // with it blank in this same mode. Only a needed input borrows from another unit.
+    const [open] = all;
+    if (
+      s.optional &&
+      open?.[k] === null &&
+      on(open) &&
+      readsOf(s.when).every((d) => open[d] === now[d])
+    )
+      return undefined;
+    return (near ?? (s.follows ? undefined : runs[0]))?.[k];
+  }
   if (near) return near[k];
-  // Left blank, an optional input may mean "automatic", so only a needed one borrows further.
-  if (!isSometimes(s)) return s.follows ? undefined : runs[0]?.[k];
   for (const r of runs) {
     const was = resolve(s, r);
     if (alike(was, is)) {
