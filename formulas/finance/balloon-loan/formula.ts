@@ -22,15 +22,16 @@ export default defineFormula({
   inputs: {
     principal: amount('Loan amount'),
     rate: rate('Annual interest rate', { max: 50 }),
+    interestOnly: f.boolean({ label: 'Interest-only payments', default: false }),
     amortization: f.integer({
       label: 'Amortization period',
       unit: 'years',
       min: 1,
       max: 50,
       default: 30,
+      when: { interestOnly: false },
     }),
     term: f.integer({ label: 'Balloon due after', unit: 'years', min: 1, max: 50, default: 7 }),
-    interestOnly: f.boolean({ label: 'Interest-only payments', default: false }),
   },
   outputs: {
     balloon: money('Balloon amount'),

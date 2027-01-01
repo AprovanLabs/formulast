@@ -29,7 +29,6 @@ export default defineFormula({
     },
   ],
   inputs: {
-    payment: f.money({ label: 'Payment each period', min: 0, max: MAX }),
     rate: rate('Annual discount rate'),
     years: f.integer({ label: 'Length', unit: 'years', min: 1, max: 100 }),
     frequency: f.choice({
@@ -40,6 +39,19 @@ export default defineFormula({
         semiannually: 'Twice a year',
         quarterly: 'Quarterly',
         monthly: 'Monthly',
+      },
+    }),
+    payment: f.money({
+      label: 'Payment each period',
+      min: 0,
+      max: MAX,
+      follows: {
+        frequency: {
+          annually: { label: 'Yearly payment' },
+          semiannually: { label: 'Payment every six months' },
+          quarterly: { label: 'Quarterly payment' },
+          monthly: { label: 'Monthly payment' },
+        },
       },
     }),
     timing: f.choice({
@@ -123,6 +135,12 @@ export default defineFormula({
       title: 'No discounting',
       inputs: { payment: 100, rate: 0, years: 2, frequency: 'quarterly' },
       outputs: { present: 800, discount: 0 },
+    },
+    {
+      title: 'Twice a year at 10%',
+      inputs: { payment: 1050, rate: 10, years: 1, frequency: 'semiannually' },
+      outputs: { present: 1952.381, count: 2 },
+      tolerance: 0.001,
     },
   ],
 });

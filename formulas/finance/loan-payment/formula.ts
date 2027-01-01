@@ -5,7 +5,7 @@ export default defineFormula({
   summary: 'Works out the monthly payment on a fixed-rate loan and how extra payments shorten it.',
   about:
     'A fixed-rate installment loan is repaid in equal monthly payments. Early payments go mostly to interest and later ones mostly to principal. Anything extra each month goes straight to principal. The result leaves out fees, taxes, and insurance.',
-  tags: ['amortization', 'mortgage', 'car loan', 'interest', 'repayment', 'debt'],
+  tags: ['amortization', 'car loan', 'interest', 'repayment', 'debt'],
   equation: 'payment = P × r ÷ (1 − (1 + r)^−n)\nr = annual rate ÷ 12, n = number of months',
   caution: 'An estimate for planning. Your lender’s figures may differ.',
   inputs: {
