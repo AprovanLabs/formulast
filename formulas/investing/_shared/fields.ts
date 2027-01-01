@@ -27,6 +27,35 @@ export const times = (label: string, help?: string) =>
 
 export const PERIODS = { daily: 252, weekly: 52, monthly: 12, quarterly: 4, annually: 1 };
 
+const PER = {
+  daily: 'day',
+  weekly: 'week',
+  monthly: 'month',
+  quarterly: 'quarter',
+  annually: 'year',
+};
+const EACH = {
+  daily: 'Days',
+  weekly: 'Weeks',
+  monthly: 'Months',
+  quarterly: 'Quarters',
+  annually: 'Years',
+};
+
+/** Labels that name the chosen period: `{per}` becomes "month" and `{Each}` becomes "Months". */
+export const byPeriod = (label: string, keys: string[] = Object.keys(PER)) => ({
+  frequency: Object.fromEntries(
+    keys.map((k) => [
+      k,
+      {
+        label: label
+          .replace('{per}', PER[k as keyof typeof PER])
+          .replace('{Each}', EACH[k as keyof typeof PER]),
+      },
+    ]),
+  ),
+});
+
 export const frequency = () =>
   f.choice({
     label: 'Each return covers',

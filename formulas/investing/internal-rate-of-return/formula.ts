@@ -1,8 +1,9 @@
 import { check, defineFormula, f, sum } from 'formulast';
-import { ADVICE, axis, MAX, money, pct, perPeriod, times } from '../_shared/fields';
+import { ADVICE, axis, byPeriod, MAX, money, pct, perPeriod, times } from '../_shared/fields';
 import { irrs, npvAt } from '../_shared/irr';
 
 const PER_YEAR = { annually: 1, quarterly: 4, monthly: 12 };
+const named = (label: string) => byPeriod(label, Object.keys(PER_YEAR));
 
 export default defineFormula({
   title: 'Internal rate of return',
@@ -26,7 +27,7 @@ export default defineFormula({
   inputs: {
     flows: f.list({
       label: 'Cash flows, starting today',
-      help: 'Negative for money paid out. Skip thousands separators: -10000, 3000, 4200, 6800.',
+      help: 'Negative for money paid out. For example: -10000, 3000, 4200, 6800.',
       of: f.money({ label: 'Cash flow', min: -MAX, max: MAX }),
       min: 2,
       max: 100,
@@ -45,16 +46,25 @@ export default defineFormula({
     }),
   },
   outputs: {
-    irr: pct('IRR per period'),
+    irr: f.percent({ label: 'IRR per period', decimals: 2, follows: named('IRR per {per}') }),
     annual: pct('Annualized IRR'),
-    mirr: f.optional(pct('Modified IRR per period')),
+    mirr: f.optional(
+      f.percent({
+        label: 'Modified IRR per period',
+        decimals: 2,
+        follows: named('Modified IRR per {per}'),
+      }),
+    ),
     npv: money('NPV at the hurdle rate'),
     net: money('Net cash'),
     multiple: times('Money multiple', 'Total inflows divided by total outflows.'),
     note: f.text({ label: 'Reading' }),
     profile: f.table({
       label: 'Profile of NPV',
-      columns: { rate: pct('Discount rate', 1), value: money('NPV') },
+      columns: {
+        rate: f.percent({ label: 'Discount rate', decimals: 1, follows: named('Rate per {per}') }),
+        value: money('NPV'),
+      },
     }),
   },
   chart: {

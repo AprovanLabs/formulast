@@ -25,7 +25,7 @@ export default defineFormula({
     amount: f.money({ label: 'Amount each period', min: 0.01, max: 1e10 }),
     prices: f.list({
       label: 'Price on each purchase date',
-      help: 'Oldest first, without thousands separators.',
+      help: 'Oldest first, separated by commas.',
       of: f.money({ label: 'Price', min: 0.0001, max: 1e8 }),
       min: 2,
       max: 500,

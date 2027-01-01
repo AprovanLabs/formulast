@@ -30,6 +30,8 @@ export default defineFormula({
   },
   outputs: {
     roas: f.optional(times('Return on ad spend')),
+    breakeven: f.optional(times('Break-even ROAS')),
+    profit: f.optional(money('Profit after ad spend')),
     ctr: pct('Click-through rate', 2),
     cpm: money('Cost per 1,000 impressions'),
     cpc: f.optional(money('Cost per click')),
@@ -37,8 +39,6 @@ export default defineFormula({
     cpa: f.optional(money('Cost per conversion')),
     order: f.optional(money('Revenue per conversion')),
     acos: f.optional(pct('Ad cost of sales')),
-    breakeven: f.optional(times('Break-even ROAS')),
-    profit: f.optional(money('Profit after ad spend')),
   },
   compute: ({ spend, impressions, clicks, conversions, revenue, margin }) => {
     check(clicks <= impressions, 'Clicks cannot exceed impressions.', 'clicks');
