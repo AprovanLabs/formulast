@@ -1,7 +1,7 @@
 import { check, defineFormula, f, sum } from 'formulast';
 import { nameOf } from '../_shared/common';
 
-/** Minutes after midnight from "9:30", "17:45", "5pm", or "9:30 AM". */
+/** Minutes after midnight from "9:30", "17:45", "5pm", or "9:30 AM". "24:00" is 1440. */
 function clock(text: string, row: number): number {
   const m = /^(\d{1,2})(?::?(\d{2}))?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim());
   const bad = `Row ${row}: write times like 08:30, 17:45, or 5:45 pm.`;
@@ -13,7 +13,7 @@ function clock(text: string, row: number): number {
     check(h >= 1 && h <= 12, bad, 'shifts');
     h = (h % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0);
   } else check(h < 24 || (h === 24 && min === 0), bad, 'shifts');
-  return (h * 60 + min) % 1440;
+  return h * 60 + min;
 }
 
 const hm = (mins: number) => `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
@@ -22,7 +22,7 @@ export default defineFormula({
   title: 'Time card hours',
   summary: 'Adds up the hours on a time card from start and end times, less unpaid breaks.',
   about:
-    'Enter when each shift started and ended, in 24-hour or am/pm form, and any unpaid break. A shift that ends earlier than it starts is treated as running past midnight. Add an hourly rate to estimate gross pay. Every hour is paid at the same rate here, so overtime premiums and rounding rules from your employer are not applied.',
+    'Enter when each shift started and ended, in 24-hour or am/pm form, and any unpaid break. A shift that ends earlier than it starts is treated as running past midnight. Write 00:00 to 24:00 for a full 24-hour shift. Add an hourly rate to estimate gross pay. Every hour is paid at the same rate here, so overtime premiums and rounding rules from your employer are not applied.',
   tags: [
     'timesheet',
     'time card',
@@ -66,7 +66,8 @@ export default defineFormula({
   },
   compute: ({ shifts, rate }) => {
     const mins = shifts.map((s, i) => {
-      const span = (clock(s.end, i + 1) - clock(s.start, i + 1) + 1440) % 1440;
+      const diff = clock(s.end, i + 1) - (clock(s.start, i + 1) % 1440);
+      const span = diff < 0 ? diff + 1440 : diff;
       check(s.breakMinutes <= span, `Row ${i + 1}: the break is longer than the shift.`, 'shifts');
       return span - s.breakMinutes;
     });
@@ -105,6 +106,19 @@ export default defineFormula({
         shifts: [{ day: 'Saturday', start: '10:00 pm', end: '6:30 am', breakMinutes: 30 }],
       },
       outputs: { totalHours: 8, pay: null },
+    },
+    {
+      title: 'A full day ending at 24:00',
+      inputs: {
+        rate: 20,
+        shifts: [{ day: 'Sat', start: '00:00', end: '24:00', breakMinutes: 0 }],
+      },
+      outputs: { totalHours: 24, hoursMinutes: '24:00', pay: 480 },
+    },
+    {
+      title: 'Evening shift ending at 24:00',
+      inputs: { shifts: [{ day: 'Fri', start: '18:00', end: '24:00', breakMinutes: 0 }] },
+      outputs: { totalHours: 6 },
     },
     {
       title: 'Across noon',

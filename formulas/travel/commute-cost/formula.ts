@@ -68,7 +68,10 @@ export default defineFormula({
       help: 'In miles or kilometers, matching the units chosen.',
     }),
     withTime: f.money({ label: 'Yearly cost including your time' }),
-    perDaySkipped: f.money({ label: 'Yearly saving per day skipped' }),
+    perDaySkipped: f.money({
+      label: 'Yearly saving, one fewer day a week',
+      help: 'What you save in a year by commuting one fewer day every week.',
+    }),
     transitSaving: f.optional(
       f.money({ label: 'Yearly saving with transit', help: 'Negative when transit costs more.' }),
     ),
@@ -122,7 +125,29 @@ export default defineFormula({
         timeValue: 20,
         transitFare: 6,
       },
-      outputs: { daily: 8, yearly: 1200, hoursYearly: 225, withTime: 5700, transitSaving: 300 },
+      outputs: {
+        daily: 8,
+        yearly: 1200,
+        hoursYearly: 225,
+        withTime: 5700,
+        transitSaving: 300,
+        perDaySkipped: 400,
+      },
+    },
+    {
+      title: 'Saving from one fewer day each week',
+      inputs: {
+        distance: 10,
+        minutes: 20,
+        daysPerWeek: 4,
+        weeks: 50,
+        economy: 20,
+        price: 4,
+        wear: 0.1,
+        dailyFees: 4,
+      },
+      // fuel 4 + wear 2 + fees 4 = 10 a day, once a week for 50 weeks
+      outputs: { daily: 10, perDaySkipped: 500 },
     },
   ],
 });

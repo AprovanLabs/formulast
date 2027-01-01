@@ -38,19 +38,20 @@ export default defineFormula({
       default: 90,
       advanced: true,
     }),
-    consumption: f.number({
-      label: 'Energy use per 100 miles or km',
-      unit: 'kWh',
-      min: 5,
-      max: 200,
-      default: 30,
-      help: 'About 25 to 35 kWh per 100 miles, or 15 to 22 per 100 km.',
-    }),
     distanceUnit: f.choice({
       label: 'Distance unit',
       default: 'mi',
       options: { mi: 'Miles', km: 'Kilometers' },
     }),
+    consumption: f.optional(
+      f.number({
+        label: 'Energy use per 100 miles or km',
+        unit: 'kWh',
+        min: 5,
+        max: 200,
+        help: 'About 25 to 35 kWh per 100 miles, or 15 to 22 per 100 km. Leave blank for 30 or 20.',
+      }),
+    ),
   },
   outputs: {
     time: f.text({ label: 'Charging time' }),
@@ -67,21 +68,22 @@ export default defineFormula({
     const added = (capacity * (target - start)) / 100;
     const drawn = added / (efficiency / 100);
     const hours = drawn / power;
+    const use = consumption ?? (distanceUnit === 'mi' ? 30 : 20);
     return {
       time: duration(hours * 60),
       hours,
       cost: drawn * price,
       added,
       drawn,
-      rangeAdded: (added / consumption) * 100,
-      costPer100: (consumption / (efficiency / 100)) * price,
+      rangeAdded: (added / use) * 100,
+      costPer100: (use / (efficiency / 100)) * price,
       rangeUnit: distanceUnit,
     };
   },
   examples: [
     {
       title: 'Overnight at home',
-      inputs: { capacity: 75, start: 20, target: 80, power: 10, price: 0.16, consumption: 30 },
+      inputs: { capacity: 75, start: 20, target: 80, power: 10, price: 0.16 },
       outputs: { added: 45, drawn: 50, hours: 5, time: '5 h', cost: 8, rangeAdded: 150 },
     },
     {
@@ -93,10 +95,23 @@ export default defineFormula({
         power: 120,
         price: 0.5,
         efficiency: 100,
-        consumption: 20,
+        consumption: 15,
         distanceUnit: 'km',
       },
-      outputs: { time: '15 min', cost: 15, costPer100: 10, rangeUnit: 'km' },
+      outputs: { time: '15 min', cost: 15, rangeAdded: 200, costPer100: 7.5, rangeUnit: 'km' },
+    },
+    {
+      title: 'Default energy use in kilometers',
+      inputs: {
+        capacity: 60,
+        start: 10,
+        target: 60,
+        power: 120,
+        price: 0.5,
+        efficiency: 100,
+        distanceUnit: 'km',
+      },
+      outputs: { rangeAdded: 150, costPer100: 10 },
     },
   ],
   refusals: [

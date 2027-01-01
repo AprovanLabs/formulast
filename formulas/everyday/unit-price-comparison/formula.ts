@@ -37,11 +37,14 @@ const LABELS: Record<string, string> = {
   ft: 'ft',
 };
 
+/** Grams and milliliters are priced per kilogram and liter unless asked for. */
+const USUAL: Record<string, string> = { g: 'kg', ml: 'l' };
+
 export default defineFormula({
   title: 'Unit price comparison',
   summary: 'Compares the unit price of several products and ranks them from cheapest to dearest.',
   about:
-    'List each option with its price and size. Sizes can mix units of the same kind, such as ounces and pounds, and every price is restated in the unit you choose. For multipacks, enter the size of one pack and how many are in it. A lower unit price only saves money if you will use the larger amount.',
+    'List each option with its price and size. Sizes can mix units of the same kind, such as ounces and pounds, and every price is restated in the unit you choose. By default that is the unit of the first product, except that grams and milliliters are priced per kilogram and per liter. For multipacks, enter the size of one pack and how many are in it. A lower unit price only saves money if you will use the larger amount.',
   tags: [
     'unit price',
     'price per ounce',
@@ -71,7 +74,7 @@ export default defineFormula({
       f.choice({
         label: 'Show price per',
         options: LABELS,
-        help: 'Leave unset to use the unit of the first product.',
+        help: 'Leave unset to use the first product’s unit, with g and mL priced per kg and L.',
       }),
     ),
   },
@@ -90,7 +93,8 @@ export default defineFormula({
     }),
   },
   compute: ({ products, per }) => {
-    const target = per ?? products[0].unit;
+    const first = products[0].unit;
+    const target = per ?? USUAL[first] ?? first;
     const [kind, scale] = UNITS[target];
     const rows = products.map((p, i) => {
       const [k, s] = UNITS[p.unit];
@@ -155,6 +159,34 @@ export default defineFormula({
         ],
       },
       outputs: { best: 'Sack', bestPrice: 4.409245, ranking: [{}, { unitPrice: 6 }] },
+    },
+    {
+      title: 'Milliliters priced per liter',
+      inputs: {
+        products: [
+          { name: 'Case A', price: 4.5, size: 500, unit: 'ml', packs: 24 },
+          { name: 'Case B', price: 5, size: 500, unit: 'ml', packs: 24 },
+        ],
+      },
+      outputs: {
+        pricedPer: '1 L',
+        bestPrice: 0.375,
+        ranking: [{ unitPrice: 0.375 }, { unitPrice: 0.4166667 }],
+      },
+    },
+    {
+      title: 'Grams priced per kilogram',
+      inputs: {
+        products: [
+          { name: 'Small bag', price: 1.1, size: 500, unit: 'g', packs: 1 },
+          { name: 'Large bag', price: 2.19, size: 1000, unit: 'g', packs: 1 },
+        ],
+      },
+      outputs: {
+        best: 'Large bag',
+        pricedPer: '1 kg',
+        ranking: [{ unitPrice: 2.19 }, { unitPrice: 2.2 }],
+      },
     },
     {
       title: 'Drinks by the gallon',
