@@ -1,13 +1,13 @@
 import { defineFormula, f } from 'formulast';
 
 const NOTES: [string, number][] = [
-  ['Whole (1/1)', 4],
-  ['Half (1/2)', 2],
-  ['Quarter (1/4)', 1],
-  ['Eighth (1/8)', 0.5],
-  ['16th (1/16)', 0.25],
-  ['32nd (1/32)', 0.125],
-  ['64th (1/64)', 0.0625],
+  ['1/1', 4],
+  ['1/2', 2],
+  ['1/4', 1],
+  ['1/8', 0.5],
+  ['1/16', 0.25],
+  ['1/32', 0.125],
+  ['1/64', 0.0625],
 ];
 
 export default defineFormula({
@@ -55,12 +55,12 @@ export default defineFormula({
     bar: f.number({ label: 'One bar', unit: 'ms', decimals: 1 }),
     samplesPerBeat: f.number({ label: 'Samples per beat', decimals: 0 }),
     times: f.table({
-      label: 'Delay times',
+      label: 'Delay times in ms',
       columns: {
         note: f.text({ label: 'Note' }),
-        straight: f.number({ label: 'Straight', unit: 'ms', decimals: 1 }),
-        dotted: f.number({ label: 'Dotted', unit: 'ms', decimals: 1 }),
-        triplet: f.number({ label: 'Triplet', unit: 'ms', decimals: 1 }),
+        straight: f.number({ label: 'Straight', decimals: 1 }),
+        dotted: f.number({ label: 'Dotted', decimals: 1 }),
+        triplet: f.number({ label: 'Triplet', decimals: 1 }),
         hz: f.number({ label: 'Rate', unit: 'Hz', decimals: 2 }),
       },
     }),

@@ -17,7 +17,8 @@ export default function View({ outputs: o }: ViewProps) {
           >
             <span
               style={{
-                flex: '0 0 7.5em',
+                flex: '0 0 10.5em',
+                whiteSpace: 'nowrap',
                 fontSize: 13,
                 color: '#52525b',
                 fontVariantNumeric: 'tabular-nums',

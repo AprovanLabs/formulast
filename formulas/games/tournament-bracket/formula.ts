@@ -57,7 +57,7 @@ export default defineFormula({
       },
     }),
     stages: f.table({
-      label: 'Rounds',
+      label: 'Matches per round',
       columns: {
         stage: f.text({ label: 'Round' }),
         games: f.integer({ label: 'Matches' }),

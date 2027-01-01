@@ -11,6 +11,10 @@ export default function View({ outputs: o, spec }: ViewProps) {
   const shown = { ...spec.outputs };
   delete shown.mode;
   if (o.mode === 'ppi') delete shown.resolution;
+  if (o.mode !== 'pixels') {
+    delete shown.widthPx;
+    delete shown.heightPx;
+  }
   if (o.mode === 'pixels') {
     delete shown.widthPx;
     delete shown.heightPx;

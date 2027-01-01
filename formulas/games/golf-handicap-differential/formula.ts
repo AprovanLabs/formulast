@@ -144,6 +144,22 @@ export default defineFormula({
   },
   examples: [
     {
+      title: 'Eight recent rounds',
+      inputs: {
+        rounds: [
+          [88, 72.2, 135],
+          [83, 71.7, 130],
+          [82, 71.7, 130],
+          [90, 71.3, 133],
+          [88, 71.5, 133],
+          [95, 71.5, 125],
+          [97, 73.8, 140],
+          [85, 68.7, 117],
+        ].map(([score, rating, slope]) => ({ score, rating, slope, pcc: 0 })),
+      },
+      outputs: { index: 9.4, used: 'Lowest 2 of 8' },
+    },
+    {
       title: 'Full record of 20 rounds',
       inputs: {
         rounds: [

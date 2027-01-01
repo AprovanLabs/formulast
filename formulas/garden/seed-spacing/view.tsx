@@ -1,7 +1,8 @@
 import { Note, type ViewProps } from 'formulast/ui';
+import { Shown } from '../_shared/view';
 import { layout } from './formula';
 
-export default function View({ inputs: i, standard }: ViewProps) {
+export default function View({ inputs: i, outputs, spec }: ViewProps) {
   const k = i.units === 'metric' ? 100 : 12;
   const L = i.length * k;
   const W = i.width * k;
@@ -31,7 +32,7 @@ export default function View({ inputs: i, standard }: ViewProps) {
     }
   return (
     <>
-      {standard}
+      <Shown spec={spec} outputs={outputs} />
       {dots.length ? (
         <svg
           viewBox={`0 0 ${L * s + 20} ${W * s + 20}`}

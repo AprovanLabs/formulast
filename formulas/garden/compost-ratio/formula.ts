@@ -145,7 +145,7 @@ export default defineFormula({
     const water = Math.max(0, (tm * total - w) / (1 - tm));
     const moisture = (w / total) * 100;
     return {
-      ratio: `${Math.round(r)}:1`,
+      ratio: `${Math.round(r * 10) / 10}:1`,
       verdict:
         r < 25
           ? 'Too much nitrogen: add browns'
@@ -182,7 +182,7 @@ export default defineFormula({
         ],
       },
       outputs: {
-        ratio: '35:1',
+        ratio: '34.6:1',
         cnRatio: 34.646,
         moisture: 60,
         addAmount: 6.833,
