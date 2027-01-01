@@ -54,6 +54,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # The other job runs the formula checks.
       - run: docker build -f deploy/Dockerfile --build-arg BUILD_FLAGS=--skip-checks -t formulast .
       - run: deploy/smoke.sh formulast
