@@ -56,7 +56,7 @@ Names are camelCase. An output can't reuse an input's name, and `id`, `of`, `cla
 | ------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `f.number`          | number                       | `unit`, `min`, `max`, `step`, `decimals`, `grouping`, `si`, `convert`                                           |     |
 | `f.integer`         | number                       | Whole numbers.                                                                                                  |
-| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount. |     |
+| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount, and `decimals` changes the places shown. |     |
 | `f.percent`         | number                       | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                            |
 | `f.text`            | string                       | `maxLength` (default 2000, at most 10,000), `multiline`                                                         |
 | `f.bulk`            | string                       | Long text, up to 50,000 characters, that can be opened from a file. `syntax`, `maxLength`                       |
