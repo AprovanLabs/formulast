@@ -2,7 +2,6 @@ import type { ViewProps } from 'formulast/ui';
 import { ACCENT, EDGE, fit, INK, Layout, line, MUTED, type Pt, Sketch } from '../_shared/sketch';
 
 export default function View({ spec, inputs, outputs: o }: ViewProps) {
-  const H = 240;
   const d = (inputs.delta * Math.PI) / 180;
   const flip = inputs.turn === 'left' ? -1 : 1;
   // Drawn symmetric about the vertical, PI on top, in units of the radius.
@@ -17,6 +16,10 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
   };
   const showCenter = d > 1.3;
   const frame: Pt[] = [pi, back(pc), back(pt), ...arc, ...(showCenter ? [[0, 0] as Pt] : [])];
+  const xs = frame.map((p) => p[0]);
+  const ys = frame.map((p) => p[1]);
+  const aspect = (Math.max(...ys) - Math.min(...ys)) / (Math.max(...xs) - Math.min(...xs));
+  const H = Math.min(280, Math.max(110, 260 * aspect + 80));
   const { map } = fit(frame, H, 70, 40);
   const seg = (a: Pt, b: Pt, stroke: string, dash?: string) => {
     const [p, q] = [map(a), map(b)];
