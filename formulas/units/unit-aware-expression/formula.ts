@@ -1,33 +1,30 @@
-import { check, defineFormula, f, formatNumber, Refused, refuse } from 'formulast';
-import { noDims, parseUnit, sameDims, unitNamed } from 'formulast/lib/units';
-import { clip, convertTo, type Q, readUnit, run } from './engine';
-import { baseName, formulaOf, inShown, isPlain, kindOf, pretty, type Shown, siOf } from './kinds';
+import { check, defineFormula, f, formatNumber, refuse } from 'formulast';
+import { parseUnit, sameDims } from 'formulast/lib/units';
+import {
+  baseName,
+  clip,
+  formulaOf,
+  inShown,
+  isAngle,
+  isPlain,
+  kindOf,
+  pretty,
+  type Q,
+  readUnit,
+  rel,
+  run,
+  type Shown,
+  siOf,
+} from './engine';
 
-const BANNED = [
-  '__proto__',
-  'constructor',
-  'prototype',
-  'and',
-  'or',
-  'not',
-  'if',
-  'of',
-  'to',
-  'in',
-  'per',
-  'as',
-  'into',
-];
+const BANNED = ' __proto__ constructor prototype and or not if of to in per as into _p _m ';
 const tidy = (x: number) => Number(x.toPrecision(13)) + 0;
 
 function digits(x: number, n: number): string {
   const a = Math.abs(x);
   if (a === 0) return '0';
   if (a >= 1e15 || a < 1e-6)
-    return x
-      .toExponential(n - 1)
-      .replace(/\.?0+e/, 'e')
-      .replace('e+', 'e');
+    return x.toExponential(n - 1).replace(/\.?0+e|\+/g, (m) => m.replace(/[.0+]/g, ''));
   const r = Number(x.toPrecision(n));
   const places = Math.max(0, Math.min(12, n - 1 - Math.floor(Math.log10(Math.abs(r)))));
   const t = formatNumber(r, { decimals: places });
@@ -35,29 +32,28 @@ function digits(x: number, n: number): string {
 }
 
 function show(x: number, unit: string, n: number): string {
-  if (!unit) return digits(x, n);
-  if (unit === '%' || unit === '°') return digits(x, n) + unit;
   if (unit === '$' || unit.startsWith('$/')) {
-    const t =
-      Math.abs(x) < 1e15 && Math.abs(x) >= 0.01
-        ? formatNumber(Math.abs(x), { decimals: 2 })
-        : digits(Math.abs(x), n);
+    const a = Math.abs(x);
+    let t = digits(a, n);
+    if (a >= 1e-6 && a < 1e15) {
+      // Prices per unit and amounts under a dollar keep digits below a cent.
+      const fine = unit !== '$' || a < 1 || n > 6;
+      const places = fine
+        ? Math.max(2, (n > 6 ? n : Math.min(n, 4)) - 1 - Math.floor(Math.log10(a)))
+        : 2;
+      t = formatNumber(a, { decimals: Math.min(places, 12) }).replace(/(\.\d\d\d*?)0+$/, '$1');
+    }
     return `${x < 0 ? '-' : ''}$${x === 0 ? '0.00' : t}${unit.slice(1)}`;
   }
-  if (unit.startsWith('1/')) return `${digits(x, n)}/${unit.slice(2)}`;
-  return `${digits(x, n)} ${unit}`;
+  if (unit.startsWith('1/')) return digits(x, n) + unit.slice(1);
+  return digits(x, n) + (!unit || unit === '%' || unit === '°' ? '' : ' ') + unit;
 }
 
-const named = (c: string): Shown => {
-  const one = unitNamed(c);
-  const u = one ?? parseUnit(c)!;
-  return { factor: u.factor, dims: u.dims, offset: one?.offset, name: pretty(c) };
-};
+const named = (c: string): Shown => ({ ...parseUnit(c)!, name: pretty(c) });
 
 const US =
   /(^|[·/(])(in|ft|yd|mi|lb|oz|ton|gal|qt|pt|cup|fl oz|tbsp|tsp|acre|mph|lbf|psi|hp|BTU|inHg|°F)(?![a-zA-Z])/;
 
-/** The most readable unit among candidates. */
 function nicest(v: number, list: string[]): Shown | null {
   let best: Shown | null = null;
   let score = Infinity;
@@ -81,7 +77,7 @@ export default defineFormula({
   summary:
     'Evaluates arithmetic that mixes units, names the kind of quantity, and catches mismatches.',
   about:
-    'Type a calculation with units attached, such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Each quantity is tracked through the arithmetic, so adding a length to a time or converting a mass to a volume is refused with an explanation. End with "to" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, or 8 L/100 km. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference, and adding to one shifts it. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.',
+    'Type a calculation with units attached, such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Each quantity is tracked through the arithmetic, so adding a length to a time or converting a mass to a volume is refused with an explanation. End with "to" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, 8 L/100 km, or 3 (m/s)^2. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference that stays one through later steps and conversions; adding to a temperature shifts it. Percentages add to each other and scale other amounts. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.',
   tags: [
     'unit calculator',
     'dimensional analysis',
@@ -93,8 +89,7 @@ export default defineFormula({
     'si units',
     'physics calculator',
   ],
-  equation:
-    'value in unit = (SI value − offset) ÷ unit factor\nL length · M mass · T time · I current · Θ temperature · N amount · J luminous intensity',
+  equation: 'value in unit = (SI value − offset) ÷ unit factor',
   sources: [
     {
       title: 'BIPM, The International System of Units (SI Brochure), 9th edition',
@@ -173,48 +168,26 @@ export default defineFormula({
       if (!part.trim()) continue;
       const m = /^\s*([A-Za-z_]\w{0,23})\s*=\s*(.+)$/.exec(part);
       if (!m) return refuse('Write variables like width = 12 ft; depth = 4 in.', 'variables');
-      check(!BANNED.includes(m[1]), `"${m[1]}" can't be used as a name.`, 'variables');
+      check(!BANNED.includes(` ${m[1]} `), `"${m[1]}" can't be used as a name.`, 'variables');
       check(!vars.has(m[1]), `${m[1]} is given twice.`, 'variables');
       check(vars.size < 12, 'Give at most 12 variables.', 'variables');
-      const r = run(m[2], vars, 'variables');
-      check(Number.isFinite(r.q.v), `${m[1]} has no finite value.`, 'variables');
-      vars.set(m[1], r.q);
-      for (const w of r.degrees) bare.add(w);
+      vars.set(m[1], run(m[2], vars, 'variables', bare).q);
     }
-    const r = run(expression, vars, 'expression', target ?? '');
-    for (const w of r.degrees) bare.add(w);
-    let q = r.q;
-    let read = r.read;
-    check(
-      Number.isFinite(q.v),
-      'That has no finite result. Check for division by zero or the root of a negative.',
-      'expression',
-    );
-    if (target?.trim()) {
-      const u = readUnit(r.outer, 'target');
-      try {
-        q = convertTo(q, u);
-      } catch (err) {
-        if (err instanceof Refused) refuse(err.message, 'target');
-        throw err;
-      }
-      read += ` → ${u.name}`;
-    }
-    const fixed = r.converted || !!target?.trim();
+    const r = run(expression, vars, 'expression', bare, target ?? '');
+    const { q, read } = r;
+    const fixed = r.op === 'to' || !!target?.trim();
     const kind = kindOf(q.d);
     const siName = siOf(q.d);
     const si: Shown = { name: siName, factor: 1, dims: q.d };
     const temp = kind?.name === 'Temperature';
-    const angle = isPlain(q.d) && !!q.u && !['%', 'ppm'].includes(q.u.name);
+    const angle = isAngle(q);
 
     let u: Shown = q.u ?? si;
     if (!fixed && kind && !isPlain(q.d)) {
       if (system === 'si') u = si;
       else if (temp) {
-        if (system === 'us' || system === 'metric') {
-          const w = named(system === 'us' ? '°F' : '°C');
-          u = q.abs || u.name === 'K' ? w : { ...w, offset: undefined };
-        }
+        const w = named(system === 'us' ? '°F' : '°C');
+        if (system !== 'auto') u = q.rel ? rel(w) : w;
       } else if (system === 'metric' || system === 'us') {
         const list = system === 'us' && kind.us.length ? kind.us : kind.metric;
         if (!list.some((c) => pretty(c) === u.name)) u = nicest(q.v, list) ?? named(list[0]);
@@ -233,25 +206,17 @@ export default defineFormula({
       }
     }
     const raw = inShown(q.v, u);
-    const value = Math.abs(raw) < 1e-12 && (u.offset || temp) ? 0 : tidy(raw);
+    const value = Math.abs(raw) < 1e-12 && temp ? 0 : tidy(raw);
     check(Number.isFinite(value), 'The result is too large to show in that unit.', 'expression');
 
     const cands: Shown[] = [];
-    const delta = temp && !q.abs && u.name !== 'K';
+    const delta = temp && !!q.rel;
     if (kind) {
       const list = US.test(u.name) ? [...kind.us, ...kind.metric] : [...kind.metric, ...kind.us];
-      for (const c of list) {
-        const w = named(c);
-        cands.push(delta ? { ...w, offset: undefined } : w);
-      }
+      for (const c of list) cands.push(delta ? rel(named(c)) : named(c));
     } else if (angle) cands.push(...['°', 'rad', 'rev'].map(named));
-    else if (isPlain(q.d))
-      cands.push(
-        { name: '', factor: 1, dims: noDims() },
-        { name: '%', factor: 0.01, dims: noDims() },
-      );
+    else if (isPlain(q.d)) cands.push(si, readUnit('%', ''));
 
-    // Lead with units that give readable numbers, keeping a mix of systems.
     const off = (w: Shown) => {
       const x = Math.abs(inShown(q.v, w));
       return temp || !(x > 0) ? 0 : x >= 0.1 && x < 1e4 ? 0 : x >= 0.001 && x < 1e6 ? 1 : 2;
@@ -260,40 +225,35 @@ export default defineFormula({
     const alternatives: { value: number; unit: string }[] = [];
     const seen = [u];
     for (const w of cands) {
-      if (
-        seen.some(
-          (s) =>
-            s.name === w.name ||
-            (Math.abs(s.factor / w.factor - 1) < 1e-12 && (s.offset ?? 0) === (w.offset ?? 0)),
-        )
-      )
-        continue;
+      const same = (s: Shown) =>
+        Math.abs(s.factor / w.factor - 1) < 1e-12 && (s.offset ?? 0) === (w.offset ?? 0);
+      if (seen.some((s) => s.name === w.name || same(s))) continue;
       const x = tidy(inShown(q.v, w));
       if (!Number.isFinite(x)) continue;
       seen.push(w);
       alternatives.push({ value: x, unit: w.name || '(none)' });
     }
     // Fuel use reads both ways.
-    const fuel = kind?.name === 'Area' && /\/|per/.test(u.name) && q.v > 0;
-    const perLen = sameDims(q.d, parseUnit('1/m^2')!.dims) && /\//.test(u.name) && q.v > 0;
+    const rate = q.v > 0 && u.name.includes('/') && !u.name.startsWith('1/');
+    const fuel = rate && kind?.name === 'Area';
+    const perLen = rate && sameDims(q.d, parseUnit('1/m^2')!.dims);
     if (fuel || perLen) {
       alternatives.length = 0;
       for (const c of ['km/L', 'mi/gal', 'L/100 km']) {
         const w = readUnit(c, 'expression');
         if (w.name === u.name) continue;
         const x = tidy(inShown(sameDims(w.dims, q.d) ? q.v : 1 / q.v, w));
-        alternatives.push({ value: x, unit: w.name || '(none)' });
+        alternatives.push({ value: x, unit: w.name });
       }
     }
 
-    const keys = ['m', 'kg', 's', 'A', 'K', 'mol', 'cd', 'bit', 'money'];
+    const keys = 'm kg s A K mol cd bit money'.split(' ');
     const exponents: Record<string, number> = {};
     q.d.forEach((k, i) => {
       if (k) exponents[keys[i]] = Number(k.toFixed(6));
     });
     const base = baseName(q.d);
-    const logic =
-      ['<', '<=', '>', '>=', '==', '!=', 'and', 'or', 'not'].includes(r.ast.op) && !fixed;
+    const logic = /^[<>=!]|^and$|^or$|^not$/.test(r.op) && !fixed;
     const notes: string[] = [];
     if (bare.size) {
       const ws = [...bare].sort();
@@ -303,7 +263,7 @@ export default defineFormula({
       );
     }
     if (delta) notes.push('This is a temperature difference.');
-    if (temp && q.v < 0 && (q.abs || u.name === 'K')) notes.push('This is below absolute zero.');
+    if (temp && q.v < 0 && !delta) notes.push('This is below absolute zero.');
     if (/(^|[^\w°])[CF]\b/.test(expression) && !temp && q.d[3] !== 0)
       notes.push('C means coulomb and F farad. Write °C or °F for temperature.');
     if (kind?.name === 'Energy' && /·/.test(u.name) && /N|lbf|kgf/.test(u.name))

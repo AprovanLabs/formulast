@@ -1,5 +1,5 @@
 import { Refused, refuse } from 'formulast';
-import { type Node, parse } from 'formulast/lib/expr';
+import { FUNCTIONS, type Node, parse } from 'formulast/lib/expr';
 import {
   type Dims,
   mixDims,
@@ -7,274 +7,533 @@ import {
   parseUnit,
   powDims,
   sameDims,
+  type Unit,
   unitNamed,
 } from 'formulast/lib/units';
-import {
-  compose,
-  describe,
-  inShown,
-  isPlain,
-  kindOf,
-  power,
-  prefixed,
-  pretty,
-  type Shown,
-  siOf,
-  symbol,
-} from './kinds';
+import data from './units.json';
+
+type Terms = [string, number][];
+export interface Shown extends Unit {
+  name: string;
+}
+
+// kinds: name|SI unit|metric units|US units
+const words = (s = '') => (s ? s.split(' ') : []);
+
+let kinds: { name: string; si: string; dims: Dims; metric: string[]; us: string[] }[] | undefined;
+const all = () =>
+  (kinds ??= data.kinds.map((row) => {
+    const [name, si, m, us] = row.split('|');
+    return { name, si, dims: parseUnit(si)!.dims, metric: words(m), us: words(us) };
+  }));
+
+export const kindOf = (d: Dims) => all().find((k) => sameDims(k.dims, d));
+export const isPlain = (d: Dims) => d.every((x) => x === 0);
+
+const SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹⁻';
+const power = (k: number) =>
+  k === 1
+    ? ''
+    : Number.isInteger(k)
+      ? [...String(k)].map((c) => SUPS['0123456789-'.indexOf(c)]).join('')
+      : `^(${Number(k.toFixed(3))})`;
+function compose(terms: Terms): string {
+  const side = (k: number) => terms.filter(([, e]) => e * k > 0).map(([s, e]) => s + power(e * k));
+  const [top, low] = [side(1).join('·'), side(-1)];
+  const out = low.length ? `${top || '1'}/${low.length > 1 ? `(${low.join('·')})` : low[0]}` : top;
+  return out.replace('floz', 'fl oz');
+}
+
+const BASE = words('kg m s A K mol cd bit $');
+const DIMW = words('M L T I Θ N J data money');
+const terms = (d: Dims, w: string[]) =>
+  [1, 0, 2, 3, 4, 5, 6, 7, 8].map((i, j) => [w[j], d[i]] as [string, number]);
+
+export const baseName = (d: Dims) => compose(terms(d, BASE));
+export const formulaOf = (d: Dims) => compose(terms(d, DIMW)) || '1';
+export const siOf = (d: Dims) => {
+  const k = kindOf(d);
+  return k ? pretty(k.si) : baseName(d);
+};
+const describe = (d: Dims) => kindOf(d)?.name.toLowerCase() ?? `a quantity in ${baseName(d)}`;
+
+const ALIAS = new Map<string, string>();
+for (const row of data.aliases) {
+  const [c, ...rest] = words(row);
+  for (const a of rest) ALIAS.set(a, c);
+}
+function symbol(n: string): string {
+  const a = ALIAS.get(n);
+  if (a || n.length < 2 || n === 'mbar') return a ?? n;
+  const p = /[uμ]/.test(n[0]) ? 'µ' : n[0];
+  const s = p + (ALIAS.get(n.slice(1)) ?? n.slice(1));
+  return unitNamed(s) ? s : n;
+}
+
+const PRE = words('kilo mega giga milli centi micro nano');
+const prefixed = (w: string): string => {
+  const i = PRE.findIndex((p) => w.startsWith(p));
+  const base = i < 0 ? undefined : ALIAS.get(w.slice(PRE[i].length));
+  const s = base && 'kMGmcµn'[i] + base;
+  return s && unitNamed(s) ? s : w;
+};
+export const pretty = (u: string) =>
+  u
+    .replace(/\^(-?\d+)/g, (_, k) => power(+k))
+    .replace(/\*/g, '·')
+    .replace('floz', 'fl oz');
+
+/** The unit without its offset. */
+export const rel = (u: Shown): Shown => ({ name: u.name, factor: u.factor, dims: u.dims });
+export const inShown = (v: number, u: Unit) => (v - (u.offset ?? 0)) / u.factor;
+const ODD = 'º˚−–×✕·⋅∙•÷[]';
+const EVEN = '°°--******/()';
+
+function normalize(src: string, vars: string[] = []): string {
+  const s = src
+    .replace(/\s+/g, ' ')
+    .replace(
+      /(\d?)\s*([½¼¾⅓⅔⅛])/g,
+      (_, n, c) => `${n || 0} ${'1/2 1/4 3/4 1/3 2/3 1/8'.split(' ')['½¼¾⅓⅔⅛'.indexOf(c)]}`,
+    )
+    .replace(/[º˚−–×✕·⋅∙•÷[\]]/g, (c) => EVEN[ODD.indexOf(c)])
+    .replace(/℃/g, '°C')
+    .replace(/℉/g, '°F')
+    .replace(/\*\*/g, '^')
+    .replace(/->|=>|→|⟶|\binto\b/g, ' to ')
+    .replace(
+      /⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,
+      (m) => `^${[...m].map((c) => '0123456789-'[SUPS.indexOf(c)]).join('')}`,
+    )
+    .replace(/(^|[\d\s(])([CF])°/g, '$1 °$2')
+    .replace(
+      /(?:\bdeg(?:rees?)?\.?|°)\s*(c|f|celsius|centigrade|fahrenheit)\b/gi,
+      (_, c) => ` °${c[0].toUpperCase()}`,
+    )
+    .replace(/\b(celsius|centigrade|fahrenheit|kelvin)\b/gi, (w) =>
+      /^c/i.test(w) ? '°C' : /^f/i.test(w) ? '°F' : 'K',
+    )
+    .replace(/\bfl\.?\s*oz\b\.?|\bfluid ounces?\b/gi, 'floz')
+    .replace(
+      /\b(sq\.?|square|cu\.?|cubic)\s+([A-Za-z]+)/gi,
+      (_, q, w) => w + (/^s/i.test(q) ? '^2' : '^3'),
+    )
+    .replace(/\bsqft\b/gi, 'ft^2')
+    .replace(/(\d)\s*(?:"|″|”|'')/g, '$1 in ')
+    .replace(/(\d)\s*['′’]/g, '$1 ft ')
+    .replace(/([A-Za-z)])\s+[xX]\s+(?=[\d(.$])/g, '$1 * ')
+    .replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1 * ')
+    .replace(/\bnautical miles?\b/gi, 'nmi')
+    .replace(/\blight[- ]years?\b/gi, 'ly')
+    .replace(/\bkilowatt[- ]hours?\b/gi, 'kWh')
+    .replace(/\b(?:US\$|USD\b|dollars?\b)/g, ' $')
+    .replace(/\$ ?(\d(?:[\d.,]*\d)?) ? ?\$(?! ?[\d.(-])/g, '$$$1')
+    .replace(/([\d)])\s*(?:percent|pct)\b/gi, '$1%')
+    .replace(/\b[a-z]{6,}\b/g, (w) => (vars.includes(w) ? w : prefixed(w)));
+  return thousands(s).trim();
+}
+
+/** Drops thousands separators. Inside a call, only where a comma can't separate arguments. */
+function thousands(s: string): string {
+  if (!s.includes(',')) return s;
+  const calls: boolean[] = [];
+  return s.replace(
+    /\b([A-Za-z]\w*) ?\(|\(|\)|(?<![\d.]|\d,)(\d{1,3}(?:,\d{3})+)(?!\d|,[\d.])(?:\.\d+)?/g,
+    (m, f, n, at) => {
+      if (!n) {
+        if (m === ')') calls.pop();
+        else calls.push(calls.includes(true) || FUNCTIONS.includes(f));
+        return m;
+      }
+      const w = /^\s*([A-Za-zµμΩ°$]+)/.exec(s.slice(at + m.length))?.[1];
+      const sure = /\$ ?$/.test(s.slice(at - 2, at)) || (w && unitNamed(w));
+      return calls.includes(true) && !sure ? m : m.replace(/,/g, '');
+    },
+  );
+}
+
+const wordUnit = (w: string) => {
+  if (unitNamed(w)) return w === '$' ? 'dollar' : w;
+  if (w === 'ppm') return '_m';
+  const m = /^([A-Za-zµμΩ]+)([23])$/.exec(w);
+  return m && unitNamed(m[1]) ? `${m[1]}^${m[2]}` : '';
+};
+
+type Got = [string, number] | null;
+const par = (s: string) => `(${s})`;
+const KEY = /^(to|per|of|and|or|not)$/;
+
+const deep = (): never => refuse('The expression is nested too deeply.');
+// Groups amounts with units, or reads one unit.
+function scan(s: string, vars: string[] = [], whole = false, left = { n: 3000 }): string {
+  const spend = () => --left.n < 0 && refuse('The expression is too complex.');
+  const ts: string[] = [];
+  const gap: boolean[] = [];
+  const re =
+    /(\s*)((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[A-Za-z_πµμΩ°][\wπµμΩ]*|<=|>=|==|!=|<>|&&|\|\||\S)/gy;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    const w = m[2];
+    const run = !m[1] && /^(?:[A-Za-z]+\d+)+[A-Za-z]+$/.test(w) ? w.match(/[A-Za-z]+|\d+/g)! : [];
+    const parts = run.length && run.every((x, i) => i % 2 || unitNamed(x)) ? run : [w];
+    ts.push(...parts);
+    gap.push(...parts.map(() => !!m[1]));
+  }
+  const at = (i: number) => ts[i] ?? '';
+  const isN = (i: number) => /^\.?\d/.test(at(i));
+  const isW = (i: number) => /^[A-Za-z_πµμΩ°]/.test(at(i));
+  const text = (i: number, j = ts.length) =>
+    ts
+      .slice(i, j)
+      .map((t, k) => (k && gap[i + k] ? ' ' : '') + t)
+      .join('');
+  const unit = (i: number) => (vars.includes(at(i)) ? '' : wordUnit(at(i)));
+  const ends: number[] = [];
+  const open: number[] = [];
+  ts.forEach((t, j) => {
+    if (t === '(' && open.push(j) > 16) deep();
+    else if (t === ')' && open.length) ends[open.pop()!] = j;
+  });
+  const close = (i: number) => ends[i] ?? -1;
+  const opAt = (i: number) => (at(i) === '*' ? '*' : at(i) === '/' || at(i) === 'per' ? '/' : '');
+  const cash = (i: number) =>
+    at(i) === '$' &&
+    (isN(i + 1) || (at(i + 1) === '-' && isN(i + 2)) || (at(i + 1) === '(' && isN(i + 2)));
+
+  const name = (k: number) => isW(k) && !unit(k) && !KEY.test(at(k));
+  const expo = (i: number, n = 0): [string, number] => {
+    if (n > 8) deep();
+    let [j, e] = [i, ''];
+    while (at(j) === '-' || at(j) === '+') e += at(j++);
+    if (isN(j)) e += at(j++);
+    else {
+      if (name(j)) e += at(j++);
+      if (at(j) === '(') {
+        const c = close(j);
+        if (c < 0) refuse('Expected ")".');
+        e += par(scan(text(j + 1, c), vars, false, left));
+        j = c + 1;
+      } else if (!name(j - 1))
+        refuse('Write the exponent on a unit as a number, such as m^2 or m^(1/2).');
+    }
+    if (at(j) !== '^') return [par(e), j];
+    const [more, k] = expo(j + 1, n + 1);
+    return [par(`${e}^${more}`), k];
+  };
+
+  // mode 0: after an amount; 1: inside parentheses; 2: a unit to convert to.
+  const factor = (i: number, mode: number): Got => {
+    spend();
+    let u = unit(i);
+    let j = i + 1;
+    if (at(i) === '(') {
+      const c = close(i);
+      const g = c < 0 ? null : units(i + 1, mode || 1);
+      if (!g || g[1] !== c) return null;
+      [u, j] = [par(g[0]), c + 1];
+    } else if (mode && at(i) === '1' && opAt(i + 1) === '/') u = '1';
+    if (!u) return null;
+    if (at(j) !== '^') return [u, j];
+    const [e, k] = expo(j + 1);
+    return [`${par(u)}^${e}`, k];
+  };
+
+  const goal = (i: number): Got => (/^(%|percent|pct)$/i.test(at(i)) ? ['_p', i + 1] : units(i, 2));
+
+  // "5 km in miles" converts; "20 in" is inches.
+  const converts = (i: number) =>
+    (at(i) === 'in' || at(i) === 'as') && gap[i] && gap[i + 1] && !!goal(i + 1);
+
+  const units = (i: number, mode: number): Got => {
+    const f = factor(i, mode);
+    if (!f) return null;
+    let [u, j] = f;
+    for (;;) {
+      const op = opAt(j);
+      if (cash(op ? j + 1 : j) || (!op && converts(j))) break;
+      let g = factor(op ? j + 1 : j, op ? mode : 0);
+      if (!g && mode === 2 && op === '/' && isN(j + 1) && unit(j + 2))
+        g = [`(${at(j + 1)}*${unit(j + 2)})`, j + 3];
+      if (!g) break;
+      u += (op || '*') + g[0];
+      j = g[1];
+    }
+    return [u, j];
+  };
+
+  if (whole) {
+    const g = goal(0);
+    return g && g[1] === ts.length ? g[0] : '';
+  }
+  const count = (i: number): [string, number] => {
+    const int = (k: number) => /^\d+$/.test(at(k));
+    return int(i) &&
+      int(i + 1) &&
+      gap[i + 1] &&
+      at(i + 2) === '/' &&
+      int(i + 3) &&
+      +at(i + 1) < +at(i + 3)
+      ? [`(${at(i)}+${at(i + 1)}/${at(i + 3)})`, i + 4]
+      : [at(i), i + 1];
+  };
+  const dollars = (j: number): [string, number] => {
+    const g = opAt(j) === '/' && !cash(j + 1) ? units(j + 1, 0) : null;
+    return g ? [`dollar/${g[0]}`, g[1]] : ['dollar', j];
+  };
+  const amount = (i: number): Got => {
+    if (cash(i) && at(i + 1) !== '(') {
+      const neg = at(i + 1) === '-';
+      const [n, j] = count(i + (neg ? 2 : 1));
+      const [u, k] = dollars(j);
+      return [`${neg ? '-' : ''}${n}*${par(u)}`, k];
+    }
+    if (!isN(i)) return null;
+    const [n, j] = count(i);
+    const g = cash(j) ? null : units(j, 0);
+    return g && [`${n}*${par(g[0])}`, g[1]];
+  };
+
+  let out = '';
+  let i = 0;
+  let from = -1; // Where the operand just read starts in `out`.
+  let chain = 0; // Where the product being read starts.
+  const put = (t: string, start = out.length) => {
+    out += t;
+    from = start;
+  };
+  const mixed = (first: string) => {
+    let all = first;
+    for (let b = amount(i); b; b = amount(i)) {
+      all += `+${b[0]}`;
+      i = b[1];
+    }
+    if (isN(i)) refuse(`Put a unit after ${at(i)}, or an operator before it.`);
+    return par(all);
+  };
+  const attach = (u: string) => {
+    const [start, x] = [from, out.slice(from)];
+    out = out.slice(0, start);
+    put(mixed(`${par(x)}*${par(u)}`), start);
+  };
+  const operand = (raised = 0): boolean => {
+    if (raised > 12) deep();
+    const t = at(i);
+    const a = raised ? null : amount(i);
+    if (a) {
+      i = a[1];
+      put(mixed(a[0]));
+    } else if (isN(i)) {
+      const [n, j] = count(i);
+      if (isN(j)) refuse(`Put an operator before ${at(j)}.`);
+      put(n);
+      i = j;
+    } else if (t === '(' || (name(i) && at(i + 1) === '(' && !vars.includes(t))) {
+      const o = t === '(' ? i : i + 1;
+      const c = close(o);
+      if (c < 0) return false;
+      put((o > i ? t : '') + par(scan(text(o + 1, c), vars, false, left)));
+      i = c + 1;
+    } else if (t === '$' && (at(i + 1) === '(' || name(i + 1))) {
+      i++;
+      if (!operand()) return false;
+      const [u, k] = dollars(i);
+      i = k;
+      attach(u);
+    } else if (unit(i)) {
+      const g = units(i, 0)!;
+      out += g[0];
+      i = g[1];
+      if (isN(i)) refuse(`Put an operator before ${at(i)}.`);
+      from = -1;
+      return true;
+    } else if (name(i)) {
+      put(t);
+      i++;
+    } else return false;
+    tail(raised);
+    return true;
+  };
+
+  const tail = (raised = 0) => {
+    for (;;) {
+      const t = at(i);
+      const next = at(i + 1);
+      if (t === '^') {
+        const start = from;
+        out += '^';
+        i++;
+        while (at(i) === '-' || at(i) === '+') out += at(i++);
+        if (!operand(raised + 1)) return;
+        from = start;
+      } else if (
+        t === '%' &&
+        !isN(i + 1) &&
+        next !== '(' &&
+        (!isW(i + 1) || /^(of|to|per|in|as|and|or)$/.test(next))
+      ) {
+        out += at(i++);
+      } else if (t === '!' && !gap[i]) out += at(i++);
+      else {
+        const g = from >= 0 && !raised && !cash(i) && !converts(i) ? units(i, 0) : null;
+        if (!g) return;
+        i = g[1];
+        attach(g[0]);
+      }
+    }
+  };
+
+  while (i < ts.length) {
+    const t = at(i);
+    if (gap[i]) out += ' ';
+    if (
+      i > 0 &&
+      (t === 'to' ||
+        (converts(i) && (t === 'as' || !isN(i - 1) || at(i - 2) === '^' || at(i - 3) === '^')))
+    ) {
+      const g = goal(i + 1);
+      const rest = g ? at(g[1]) : '?';
+      if (rest && rest !== ',' && rest !== 'to') {
+        if (t === 'to') unread(text(i + 1), '');
+      } else {
+        out += ` to (${g![0]})`;
+        i = g![1];
+        from = -1;
+        continue;
+      }
+    }
+    const lhs = t === '%' ? out.slice(chain).trim() : '';
+    const c = /[\w)!%]$/.test(lhs) ? close(i + 1) : -1;
+    const r: Got =
+      c > 0 && ts.slice(i + 2, c).some((_, k) => unit(i + 2 + k))
+        ? [scan(text(i + 2, c), vars, false, left), c + 1]
+        : /[\w)!%]$/.test(lhs)
+          ? amount(i + 1)
+          : null;
+    if (r) {
+      // "10 m % 3 m" is a remainder.
+      out = out.slice(0, chain);
+      i = r[1];
+      put(`_r(${lhs},${mixed(r[0])})`, chain);
+      tail();
+      continue;
+    }
+    if (operand()) continue;
+    const unary = (t === '-' || t === '+') && !out.slice(chain).replace(/[\s+-]/g, '');
+    out += t === 'per' ? ' / ' : t;
+    i++;
+    from = -1;
+    if (!opAt(i - 1) && t !== '%' && t !== 'of' && t !== '^' && !unary) chain = out.length;
+  }
+  return out;
+}
 
 export const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+const has = (list: string, w: string) => ` ${list} `.includes(` ${w} `);
 
 export interface Q {
   /** In SI base units; absolute temperatures in kelvin. */
   v: number;
   d: Dims;
   u: Shown | null;
-  /** The units it was built from, to show a result in familiar terms. */
-  t: [string, number][];
+  t: Terms;
   /** An absolute temperature on the Celsius or Fahrenheit scale. */
   abs?: boolean;
-  /** A bare unit, as opposed to a measured amount. */
+  /** An absolute temperature now shown in kelvin. */
+  was?: boolean;
+  /** A temperature difference, or a quantity built from one. */
+  rel?: boolean;
   bare?: boolean;
 }
 
-const plain = (v: number): Q => ({ v, d: noDims(), u: null, t: [] });
+const plain = (v: number, u: Shown | null = null): Q => ({ v, d: noDims(), u, t: [] });
 const snap = (d: Dims) =>
-  d.map((x) => (Math.abs(x) < 1e-9 ? 0 : Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) : x));
+  d.map((x) => (Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) + 0 : x));
 const TEMP = unitNamed('K')!.dims;
-const AREA = parseUnit('m^2')!.dims;
+const AREA = powDims(unitNamed('m')!.dims, 2);
+const isTemp = (q: Q) => sameDims(q.d, TEMP);
+const ratio = (name: string, factor: number): Shown => ({ name, factor, dims: noDims() });
+const PCT = ratio('%', 0.01);
+const RAD = ratio('rad', 1);
+const MARKS: Record<string, Shown> = { _p: PCT, _m: ratio('ppm', 1e-6) };
+const mark = (n: Node) => (n.op === 'var' && Object.hasOwn(MARKS, n.name) ? MARKS[n.name] : null);
+const isPct = (q: Q) => isPlain(q.d) && (q.u?.name === '%' || q.u?.name === 'ppm');
+export const isAngle = (q: Q) => isPlain(q.d) && !!q.u && !!unitNamed(q.u.name);
 
-// ---------------------------------------------------------------- Reading
+const tree = (src: string, vars: string[], field?: string) =>
+  parse(src, {
+    units: true,
+    variables: [...vars, '_p', '_m'],
+    field,
+    functions: { _r: { args: [2, 2], fn: () => 0 } },
+  }).ast;
 
-const SUPIN: Record<string, string> = {
-  '⁰': '0',
-  '¹': '1',
-  '²': '2',
-  '³': '3',
-  '⁴': '4',
-  '⁵': '5',
-  '⁶': '6',
-  '⁷': '7',
-  '⁸': '8',
-  '⁹': '9',
-  '⁻': '-',
-};
-
-/** Normalizes everyday spellings of units. */
-export function normalize(src: string, vars: string[] = []): string {
-  let s = src
-    .replace(/[º˚]/g, '°')
-    .replace(/℃/g, '°C')
-    .replace(/℉/g, '°F')
-    .replace(/[−–]/g, '-')
-    .replace(/[×✕]/g, '*')
-    .replace(/÷/g, '/')
-    .replace(/->|=>|→|⟶/g, ' to ')
-    .replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => `^${[...m].map((c) => SUPIN[c]).join('')}`)
-    .replace(
-      /\b(?:deg(?:rees?)?\.?\s*|°)(C|F|celsius|fahrenheit|Celsius|Fahrenheit)\b/g,
-      (_, c) => ` °${c[0].toUpperCase()}`,
-    )
-    .replace(/\b(Celsius|Fahrenheit|Kelvin)\b/g, (w) => w.toLowerCase())
-    .replace(/\bfl\.?\s*oz\b|\bfluid ounces?\b/gi, 'floz')
-    .replace(/\b(?:sq\.?|square)\s+([A-Za-z]+)/gi, '$1^2')
-    .replace(/\b(?:cu\.?|cubic)\s+([A-Za-z]+)/gi, '$1^3')
-    .replace(/\bsqft\b/gi, 'ft^2')
-    .replace(/(\d)\s*['′]\s*(?=\d)/g, '$1 ft ')
-    .replace(/(\d)\s*['′]/g, '$1 ft')
-    .replace(/(\d)\s*(?:"|″|'')/g, '$1 in')
-    .replace(/([A-Za-z)])\s+[xX]\s+(?=[\d(.])/g, '$1 * ')
-    .replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1 * ')
-    .replace(/\bnautical miles?\b/gi, 'nmi')
-    .replace(/\blight[- ]years?\b/gi, 'ly')
-    .replace(/\bkilowatt[- ]hours?\b/gi, 'kWh')
-    .replace(/\binto\b/g, 'to');
-  s = s.replace(/\b[a-z]{6,}\b/g, (w) => (vars.includes(w) ? w : (prefixed(w) ?? w)));
-  // Thousands separators outside function calls.
-  if (!/[A-Za-z]\(/.test(s))
-    s = s.replace(
-      /(^|[^\d.,])(\d{1,3}(?:,\d{3})+)(?![\d,])/g,
-      (_, p, n) => p + n.replace(/,/g, ''),
-    );
-  return s.trim();
+const isOne = (n: Node) => n.op === 'num' && n.value === 1;
+const counted = (n: Node) => n.op === '*' && n.a.op === 'num' && n.b.op === 'unit';
+function isUnitExpr(n: Node): boolean {
+  if (n.op === 'unit' || mark(n)) return true;
+  if (n.op === '^') return isUnitExpr(n.a);
+  return (n.op === '*' || n.op === '/') && (isUnitExpr(n.a) || isOne(n.a)) && isUnitExpr(n.b);
+}
+const isAmount = (n: Node) =>
+  n.op === '*' && (n.a.op === 'num' || (n.a.op === 'neg' && n.a.a.op === 'num')) && isUnitExpr(n.b);
+function target(n: Node, vars = new Map<string, Q>()): Shown {
+  const per = n.op === '/' && isUnitExpr(n.a) && counted(n.b);
+  if (!per && !isUnitExpr(n)) refuse('Convert to a unit, such as km/h.');
+  const q = evaluate(n, vars);
+  if (!(q.v > 0) || !Number.isFinite(q.v)) refuse('Convert to a unit, such as km/h.');
+  if (q.u && (q.u.offset !== undefined || mark(n) || n.op === 'unit')) return q.u;
+  let name = unitExpr(n, vars);
+  if (per && n.op === '/' && n.b.op === '*')
+    name = `${unitExpr(n.a, vars)}/${explain(n.b.a)} ${unitExpr(n.b.b, vars)}`;
+  else if (q.u && /[⁻)]|^1\/.*·/.test(name) && q.u.name !== 'Hz') name = q.u.name;
+  return { name, factor: q.v, dims: q.d };
 }
 
-const isUnit = (w: string, vars: string[]) =>
-  !vars.includes(w) &&
-  !['to', 'per', 'of', 'and', 'or', 'not', 'e', 'pi', 'tau'].includes(w) &&
-  (!!unitNamed(w) || (/^([A-Za-z]+)[23]$/.test(w) && !!unitNamed(w.slice(0, -1))));
-
-/**
- * Groups each amount with its units, so that "2 * 9.81 m/s^2" and "5 ft 3 in" read as
- * written. Only a unit written tight against "/" joins the group.
- */
-function group(s: string, vars: string[]): string {
-  const W = '[A-Za-zµμΩ°][A-Za-z0-9µμΩ]*';
-  const P = '(?:\\^\\(?-?\\d+\\)?)?';
-  const G = `\\((?:${W}${P}[ *·/]*)+\\)`;
-  const re = new RegExp(
-    `(^|[^\\w.^])((?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)\\s*(${W}${P}(?:(?:\\s*[·*]\\s*|\\s+)${W}${P}|/(?:${W}${P}|${G}))*)`,
-    'g',
-  );
-  let out = '';
-  let last = 0;
-  let prevEnd = -1;
-  for (let m = re.exec(s); m; m = re.exec(s)) {
-    const start = m.index + m[1].length;
-    const bodyAt = m.index + m[0].length - m[3].length;
-    // Keep the leading run of real units.
-    const part = new RegExp(`(\\s*[·*/]\\s*|\\s*)(${G}|${W})(${P})`, 'y');
-    let end = 0;
-    let text = '';
-    for (let p = part.exec(m[3]); p; p = part.exec(m[3])) {
-      const words = p[2].match(new RegExp(W, 'g')) ?? [];
-      if (!words.every((w) => isUnit(w, vars))) break;
-      const after = s.slice(bodyAt + part.lastIndex);
-      if (/^\s*\(/.test(after) && !p[3]) break;
-      if (words[0] === 'in' && end > 0 && /^\s+$/.test(p[1]) && /^\s+[A-Za-z]/.test(after)) break;
-      const sep = end === 0 ? '' : p[1].includes('/') ? '/' : '*';
-      text += sep + p[2].replace(/\s+/g, '*') + p[3];
-      end = part.lastIndex;
-    }
-    if (!end) {
-      re.lastIndex = start + m[2].length;
-      continue;
-    }
-    const gap = s.slice(last, start);
-    const joined = prevEnd === last && /^\s+$/.test(gap);
-    // A sign right before the amount belongs inside, which matters for °C.
-    const sign = /(^|[(*/+\-,^]|\bto)\s*-\s*$/.exec(s.slice(0, start));
-    const neg = !joined && sign && start - 1 >= last && /-\s*$/.test(gap);
-    out += neg ? gap.replace(/-\s*$/, '') : gap;
-    out += `${joined ? ' + ' : ''}(${neg ? '-' : ''}${m[2]}*(${text}))`;
-    last = prevEnd = bodyAt + end;
-    re.lastIndex = last;
-  }
-  return out + s.slice(last);
-}
-
-/** Further rewrites the expression parser needs. */
-function forParser(s: string, vars: string[]) {
-  const n = '((?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)';
-  const t = s
-    .replace(new RegExp(`${n}\\s*(?:\\$|USD\\b)`, 'g'), '$1 dollar')
-    .replace(new RegExp(`(?:\\$|\\bUSD)\\s*${n}`, 'g'), '$1 dollar')
-    .replace(/\$(?!\s*[\d.(-])/g, '(dollar)');
-  return group(t, vars);
-}
-
-/** Reads a target unit such as km/h, %, or L/100 km. */
 export function readUnit(text: string, field: string): Shown {
-  const raw = text.trim();
-  if (/^(%|percent|pct)$/i.test(raw)) return { name: '%', factor: 0.01, dims: noDims() };
-  if (/^ppm$/i.test(raw)) return { name: 'ppm', factor: 1e-6, dims: noDims() };
-  const s = normalize(raw)
-    .replace(/\bUSD\b|\bdollars?\b/g, '$')
-    .replace(/\s*\/\s*/g, '/')
-    .replace(/\s+per\s+/g, '/');
-  const fuel = /^([A-Za-z]+)\/(\d+(?:\.\d+)?)\s*([A-Za-z]+)$/.exec(s);
-  if (fuel) {
-    const [a, b] = [unitNamed(fuel[1]), unitNamed(fuel[3])];
-    const n = Number(fuel[2]);
-    if (a && b && n > 0)
-      return {
-        name: `${symbol(fuel[1])}/${n} ${symbol(fuel[3])}`,
-        factor: a.factor / (n * b.factor),
-        dims: mixDims(a.dims, b.dims, -1),
-      };
+  try {
+    const src = scan(normalize(text), [], true);
+    if (src) return target(tree(src, []));
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
   }
-  const one = unitNamed(s);
-  if (one) return { ...one, name: pretty(symbol(s)) };
-  const canon = s.replace(/[A-Za-zµμΩ°$]+/g, (w) => (unitNamed(w) ? symbol(w) : w));
-  const u = parseUnit(canon);
-  if (!u || !(u.factor > 0) || !Number.isFinite(u.factor)) {
-    const bad = (s.match(/[A-Za-zµμΩ°]+/g) ?? []).find((w) => !unitNamed(w));
-    return refuse(
-      bad ? `Unknown unit "${clip(bad, 30)}".` : `Can't read "${clip(raw, 40)}" as a unit.`,
-      field,
-    );
-  }
-  return {
-    factor: u.factor,
-    dims: snap(u.dims),
-    name: pretty(
-      canon
-        .replace(/\s*\*\s*|\s*·\s*/g, '*')
-        .replace(/([A-Za-zµμΩ°$)\d])\s+(?=[A-Za-zµμΩ°$(])/g, '$1*')
-        .replace(/([A-Za-z)])(\d)/g, '$1^$2'),
-    ),
-  };
+  return unread(text.trim(), field);
+}
+function unread(text: string, field: string): never {
+  const bad = (text.match(/[A-Za-z_µμΩ°]+/g) ?? []).find((w) => !wordUnit(w) && w !== 'per');
+  return refuse(
+    bad
+      ? `Unknown unit "${clip(bad, 30)}".`
+      : !text
+        ? 'Name a unit after "to".'
+        : `Can't read "${clip(text, 40)}" as a unit.`,
+    field,
+  );
 }
 
-/** Splits a trailing conversion off the expression. */
-export function split(s: string, vars: string[]): [string, string | null] {
-  let depth = 0;
-  const cuts: [number, number, string][] = [];
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === '(' || c === '[') depth++;
-    else if (c === ')' || c === ']') depth--;
-    else if (depth === 0 && /[a-z]/.test(c) && !/[\w]/.test(s[i - 1] ?? '')) {
-      const m = /^(to|in|as)\s+/.exec(s.slice(i));
-      if (m && i > 0) cuts.push([i, m[0].length, m[1]]);
-    }
-  }
-  for (let j = cuts.length - 1; j >= 0; j--) {
-    const [i, n, w] = cuts[j];
-    const [left, right] = [s.slice(0, i).trim(), s.slice(i + n).trim()];
-    if (!left || !right) continue;
-    if (w === 'to') return [left, right];
-    // "20 in" is inches; "5 km in miles" converts.
-    if (w === 'in' && /\d\.?$/.test(left)) continue;
-    if (vars.includes(w)) continue;
-    try {
-      readUnit(right, '');
-      return [left, right];
-    } catch (e) {
-      if (!(e instanceof Refused)) throw e;
-    }
-  }
-  return [s, null];
-}
-
-// ---------------------------------------------------------------- Evaluating
-
-const KEEP = [
-  'abs',
-  'min',
-  'max',
-  'sum',
-  'avg',
-  'mean',
-  'median',
-  'stdev',
-  'hypot',
-  'clamp',
-  'mod',
-];
-const ROUND = ['floor', 'ceil', 'round', 'trunc'];
-/** Applies a built-in function to plain numbers. */
+const KEEP = 'abs min max sum avg mean median stdev hypot clamp mod _r';
+const ROUND = 'floor ceil round trunc';
 function apply(name: string, xs: number[]): number {
+  if (name === '_r') return xs[0] % xs[1];
   const names = xs.map((_, i) => `a${i}`);
   const e = parse(`${name}(${names.join(',')})`, { variables: names });
   return e.evaluate(Object.fromEntries(xs.map((x, i) => [`a${i}`, x])));
 }
 
+const unitText = (q: Q) => q.u?.name ?? siOf(q.d);
 const what = (q: Q) =>
-  isPlain(q.d)
-    ? q.u
-      ? `an angle (${q.u.name})`
-      : 'a plain number'
-    : `${describe(q.d)} (${unitText(q)})`;
-export const unitText = (q: Q) => q.u?.name ?? siOf(q.d);
+  !isPlain(q.d)
+    ? `${describe(q.d)} (${unitText(q)})`
+    : isAngle(q)
+      ? `an angle (${q.u!.name})`
+      : isPct(q)
+        ? 'a percentage'
+        : 'a plain number';
 
 function mismatch(verb: string, a: Q, b: Q): never {
+  const any = (f: (q: Q) => boolean) => f(a) || f(b);
   const hint =
-    [a, b].some((q) => q.u?.name === 'C' || q.u?.name === 'F') &&
-    [a, b].some((q) => sameDims(q.d, TEMP))
+    any((q) => q.u?.name === 'C' || q.u?.name === 'F') && any(isTemp)
       ? ' C is the coulomb and F the farad; write °C or °F for temperature.'
-      : [a, b].some((q) => q.d[1] === 1 && q.d.every((x, i) => i === 1 || x === 0)) &&
-          [a, b].some((q) => kindOf(q.d)?.name === 'Force')
+      : any((q) => kindOf(q.d)?.name === 'Mass') && any((q) => kindOf(q.d)?.name === 'Force')
         ? ' For weight as a force, multiply by 9.81 m/s^2 or use lbf or kgf.'
         : '';
   return refuse(`Can't ${verb.replace('@', what(a)).replace('#', what(b))}.${hint}`);
@@ -292,9 +551,7 @@ const noAbs = (q: Q) => {
       `Can't scale an absolute temperature in ${unitText(q)}. Convert it to kelvin first, as in (20 ${unitText(q)} to K), or write the difference in K.`,
     );
 };
-
-/** A display unit built from the terms, when they account for the dimensions. */
-function fromTerms(t: [string, number][], d: Dims): Shown | null {
+function fromTerms(t: Terms, d: Dims): Shown | null {
   if (!t.length || t.length > 4) return null;
   let factor = 1;
   let dims = noDims();
@@ -309,7 +566,7 @@ function fromTerms(t: [string, number][], d: Dims): Shown | null {
     : null;
 }
 
-function merge(a: [string, number][], b: [string, number][], sign: number): [string, number][] {
+function merge(a: Terms, b: Terms, sign: number): Terms {
   const out = a.map(([s, k]) => [s, k] as [string, number]);
   for (const [s, k] of b) {
     const hit = out.find(([o]) => o === s || sameDims(unitNamed(o)!.dims, unitNamed(s)!.dims));
@@ -319,106 +576,117 @@ function merge(a: [string, number][], b: [string, number][], sign: number): [str
   return out.filter(([, k]) => k !== 0);
 }
 
-/** Terms for a unit, so that later products can be named. */
-function termsOf(name: string): [string, number][] {
-  if (name === 'km/h')
+const SPLIT: Record<string, string> = { 'km/h': 'km h', mph: 'mi h', kn: 'nmi h', psi: 'lbf in' };
+function termsOf(name: string): Terms {
+  if (Object.hasOwn(SPLIT, name)) {
+    const [a, b] = SPLIT[name].split(' ');
     return [
-      ['km', 1],
-      ['h', -1],
+      [a, 1],
+      [b, name === 'psi' ? -2 : -1],
     ];
-  if (name === 'mph')
-    return [
-      ['mi', 1],
-      ['h', -1],
-    ];
-  if (name === 'kn')
-    return [
-      ['nmi', 1],
-      ['h', -1],
-    ];
-  if (name === 'psi')
-    return [
-      ['lbf', 1],
-      ['in', -2],
-    ];
+  }
   return unitNamed(name) ? [[name, 1]] : [];
 }
+const inUnit = (v: number, d: Dims, name: string): Q => ({
+  v,
+  d,
+  u: { ...unitNamed(name)!, name },
+  t: termsOf(name),
+});
 
-function combine(v: number, d0: Dims, t: [string, number][]): Q {
+function combine(v: number, d0: Dims, t: Terms): Q {
   const d = snap(d0);
   if (isPlain(d)) return plain(v);
   let u = fromTerms(t, d);
   if (u && t.length === 2) {
     const joined = t.every(([, k]) => k === 1) ? t[0][0] + t[1][0] : '';
-    const w = /^(k|M|G|m)?(Wh|Ah)$/.test(joined) ? unitNamed(joined) : null;
-    if (w) return { v, d, u: { ...w, name: joined }, t: [[joined, 1]] };
+    if (/^(k|M|G|m)?(Wh|Ah)$/.test(joined)) return inUnit(v, d, joined);
   }
-  if (u?.name === '1/s') return { v, d, u: { name: 'Hz', factor: 1, dims: d }, t: [['Hz', 1]] };
-  // Prefer a named unit over a heap of others, as N for kg·m/s².
+  if (u?.name === '1/s') return inUnit(v, d, 'Hz');
+  // Prefer N over kg·m/s².
   const kind = kindOf(d);
   if (u && kind && t.length > 1 && !/[/^*]/.test(kind.si)) {
-    const named = [...kind.metric, ...kind.us].find((c) => {
-      const w = unitNamed(c);
-      return w && Math.abs(w.factor / u!.factor - 1) < 1e-9;
-    });
-    if (named) return { v, d, u: { ...unitNamed(named)!, name: named }, t: termsOf(named) };
+    const f = u.factor;
+    const named = [...kind.metric, ...kind.us].find(
+      (c) => Math.abs((unitNamed(c)?.factor ?? 0) / f - 1) < 1e-9,
+    );
+    if (named) return inUnit(v, d, named);
     if (
       t.length > 2 ||
-      (t.every(([s]) => ['kg', 'm', 's', 'A', 'g', 'cm', 'mm', 'km'].includes(s)) &&
-        kind.name !== 'Frequency')
+      (t.every(([s]) => has('kg m s A g cm mm km', s)) && kind.name !== 'Frequency')
     )
       u = null;
   }
   return { v, d, u, t: u ? t : [] };
 }
 
-const keep = (q: Q, v: number): Q => ({ v, d: q.d, u: q.u, t: q.t, abs: q.abs });
+const keep = (q: Q, v: number): Q => ({ ...q, v, bare: false });
+const diff = (q: Q, v: number): Q => ({ v, d: q.d, u: q.u && rel(q.u), t: q.t, rel: true });
+const shift = (q: Q) => q.v - (q.u?.offset ?? 0);
+const isLiteral = (n: Node): boolean =>
+  n.op === 'neg' ? isLiteral(n.a) : n.op === '*' && isUnitExpr(n.b) && !isUnitExpr(n.a);
 
-/** "5 °C/min" is a rate of change, so the offset drops away. */
-function relative(n: Node, q: Q): Q {
-  if (!q.abs || !q.u || !isAmount(n)) return q;
-  return {
-    v: q.v - (q.u.offset ?? 0),
-    d: q.d,
-    u: { name: q.u.name, factor: q.u.factor, dims: q.d },
-    t: [[q.u.name, 1]],
-  };
+/** A written "5 °C" as five degrees of difference. */
+const relative = (n: Node, q: Q): Q => (q.abs && isLiteral(n) ? diff(q, shift(q)) : q);
+function alike(ns: Node[], xs: Q[], verb: string): Q[] {
+  for (const x of xs) match(xs[0], x, verb);
+  if (!isTemp(xs[0]) || !xs.some((x) => x.rel)) return xs;
+  // Beside a difference, a written "5 °C" means five degrees of difference.
+  return xs.map((x, i) =>
+    !x.abs
+      ? x.was
+        ? x
+        : diff(x, x.v)
+      : isLiteral(ns[i])
+        ? diff(x, shift(x))
+        : refuse("Can't mix a temperature difference with an absolute temperature here."),
+  );
 }
+const lead = (xs: Q[]) =>
+  xs.find((x) => x.abs || x.was) ?? xs.find((x) => x.rel) ?? xs.find((x) => x.u) ?? xs[0];
+
+// °C or °F inside a compound unit measures a difference.
+const built = (r: Q, a: Q, b: Q): Q => ({
+  ...r,
+  rel: (a.rel || b.rel || a.u?.offset !== undefined || b.u?.offset !== undefined) && r.d[4] !== 0,
+  bare: a.bare && b.bare,
+});
 
 function raise(a: Q, k: number): Q {
+  if (k === 1) return a.bare ? a : keep(a, a.v);
   if (isPlain(a.d)) return plain(a.v ** k);
   noAbs(a);
   if (Math.abs(k) > 12) refuse('Keep exponents on units between -12 and 12.');
-  const r = combine(
-    a.v ** k,
-    powDims(a.d, k),
-    a.t.map(([s, e]) => [s, e * k]),
-  );
-  return a.bare ? { ...r, bare: true } : r;
+  const t: Terms = a.t.map(([s, e]) => [s, e * k]);
+  return built(combine(a.v ** k, powDims(a.d, k), t), a, a);
 }
-
-/** Converts to a unit, allowing fuel use to flip between distance per volume and its inverse. */
-export function convertTo(q: Q, u: Shown): Q {
-  let flip = false;
+function convertTo(q: Q, u: Shown): Q {
   if (!sameDims(q.d, u.dims)) {
-    flip = sameDims(powDims(q.d, -1), u.dims) && (sameDims(q.d, AREA) || sameDims(u.dims, AREA));
+    const flip =
+      sameDims(powDims(q.d, -1), u.dims) && (sameDims(q.d, AREA) || sameDims(u.dims, AREA));
     if (!flip) mismatch('convert @ to #', q, { v: 1, d: u.dims, u, t: [] });
     if (q.v === 0) refuse('Zero has no reciprocal to convert.');
+    return { v: 1 / q.v, d: u.dims, u, t: [] };
   }
-  if (flip) return { v: 1 / q.v, d: u.dims, u, t: [] };
-  return { v: q.v, d: q.d, u, t: termsOf(u.name), abs: u.offset !== undefined };
+  const t = termsOf(u.name).length ? termsOf(u.name) : q.t;
+  if (q.rel || (!isTemp(q) && /°[CF]/.test(u.name)))
+    return { v: q.v, d: q.d, u: rel(u), t, rel: true };
+  const abs = u.offset !== undefined;
+  return { v: q.v, d: q.d, u, t, abs, was: !abs && (q.abs || q.was) };
 }
 
 function add(a: Q, b: Q, k: number): Q {
   const verb = k > 0 ? 'add @ and #' : 'subtract # from @';
-  if (isPlain(a.d) && a.v === 0 && !isPlain(b.d) && !b.abs) return keep(b, k * b.v);
+  if (isPct(b) && !isPct(a)) {
+    noAbs(a);
+    return keep(a, a.v * (1 + k * b.v));
+  }
+  if (isPlain(a.d) && a.v === 0 && !isPlain(b.d))
+    return k > 0 || !b.abs ? keep(b, k * b.v) : mismatch(verb, a, b);
   if (isPlain(b.d) && b.v === 0 && !isPlain(a.d)) return keep(a, a.v);
   match(a, b, verb);
-  if (a.abs && b.abs) {
-    const diff = b.v - b.u!.offset!;
-    if (k > 0) return keep(a, a.v + diff);
-    return { v: a.v - b.v, d: a.d, u: { name: a.u!.name, factor: a.u!.factor, dims: a.d }, t: [] };
-  }
+  if ((a.abs || a.was) && (b.abs || b.was))
+    return k > 0 ? keep(a, a.v + shift(b)) : diff(a, a.v - b.v);
   if (a.abs) return keep(a, a.v + k * b.v);
   if (b.abs) {
     if (k < 0)
@@ -427,7 +695,7 @@ function add(a: Q, b: Q, k: number): Q {
       );
     return keep(b, a.v + b.v);
   }
-  return keep(a.u || !b.u ? a : b, a.v + k * b.v);
+  return keep(isPct(a) ? a : isAngle(b) && !a.u ? b : lead([a, b]), a.v + k * b.v);
 }
 
 function unitQ(name: string): Q {
@@ -435,21 +703,58 @@ function unitQ(name: string): Q {
   const s = symbol(name);
   return { v: u.factor, d: u.dims, u: { ...u, name: s }, t: termsOf(s), bare: true };
 }
-
-/** Applies the offset once an amount is attached to °C or °F. */
 function amount(n: number, q: Q): Q {
   if (q.bare && q.u?.offset !== undefined)
-    return { v: n * q.v + q.u.offset, d: q.d, u: q.u, t: [], abs: true };
+    return { v: n * q.v + q.u.offset, d: q.d, u: q.u, t: q.t, abs: true };
   return keep(q, n * q.v);
 }
+const settled = (q: Q) => (q.bare ? amount(1, q) : q);
 
-export function evaluate(n: Node, vars: Map<string, Q>): Q {
+function product(a: Q, b: Q, k: number): Q {
+  const r = combine(k > 0 ? a.v * b.v : a.v / b.v, mixDims(a.d, b.d, k), merge(a.t, b.t, k));
+  return built(r, a, b);
+}
+
+function call(f: string, args: Node[], xs: Q[]): Q {
+  const a = xs[0];
+  const nums = (who: string, ys = xs) => ys.map((x) => number(x, who));
+  if (f === 'sqrt' || f === 'cbrt') return raise(a, f === 'sqrt' ? 0.5 : 1 / 3);
+  if (f === 'pow') return raise(a, number(xs[1], 'An exponent'));
+  if (f === 'sign') return plain(Math.sign(a.abs ? shift(a) : a.v));
+  if (f === 'atan2') {
+    const [y, x] = alike(args, xs, 'compare @ and #');
+    return plain(Math.atan2(y.v, x.v), RAD);
+  }
+  if (has(ROUND, f)) {
+    const u = a.u ?? { name: '', factor: 1, dims: a.d };
+    const r = apply(f, [inShown(a.v, u), ...nums(f, xs.slice(1))]);
+    return keep(a, r * u.factor + (u.offset ?? 0));
+  }
+  if (has(KEEP, f)) {
+    const ys = alike(args, xs, `combine @ and # in ${f === '_r' ? '%' : f}`);
+    const l = lead(ys);
+    const r = apply(
+      f,
+      ys.map((x) => x.v),
+    );
+    if (f === 'stdev' && isTemp(l)) return diff(l, r);
+    if (has('sum hypot mod abs _r', f)) noAbs(l);
+    return keep(l, r);
+  }
+  return plain(apply(f, nums(`${f}()`)), has('asin acos atan', f) ? RAD : null);
+}
+
+function evaluate(n: Node, vars: Map<string, Q>): Q {
   const ev = (x: Node) => evaluate(x, vars);
   switch (n.op) {
     case 'num':
       return plain(n.value);
-    case 'var':
-      return vars.get(n.name) ?? refuse(`"${clip(n.name, 30)}" has no value.`);
+    case 'var': {
+      const m = mark(n);
+      return m
+        ? { ...plain(m.factor, m), bare: true }
+        : (vars.get(n.name) ?? refuse(`"${clip(n.name, 30)}" has no value.`));
+    }
     case 'unit':
       return unitQ(n.name);
     case 'neg': {
@@ -457,109 +762,38 @@ export function evaluate(n: Node, vars: Map<string, Q>): Q {
       return a.abs ? keep(a, 2 * a.u!.offset! - a.v) : { ...a, v: -a.v };
     }
     case 'pct':
-      return {
-        v: number(ev(n.a), 'A percentage') / 100,
-        d: noDims(),
-        u: { name: '%', factor: 0.01, dims: noDims() },
-        t: [],
-      };
+      return plain(number(ev(n.a), 'A percentage') / 100, PCT);
     case 'not':
       return plain(number(ev(n.a), '"not"') ? 0 : 1);
     case 'and':
-      return plain(number(ev(n.a), '"and"') && number(ev(n.b), '"and"') ? 1 : 0);
-    case 'or':
-      return plain(number(ev(n.a), '"or"') || number(ev(n.b), '"or"') ? 1 : 0);
+    case 'or': {
+      const [a, b] = [n.a, n.b].map((x) => number(ev(x), `"${n.op}"`));
+      return plain((n.op === 'and' ? a && b : a || b) ? 1 : 0);
+    }
     case 'if': {
       const c = number(ev(n.c), 'A condition');
-      const [a, b] = [ev(n.a), ev(n.b)];
-      match(a, b, 'choose between @ and #');
-      return c ? a : b;
+      const xs = alike([n.a, n.b], [ev(n.a), ev(n.b)], 'choose between @ and #');
+      return c ? xs[0] : xs[1];
     }
-    case 'call': {
-      const xs = n.args.map(ev);
-      const a = xs[0];
-      const f = n.name;
-      if (f === 'sqrt' || f === 'cbrt') return raise(a, f === 'sqrt' ? 0.5 : 1 / 3);
-      if (f === 'pow') return raise(a, number(xs[1], 'An exponent'));
-      if (f === 'sign') return plain(Math.sign(a.v));
-      if (f === 'atan2') {
-        match(a, xs[1], 'compare @ and #');
-        return {
-          v: Math.atan2(a.v, xs[1].v),
-          d: noDims(),
-          u: { name: 'rad', factor: 1, dims: noDims() },
-          t: [],
-        };
-      }
-      if (ROUND.includes(f)) {
-        const u = a.u ?? { name: '', factor: 1, dims: a.d };
-        const r = apply(f, [inShown(a.v, u), ...xs.slice(1).map((x) => number(x, f))]);
-        return keep(a, r * u.factor + (u.offset ?? 0));
-      }
-      if (KEEP.includes(f)) {
-        for (const x of xs) match(a, x, `combine @ and # in ${f}`);
-        if (f === 'stdev' && a.abs)
-          return {
-            v: apply(
-              f,
-              xs.map((x) => x.v),
-            ),
-            d: a.d,
-            u: { name: a.u!.name, factor: a.u!.factor, dims: a.d },
-            t: [],
-          };
-        if (['sum', 'hypot', 'mod', 'abs'].includes(f)) noAbs(a);
-        return keep(
-          a,
-          apply(
-            f,
-            xs.map((x) => x.v),
-          ),
-        );
-      }
-      const r = plain(
-        apply(
-          f,
-          xs.map((x) => number(x, `${f}()`)),
-        ),
-      );
-      return ['asin', 'acos', 'atan'].includes(f)
-        ? { ...r, u: { name: 'rad', factor: 1, dims: noDims() } }
-        : r;
-    }
-    case 'to': {
-      const a = ev(n.a);
-      if (!isUnitExpr(n.b)) refuse('Convert to a unit, such as km/h.');
-      const b = ev(n.b);
-      const u = b.u ?? { name: pretty(explain(n.b)), factor: b.v, dims: b.d };
-      return convertTo(a, { ...u, factor: b.v });
-    }
-    default:
-      break;
+    case 'call':
+      return call(n.name, n.args, n.args.map(ev));
+    case 'to':
+      return convertTo(settled(ev(n.a)), target(n.b, vars));
   }
-  let a = ev(n.a);
-  let b = ev(n.b);
-  if ((n.op === '*' || n.op === '/') && !isPlain(a.d) && !isPlain(b.d)) {
-    a = relative(n.a, a);
-    b = relative(n.b, b);
-  }
+  let [a, b] = [ev(n.a), ev(n.b)];
+  const [pa, pb] = [isPlain(a.d), isPlain(b.d)];
+  if ((n.op === '*' || n.op === '/') && !pa && !pb) [a, b] = [relative(n.a, a), relative(n.b, b)];
   switch (n.op) {
     case '+':
-    case '-': {
-      const k = n.op === '+' ? 1 : -1;
-      if (n.b.op === 'pct' && n.a.op !== 'pct') {
-        noAbs(a);
-        return keep(a, a.v * (1 + k * b.v));
-      }
-      return add(a, b, k);
-    }
+    case '-':
+      if (n.op === '-' && a.rel) b = relative(n.b, b);
+      return add(a, b, n.op === '+' ? 1 : -1);
     case '*': {
-      const [pa, pb] = [isPlain(a.d), isPlain(b.d)];
       if (pa && pb) {
-        const angle = (q: Q) => q.u && q.u.name !== '%';
-        if (angle(b) && !angle(a)) return keep(b, a.v * b.v);
-        if (angle(a) && !angle(b)) return keep(a, a.v * b.v);
-        return plain(a.v * b.v);
+        const v = a.v * b.v;
+        if (isAngle(a) || isAngle(b)) return keep(isAngle(a) ? a : b, v);
+        if (b.bare && isPct(b)) return keep(b, v);
+        return isPct(a) && isPct(b) ? keep(a, v) : plain(v);
       }
       if (pa || pb) {
         const [k, q] = pa ? [a.v, b] : [b.v, a];
@@ -568,124 +802,91 @@ export function evaluate(n: Node, vars: Map<string, Q>): Q {
       }
       noAbs(a);
       noAbs(b);
-      const r = combine(a.v * b.v, mixDims(a.d, b.d), merge(a.t, b.t, 1));
-      return a.bare && b.bare ? { ...r, bare: true } : r;
+      return product(a, b, 1);
     }
-    case '/': {
-      if (isPlain(b.d)) {
-        if (isPlain(a.d) && !a.u) return plain(a.v / b.v);
-        noAbs(a);
-        return keep(a, a.v / b.v);
-      }
+    case '/':
       noAbs(a);
+      if (pb) return keep(a, a.v / b.v);
       noAbs(b);
-      const r = combine(a.v / b.v, mixDims(a.d, b.d, -1), merge(a.t, b.t, -1));
-      return (a.bare || isOne(n.a)) && b.bare ? { ...r, bare: true } : r;
-    }
+      return product(isOne(n.a) ? { ...a, bare: true } : a, b, -1);
     case '^':
       return raise(a, number(b, 'An exponent'));
     case '%':
-      match(a, b, 'take the remainder of @ by #');
-      noAbs(a);
-      return keep(a, a.v % b.v);
-    default: {
-      match(a, b, 'compare @ with #');
-      const close = Math.abs(a.v - b.v) <= 1e-12 * Math.max(Math.abs(a.v), Math.abs(b.v));
-      const [x, y] = close ? [0, 0] : [a.v, b.v];
-      const r =
-        n.op === '<'
-          ? x < y
-          : n.op === '<='
-            ? x <= y
-            : n.op === '>'
-              ? x > y
-              : n.op === '>='
-                ? x >= y
-                : n.op === '=='
-                  ? x === y
-                  : x !== y;
-      return plain(r ? 1 : 0);
-    }
+      return call('_r', [n.a, n.b], [a, b]);
   }
+  [a, b] = alike([n.a, n.b], [a, b], 'compare @ with #');
+  const close = Math.abs(a.v - b.v) <= 1e-12 * Math.max(Math.abs(a.v), Math.abs(b.v));
+  const [x, y] = close ? [0, 0] : [a.v, b.v];
+  const r = { '<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y, '==': x === y, '!=': x !== y };
+  return plain(r[n.op] ? 1 : 0);
 }
 
-const isOne = (n: Node) => n.op === 'num' && n.value === 1;
-function isUnitExpr(n: Node): boolean {
-  if (n.op === 'unit') return true;
-  if (n.op === '^') return isUnitExpr(n.a);
-  if (n.op === '*' || n.op === '/') return (isUnitExpr(n.a) || isOne(n.a)) && isUnitExpr(n.b);
-  return false;
-}
-
-function unitExpr(n: Node): string {
-  if (n.op === 'unit') return symbol(n.name);
-  if (n.op === '^' && n.a.op === 'unit') {
-    const k =
-      n.b.op === 'num' ? n.b.value : n.b.op === 'neg' && n.b.a.op === 'num' ? -n.b.a.value : NaN;
-    if (Number.isFinite(k)) return symbol(n.a.name) + power(k);
+function unitExpr(n: Node, vars = new Map<string, Q>()): string {
+  const ex = (x: Node, group = false) => (group ? `(${unitExpr(x, vars)})` : unitExpr(x, vars));
+  if (n.op === 'unit') return symbol(n.name).replace('floz', 'fl oz');
+  const m = mark(n);
+  if (m) return m.name;
+  if (n.op === '^') {
+    let k = NaN;
+    try {
+      k = evaluate(n.b, vars).v;
+    } catch {}
+    return ex(n.a, n.a.op !== 'unit') + (Number.isFinite(k) ? power(k) : `^(${explain(n.b)})`);
   }
-  if (n.op === '*') return `${unitExpr(n.a)}·${unitExpr(n.b)}`;
-  if (n.op === '/') {
-    const d = unitExpr(n.b);
-    return `${n.a.op === 'num' ? '1' : unitExpr(n.a)}/${/[·/]/.test(d) ? `(${d})` : d}`;
-  }
+  if (n.op === '*') return `${ex(n.a, n.a.op === '/')}·${ex(n.b, n.b.op === '/')}`;
+  if (n.op === '/') return `${ex(n.a)}/${ex(n.b, n.b.op !== '^' && /[·/]/.test(ex(n.b)))}`;
   return explain(n, false);
 }
 
-const isAmount = (n: Node) =>
-  n.op === '*' && (n.a.op === 'num' || (n.a.op === 'neg' && n.a.a.op === 'num')) && isUnitExpr(n.b);
-
-/** The expression as it was read, with grouping made explicit. */
-export function explain(n: Node, top = true): string {
+const MUL = '* /';
+const SIGN: Record<string, string> = { '*': '×', '/': '÷', '-': '−' };
+function explain(n: Node, top = true, vars = new Map<string, Q>()): string {
+  const ex = (x: Node, t = true) => explain(x, t, vars);
+  if (n.op === 'neg' && n.a.op === '*' && isAmount(n.a))
+    return ex({ ...n.a, a: { op: 'neg', a: n.a.a } });
   if (isAmount(n) && n.op === '*') {
-    const u = unitExpr(n.b);
-    const x = explain(n.a);
-    if (u === '$' || u.startsWith('$/'))
-      return x.startsWith('-') ? `-$${x.slice(1)}${u.slice(1)}` : `$${x}${u.slice(1)}`;
+    const u = unitExpr(n.b, vars);
+    const x = ex(n.a);
+    if (u === '$' || u.startsWith('$/')) return x.replace(/^(-?)/, '$1$') + u.slice(1);
     return `${x}${u === '°' ? '' : ' '}${u}`;
   }
-  if (isUnitExpr(n)) return unitExpr(n);
+  if (isUnitExpr(n)) return unitExpr(n, vars);
   const wrap = (s: string) => (top ? s : `(${s})`);
-  const side = (x: Node, same: string[]) => explain(x, same.includes(x.op));
+  const side = (x: Node, same: string) => ex(x, has(same, x.op));
+  const list = (xs: Node[]) => xs.map((x) => ex(x)).join(', ');
   switch (n.op) {
     case 'num':
       return String(Number(n.value.toPrecision(10)));
     case 'var':
-    case 'unit':
       return n.name;
     case 'neg':
-      return `-${explain(n.a, false)}`;
+      return `-${ex(n.a, false)}`;
     case 'not':
-      return `not ${explain(n.a, false)}`;
+      return `not ${ex(n.a, false)}`;
     case 'pct':
-      return `${explain(n.a, false)}%`;
+      return `${ex(n.a, false)}%`;
     case 'if':
-      return `if(${explain(n.c)}, ${explain(n.a)}, ${explain(n.b)})`;
+      return `if(${list([n.c, n.a, n.b])})`;
     case 'call':
-      return `${n.name}(${n.args.map((x) => explain(x)).join(', ')})`;
+      return n.name === '_r'
+        ? ex({ op: '%', a: n.args[0], b: n.args[1] }, top)
+        : `${n.name}(${list(n.args)})`;
     case '*':
-      return wrap(`${side(n.a, ['*', '/'])} × ${explain(n.b, false)}`);
     case '/':
-      return wrap(`${side(n.a, ['*', '/'])} ÷ ${explain(n.b, false)}`);
-    case '+':
-    case '-':
-      return wrap(
-        `${side(n.a, ['+', '-', '*', '/'])} ${n.op === '-' ? '−' : '+'} ${side(n.b, ['*', '/'])}`,
-      );
+      return wrap(`${side(n.a, MUL)} ${SIGN[n.op]} ${ex(n.b, false)}`);
     case '^':
-      return wrap(`${explain(n.a, false)}^${explain(n.b, false)}`);
+      return wrap(`${isAmount(n.a) ? `(${ex(n.a)})` : ex(n.a, false)}^${ex(n.b, false)}`);
+    case 'to':
+      return wrap(`${ex(n.a, top || n.a.op === 'to')} → ${target(n.b, vars).name}`);
     default:
-      return wrap(`${side(n.a, ['+', '-', '*', '/'])} ${n.op} ${side(n.b, ['+', '-', '*', '/'])}`);
+      if (!('b' in n)) return '';
+      return wrap(`${side(n.a, '+ - * /')} ${SIGN[n.op] ?? n.op} ${side(n.b, MUL)}`);
   }
 }
 
-// ---------------------------------------------------------------- C and F as degrees
-
+// "100 C to F" can only mean temperatures.
 const isLetter = (w: string) => /^[CFK]$/.test(w);
 const degrees = (w: string) => (w === 'K' ? w : `°${w}`);
-const PICKS = ['avg', 'mean', 'median', 'min', 'max'];
-
-/** The same tree with `fn` applied to each child. */
 function mapKids(n: Node, fn: (k: Node) => Node): Node {
   if (n.op === 'call') return { ...n, args: n.args.map(fn) };
   if (n.op === 'if') return { ...n, c: fn(n.c), a: fn(n.a), b: fn(n.b) };
@@ -700,8 +901,6 @@ const unitless = (n: Node): boolean => {
   });
   return ok;
 };
-
-/** Collects the bare letters C, F, and K of an amount. False if it holds anything else. */
 function letters(n: Node, out: string[]): boolean {
   if (n.op === 'unit') return isLetter(n.name) && out.push(n.name) > 0;
   if (n.op === 'neg') return letters(n.a, out);
@@ -711,13 +910,11 @@ function letters(n: Node, out: string[]): boolean {
   }
   if (n.op === '+' || n.op === '-') return letters(n.a, out) && letters(n.b, out);
   if (n.op !== 'call') return false;
-  if (ROUND.includes(n.name)) return n.args.slice(1).every(unitless) && letters(n.args[0], out);
-  return PICKS.includes(n.name) && n.args.every((x) => letters(x, out));
+  if (has(ROUND, n.name)) return n.args.slice(1).every(unitless) && letters(n.args[0], out);
+  return has('avg mean median min max', n.name) && n.args.every((x) => letters(x, out));
 }
 const asDegrees = (n: Node): Node =>
   n.op === 'unit' ? { op: 'unit', name: degrees(n.name) } : mapKids(n, asDegrees);
-
-/** "100 C to F" can only mean temperatures. Records the letters read that way. */
 function asConversion(n: Node, to: string, seen: Set<string>): [Node, string] | null {
   const l: string[] = [];
   if (!isLetter(to) || !letters(n, l) || !l.length) return null;
@@ -727,49 +924,40 @@ function asConversion(n: Node, to: string, seen: Set<string>): [Node, string] | 
   return [asDegrees(n), degrees(to)];
 }
 
-/** Applies that reading to conversions inside parentheses. */
 function nested(n: Node, seen: Set<string>): Node {
   const c = n.op === 'to' && n.b.op === 'unit' ? asConversion(n.a, n.b.name, seen) : null;
   return c
     ? { op: 'to', a: c[0], b: { op: 'unit', name: c[1] } }
     : mapKids(n, (k) => nested(k, seen));
 }
-
-/** Evaluates an expression. `outer` is a unit chosen outside it, used when it names none. */
-export function run(src: string, vars: Map<string, Q>, field: string, outer = '') {
+export function run(
+  src: string,
+  vars: Map<string, Q>,
+  field: string,
+  seen: Set<string>,
+  outer = '',
+) {
   const names = [...vars.keys()];
-  const [left, right] = split(normalize(src, names), names);
   try {
-    const e = parse(forParser(left, names), { units: true, variables: names, field });
-    const seen = new Set<string>();
-    let ast = nested(e.ast, seen);
-    let to = right ?? outer.trim();
+    let ast = nested(tree(scan(normalize(src, names), names), names, field), seen);
+    let to = outer.trim();
     const c = asConversion(ast, to, seen);
     if (c) [ast, to] = c;
-    let q = evaluate(ast, vars);
-    if (q.bare && q.u?.offset !== undefined) q = amount(1, q);
-    let read = explain(ast);
-    if (right !== null) {
+    let q = settled(evaluate(ast, vars));
+    let read = explain(ast, true, vars);
+    if (!Number.isFinite(q.v))
+      refuse('That has no finite result. Check for division by zero or the root of a negative.');
+    if (to) {
+      field = 'target';
       const u = readUnit(to, field);
       q = convertTo(q, u);
       read += ` → ${u.name}`;
     }
-    return {
-      derived:
-        ['*', '/', '^', 'call'].includes(ast.op) && !isAmount(ast) && !/\b(to|in)\s/.test(left),
-      q,
-      read,
-      ast,
-      converted: right !== null || ast.op === 'to',
-      outer: right === null ? to : outer,
-      /** Bare C or F letters that were read as degrees. */
-      degrees: [...seen].sort(),
-    };
+    const op: string = ast.op;
+    return { derived: has('* / ^ call', op) && !isAmount(ast) && !read.includes('→'), q, read, op };
   } catch (err) {
-    if (err instanceof Refused) {
-      const m = err.message.replace(/ Use .*\.$/, '').replace(/ at position \d+/, '');
-      refuse(clip(m, 400), field);
-    }
-    throw err;
+    if (!(err instanceof Refused)) throw err;
+    const m = err.message.replace(/ Use .*\.$/, '').replace(/ at position \d+/, '');
+    return refuse(clip(m, 400), field);
   }
 }
