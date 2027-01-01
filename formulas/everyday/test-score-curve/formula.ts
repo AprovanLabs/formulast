@@ -55,7 +55,8 @@ export default defineFormula({
     lowest: f.number({ label: 'Lowest after curving', decimals: 2 }),
     highest: f.number({ label: 'Highest after curving', decimals: 2 }),
     curved: f.table({
-      label: 'Scores', max: 500,
+      label: 'Scores',
+      max: 500,
       columns: {
         raw: f.number({ label: 'Raw' }),
         curved: f.number({ label: 'Curved', decimals: 2 }),

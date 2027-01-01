@@ -17,12 +17,6 @@ export default defineFormula({
     'utility',
   ],
   equation: 'kWh per day = watts × count × hours × duty cycle ÷ 1000\ncost = kWh × price per kWh',
-  sources: [
-    {
-      title: 'U.S. Department of Energy, Estimating Appliance and Home Electronic Energy Use',
-      url: 'https://www.energy.gov/energysaver/estimating-appliance-and-home-electronic-energy-use',
-    },
-  ],
   inputs: {
     watts: f.number({ label: 'Power draw', unit: 'W', min: 0, max: 1e7 }),
     hoursPerDay: f.number({ label: 'Hours used per day', unit: 'h', min: 0, max: 24 }),
