@@ -1,0 +1,250 @@
+// How inputs move when one they depend on changes, in the form and in links.
+import { countOf, problem, resolved, withDefaults } from '../core/evaluate';
+import {
+  applies,
+  dependsOn,
+  type Grid,
+  inOrder,
+  isSometimes,
+  known,
+  type Row,
+  resolve,
+  type Scalar,
+  type Spec,
+  type Value,
+  type Values,
+} from '../core/fields';
+import type { Solve } from '../core/formula';
+import { moved, mover } from './convert';
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export interface Form {
+  inputs: Record<string, Spec>;
+  examples: { inputs: Partial<Values> }[];
+  solve?: Solve;
+  /** Outputs of the last run, for conditions that read them. */
+  computed?: Values;
+}
+
+const hollow = (s: Spec, v: Value | undefined) =>
+  v === null ||
+  v === undefined ||
+  ((s.kind === 'list' || s.kind === 'table') && Array.isArray(v) && !v.length) ||
+  (s.kind === 'grid' && !(v as Grid).rows?.length);
+
+const each = (v: Value, f: (x: number) => number): Value =>
+  typeof v === 'number' && Number.isFinite(v) ? f(v) : v;
+
+/** A value carried from one state of its field to another. */
+function carry(
+  base: Spec,
+  v: Value,
+  before: Partial<Values>,
+  after: Partial<Values>,
+): { value: Value; moved: boolean } {
+  const [was, is] = [resolve(base, before), resolve(base, after)];
+  const one = (b: Spec, w: Spec, i: Spec) => {
+    const m = mover(b, w, i, before, after);
+    return m && ((x: number) => moved(x, m, i));
+  };
+  if (base.kind === 'number') {
+    const m = one(base, was, is);
+    return m ? { value: each(v, m), moved: true } : { value: v, moved: false };
+  }
+  if (base.of?.follows && v) {
+    const m = one(base.of, was.of!, is.of!);
+    if (!m) return { value: v, moved: false };
+    if (Array.isArray(v)) return { value: v.map((x: any) => each(x, m)) as Value, moved: true };
+    const g = v as Grid;
+    return {
+      value: { ...g, rows: g.rows.map((r) => r.map((x) => each(x, m))) } as Value,
+      moved: true,
+    };
+  }
+  if (base.columns && Array.isArray(v) && was !== is) {
+    let any = false;
+    let rows = v as Row[];
+    for (const c of Object.keys(base.columns)) {
+      const [w, i] = [was.columns![c], is.columns![c]];
+      if (!base.columns[c].follows) continue;
+      const m = one(base.columns[c], w, i);
+      const fresh = i.default !== undefined && !same(w.default, i.default);
+      if (!m && !fresh) continue;
+      any = true;
+      rows = rows.map((r) => {
+        const x = r[c];
+        if (fresh && same(x, w.default)) return { ...r, [c]: i.default as Scalar };
+        const y = m ? (each(x, m) as Scalar) : x;
+        return { ...r, [c]: fresh && problem(i, y) ? (i.default as Scalar) : y };
+      });
+    }
+    return { value: rows, moved: any };
+  }
+  return { value: v, moved: false };
+}
+
+/** Whether two states of a field measure the same thing the same way. */
+const alike = (a: Spec, b: Spec): boolean =>
+  a.label === b.label &&
+  a.unit === b.unit &&
+  (a.format ?? 'plain') === (b.format ?? 'plain') &&
+  a.currency === b.currency &&
+  (!a.of || alike(a.of, b.of!)) &&
+  Object.keys(a.columns ?? {}).every((c) => alike(a.columns![c], b.columns![c]));
+
+/** A value for an input that just appeared empty, from an example that uses it. */
+function seed(form: Form, k: string, now: Values): Value | undefined {
+  const s = form.inputs[k];
+  const deps = dependsOn(s);
+  const is = resolve(s, now);
+  const runs = form.examples
+    .map((e) => withDefaults(form.inputs, e.inputs))
+    .filter((r) => applies(s, { ...known(form.inputs), ...r }) && !hollow(s, r[k]));
+  const near = runs.find((r) => deps.every((d) => r[d] === now[d]));
+  if (near) return near[k];
+  for (const r of runs) {
+    const was = resolve(s, r);
+    if (alike(was, is)) {
+      if (!problem(is, r[k])) return r[k];
+      continue;
+    }
+    const c = carry(s, r[k], r, now);
+    if (c.moved && !problem(is, c.value)) return c.value;
+  }
+  return undefined;
+}
+
+/** The values conditions are judged by. */
+const judged = (inputs: Record<string, Spec>, values: Values, outputs?: Values): Values => ({
+  ...known(inputs, outputs),
+  ...withDefaults(inputs, values, outputs),
+});
+
+/**
+ * The form as it stands: each field resolved, and the names of those that apply. A hidden
+ * field keeps its value here but counts as its default for fields that depend on it.
+ */
+export function formOf(inputs: Record<string, Spec>, values: Values, outputs?: Values) {
+  if (!Object.keys(inputs).some((k) => dependsOn(inputs[k]).length))
+    return { specs: inputs, keys: Object.keys(inputs) };
+  const now = judged(inputs, values, outputs);
+  return {
+    specs: resolved({ inputs, outputs: {} }, now, outputs).inputs,
+    keys: Object.keys(inputs).filter((k) => applies(inputs[k], now)),
+  };
+}
+
+/** Fills inputs that computed conditions have just revealed. */
+export function reveal(form: Form, values: Values, before: Values | undefined): Values {
+  const was = formOf(form.inputs, values, before).keys;
+  const is = formOf(form.inputs, values, form.computed).keys;
+  let next = values;
+  for (const k of is) {
+    if (was.includes(k) || !hollow(form.inputs[k], values[k])) continue;
+    if (form.solve?.inputs.includes(k)) continue;
+    const v = seed(form, k, judged(form.inputs, values, form.computed));
+    if (v !== undefined) next = { ...next, [k]: v };
+  }
+  return next;
+}
+
+/**
+ * The values after a person sets one. Fields that follow it move to their new defaults or
+ * convert to their new units, and filling one too many of a `solve` group clears the one
+ * touched longest ago.
+ */
+export function edit(
+  form: Form,
+  old: Values,
+  k: string,
+  v: Value,
+  touched: string[] = [],
+  /** Takes every new default, even over a value that differed from the old one. */
+  reset = false,
+): Values {
+  const next: Values = { ...old, [k]: v };
+  const group = form.solve;
+  const extra = known(form.inputs, form.computed);
+  const count = countOf(form, next);
+  if (group && count > 0) {
+    const filling = group.inputs.includes(k) && old[k] === null && v !== null;
+    const others = group.inputs.filter(
+      (o) =>
+        (!filling || o !== k) && next[o] !== null && applies(form.inputs[o], { ...extra, ...next }),
+    );
+    const room = filling
+      ? others.length - (others.length >= count ? 1 : 0)
+      : count < countOf(form, old)
+        ? count
+        : others.length;
+    const age = (o: string) => touched.indexOf(o);
+    while (others.length > Math.max(0, room)) {
+      // Among untouched fields the last one goes.
+      const drop = others.reduce((a, b) => (age(b) <= age(a) ? b : a));
+      next[drop] = null;
+      others.splice(others.indexOf(drop), 1);
+    }
+  }
+  for (const d of inOrder(form.inputs)) {
+    const s: Spec = form.inputs[d];
+    if (d === k || !dependsOn(s).some((c) => !same(old[c], next[c]))) continue;
+    const [before, after] = [
+      { ...extra, ...old },
+      { ...extra, ...next },
+    ];
+    const [was, is] = [resolve(s, before), resolve(s, after)];
+    const fresh = is.default !== undefined && !same(was.default, is.default);
+    if (fresh && (reset || same(next[d], was.default))) next[d] = is.default!;
+    else {
+      next[d] = carry(s, next[d], before, after).value;
+      if (fresh && problem(is, next[d])) next[d] = is.default!;
+    }
+    if (s.when && !applies(s, before) && applies(s, after) && hollow(s, next[d])) {
+      if (group?.inputs.includes(d)) continue;
+      const v0 = seed(form, d, after);
+      if (v0 !== undefined) next[d] = v0;
+      else if (s.kind === 'boolean' && isSometimes(s)) next[d] = false;
+    }
+    if (is.columns && Array.isArray(next[d])) {
+      const shown = Object.keys(is.columns).filter(
+        (c) => was.columns![c].off && !is.columns![c].off && isSometimes(is.columns![c]),
+      );
+      if (shown.length) {
+        const from = form.examples
+          .flatMap((e) => (Array.isArray(e.inputs[d]) ? (e.inputs[d] as Row[]) : []))
+          .filter((r) => shown.every((c) => (r[c] ?? null) !== null));
+        next[d] = (next[d] as Row[]).map((r, i) => {
+          const row = { ...r };
+          for (const c of shown)
+            if ((row[c] ?? null) === null)
+              row[c] = from[i % Math.max(1, from.length)]?.[c] ?? blank(is.columns![c]);
+          return row;
+        });
+      }
+    }
+  }
+  return next;
+}
+
+/** The value of an empty cell. */
+export const blank = (s: Spec): Scalar | null =>
+  s.default !== undefined
+    ? (s.default as Scalar)
+    : s.optional
+      ? null
+      : s.kind === 'number'
+        ? Math.min(s.max ?? 0, Math.max(s.min ?? 0, 0))
+        : s.kind === 'boolean'
+          ? false
+          : s.kind === 'choice'
+            ? Object.keys(s.options!)[0]
+            : s.kind === 'date'
+              ? '2027-01-01'
+              : s.kind === 'time'
+                ? '09:00'
+                : s.kind === 'datetime'
+                  ? '2027-01-01T09:00'
+                  : s.kind === 'zone'
+                    ? 'UTC'
+                    : '';

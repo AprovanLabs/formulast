@@ -1,8 +1,7 @@
 import '@fontsource-variable/bricolage-grotesque/wght.css';
 import 'formulast/tokens.css';
 import './app.css';
-import { initialInputs } from 'formulast';
-import { categoryOf, fromQuery } from 'formulast/runtime';
+import { categoryOf, linkInputs } from 'formulast/runtime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Agents } from './Agents';
@@ -245,7 +244,7 @@ function Embed({ id }: { id: string }) {
           <FormulaFrame
             formula={got.data.f}
             origin={got.data.origin}
-            inputs={fromQuery(got.data.f.inputs, location.search, initialInputs(got.data.f))}
+            inputs={linkInputs(got.data.f, location.search)}
             embed
           />
           <a className="credit" href={`/formulas/${id}`} target="_blank" rel="noreferrer">

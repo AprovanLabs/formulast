@@ -1,9 +1,18 @@
-import { isValidElement, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { isValidElement, type ReactNode, useId, useState } from 'react';
 import { DAY } from '../core/clock';
 import type { Grid, Spec, Value, Values } from '../core/fields';
-import { cellText, currencySign, formatNumber, formatValue } from '../core/format';
-import type { AnyChart, Chart as ChartSpec, RefLine } from '../core/formula';
+import {
+  cellText,
+  currencySign,
+  formatNumber,
+  formatValue,
+  siParts,
+  siScale,
+} from '../core/format';
+import type { AnyChart, Chart as ChartSpec, DragHandle, RefLine } from '../core/formula';
 import { momentOf } from '../lib/clock';
+import { FrameProvider, frameOf, Handle, inkOn, PALETTE, stepFor, useWidth } from './canvas';
+import { Diagram } from './diagrams';
 import { useAround } from './host';
 import { CalendarView, TimelineView } from './views';
 
@@ -106,11 +115,14 @@ export function Table({ columns, rows }: { columns: Record<string, Spec>; rows: 
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>
-              {keys.map((k) => (
-                <td key={k} className={cls(k)}>
-                  {formatValue(columns[k], r[k])}
-                </td>
-              ))}
+              {keys.map((k) => {
+                const t = formatValue(columns[k], r[k]);
+                return (
+                  <td key={k} className={cls(k) ?? (t.length > 20 ? 'fx-long' : undefined)}>
+                    {t}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
@@ -165,8 +177,9 @@ export function Code({ text, label }: { text: string; label?: string }) {
   );
 }
 
-const INKS = ['#2340c8', '#e0662a', '#1f8a70', '#8a8fa3'];
-export const MORE_INKS = [...INKS, '#f0b400', '#8c4fc4', '#8fa2ee', '#f2a98a'];
+const INKS = PALETTE;
+export const MORE_INKS = PALETTE;
+const ink = (j: number) => INKS[j % INKS.length];
 
 /** Colors for the groups in one column. */
 export function groupsOf(columns: Record<string, Spec>, rows: Row[], k?: string) {
@@ -181,13 +194,7 @@ export function groupsOf(columns: Record<string, Spec>, rows: Row[], k?: string)
 }
 
 /** A text color readable on one of the inks. */
-export function onInk(ink: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(ink.slice(i, i + 2), 16) / 255;
-    return c <= 0.04 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#000' : '#fff';
-}
+export const onInk = inkOn;
 
 export function Legend({ names }: { names: string[] }) {
   return names.slice(0, 16).map((n, i) => (
@@ -265,7 +272,7 @@ export function ticks(lo: number, hi: number) {
   return out;
 }
 
-function decades(lo: number, hi: number) {
+export function decades(lo: number, hi: number) {
   const a = Math.floor(Math.log10(lo) + 1e-9);
   const b = Math.max(a + 1, Math.ceil(Math.log10(hi) - 1e-9));
   const every = Math.ceil((b - a) / 5);
@@ -274,12 +281,27 @@ function decades(lo: number, hi: number) {
   return out;
 }
 
+/** Ticks that fall inside fixed ends. */
+function within(r: [number, number], log: boolean) {
+  const all = log ? decades(r[0], r[1]) : ticks(r[0], r[1]);
+  const eps = (r[1] - r[0]) * 1e-9;
+  const inside = all.filter((t) => t >= r[0] - eps && t <= r[1] + eps);
+  return inside.length >= 2 ? inside : [r[0], r[1]];
+}
+
 export function short(v: number, s: Spec) {
   const a = Math.abs(v);
   if (s.format === 'duration') {
     if (v === 0) return '0';
     const [d, u] = a >= DAY ? [DAY, 'd'] : a >= 3600 ? [3600, 'h'] : a >= 60 ? [60, 'm'] : [1, 's'];
     return `${formatNumber(Number((v / (d as number)).toPrecision(3)))}${u}`;
+  }
+  if (s.si && s.unit) {
+    if (v === 0) return '0';
+    const t = siScale(v, s.unit);
+    const p = siParts(s.unit);
+    const prefix = p ? t.unit.slice(0, t.unit.length - p.base.length - p.tail.length) : '';
+    return `${formatNumber(Number(t.value.toPrecision(3)))}${prefix}`;
   }
   if (s.grouping === false || (s.integer && a < 1e4 && !s.format))
     return formatNumber(v, s.grouping === false ? s : { ...s, decimals: 0 });
@@ -307,71 +329,175 @@ export function short(v: number, s: Spec) {
 
 interface ChartProps {
   chart: AnyChart;
-  columns: Record<string, Spec>;
-  rows: Row[];
+  columns?: Record<string, Spec>;
+  rows?: Row[];
+  /** A grid to draw in place of `columns` and `rows`. */
+  grid?: Grid;
+  /** The grid's field, for units. */
+  spec?: Spec;
   /** Values that reference lines name. Defaults to those of the run on show. */
   values?: Values;
 }
 
-/** Draws a declared chart of a table. */
-export function Chart({ chart, columns, rows, values }: ChartProps) {
+const PLOTS = ['line', 'area', 'bar', 'scatter', 'band'];
+const isPlot = (c: AnyChart): c is ChartSpec => PLOTS.includes(c.type);
+
+/** A grid as a table and the chart that draws it. */
+export function fromGrid(chart: ChartSpec, grid: Grid, spec?: Spec) {
+  const cell: Spec = spec?.of ?? { kind: 'number', label: '' };
+  const lead = grid.labels ? -1 : 0;
+  const first: Value[] = grid.labels ?? grid.rows.map((r) => r[0]);
+  const numeric = first.every((v) => typeof v === 'number');
+  const columns: Record<string, Spec> = {
+    x: {
+      kind: numeric ? 'number' : 'text',
+      label: lead < 0 ? '' : grid.columns[0],
+      // Years read wrong with separators.
+      ...(numeric &&
+      first.every((v) => Number.isInteger(v) && (v as number) >= 1000 && (v as number) < 3000)
+        ? { grouping: false }
+        : {}),
+    },
+  };
+  const used = grid.columns
+    .map((_, j) => j)
+    .filter((j) => j > lead && grid.rows.some((r) => typeof r[j] === 'number'));
+  const kept = used.slice(0, INKS.length);
+  for (const j of kept) columns[`c${j}`] = { ...cell, kind: 'number', label: grid.columns[j] };
+  const rows = grid.rows.slice(0, 1000).map((r, i) => {
+    const row: Row = { x: numeric ? first[i] : first[i] === null ? '' : String(first[i]) };
+    for (const j of kept) row[`c${j}`] = typeof r[j] === 'number' ? r[j] : null;
+    return row;
+  });
+  const drawn: ChartSpec = {
+    ...chart,
+    type: chart.type === 'scatter' && !numeric ? 'line' : chart.type,
+    x: 'x',
+    y: kept.map((j) => `c${j}`),
+  };
+  return { chart: drawn, columns, rows, left: used.length - kept.length };
+}
+
+/** Draws a declared chart of a table or a grid. */
+export function Chart({ chart, columns = {}, rows = [], grid, spec, values }: ChartProps) {
   const around = useAround();
   const all = values ?? { ...around.inputs, ...around.outputs };
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(560);
-  useLayoutEffect(() => {
-    const el = box.current!;
-    const fit = () => el.clientWidth && setWidth(Math.max(260, Math.min(900, el.clientWidth)));
-    fit();
-    const o = new ResizeObserver(fit);
-    o.observe(el);
-    return () => o.disconnect();
-  }, []);
+  const [box, width] = useWidth(1200);
+  const p = { columns, rows, values: all, width };
   return (
     <div ref={box}>
       {chart.type === 'timeline' ? (
-        <TimelineView chart={chart} columns={columns} rows={rows} values={all} width={width} />
+        <TimelineView chart={chart} {...p} />
       ) : chart.type === 'calendar' ? (
         <CalendarView chart={chart} columns={columns} rows={rows} width={width} />
+      ) : isPlot(chart) ? (
+        <Plot {...p} {...(grid ? fromGrid(chart, grid, spec) : { chart })} />
       ) : (
-        <Plot chart={chart} columns={columns} rows={rows} values={all} width={width} />
+        <Diagram chart={chart as any} {...p} grid={grid} spec={spec} />
       )}
     </div>
   );
 }
 
+/** An SVG path through points, breaking at gaps. */
+function trace(pts: ([number, number] | null)[], stepped: boolean) {
+  let d = '';
+  let prev: [number, number] | null = null;
+  for (const p of pts) {
+    if (p) {
+      if (prev && stepped) d += `L${p[0].toFixed(1)} ${prev[1].toFixed(1)}`;
+      d += `${prev ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+    }
+    prev = p;
+  }
+  return d;
+}
+
+type Pt = [number, number];
+const corners = (pts: Pt[], stepped: boolean): Pt[] =>
+  stepped ? pts.flatMap((p, i) => (i ? [[p[0], pts[i - 1][1]] as Pt, p] : [p])) : pts;
+
 function Plot({
-  chart,
+  chart: given,
   columns,
   rows,
   values,
   width: W,
+  left: dropped = 0,
 }: {
   chart: ChartSpec;
   columns: Record<string, Spec>;
   rows: Row[];
   values: Values;
   width: number;
+  left?: number;
 }) {
-  if (!rows.length) return null;
+  const around = useAround();
+  const clipId = useId();
+  // Axes hold still while a handle is dragged.
+  const [held, hold] = useState<{ x: [number, number]; y: [number, number] } | null>(null);
+  if (!rows.length || !given.y) return null;
+  // A series with no values in this run is left out.
+  const some = given.y.filter((k) => rows.some((r) => typeof r[k] === 'number'));
+  const chart = some.length && some.length < given.y.length ? { ...given, y: some } : given;
   const dots = chart.type === 'scatter';
-  const H = (W < 420 ? 200 : 240) + (dots ? 60 : 0);
+  const bars = chart.type === 'bar';
+  const stepped = chart.curve === 'step';
+  const handles = (chart.handles ?? []).filter(
+    (h) =>
+      around.update && [h.rows, ...(h.rows ? [] : [h.x, h.y])].every((k) => !k || around.form?.[k]),
+  );
+  const H = (W < 420 ? 200 : 240) + (dots || handles.length ? 60 : 0);
   const bands = chart.bands ?? [];
-  const series = [...chart.y, ...bands.flat(), ...(chart.trend ? [chart.trend] : [])];
-  const data = rows
-    .flatMap((r) => series.map((k) => r[k]))
-    .filter((v): v is number => typeof v === 'number');
-  if (!data.length) return null;
+  const points = chart.points ?? [];
+  const series = [...chart.y, ...bands.flat(), ...(chart.trend ? [chart.trend] : []), ...points];
+  const num = (r: Row, k: string) => (typeof r[k] === 'number' ? (r[k] as number) : 0);
+  // Where each stacked value starts and ends, with falls piled below zero.
+  const pile = chart.stacked
+    ? rows.map((r) => {
+        let [up, down] = [0, 0];
+        return chart.y.map((k): [number, number] => {
+          const v = num(r, k);
+          if (v < 0) {
+            down += v;
+            return [down - v, down];
+          }
+          up += v;
+          return [up - v, up];
+        });
+      })
+    : null;
+  const data = pile
+    ? pile.flatMap((p) => p.map(([, b]) => b))
+    : rows
+        .flatMap((r) => series.map((k) => r[k]))
+        .filter((v): v is number => typeof v === 'number');
+  if (!data.length || !series.length) return null;
   const rules = linesOf(chart.lines, values);
-  const all = [...data, ...rules.filter((l) => l.across).map((l) => l.v)];
+  // Handles stay in view even when they sit beyond the data.
+  const reach = (axis: 'x' | 'y') =>
+    handles.flatMap((h) => {
+      const k = h[axis];
+      const src = h.rows ? values[h.rows] : [values];
+      return k && Array.isArray(src)
+        ? (src as Row[])
+            .slice(0, 40)
+            .flatMap((r) => (Number.isFinite(r[k]) ? [r[k] as number] : []))
+        : [];
+    });
+  const all = [...data, ...rules.filter((l) => l.across).map((l) => l.v), ...reach('y')];
   const log = chart.scale === 'log' && all.some((v) => v > 0);
   const vals = log ? all.filter((v) => v > 0) : all;
   const [min, max] = [Math.min(...vals), Math.max(...vals)];
-  const ys = log
-    ? decades(min, max)
-    : chart.scale === 'fit' || (dots && !chart.scale)
-      ? ticks(min, max)
-      : ticks(Math.min(0, min), Math.max(max, chart.type === 'bar' ? 0 : -Infinity));
+  const fixedY = chart.yRange && (!log || chart.yRange[0] > 0) ? chart.yRange : held?.y;
+  const ys = fixedY
+    ? within(fixedY, log)
+    : log
+      ? decades(min, max)
+      : chart.scale === 'fit' || (dots && !chart.scale)
+        ? ticks(min, max)
+        : ticks(Math.min(0, min), Math.max(max, bars ? 0 : -Infinity));
+  const ends: [number, number] = fixedY ?? [ys[0], ys[ys.length - 1]];
   const first = columns[series[0]];
   let marks = ys.map((t) => short(t, first));
   // A narrow range far from zero needs more digits than short labels keep.
@@ -383,7 +509,7 @@ function Plot({
   const L = Math.max(40, Math.min(96, 14 + 7 * Math.max(...marks.map((m) => m.length))));
   const [R, T, B] = [dots ? 20 : 12, dots && chart.label ? 24 : 10, 26];
   const at = log ? Math.log10 : (v: number) => v;
-  const [lo, hi] = [at(ys[0]), at(ys[ys.length - 1])];
+  const [lo, hi] = [at(ends[0]), at(ends[1])];
   const y = (v: number) => T + (1 - (at(v) - lo) / (hi - lo)) * (H - T - B);
   const drawn = (v: Value) => typeof v === 'number' && (!log || v > 0);
   const xs = columns[chart.x];
@@ -391,18 +517,25 @@ function Plot({
   // Dates and times keep their true spacing once a line has to sit among them.
   const timed = upright.length > 0 && xs.kind !== 'number';
   const pos = (i: number) => (timed ? place(rows[i][chart.x]) : rows[i][chart.x]) as number;
+  const split = chart.type === 'line' && chart.group ? groupsOf(columns, rows, chart.group) : null;
   const numeric =
-    chart.type !== 'bar' && (xs.kind === 'number' || timed) && (rows.length > 1 || dots);
+    !bars &&
+    (xs.kind === 'number' || timed) &&
+    (rows.length > 1 || dots || !!chart.xRange || handles.length > 0);
   const xlog = chart.xScale === 'log' && numeric && rows.some((_, i) => pos(i) > 0);
   const along = xlog ? (v: number) => Math.log10(Math.max(v, 1e-300)) : (v: number) => v;
   let [x0, x1] = [pos(0), pos(rows.length - 1)];
   let xt: number[] = [];
-  if (numeric && (dots || xlog || upright.length)) {
-    const seen = [...rows.map((_, i) => pos(i)), ...upright.map((l) => l.v)].filter(
+  const fixedX = numeric ? (chart.xRange ?? held?.x) : undefined;
+  if (fixedX) {
+    xt = within(fixedX, xlog);
+    [x0, x1] = fixedX;
+  } else if (numeric && (dots || xlog || upright.length || split || handles.length)) {
+    const seen = [...rows.map((_, i) => pos(i)), ...upright.map((l) => l.v), ...reach('x')].filter(
       (v) => typeof v === 'number' && (!xlog || v > 0),
     );
     const [a, b] = [Math.min(...seen), Math.max(...seen)];
-    if (dots || xlog) {
+    if (dots || xlog || split || (handles.length && a === b)) {
       xt = xlog ? decades(a, b) : ticks(a, b);
       [x0, x1] = [xt[0], xt[xt.length - 1]];
     } else [x0, x1] = x1 < x0 ? [b, a] : [a, b];
@@ -410,7 +543,7 @@ function Plot({
   const band = (W - L - R) / rows.length;
   const px = (v: number) => L + ((along(v) - along(x0)) / (along(x1) - along(x0))) * (W - L - R);
   const x = (i: number) =>
-    chart.type === 'bar'
+    bars
       ? L + band * (i + 0.5)
       : numeric && x1 !== x0
         ? px(pos(i))
@@ -423,14 +556,14 @@ function Plot({
     if (xs.kind === 'number') return short(v as number, xs);
     const t =
       xs.kind === 'datetime' && typeof v === 'string' && oneDay ? v.slice(11) : formatValue(xs, v);
-    const most = chart.type === 'bar' ? Math.max(clip, 10) : 12;
+    const most = bars ? Math.max(clip, 10) : 12;
     return t.length > most ? `${t.slice(0, most - 1).trimEnd()}…` : t;
   };
   const labels = xt.length ? [] : rows.map((r) => label(r[chart.x]));
   const span = 7 * Math.max(...labels.map((t) => t.length)) + 10;
   const every = Math.max(1, Math.ceil(span / ((W - L - R) / Math.max(1, rows.length))));
   const anchor = (i: number) => {
-    if (chart.type === 'bar') return 'middle';
+    if (bars) return 'middle';
     const half = 3.5 * labels[i].length;
     return x(i) - half < L - 8 ? 'start' : x(i) + half > W ? 'end' : 'middle';
   };
@@ -448,7 +581,8 @@ function Plot({
   });
   const ruled = (top: boolean) =>
     rules.map((l, i) =>
-      (l.across ? drawn(l.v) : numeric && x1 !== x0 && (!xlog || l.v > 0)) ? (
+      (l.across ? drawn(l.v) : numeric && x1 !== x0 && (!xlog || l.v > 0)) &&
+      (!fixedY || !l.across || (l.v >= ends[0] && l.v <= ends[1])) ? (
         <Rule
           key={i}
           across={l.across}
@@ -459,14 +593,247 @@ function Plot({
         />
       ) : null,
     );
+  const order = rows.map((_, i) => i);
+  const line = (k: string, idx = order) =>
+    trace(
+      idx.map((i) => (drawn(rows[i][k]) ? [x(i), y(rows[i][k] as number)] : null)),
+      stepped,
+    );
+  const clipped = !!(chart.xRange || chart.yRange || held);
+  const stroke = (k: string, j: number, color: string, d: string) => (
+    <path
+      key={k}
+      fill="none"
+      stroke={color}
+      strokeWidth={2.5}
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      strokeDasharray={j === 3 || j > 7 ? '4 3' : undefined}
+      d={d}
+    />
+  );
+  const body = (
+    <>
+      {chart.type === 'line' && chart.y.length === 1 && !split && !log && lo === 0 && (
+        <path
+          fill={INKS[0]}
+          fillOpacity={0.1}
+          d={
+            rows.every((r) => drawn(r[chart.y[0]]))
+              ? `M${x(0)} ${y(0)}${line(chart.y[0]).replace('M', 'L')}L${x(rows.length - 1)} ${y(0)}Z`
+              : ''
+          }
+        />
+      )}
+      {chart.type === 'area' &&
+        chart.y.map((k, j) => {
+          const ok = order.filter((i) => pile || drawn(rows[i][k]));
+          if (!ok.length) return null;
+          const edgeOf = (i: number): [number, number] =>
+            pile ? pile[i][j] : [0, num(rows[i], k)];
+          const top = ok.map((i): [number, number] => [x(i), y(edgeOf(i)[1])]);
+          const under = ok.map((i): [number, number] => [x(i), y(edgeOf(i)[0])]);
+          return (
+            <g key={k}>
+              <path
+                fill={ink(j)}
+                fillOpacity={pile ? 0.55 : 0.22}
+                d={`${trace([...corners(top, stepped), ...corners(under, stepped).reverse()], false)}Z`}
+              />
+              <path fill="none" stroke={ink(j)} strokeWidth={2} d={trace(top, stepped)} />
+            </g>
+          );
+        })}
+      {bands.map(([a, b], j) => {
+        const ok = order.filter((i) => drawn(rows[i][a]) && drawn(rows[i][b]));
+        const pt = (i: number, k: string): [number, number] => [x(i), y(rows[i][k] as number)];
+        return (
+          <path
+            key={j}
+            fill={INKS[0]}
+            fillOpacity={0.16}
+            d={
+              ok.length
+                ? `${trace(
+                    [
+                      ...corners(
+                        ok.map((i) => pt(i, b)),
+                        stepped,
+                      ),
+                      ...corners(
+                        ok.map((i) => pt(i, a)),
+                        stepped,
+                      ).reverse(),
+                    ],
+                    false,
+                  )}Z`
+                : ''
+            }
+          />
+        );
+      })}
+      {ruled(false)}
+      {dots && <Dots chart={chart} columns={columns} rows={rows} x={x} y={y} drawn={drawn} />}
+      {split?.names.map((g, j) =>
+        stroke(
+          g,
+          j,
+          ink(j),
+          line(
+            chart.y[0],
+            order.filter((i) => split.of(rows[i]) === g),
+          ),
+        ),
+      )}
+      {!dots &&
+        !split &&
+        chart.type !== 'area' &&
+        chart.y.map((k, j) =>
+          bars ? (
+            <g key={k} fill={ink(j)}>
+              {rows.map((r, i) => {
+                const v = r[k];
+                if (typeof v !== 'number') return null;
+                const n = pile ? 1 : chart.y.length;
+                const w = Math.min(48, (band * 0.72) / n);
+                const left = x(i) - (w * n) / 2 + (pile ? 0 : j) * w;
+                const [a, b] = pile ? pile[i][j] : [0, v];
+                return (
+                  <rect
+                    key={i}
+                    x={left}
+                    width={Math.max(1, w - (n > 1 ? 1 : 0))}
+                    y={Math.min(y(a), y(b))}
+                    height={Math.max(0.5, Math.abs(y(b) - y(a)))}
+                    rx={pile ? 0 : Math.min(3, w / 4)}
+                    stroke={pile ? '#fff' : undefined}
+                    strokeWidth={pile ? 0.75 : undefined}
+                  >
+                    <title>{`${formatValue(xs, r[chart.x])}: ${formatValue(columns[k], v)}`}</title>
+                  </rect>
+                );
+              })}
+            </g>
+          ) : (
+            stroke(k, j, ink(j), line(k))
+          ),
+        )}
+      {points.map((k, j) => (
+        <g key={k} fill={ink(chart.y.length + j)} fillOpacity={0.85} stroke="#fff">
+          {rows.map((r, i) =>
+            drawn(r[k]) ? (
+              <circle key={i} cx={x(i)} cy={y(r[k] as number)} r={rows.length > 150 ? 3 : 4.5}>
+                <title>{`${formatValue(xs, r[chart.x])}: ${formatValue(columns[k], r[k])}`}</title>
+              </circle>
+            ) : null,
+          )}
+        </g>
+      ))}
+    </>
+  );
+
+  /** The value of the first line at a position along the bottom. */
+  const follow = (v: number) => {
+    const k = series[0];
+    const ok = order.filter((i) => drawn(rows[i][k])).sort((a, b) => pos(a) - pos(b));
+    if (!ok.length) return ends[0];
+    const n = ok.findIndex((i) => pos(i) >= v);
+    if (n <= 0) return num(rows[ok[n < 0 ? ok.length - 1 : 0]], k);
+    const [a, b] = [ok[n - 1], ok[n]];
+    const t = (v - pos(a)) / (pos(b) - pos(a) || 1);
+    return stepped ? num(rows[a], k) : num(rows[a], k) + t * (num(rows[b], k) - num(rows[a], k));
+  };
+  const live = around.live ?? {};
+  const xr: [number, number] = [Math.min(x0, x1), Math.max(x0, x1)];
+  const knobs =
+    handles.length && numeric && x1 !== x0
+      ? handles.flatMap((h: DragHandle, n) => {
+          const table = h.rows ? around.form![h.rows] : undefined;
+          const specs = table ? table.columns! : around.form!;
+          const list = (
+            table ? (Array.isArray(live[h.rows!]) ? live[h.rows!] : []) : [live]
+          ) as Row[];
+          return list.slice(0, 40).flatMap((r, i) => {
+            const [sx, sy] = [h.x ? specs[h.x] : undefined, h.y ? specs[h.y] : undefined];
+            const val = (k?: string) => (k && Number.isFinite(r[k]) ? (r[k] as number) : undefined);
+            const [a, b] = [val(h.x), val(h.y)];
+            if ((h.x && a === undefined) || (h.y && b === undefined)) return [];
+            const fixed =
+              typeof h.at === 'number'
+                ? h.at
+                : h.at
+                  ? table
+                    ? rows[i]?.[h.at]
+                    : values[h.at]
+                  : undefined;
+            const other = typeof fixed === 'number' ? fixed : undefined;
+            const vx =
+              a ?? other ?? xr[0] + (xr[1] - xr[0]) * (table ? (i + 0.5) / list.length : 0.5);
+            const vy = b ?? other ?? follow(vx);
+            const range = (e: [number, number], s?: Spec): [number, number] => [
+              Math.max(e[0], s?.min ?? -Infinity),
+              Math.min(e[1], s?.max ?? Infinity),
+            ];
+            const step = (e: [number, number], v: number, lg: boolean, s?: Spec) =>
+              h.step ?? stepFor(lg ? Math.abs(v) * 10 : e[1] - e[0], s);
+            const name = h.label ?? [sx?.label, sy?.label].filter(Boolean).join(' and ');
+            return [
+              <Handle
+                key={`${n}.${i}`}
+                x={vx}
+                y={vy}
+                axis={h.x && h.y ? 'both' : h.x ? 'x' : 'y'}
+                label={table ? `${name}, row ${i + 1}` : name}
+                text={[sx && formatValue(sx, a), sy && formatValue(sy, b)]
+                  .filter(Boolean)
+                  .join(', ')}
+                xRange={range(xr, sx)}
+                yRange={range(ends, sy)}
+                step={[step(xr, vx, xlog, sx), step(ends, vy, log, sy)]}
+                onDrag={(on) => hold(on ? { x: [x0, x1], y: ends } : null)}
+                onMove={(na, nb) => {
+                  const c: Row = {};
+                  if (h.x) c[h.x] = na;
+                  if (h.y) c[h.y] = nb;
+                  around.update!(
+                    table
+                      ? { [h.rows!]: list.map((o, m) => (m === i ? { ...o, ...c } : o)) as Value }
+                      : c,
+                  );
+                }}
+              />,
+            ];
+          });
+        })
+      : [];
+  const frame = frameOf(
+    W,
+    H,
+    [L, T, W - R, H - B],
+    px,
+    y,
+    (p) => {
+      const v = along(x0) + ((p - L) / (W - L - R)) * (along(x1) - along(x0));
+      return xlog ? 10 ** v : v;
+    },
+    (p) => {
+      const v = lo + (1 - (p - T) / (H - T - B)) * (hi - lo);
+      return log ? 10 ** v : v;
+    },
+  );
+  const unit = (s: Spec) => {
+    if (!s.unit || s.format === 'duration') return '';
+    const p = s.si ? siParts(s.unit) : null;
+    return ` (${p ? p.base + p.tail : s.unit})`;
+  };
   return (
     <figure className="fx-chart">
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        role="img"
+        role={knobs.length ? 'group' : 'img'}
         aria-label={
           chart.title ??
-          `${(chart.y.length ? chart.y : series).map((k) => columns[k].label).join(', ')} by ${xs.label}`
+          `${(chart.y.length ? chart.y : series).map((k) => columns[k].label).join(', ')}${xs.label ? ` by ${xs.label}` : ''}`
         }
       >
         {ys.map((t, i) => (
@@ -480,7 +847,11 @@ function Plot({
         {xt.map((t, i) => (
           <g key={t}>
             {dots && <line x1={px(t)} x2={px(t)} y1={T} y2={H - B} stroke="#e9e8e2" />}
-            <text x={px(t)} y={H - 8} textAnchor={i === xt.length - 1 ? 'end' : 'middle'}>
+            <text
+              x={px(t)}
+              y={H - 8}
+              textAnchor={i === xt.length - 1 && (!fixedX || px(t) > W - R - 16) ? 'end' : 'middle'}
+            >
               {short(t, xs)}
             </text>
           </g>
@@ -492,79 +863,18 @@ function Plot({
             </text>
           ) : null,
         )}
-        {chart.type === 'line' && chart.y.length === 1 && !log && lo === 0 && (
-          <path
-            fill={INKS[0]}
-            fillOpacity={0.1}
-            d={
-              rows.every((r) => drawn(r[chart.y[0]]))
-                ? `M${x(0)} ${y(0)}${rows.map((r, i) => `L${x(i).toFixed(1)} ${y(r[chart.y[0]] as number).toFixed(1)}`).join('')}L${x(rows.length - 1)} ${y(0)}Z`
-                : ''
-            }
-          />
+        {clipped ? (
+          <g clipPath={`url(#${clipId})`}>
+            <clipPath id={clipId}>
+              <rect x={L - 6} y={T - 6} width={W - L - R + 12} height={H - T - B + 12} />
+            </clipPath>
+            {body}
+          </g>
+        ) : (
+          body
         )}
-        {bands.map(([a, b], j) => {
-          const ok = rows.flatMap((r, i) => (drawn(r[a]) && drawn(r[b]) ? [i] : []));
-          const pt = (i: number, k: string) =>
-            `${x(i).toFixed(1)} ${y(rows[i][k] as number).toFixed(1)}`;
-          return (
-            <path
-              key={j}
-              fill={INKS[0]}
-              fillOpacity={0.16}
-              d={
-                ok.length
-                  ? `M${[...ok.map((i) => pt(i, b)), ...ok.reverse().map((i) => pt(i, a))].join('L')}Z`
-                  : ''
-              }
-            />
-          );
-        })}
-        {ruled(false)}
-        {dots && <Dots chart={chart} columns={columns} rows={rows} x={x} y={y} drawn={drawn} />}
-        {!dots &&
-          chart.y.map((k, j) =>
-            chart.type === 'bar' ? (
-              <g key={k} fill={INKS[j]}>
-                {rows.map((r, i) => {
-                  const v = r[k];
-                  if (typeof v !== 'number') return null;
-                  const w = Math.min(48, (band * 0.72) / chart.y.length);
-                  const left = x(i) - (w * chart.y.length) / 2 + j * w;
-                  return (
-                    <rect
-                      key={i}
-                      x={left}
-                      width={Math.max(1, w - (chart.y.length > 1 ? 1 : 0))}
-                      y={Math.min(y(v), y(0))}
-                      height={Math.max(0.5, Math.abs(y(v) - y(0)))}
-                      rx={Math.min(3, w / 4)}
-                    >
-                      <title>{`${formatValue(xs, r[chart.x])}: ${formatValue(columns[k], v)}`}</title>
-                    </rect>
-                  );
-                })}
-              </g>
-            ) : (
-              <path
-                key={k}
-                fill="none"
-                stroke={INKS[j]}
-                strokeWidth={2.5}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                strokeDasharray={j === 3 ? '4 3' : undefined}
-                d={rows
-                  .map((r, i) =>
-                    drawn(r[k])
-                      ? `${i && drawn(rows[i - 1][k]) ? 'L' : 'M'}${x(i).toFixed(1)} ${y(r[k] as number).toFixed(1)}`
-                      : '',
-                  )
-                  .join('')}
-              />
-            ),
-          )}
         {ruled(true)}
+        {knobs.length > 0 && <FrameProvider value={frame}>{knobs}</FrameProvider>}
       </svg>
       <figcaption>
         {chart.group && <Legend names={groupsOf(columns, rows, chart.group).names} />}
@@ -581,17 +891,25 @@ function Plot({
           </span>
         )}
         {!chart.group &&
-          chart.y.map((k, j) => (
+          [...chart.y, ...points].map((k, j) => (
             <span key={k}>
-              <i style={{ background: INKS[j] }} />
+              <i
+                style={{
+                  background: ink(j),
+                  borderRadius: j >= chart.y.length ? '50%' : undefined,
+                }}
+              />
               {columns[k].label}
-              {columns[k].unit && columns[k].format !== 'duration' ? ` (${columns[k].unit})` : ''}
+              {unit(columns[k])}
             </span>
           ))}
-        <span className="fx-axis">
-          {xs.label}
-          {xs.unit && xs.format !== 'duration' ? ` (${xs.unit})` : ''}
-        </span>
+        {dropped > 0 && <span>{dropped} more not shown</span>}
+        {xs.label && (
+          <span className="fx-axis">
+            {xs.label}
+            {unit(xs)}
+          </span>
+        )}
       </figcaption>
     </figure>
   );
@@ -648,7 +966,7 @@ function Dots({
                 cx={x(i)}
                 cy={cy}
                 r={rad}
-                fill={chart.group ? groups.ink(r) : INKS[j]}
+                fill={chart.group ? groups.ink(r) : ink(j)}
                 fillOpacity={big > 0 ? 0.6 : 0.8}
                 stroke="#fff"
                 strokeWidth={rad > 3 ? 1 : 0}

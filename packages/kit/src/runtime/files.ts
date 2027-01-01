@@ -94,7 +94,7 @@ export function fileOf(
   name: string,
 ): FileOut | null {
   if (!Object.hasOwn(spec.outputs, name) || !Object.hasOwn(outputs, name)) return null;
-  const s = resolved(spec, inputs).outputs[name];
+  const s = resolved(spec, inputs, outputs).outputs[name];
   const kind = fileKind(s);
   const v = outputs[name];
   if (!kind || v === null || v === undefined || v === '') return null;

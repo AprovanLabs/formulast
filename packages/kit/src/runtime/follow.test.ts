@@ -1,0 +1,345 @@
+import { describe, expect, it } from 'vitest';
+import half from '../../fixtures/formulas/math/half/formula';
+import trip from '../../fixtures/formulas/physics/trip/formula';
+import plan from '../../fixtures/kit/housing/plan/formula';
+import curves from '../../fixtures/kit/stats/curves/formula';
+import { specProblems } from '../build/check';
+import {
+  borrow,
+  borrowOutput,
+  type Change,
+  chartsOf,
+  compose,
+  countOf,
+  defineFormula,
+  evaluate,
+  f,
+  formatValue,
+  initialInputs,
+  LIMITS,
+  leadOf,
+  meets,
+  prepare,
+  resolve,
+  resolved,
+  type Spec,
+  specsOf,
+  withDefaults,
+} from '../core';
+import { between } from './convert';
+import { edit, type Form, formOf, reveal } from './follow';
+import { changedQuery, linkInputs, runQuery } from './query';
+import { conditionText, objectSchema } from './schema';
+
+const { spec } = plan;
+const start = initialInputs(spec);
+const L = { label: 'X', min: -1e9, max: 1e9 };
+const meta = { title: 'Case', summary: 'A case.', about: 'A case.', tags: [] };
+
+/** One number that switches from unit `a` to unit `b`. */
+function switched(a: string, b: string, v: number, more: object = {}, change: Change<number> = {}) {
+  const inputs = specsOf({
+    u: f.choice({ label: 'U', options: { a: 'A', b: 'B' }, default: 'a' }),
+    x: f.number({ ...L, unit: a, ...more, follows: { u: { b: { unit: b, ...change } } } }),
+  });
+  const form = { inputs, examples: [] };
+  const there = edit(form, { u: 'a', x: v }, 'u', 'b');
+  return [there.x as number, edit(form, there, 'u', 'a').x as number];
+}
+
+describe('conditions', () => {
+  it('compares, excludes, and joins', () => {
+    expect(meets({ n: { above: 2, atMost: 5 } }, { n: 5 })).toBe(true);
+    expect(meets({ n: { atLeast: 2, below: 5 } }, { n: 5 })).toBe(false);
+    expect(meets({ n: { above: 2 } }, { n: null })).toBe(false);
+    expect(meets({ d: { atLeast: '2027-01-01' } }, { d: '2027-03-01' })).toBe(true);
+    expect(meets({ k: { not: ['a', 'b'] } }, { k: 'c' })).toBe(true);
+    expect(meets({ k: { not: null } }, { k: null })).toBe(false);
+    expect(meets([{ a: 1 }, { b: 2 }], { a: 0, b: 2 })).toBe(true);
+    expect(conditionText([{ a: 1, b: { above: 3 } }, { c: { not: null } }])).toBe(
+      '(a is 1 and b is above 3) or c is given',
+    );
+  });
+  it('requires an input only while it applies', () => {
+    expect(prepare(spec.inputs, { area: 50, floors: 3 })).toMatchObject({
+      ok: true,
+      inputs: { floors: null },
+    });
+    expect(prepare(spec.inputs, { area: 50, kind: 'house' })).toMatchObject({
+      ok: false,
+      field: 'floors',
+    });
+    const list = specsOf({
+      on: f.boolean({ label: 'On', default: false }),
+      xs: f.list({ label: 'Xs', of: f.text({ label: 'X' }), min: 1, when: { on: true } }),
+    });
+    expect(prepare(list, {})).toEqual({ ok: true, inputs: { on: false, xs: [] } });
+    const s: any = objectSchema(spec.inputs, true);
+    expect(s.required).toEqual(['area']);
+    expect(s.properties.floors.description).toContain('Required when kind is house');
+  });
+  it('fills a revealed input from an example', () => {
+    expect(edit(spec, start, 'kind', 'house')).toMatchObject({ floors: 2, rooms: ['Attic'] });
+  });
+  it('hides table columns', () => {
+    const r = prepare(spec.inputs, { area: 50, loads: [{ what: 'A', kwh: 1, cop: 99 }] });
+    expect(r).toMatchObject({ ok: true, inputs: { loads: [{ cop: 3 }] } });
+    expect(formOf(spec.inputs, start).specs.loads.columns!.cop.off).toBe(true);
+  });
+  it('settles inputs that depend on an output', () => {
+    const seen: number[] = [];
+    const c = defineFormula({
+      ...meta,
+      inputs: {
+        n: f.number({ ...L, default: 1 }),
+        extra: f.number({ ...L, default: 0, when: { big: true } }),
+      },
+      outputs: { big: f.boolean({ label: 'Big' }), total: f.number({ label: 'T' }) },
+      compute: ({ n, extra }) => {
+        seen.push(extra);
+        return { big: n > 5, total: n + extra };
+      },
+      examples: [],
+    });
+    expect(evaluate(c, { n: 1, extra: 10 })).toEqual({
+      ok: true,
+      outputs: { big: false, total: 1 },
+    });
+    expect(seen).toEqual([10, 0]);
+    expect(evaluate(c, { n: 6, extra: 10 })).toMatchObject({ outputs: { total: 16 } });
+    expect(formOf(c.spec.inputs, start, { big: false }).keys).toEqual(['n']);
+    const form = { ...c.spec, computed: { big: true } };
+    expect(reveal(form, { n: 6, extra: 0 }, { big: false })).toEqual({ n: 6, extra: 0 });
+  });
+});
+
+describe('follows', () => {
+  it('applies several inputs and rules in order', () => {
+    const s = f.number({
+      ...L,
+      unit: 'm',
+      follows: { a: { true: { unit: 'ft', label: 'A' } }, b: { true: { label: 'B' } } },
+    }).spec;
+    expect(resolve(s, { a: true, b: true })).toMatchObject({ unit: 'ft', label: 'B' });
+    expect(withDefaults(spec.inputs, { kind: 'house', fuel: 'pump' }).power).toBe(70);
+  });
+  it('switches format and drops units', () => {
+    const s = f.number({
+      ...L,
+      unit: 'kg',
+      follows: { a: { p: { format: 'percent' }, n: { unit: '' } } },
+    }).spec;
+    expect(formatValue(resolve(s, { a: 'p' }), 5)).toBe('5%');
+    expect(formatValue(resolve(s, { a: 'n' }), 5)).toBe('5');
+  });
+  it('lets outputs follow outputs', () => {
+    const outputs = specsOf({
+      k: f.boolean({ label: 'K' }),
+      v: f.number({ label: 'V', follows: { k: { true: { unit: 'm' } } } }),
+    });
+    expect(resolved({ inputs: {}, outputs }, {}, { k: true }).outputs.v.unit).toBe('m');
+  });
+  it('formats prefixes and money rates', () => {
+    expect(formatValue(f.number({ label: 'R', unit: 'Ω', si: true }).spec, 4700)).toBe('4.7 kΩ');
+    expect(formatValue(f.number({ label: 'C', unit: 'F', si: true }).spec, 2.2e-6)).toBe('2.2 µF');
+    expect(formatValue(f.money({ label: 'P', unit: '/kWh' }).spec, 0.12)).toBe('$0.12/kWh');
+  });
+  it('varies the solve count and drops the headline', () => {
+    const form = {
+      ...trip.spec,
+      solve: { inputs: ['speed', 'distance', 'hours'], count: { stops: { false: 2, true: 1 } } },
+    };
+    const v = { ...initialInputs(trip.spec), speed: 10, distance: 20, hours: null };
+    expect(countOf(form, v)).toBe(2);
+    expect(edit(form, v, 'stops', true, ['speed'])).toMatchObject({ speed: 10, distance: null });
+    const off = { ...form, solve: { ...form.solve, count: { stops: { false: 0, true: 2 } } } };
+    expect(edit(off, v, 'hours', 2)).toMatchObject({ speed: 10, distance: 20, hours: 2 });
+    expect(leadOf(curves.spec, {}, { people: 3 })).toBeUndefined();
+    expect(chartsOf(curves.spec)).toHaveLength(4);
+  });
+});
+
+describe('unit conversion', () => {
+  it('converts known units both ways', () => {
+    const [there, back] = switched('km', 'mi', 100);
+    expect(there).toBeCloseTo(62.1371, 3);
+    expect(back).toBeCloseTo(100, 3);
+    expect(switched('°C', '°F', 20)[0]).toBe(68);
+    expect(switched('sq ft', 'm²', 100)[0]).toBeCloseTo(9.2903, 3);
+    expect(switched('W', 'dBm', 1)[0]).toBe(30);
+    expect(switched('L/100 km', 'mpg', 10)[0]).toBeCloseTo(23.52, 1);
+    expect(switched('plants/m²', 'plants/ft²', 10)[0]).toBeCloseTo(0.929, 3);
+  });
+  it('treats temperature differences without the offset', () => {
+    expect(switched('°C', '°F', 10, { convert: 'difference' })[0]).toBe(18);
+    expect(switched('°C', '°F', 10, { label: 'Temperature rise' })[0]).toBe(18);
+  });
+  it('keeps numbers that do not convert', () => {
+    expect(switched('kg', 'm', 7)[0]).toBe(7);
+    expect(switched('apples', 'pears', 7)[0]).toBe(7);
+    expect(switched('m', 'ft', 7, { convert: false })[0]).toBe(7);
+    expect(switched('m', 'ft', 7, {}, { convert: false })[0]).toBe(7);
+    expect(switched('m', 'ft', 7, {}, { label: 'Other' })[0]).toBe(7);
+    const u = (unit: string): Spec => ({ kind: 'number', label: 'X', unit });
+    expect(between(u('rad'), u('ratio'))).toBeNull();
+  });
+  it('uses a declared factor', () => {
+    expect(switched('a', 'b', 10, {}, { convert: 2.5 })).toEqual([25, 10]);
+    expect(switched('a', 'b', 10, {}, { convert: [2, 5] })).toEqual([25, 10]);
+  });
+  it('converts lists and table columns', () => {
+    const len = f.number({ ...L, unit: 'm', follows: { cm: { true: { unit: 'cm' } } } });
+    const inputs = specsOf({
+      cm: f.boolean({ label: 'cm', default: false }),
+      xs: f.list({ label: 'Xs', of: len }),
+      t: f.table({ label: 'T', columns: { len } }),
+    });
+    const v = { cm: false, xs: [1, 2], t: [{ len: 3 }] };
+    expect(edit({ inputs, examples: [] }, v, 'cm', true)).toEqual({
+      cm: true,
+      xs: [100, 200],
+      t: [{ len: 300 }],
+    });
+  });
+});
+
+describe('links', () => {
+  const inputs = specsOf({
+    lye: f.choice({ label: 'Lye', options: { naoh: 'NaOH', koh: 'KOH' }, default: 'naoh' }),
+    purity: f.percent({
+      label: 'Purity',
+      min: 50,
+      max: 100,
+      default: 100,
+      follows: { lye: { koh: { default: 90 } } },
+    }),
+  });
+  const open = (s: Form, q: string) => ({ ...initialInputs(s), ...linkInputs(s, q) });
+  const form = { inputs, examples: [{ inputs: { purity: 99 } }] };
+  it('applies dependent defaults when a link changes the controlling input', () => {
+    expect(linkInputs(form, 'lye=koh')).toEqual({ lye: 'koh', purity: 90 });
+    expect(linkInputs(form, 'lye=naoh')).toEqual({ lye: 'naoh' });
+    expect(linkInputs(form, 'lye=koh&purity=95')).toEqual({ lye: 'koh', purity: 95 });
+    expect(linkInputs(form, '')).toEqual({});
+  });
+  it('converts units and fills revealed inputs', () => {
+    expect(linkInputs(spec, 'units=us&kind=house')).toMatchObject({
+      area: 538.196,
+      floors: 2,
+      power: 80,
+    });
+  });
+  it('round-trips values that equal the opening ones', () => {
+    const now = { lye: 'koh', purity: 99 };
+    expect(open(form, changedQuery(form, now))).toEqual(now);
+    expect(open(form, runQuery(form, { lye: 'koh' }))).toEqual({ lye: 'koh', purity: 90 });
+    for (const e of spec.examples) {
+      const want = withDefaults(spec.inputs, e.inputs);
+      expect(withDefaults(spec.inputs, open(spec, changedQuery(spec, want)))).toEqual(want);
+      expect(withDefaults(spec.inputs, open(spec, runQuery(spec, e.inputs as any)))).toEqual(want);
+    }
+  });
+});
+
+describe('compose', () => {
+  const caller = (body: () => number) =>
+    defineFormula({
+      ...meta,
+      inputs: { n: f.number({ ...L, default: 1 }) },
+      outputs: { out: f.number({ label: 'Out' }) },
+      compute: () => ({ out: body() }),
+      examples: [],
+    });
+  it('runs another formula and places its refusals', () => {
+    expect(compose(half, { value: 8 }).result).toBe(4);
+    expect(
+      evaluate(
+        caller(() => compose(half, { value: 13 }, 'n').result),
+        {},
+      ),
+    ).toEqual({
+      ok: false,
+      error: 'Thirteen is unlucky.',
+      field: 'n',
+    });
+    expect(
+      evaluate(
+        caller(() => compose(half, { value: 5000 }, { value: 'n' }).result),
+        {},
+      ),
+    ).toMatchObject({ ok: false, field: 'n' });
+    expect(
+      evaluate(
+        caller(() => compose(half, { value: 13 }).result),
+        {},
+      ),
+    ).toEqual({
+      ok: false,
+      error: 'Thirteen is unlucky.',
+    });
+  });
+  it('bounds calls in one run', () => {
+    const many = (k: number) =>
+      caller(() => {
+        for (let i = 0; i < k; i++) compose(half, { value: 1 });
+        return 1;
+      });
+    expect(evaluate(many(LIMITS.calls), {}).ok).toBe(true);
+    expect(evaluate(many(LIMITS.calls + 1), {})).toMatchObject({ ok: false, fault: true });
+    expect(evaluate(many(1), {}).ok).toBe(true);
+  });
+  it('borrows fields without changing the original', () => {
+    expect(borrow(half, 'value', { label: 'Amount', default: 2 }).spec).toMatchObject({
+      label: 'Amount',
+      max: 1000,
+      default: 2,
+    });
+    expect(half.spec.inputs.value.label).toBe('Value');
+    expect(borrowOutput(half, 'result').spec.label).toBe('Result');
+  });
+});
+
+describe('checks', () => {
+  const bad = (change: object, base = spec) =>
+    specProblems({ ...base, ...change } as any).join('\n');
+  const input = (k: string, change: object) =>
+    bad({ inputs: { ...spec.inputs, [k]: { ...spec.inputs[k], ...change } } });
+  it('validates dependencies and steps', () => {
+    expect(bad({})).toBe('');
+    expect(input('grant', { default: undefined })).toContain('depends on an output');
+    expect(input('power', { follows: { eligible: { true: { max: 400 } } } })).toContain('follows');
+    expect(input('floors', { when: { kind: { above: 1 } } })).toContain('above needs');
+    expect(input('area', { follows: [{ when: { kind: 'house' }, convert: 0 }] })).toContain(
+      'convert is',
+    );
+    expect(bad({ steps: [spec.steps![0]] })).toContain('steps');
+    expect(bad({ steps: [spec.steps![0], spec.steps![0]] })).toContain('in two steps');
+    expect(bad({ layout: 'wide' })).toContain('layout');
+    expect(
+      bad(
+        { solve: { inputs: ['speed', 'distance', 'hours'], count: { stops: { true: 1 } } } },
+        trip.spec,
+      ),
+    ).toContain('solve.count for stops false');
+  });
+  it('validates views', () => {
+    const chart = (c: object) => bad({ chart: c, moreCharts: undefined }, curves.spec);
+    expect(chart({ type: 'venn', table: 'regions', sets: ['a'], value: 'n' })).toContain('2 to 4');
+    expect(chart({ type: 'line', table: 'series', x: 'a', y: ['b'] })).toContain('takes no x');
+    expect(
+      chart({ type: 'line', table: 'curve', x: 't', y: ['s', 'seen'], group: 'arm' }),
+    ).toContain('one y');
+    expect(
+      chart({ type: 'line', table: 'curve', x: 't', y: ['s'], handles: [{ x: 'view' }] }),
+    ).toContain('handle view');
+    expect(chart({ type: 'bar', table: 'curve', x: 't', y: ['s'], curve: 'step' })).toContain(
+      'has no curve',
+    );
+    expect(chart({ type: 'tree', table: 'curve', label: 'arm', parent: 'nope' })).toContain(
+      'parent nope',
+    );
+    expect(bad({ moreCharts: Array(4).fill(curves.spec.chart) }, curves.spec)).toContain(
+      '1 to 4 charts',
+    );
+  });
+});

@@ -133,6 +133,72 @@ describe('build', () => {
   });
 });
 
+describe('composed formulas and views', () => {
+  const half = readFileSync(resolve('packages/kit/fixtures/formulas/math/half/formula.ts'), 'utf8');
+  const caller = (from: string) =>
+    `import other from '${from}';\n${half
+      .replace('import { check,', 'import { compose, check,')
+      .replace('result: value / 2', 'result: compose(other, { value }).result')}`;
+  async function together(files: Record<string, string>, id = 'case') {
+    const root = join(tmp, String(n++));
+    for (const [p, src] of Object.entries(files)) {
+      mkdirSync(join(root, p, '..'), { recursive: true });
+      writeFileSync(join(root, p), src);
+    }
+    try {
+      const found = discover(root).found.find((x) => x.id === id)!;
+      const c = await compileFormula(found, kit, exec);
+      return { c, problems: (await checkFormula(c, exec)).problems.join('\n') };
+    } catch (e) {
+      return { problems: (e as Error).message };
+    }
+  }
+  it('inlines another formula without its examples', async () => {
+    const { c, problems } = await together({
+      'math/case/formula.ts': caller('../../physics/other/formula'),
+      'physics/other/formula.ts': `import { k } from '../_shared/k';\n${half
+        .replace('value / 2', 'value / k')
+        .replace("title: 'Three'", "title: 'Marker'")}`,
+      'physics/_shared/k.ts': 'export const k = 2;',
+    });
+    expect(problems).toBe('');
+    expect(c!.program).not.toContain('Marker');
+    expect(await runFormula(exec, c!.program, { value: 13 })).toMatchObject({
+      ok: false,
+      kind: 'invalid',
+    });
+  });
+  it('refuses circles and other files', async () => {
+    const loop = await together({
+      'math/case/formula.ts': caller('../other/formula'),
+      'math/other/formula.ts': caller('../case/formula'),
+    });
+    expect(loop.problems).toContain('circle');
+    const file = await together({
+      'math/case/formula.ts': caller('../other/helper'),
+      'math/other/formula.ts': half,
+      'math/other/helper.ts': half,
+    });
+    expect(file.problems).toContain('import its formula.ts');
+  });
+  it('refuses flows that loop and trees with lost parents', async () => {
+    const budget = source('finance/budget');
+    expect(await attempt(budget.replace("from: 'Salary'", "from: 'Budget'"))).toContain(
+      'closes a loop',
+    );
+    const tree = budget.replace(
+      /type: 'treemap'[^}]*/,
+      "type: 'tree', table: 'shares', label: 'item', parent: 'kind' ",
+    );
+    expect(await attempt(tree)).toContain('no node is named Home');
+  });
+  it('exports new views and conditional inputs', () => {
+    expect((widgetDef(built.budget.spec) as any).fallback.name).toBe('Table');
+    expect((widgetDef(built.shapes.spec) as any).fallback).toBeUndefined();
+    expect((widgetDef(built.plan.spec) as any).inputs.floors.required).toBeUndefined();
+  });
+});
+
 describe('fields', () => {
   const L = { label: 'X' };
   it('validates', () => {

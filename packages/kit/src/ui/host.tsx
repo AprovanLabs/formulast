@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react';
-import type { Values } from '../core/fields';
+import type { Spec, Values } from '../core/fields';
 import type { Opened } from '../runtime/bridge';
 
 /** What the widget around a piece offers it. */
@@ -10,6 +10,12 @@ export interface Around {
   copy?: (text: string) => Promise<unknown>;
   save?: (field: string) => Promise<unknown>;
   open?: (field: string) => Promise<Opened>;
+  /** The form as it stands now, ahead of the run on show. */
+  live?: Values;
+  /** Input fields as they stand now. */
+  form?: Record<string, Spec>;
+  /** Changes several inputs at once. */
+  update?: (changes: Values) => void;
 }
 
 export const AroundContext = createContext<Around>({ inputs: {}, outputs: {} });

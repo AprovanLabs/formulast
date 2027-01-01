@@ -108,7 +108,7 @@ export function previewOf(spec: Specs, initial: Outcome): Preview | undefined {
   if (!k) return undefined;
   const v = initial.outputs[k];
   if (v === null || v === undefined || v === '') return undefined;
-  const s = resolved(spec, inputs).outputs[k];
+  const s = resolved(spec, inputs, initial.outputs).outputs[k];
   const value = formatValue(s, v);
   if (value.length > 22 || value.includes('\n')) return undefined;
   return { example: spec.examples[0].title, label: s.label, value };

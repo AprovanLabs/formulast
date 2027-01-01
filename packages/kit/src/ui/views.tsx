@@ -16,7 +16,7 @@ import { formatValue } from '../core/format';
 import type { Calendar, Timeline } from '../core/formula';
 import { groupsOf, Legend, linesOf, onInk, place, type Row, Rule, short, ticks } from './pieces';
 
-const clip = (t: string, n: number) =>
+export const clip = (t: string, n: number) =>
   t.length > n ? `${t.slice(0, Math.max(1, n - 1)).trimEnd()}…` : t;
 const dayText = (s: number) => {
   const d = parseDate(fromDayNumber(Math.floor(s / DAY)));
@@ -228,7 +228,7 @@ export function TimelineView({
   );
 }
 
-const SHADES = ['#dfe5fb', '#b3c0f3', '#8fa2ee', '#3d57d0', '#1c329f'];
+export const SHADES = ['#dfe5fb', '#b3c0f3', '#8fa2ee', '#3d57d0', '#1c329f'];
 
 export function CalendarView({
   chart,

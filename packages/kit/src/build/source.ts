@@ -100,3 +100,45 @@ export function sourceProblems(text: string): string[] {
   visit(file);
   return [...out];
 }
+
+const UNSEEN = new Set([
+  'summary',
+  'about',
+  'tags',
+  'equation',
+  'sources',
+  'caution',
+  'chart',
+  'examples',
+  'refusals',
+  'checks',
+  'probes',
+  'steps',
+]);
+
+/** A formula's source without what only its own page and tests use, for inlining elsewhere. */
+export function lean(text: string): string {
+  const file = ts.createSourceFile('f.ts', text, ts.ScriptTarget.Latest, true);
+  const cuts: [number, number, string][] = [];
+  for (const st of file.statements) {
+    if (!ts.isExportAssignment(st) || !ts.isCallExpression(st.expression)) continue;
+    const arg = st.expression.arguments[0];
+    if (!arg || !ts.isObjectLiteralExpression(arg)) continue;
+    for (const p of arg.properties) {
+      if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name) || !UNSEEN.has(p.name.text))
+        continue;
+      const k = p.name.text;
+      const blank =
+        k === 'examples' || k === 'tags' ? '[]' : k === 'summary' || k === 'about' ? "''" : '';
+      if (blank) cuts.push([p.initializer.getStart(), p.initializer.getEnd(), blank]);
+      else {
+        const end = p.getEnd();
+        const comma = /^\s*,/.exec(text.slice(end));
+        cuts.push([p.getStart(), end + (comma ? comma[0].length : 0), '']);
+      }
+    }
+  }
+  let out = text;
+  for (const [a, b, t] of cuts.reverse()) out = out.slice(0, a) + t + out.slice(b);
+  return out;
+}

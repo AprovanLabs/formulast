@@ -37,7 +37,25 @@ const paste = (cell: Locator, text: string) =>
     );
   }, text);
 
-for (const id of ['agenda', 'rota', 'sheet', 'fan', 'points', 'cash'])
+for (const id of [
+  'agenda',
+  'rota',
+  'sheet',
+  'fan',
+  'points',
+  'cash',
+  'budget',
+  'shapes',
+  'shapes?view=net',
+  'shapes?view=box',
+  'shapes?view=tree',
+  'curves?sets=four',
+  'curves?view=area',
+  'curves?view=steps',
+  'room',
+  'curve',
+  'plan?kind=house',
+])
   test(`${id} renders and fits @phone`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -192,4 +210,178 @@ test('draws scatter charts and calendars', async ({ page }) => {
   await expect(cell).toHaveValue('Europe/Rome');
   await w.getByLabel('Units').selectOption('us');
   await expect(out(page, 'twice')).toContainText('mi');
+});
+
+async function drag(page: Page, from: Locator, dx: number, dy: number) {
+  await from.scrollIntoViewIfNeeded();
+  const b = (await from.boundingBox())!;
+  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
+test('draws several views and switches them', async ({ page }) => {
+  const w = widget(page);
+  const view = (k: string) => w.locator(`[data-view="${k}"]`);
+  await page.goto('/formulas/budget');
+  await expect(w.locator('.fx-chart')).toHaveCount(3);
+  await view('flow').locator('.fx-flow').first().dispatchEvent('click');
+  await expect(view('flow').locator('.fx-readout')).toContainText('Salary → Budget: $5,000.00');
+  await expect(view('waterfall')).toContainText('Rent');
+  await expect(view('treemap')).toContainText('Groceries');
+
+  await page.goto('/formulas/shapes');
+  await expect(view('heatmap')).toBeVisible();
+  await expect(block(page, 'matrix')).toBeVisible();
+  for (const [v, k] of [
+    ['net', 'network'],
+    ['box', 'box'],
+    ['tree', 'tree'],
+  ]) {
+    await w.getByLabel('View').selectOption(v);
+    await expect(view(k)).toBeVisible();
+    await expect(w.locator('.fx-chart')).toHaveCount(1);
+  }
+  await expect(block(page, 'matrix')).toHaveCount(0);
+
+  await page.goto('/formulas/curves');
+  await expect(view('venn').locator('ellipse')).toHaveCount(3);
+  await expect(w.locator('.fx-headline')).toHaveCount(0);
+  await w.getByLabel('Sets').selectOption('four');
+  await expect(view('venn').locator('ellipse')).toHaveCount(4);
+  await w.getByLabel('View').selectOption('area');
+  await expect(w.locator('.fx-chart')).toContainText('Hydro');
+  await expect(w.locator('.fx-chart')).toContainText('2020');
+  await w.getByLabel('View').selectOption('steps');
+  await expect(w.locator('.fx-chart')).toContainText('Control');
+});
+
+test('moves shapes on a layout @phone', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/room');
+  await expect(out(page, 'free')).toHaveText('19.7 m²');
+  const [top, form] = [
+    await w.locator('.fx-results').boundingBox(),
+    await w.locator('.fx-form').boundingBox(),
+  ];
+  expect(top!.y).toBeLessThan(form!.y);
+
+  const sofa = w.getByRole('slider', { name: 'Move Sofa' });
+  await sofa.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await expect(w.getByLabel('Left, row 1')).toHaveValue('0.6');
+  await expect(w.getByLabel('Top, row 1')).toHaveValue('0.6');
+  await page.keyboard.press('Home');
+  await expect(w.getByLabel('Top, row 1')).toHaveValue('0');
+
+  await drag(page, sofa, 60, 0);
+  await expect
+    .poll(async () => Number(await w.getByLabel('Left, row 1').inputValue()))
+    .toBeGreaterThan(0.6);
+  await expect(page).toHaveURL(/items=/);
+
+  await w.getByRole('slider', { name: 'Resize Table' }).focus();
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect(w.getByLabel('Width, row 2')).toHaveValue('0.5');
+  await expect(out(page, 'free')).toHaveText('20.7 m²');
+});
+
+test('edits inputs on a custom canvas', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/curve');
+  const first = w.getByRole('slider', { name: 'First control point' });
+  await first.focus();
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(out(page, 'css')).toHaveText('cubic-bezier(0.25, 0.2, 0.25, 1)');
+  await drag(page, first.locator('.fx-knob'), 50, -50);
+  await expect
+    .poll(async () => Number(await w.getByLabel('First x', { exact: true }).inputValue()))
+    .toBeGreaterThan(0.35);
+  await expect(w.getByLabel('First y', { exact: true })).not.toHaveValue('0.2');
+
+  const mark = w.getByRole('slider', { name: 'Mark, row 1' });
+  await mark.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(w.getByRole('textbox', { name: 'Mark, row 1' })).toHaveValue('0.55');
+  await drag(page, mark.locator('.fx-knob'), -80, 0);
+  await expect
+    .poll(async () => Number(await w.getByRole('textbox', { name: 'Mark, row 1' }).inputValue()))
+    .toBeLessThan(0.55);
+
+  await w.getByRole('button', { name: 'Moss', exact: true }).click();
+  await w.getByRole('button', { name: 'Row 1, column 2: empty' }).click();
+  await expect(out(page, 'painted')).toHaveText('3');
+  const a = (await w.getByRole('button', { name: 'Row 2, column 1: empty' }).boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width * 2.5, a.y + a.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(out(page, 'painted')).toHaveText('6');
+  await w.getByRole('button', { name: 'Row 2, column 3: Moss' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(out(page, 'painted')).toHaveText('7');
+  await page.keyboard.press('Delete');
+  await expect(out(page, 'painted')).toHaveText('6');
+});
+
+test('walks through steps @phone', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/plan');
+  await expect(out(page, 'need')).toHaveText('3 kW');
+  await expect(w.getByLabel('Floors', { exact: true })).toHaveCount(0);
+
+  await w.getByLabel('Units').selectOption('us');
+  await expect(w.getByLabel('Floor area', { exact: true })).toHaveValue('538.196');
+  await w.getByLabel('Units').selectOption('metric');
+  await expect(w.getByLabel('Floor area', { exact: true })).toHaveValue(/^50(\.0+\d)?$/);
+  await w.getByLabel('Floor area', { exact: true }).fill('100');
+  await w.getByLabel('Home', { exact: true }).selectOption('house');
+  await expect(w.getByLabel('Floors', { exact: true })).toHaveValue('2');
+
+  await w.getByRole('button', { name: 'Next: Heating' }).click();
+  await expect(w.getByLabel('Heat needed', { exact: true })).toHaveValue('80');
+  await expect(w.getByLabel('Efficiency, row 1')).toHaveCount(0);
+  await w.getByLabel('Fuel').selectOption('pump');
+  await expect(w.getByLabel('Heat needed', { exact: true })).toHaveValue('70');
+  await expect(w.getByLabel('Efficiency, row 1')).toHaveValue('3');
+  await expect(w.locator('.fx-sofar')).toContainText('7.7 kW');
+
+  await w.getByRole('button', { name: 'Next: Budget' }).click();
+  await expect(w.getByLabel('Grant', { exact: true })).toHaveValue('0');
+  await w.getByLabel('Monthly pay', { exact: true }).fill('10');
+  await w.getByRole('button', { name: 'Back' }).click();
+  await w.getByRole('button', { name: 'Go to Budget' }).click();
+  await w.getByLabel('Monthly pay', { exact: true }).fill('4000');
+  await expect(w.locator('.fx-failed')).toHaveCount(0);
+
+  await w.getByRole('button', { name: 'Show all steps' }).click();
+  await expect(w.getByLabel('Floor area', { exact: true })).toHaveValue('100');
+  await expect(w.getByLabel('Monthly pay', { exact: true })).toHaveValue('4000');
+  await w.getByRole('button', { name: 'Show one step at a time' }).click();
+  await expect(w.getByLabel('Floor area', { exact: true })).toHaveCount(0);
+});
+
+test('links carry dependent defaults', async ({ page }) => {
+  await page.goto('/embed/plan?fuel=pump&kind=house&units=us');
+  const w = page.frameLocator('iframe');
+  await expect(w.getByLabel('Floor area', { exact: true })).toHaveValue('538.196');
+  await expect(w.getByLabel('Floors', { exact: true })).toHaveValue('2');
+  await w.getByRole('button', { name: 'Next: Heating' }).click();
+  await expect(w.getByLabel('Energy price', { exact: true })).toHaveValue('0.3');
+  await expect(w.getByLabel('Heat needed', { exact: true })).toHaveValue('70');
+
+  // A value put back where the first example had it survives a reload.
+  const site = widget(page);
+  await page.goto('/formulas/plan?fuel=pump');
+  await site.getByRole('button', { name: 'Next: Heating' }).click();
+  await expect(site.getByLabel('Energy price', { exact: true })).toHaveValue('0.3');
+  await site.getByLabel('Energy price', { exact: true }).fill('0.1');
+  await expect(page).toHaveURL(/price=0\.1/);
+  await page.reload();
+  await site.getByRole('button', { name: 'Next: Heating' }).click();
+  await expect(site.getByLabel('Energy price', { exact: true })).toHaveValue('0.1');
 });

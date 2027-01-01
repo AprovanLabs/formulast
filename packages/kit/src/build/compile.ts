@@ -5,13 +5,14 @@ import { createFrameCompiler, reactRuntime } from '@aprovan/patchwork/compile';
 import type { Executor } from '@aprovan/rules-sandbox/host';
 import type { BuildOptions, Plugin } from 'esbuild';
 import * as esbuild from 'esbuild';
+import { LIMITS } from '../core/fields';
 import type { Specs } from '../core/formula';
 import { SHARED_FRAME, shownOf } from '../runtime/bridge';
 import { toolName } from '../runtime/catalog';
 import { categoryOf } from '../runtime/categories';
 import { FRAME_IMPORTS, type FrameKit, formulaFrame } from '../runtime/frame';
 import { widgetSource } from './export';
-import { sourceProblems } from './source';
+import { lean, sourceProblems } from './source';
 
 export const SIZE = {
   /** Source in one formula's folder, tests aside. */
@@ -147,13 +148,25 @@ function files(dir: string): string[] {
   );
 }
 
-/** Lets a formula import only the kit, its own files, and its category's `_shared`. */
+/**
+ * Lets a formula import only the kit, its own files, its category's `_shared`, and other
+ * formulas' `formula.ts`, which bring their own files along.
+ */
 function fence(f: Found, kit: Kit, view: boolean): Plugin {
-  const shared = join(f.root, f.category, '_shared');
   const inside = (p: string, d: string) => p.startsWith(d + sep);
+  const home = (p: string) => {
+    const [category, slug] = relative(f.root, p).split(sep);
+    return { category, slug, dir: join(f.root, category, slug ?? '') };
+  };
+  const composed = new Set<string>();
   return {
     name: 'fence',
     setup(b) {
+      b.onLoad({ filter: /formula\.ts$/ }, (a) =>
+        composed.has(a.path)
+          ? { contents: lean(readFileSync(a.path, 'utf8')), loader: 'ts' }
+          : undefined,
+      );
       b.onResolve({ filter: /.*/ }, async (a) => {
         if (a.pluginData || a.kind === 'entry-point') return;
         if (a.importer === '<stdin>' || a.importer.endsWith('<stdin>')) return;
@@ -180,8 +193,34 @@ function fence(f: Found, kit: Kit, view: boolean): Plugin {
           pluginData: true,
         });
         if (r.errors.length) return { errors: r.errors };
-        if (!inside(r.path, f.dir) && !inside(r.path, shared))
-          return { errors: [{ text: `"${a.path}" is outside this formula and ../_shared` }] };
+        const from = inside(a.importer, f.root) ? home(a.importer) : home(join(f.dir, 'x'));
+        const shared = join(f.root, from.category, '_shared');
+        if (!inside(r.path, from.dir) && !inside(r.path, shared)) {
+          const to = inside(r.path, f.root) ? home(r.path) : undefined;
+          if (view || !to || to.slug === '_shared' || r.path !== join(to.dir, 'formula.ts'))
+            return {
+              errors: [
+                {
+                  text: `"${a.path}" is outside this formula and ../_shared${view ? '' : '. To use another formula, import its formula.ts'}`,
+                },
+              ],
+            };
+          if (from.slug === '_shared')
+            return {
+              errors: [{ text: `"${a.path}": import other formulas from a formula's own folder` }],
+            };
+          if (to.dir === f.dir)
+            return {
+              errors: [
+                { text: `"${a.path}" leads back to ${f.id}; formulas can't compose in a circle` },
+              ],
+            };
+          composed.add(r.path);
+          if (composed.size > LIMITS.composed)
+            return {
+              errors: [{ text: `A formula may compose at most ${LIMITS.composed} others` }],
+            };
+        }
         if (!/\.(tsx?|json|txt)$/.test(r.path))
           return { errors: [{ text: `"${a.path}": import only .ts, .tsx, .json, or .txt files` }] };
         if (!view && r.path.endsWith('.tsx'))

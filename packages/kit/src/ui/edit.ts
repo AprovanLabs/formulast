@@ -1,26 +1,21 @@
-// How the form changes its values. Kept apart from React so it can be tested alone.
+// How the form reads what people type. Kept apart from React so it can be tested alone.
 import { readDuration, readTime, writeDateTime, writeDuration, writeTime } from '../core/clock';
 import { readDay, writeDay } from '../core/dates';
-import { problem, resolved, withDefaults } from '../core/evaluate';
 import {
-  applies,
-  dependsOn,
   type Grid,
-  inOrder,
   LIMITS,
   maxColumns,
   maxItems,
   type Row,
-  resolve,
   type Scalar,
   type Spec,
-  type Value,
-  type Values,
 } from '../core/fields';
 import { currencySign } from '../core/format';
-import type { Solve } from '../core/formula';
 import { parseTime } from '../lib/clock';
 import { parseCsv, readCell } from '../lib/csv';
+import { blank } from '../runtime/follow';
+
+export { blank };
 
 /** What a person typed, read as a number. Accepts 1,200 and $5 and 6%. */
 export function readNumber(text: string): number {
@@ -46,73 +41,6 @@ export function readNumbers(text: string): number[] {
   return (grouped ? parts : cut(text, /[\s,;]+/)).map(readNumber);
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-export interface Form {
-  inputs: Record<string, Spec>;
-  examples: { inputs: Partial<Values> }[];
-  solve?: Solve;
-}
-
-/** A value for an input that just appeared empty, from an example that uses it. */
-function seed(form: Form, k: string, now: Values): Value | undefined {
-  const s = form.inputs[k];
-  const deps = dependsOn(s);
-  const runs = form.examples
-    .map((e) => withDefaults(form.inputs, e.inputs))
-    .filter((r) => applies(s, r) && r[k] !== null);
-  const near = runs.find((r) => deps.every((d) => r[d] === now[d]));
-  return (near ?? (s.follows ? undefined : runs[0]))?.[k];
-}
-
-/**
- * The form as it stands: each field resolved, and the names of those that apply. A hidden
- * field keeps its value here but counts as its default for fields that depend on it.
- */
-export function formOf(inputs: Record<string, Spec>, values: Values) {
-  if (!Object.keys(inputs).some((k) => dependsOn(inputs[k]).length))
-    return { specs: inputs, keys: Object.keys(inputs) };
-  const now = withDefaults(inputs, values);
-  return {
-    specs: resolved({ inputs, outputs: {} }, now).inputs,
-    keys: Object.keys(inputs).filter((k) => applies(inputs[k], now)),
-  };
-}
-
-/**
- * The values after a person sets one. Fields that follow it move to their new defaults, and
- * filling one too many of a `solve` group clears the one touched longest ago.
- */
-export function edit(form: Form, old: Values, k: string, v: Value, touched: string[] = []): Values {
-  const next: Values = { ...old, [k]: v };
-  const group = form.solve;
-  if (group?.inputs.includes(k) && old[k] === null && v !== null) {
-    const others = group.inputs.filter(
-      (o) => o !== k && next[o] !== null && applies(form.inputs[o], next),
-    );
-    if (others.length >= group.count) {
-      const age = (o: string) => touched.indexOf(o);
-      // Among untouched fields the last one goes.
-      const drop = others.reduce((a, b) => (age(b) <= age(a) ? b : a));
-      next[drop] = null;
-    }
-  }
-  for (const d of inOrder(form.inputs)) {
-    const s: Spec = form.inputs[d];
-    if (d === k || !dependsOn(s).some((c) => !same(old[c], next[c]))) continue;
-    const [was, is] = [resolve(s, old), resolve(s, next)];
-    if (is.default !== undefined && !same(was.default, is.default)) {
-      if (same(next[d], was.default) || problem(is, next[d])) next[d] = is.default;
-    }
-    if (s.when && !applies(s, old) && applies(s, next) && next[d] === null) {
-      if (group?.inputs.includes(d)) continue;
-      const v0 = seed(form, d, next);
-      if (v0 !== undefined) next[d] = v0;
-    }
-  }
-  return next;
-}
-
 export const BARE: Record<string, number> = { s: 1, min: 60, h: 3600, d: 86400 };
 
 /** A number typed into one field, in the form that field uses. */
@@ -132,28 +60,6 @@ export function writeFor(s: Spec, v: unknown): string {
   const t = writeDuration(v as number);
   return readDuration(t) === v ? t : `${v} s`;
 }
-
-/** The value of an empty cell. */
-export const blank = (s: Spec): Scalar | null =>
-  s.default !== undefined
-    ? (s.default as Scalar)
-    : s.optional
-      ? null
-      : s.kind === 'number'
-        ? Math.min(s.max ?? 0, Math.max(s.min ?? 0, 0))
-        : s.kind === 'boolean'
-          ? false
-          : s.kind === 'choice'
-            ? Object.keys(s.options!)[0]
-            : s.kind === 'date'
-              ? '2027-01-01'
-              : s.kind === 'time'
-                ? '09:00'
-                : s.kind === 'datetime'
-                  ? '2027-01-01T09:00'
-                  : s.kind === 'zone'
-                    ? 'UTC'
-                    : '';
 
 /** One typed or pasted cell. `of` fixes its type; without it the text decides. */
 export function cellFrom(of: Spec | undefined, text: string): Scalar | null {
@@ -221,7 +127,8 @@ const named = (t: string) =>
 
 /** A table after pasting cells at row `i`, column `j`. A matching header row is skipped. */
 export function pasteTable(s: Spec, rows: Row[], cells: string[][], i: number, j: number): Row[] {
-  const cols = Object.entries(s.columns!);
+  const every = Object.entries(s.columns!);
+  const cols = every.filter(([, c]) => !c.off);
   const head =
     cells.length > 1 &&
     cells[0].every((c, k) => {
@@ -230,7 +137,7 @@ export function pasteTable(s: Spec, rows: Row[], cells: string[][], i: number, j
     });
   const body = head ? cells.slice(1) : cells;
   const out = rows.slice();
-  const empty = Object.fromEntries(cols.map(([k, c]) => [k, blank(c)]));
+  const empty = Object.fromEntries(every.map(([k, c]) => [k, blank(c)]));
   for (let r = 0; r < body.length && i + r < maxItems(s); r++) {
     const row = { ...(out[i + r] ?? empty) };
     body[r].forEach((c, k) => {

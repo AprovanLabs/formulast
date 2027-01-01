@@ -1,15 +1,14 @@
 // Wraps a formula for the sandbox and for exported widgets.
-import { evaluate, prepare } from '../core/evaluate';
+import { evaluate, settled } from '../core/evaluate';
 import type { Formula, Outcome } from '../core/formula';
 
 /** The first declared check a result breaks, or null. */
 export function broken(f: Formula, inputs: unknown, r: Outcome): string | null {
   if (!r.ok || !f.checks) return null;
-  const ready = prepare(f.spec.inputs, inputs);
-  if (!ready.ok) return null;
+  const used = settled(f.spec.inputs, inputs, r.outputs);
   for (const name of Object.keys(f.checks)) {
     try {
-      const v = f.checks[name](JSON.parse(JSON.stringify(r.outputs)), ready.inputs);
+      const v = f.checks[name](JSON.parse(JSON.stringify(r.outputs)), used);
       if (v !== true) return `check "${name}" failed${typeof v === 'string' && v ? `: ${v}` : ''}`;
     } catch (e) {
       return `check "${name}" threw: ${String((e as Error)?.message ?? e)}`;
@@ -41,7 +40,8 @@ export function exported(f: Formula) {
       if (s.kind === 'table' && Array.isArray(v))
         v = v.map((row: any) => {
           const out: any = {};
-          for (const c of Object.keys(s.columns!)) if (row[c] !== undefined) out[c] = row[c];
+          for (const c of Object.keys(s.columns!))
+            if (row[c] !== undefined && !(row[c] === null && s.columns![c].when)) out[c] = row[c];
           return out;
         });
       inputs[k] = v;

@@ -22,8 +22,10 @@ Pass inputs in the query string. `/formulas/<slug>` accepts the same.
 - Lists, tables, grids, and JSON values are URL-encoded JSON.
 - An empty value clears an optional input.
 
+Inputs left out come from the first example. When a link changes an input that others depend on, those others take their defaults for the new case or convert to its units, as if the change were made in the form. A value the link gives always wins.
+
 Values that don't fit are ignored. Embedded widgets leave out the copy, download, and open file buttons.
 
 ## Widget files
 
-`/api/formulas/<slug>/widget` downloads a standalone module in the Aprovan Docs widget format, with `export const widget` and a pure `export function compute(inputs)`. It has no imports and carries the same checks as the original. Custom views aren't included. Grids travel as objects with `columns` and `rows`. Band charts fall back to line charts, and scatter charts, timelines, and calendars to tables.
+`/api/formulas/<slug>/widget` downloads a standalone module in the Aprovan Docs widget format, with `export const widget` and a pure `export function compute(inputs)`. It has no imports and carries the same checks as the original. Custom views, steps, and handles aren't included. Grids travel as objects with `columns` and `rows`. Only the first chart is kept. Band and area charts fall back to line charts, scatter charts, timelines, calendars, and diagrams to tables, and charts over grids are left out.

@@ -89,11 +89,7 @@ describe('checks', () => {
     expect(got).toContain(want);
   });
   it.each([
-    [
-      'a required conditional input',
-      trip.replace('default: 10,', '').replace(', default: 90', ''),
-      'needs a default',
-    ],
+    ['an empty condition', trip.replace('{ stops: true }', '{}'), 'names no input'],
     ['an unknown condition', trip.replace('{ stops: true }', '{ nope: true }'), 'not nope'],
     ['an impossible condition', trip.replace('{ stops: true }', "{ stops: 'yes' }"), "can't be"],
     [
