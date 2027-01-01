@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { CODATA, PRESSURE, pressureUnit, R } from '../_shared/chem';
+import { byPressureUnit, CODATA, PRESSURE, pressureUnit, R } from '../_shared/chem';
 
 export default defineFormula({
   title: 'Ideal gas law',
@@ -18,9 +18,13 @@ export default defineFormula({
   ],
   equation: 'P·V = n·R·T\nR = 8.314462618 J/(mol·K)\nρ = P·M ÷ (R·T)',
   sources: [CODATA],
+  headline: 'solved',
+  solve: { inputs: ['pressure', 'volume', 'moles', 'temperature'], count: 3 },
   inputs: {
-    pressure: f.optional(f.number({ label: 'Pressure', min: 1e-9, max: 1e9 })),
     unit: pressureUnit(),
+    pressure: f.optional(
+      f.number({ label: 'Pressure', unit: 'atm', follows: byPressureUnit, min: 1e-9, max: 1e9 }),
+    ),
     volume: f.optional(f.number({ label: 'Volume', unit: 'L', min: 1e-9, max: 1e12 })),
     moles: f.optional(f.number({ label: 'Amount of gas', unit: 'mol', min: 1e-12, max: 1e12 })),
     temperature: f.optional(
@@ -29,7 +33,6 @@ export default defineFormula({
         unit: '°C',
         min: -273,
         max: 20000,
-        help: 'Leave exactly one of the four blank.',
       }),
     ),
     molarMass: f.optional(
@@ -45,7 +48,7 @@ export default defineFormula({
   },
   outputs: {
     n: f.number({ label: 'Amount of gas', unit: 'mol' }),
-    p: f.number({ label: 'Pressure', help: 'In the pressure unit chosen.' }),
+    p: f.number({ label: 'Pressure', unit: 'atm', follows: byPressureUnit }),
     v: f.number({ label: 'Volume', unit: 'L' }),
     t: f.number({ label: 'Temperature', unit: '°C', decimals: 2 }),
     kelvin: f.number({ label: 'Temperature in kelvin', unit: 'K', decimals: 2 }),
@@ -89,7 +92,7 @@ export default defineFormula({
     },
     {
       title: 'One mole at room conditions',
-      inputs: { pressure: 1, moles: 1, temperature: 25, volume: null, molarMass: null },
+      inputs: { pressure: 1, moles: 1, temperature: 25 },
       outputs: { v: 24.4654 },
       tolerance: 0.0001,
     },
@@ -100,15 +103,13 @@ export default defineFormula({
         volume: 10,
         moles: 2,
         temperature: 26.85,
-        pressure: null,
-        molarMass: null,
       },
       outputs: { p: 498.8678 },
       tolerance: 0.0001,
     },
     {
       title: 'Temperature from the rest',
-      inputs: { pressure: 1, volume: 24.79, moles: 1, temperature: null, molarMass: null },
+      inputs: { pressure: 1, volume: 24.79, moles: 1 },
       outputs: { t: 28.9557 },
       tolerance: 0.0001,
     },

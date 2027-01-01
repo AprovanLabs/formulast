@@ -17,6 +17,8 @@ export default defineFormula({
     'how much faster when warmer',
   ],
   equation: 'k = A·exp(−Ea ÷ (R·T))\nln(k₂ ÷ k₁) = (Ea ÷ R)·(1/T₁ − 1/T₂)',
+  headline: 'solved',
+  solve: { inputs: ['temp2', 'activation', 'ratio'], count: 2 },
   inputs: {
     temp1: f.number({ label: 'Starting temperature', unit: '°C', min: -200, max: 3000 }),
     temp2: f.optional(f.number({ label: 'New temperature', unit: '°C', min: -200, max: 3000 })),
@@ -29,7 +31,7 @@ export default defineFormula({
         unit: '×',
         min: 1e-12,
         max: 1e12,
-        help: '2 means twice as fast. Leave exactly one of these three blank.',
+        help: '2 means twice as fast.',
       }),
     ),
     rate1: f.optional(
@@ -105,12 +107,12 @@ export default defineFormula({
     },
     {
       title: 'Rate doubles over 10 °C',
-      inputs: { temp1: 26.85, temp2: 36.85, ratio: 2, rate1: 0.05, activation: null },
+      inputs: { temp1: 26.85, temp2: 36.85, ratio: 2, rate1: 0.05 },
       outputs: { ea: 53.59726, rate2: 0.1 },
     },
     {
       title: 'Temperature for a tenfold speedup',
-      inputs: { temp1: 26.85, activation: 80, ratio: 10, temp2: null },
+      inputs: { temp1: 26.85, activation: 80, ratio: 10 },
       outputs: { t2: 50.05371 },
       tolerance: 0.00001,
     },

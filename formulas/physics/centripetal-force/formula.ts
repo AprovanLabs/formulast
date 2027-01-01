@@ -20,11 +20,19 @@ export default defineFormula({
   inputs: {
     mass: f.number({ label: 'Mass', unit: 'kg', min: 1e-6, max: 1e12 }),
     radius: f.number({ label: 'Radius', unit: 'm', min: 1e-4, max: 1e9 }),
-    rate: f.number({ label: 'Speed or rotation rate', min: 0, max: 1e7 }),
     rateUnit: f.choice({
       label: 'Given as',
       default: 'ms',
       options: { ms: 'Speed in m/s', kmh: 'Speed in km/h', rpm: 'Revolutions per minute' },
+    }),
+    rate: f.number({
+      label: 'Speed',
+      unit: 'm/s',
+      min: 0,
+      max: 1e7,
+      follows: {
+        rateUnit: { kmh: { unit: 'km/h' }, rpm: { label: 'Rotation rate', unit: 'rpm' } },
+      },
     }),
   },
   outputs: {
@@ -68,6 +76,11 @@ export default defineFormula({
       inputs: { mass: 0.02, radius: 0.15, rate: 45, rateUnit: 'rpm' },
       outputs: { force: 0.0666198, speed: 0.706858, rpm: 45 },
       tolerance: 0.000001,
+    },
+    {
+      title: 'Ball on a string',
+      inputs: { mass: 0.5, radius: 2, rate: 4 },
+      outputs: { force: 4, acceleration: 8 },
     },
   ],
 });
