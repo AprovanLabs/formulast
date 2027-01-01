@@ -160,14 +160,14 @@ export default defineFormula({
   examples: [
     {
       title: '20 kg neutered dog on kibble',
-      inputs: { weight: 20, pack: 12 },
+      inputs: { weight: 20 },
       outputs: {
         resting: 662.0191,
         calories: 1059.2306,
         perDay: 294.2307,
         perMeal: 147.1154,
         range: '741–1,377 kcal',
-        lasts: 40.7843,
+        lasts: null,
         treatCalories: null,
       },
       tolerance: 0.001,
@@ -194,8 +194,8 @@ export default defineFormula({
     },
     {
       title: '8 kg puppy under 4 months',
-      inputs: { weight: 8, dogStage: 'youngPuppy', energy: 3900, meals: 3 },
-      outputs: { factor: 3, calories: 998.934, perDay: 256.1369, perMeal: 85.379 },
+      inputs: { weight: 8, dogStage: 'youngPuppy', energy: 3900, meals: 3, pack: 12 },
+      outputs: { factor: 3, calories: 998.934, perDay: 256.1369, perMeal: 85.379, lasts: 46.8499 },
       tolerance: 0.001,
     },
     {

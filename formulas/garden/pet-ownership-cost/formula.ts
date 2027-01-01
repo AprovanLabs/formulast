@@ -6,7 +6,7 @@ export default defineFormula({
   title: 'Pet ownership cost',
   summary: 'Adds up itemized pet expenses into first-year, yearly, and lifetime costs.',
   about:
-    'List what your pet will cost and how often each expense comes up. One-time costs, such as an adoption fee, spaying or neutering, and a crate, count only in the first year. Recurring costs are converted to a yearly figure, counting 52 weeks or 12 months, and apply in full from the first year. The lifetime total can include a yearly rise in prices. The dog and cat examples use the ASPCA’s 2021 estimates, which leave out adoption fees and emergencies, so replace them with local prices.',
+    'List what your pet will cost and how often each expense comes up. One-time costs, such as an adoption fee, spaying or neutering, and a crate, count only in the first year. Recurring costs are converted to a yearly figure, counting 52 weeks or 12 months, and apply in full from the first year. The lifetime total can include a yearly rise in prices. The dog and cat examples use the ASPCA’s 2021 estimates, which leave out adoption fees and emergencies, so replace them with local prices. The ASPCA lists professional grooming and dental care as special costs without saying how often they occur. The examples charge them every year, which puts recurring cost above the ASPCA’s annual totals of $1,391 for a dog and $1,149 for a cat. Change or remove those rows to suit your pet.',
   tags: [
     'cost of owning a dog',
     'cost of owning a cat',
@@ -105,7 +105,7 @@ export default defineFormula({
   },
   examples: [
     {
-      title: 'Dog, ASPCA 2021 estimates',
+      title: 'Dog, ASPCA 2021, special costs yearly',
       inputs: {
         expenses: [
           { item: 'Food', cost: 300, every: 'yearly' },
@@ -114,8 +114,8 @@ export default defineFormula({
           { item: 'Health insurance', cost: 516, every: 'yearly' },
           { item: 'Toys and treats', cost: 97, every: 'yearly' },
           { item: 'Boarding, license, grooming supplies', cost: 68, every: 'yearly' },
-          { item: 'Professional grooming', cost: 300, every: 'yearly' },
-          { item: 'Dental care', cost: 500, every: 'yearly' },
+          { item: 'Professional grooming (special cost)', cost: 300, every: 'yearly' },
+          { item: 'Dental care (special cost)', cost: 500, every: 'yearly' },
           { item: 'Spay or neuter', cost: 300, every: 'once' },
           { item: 'Initial vet care and microchip', cost: 320, every: 'once' },
           { item: 'Training', cost: 200, every: 'once' },
@@ -125,7 +125,7 @@ export default defineFormula({
       outputs: { firstYear: 3221, oneTime: 1030, yearly: 2191, lifetime: 27322 },
     },
     {
-      title: 'Cat, ASPCA 2021 estimates',
+      title: 'Cat, ASPCA 2021, special costs yearly',
       inputs: {
         years: 15,
         expenses: [
@@ -135,7 +135,7 @@ export default defineFormula({
           { item: 'Litter', cost: 150, every: 'yearly' },
           { item: 'Health insurance', cost: 348, every: 'yearly' },
           { item: 'Toys, treats, and other', cost: 126, every: 'yearly' },
-          { item: 'Dental care', cost: 300, every: 'yearly' },
+          { item: 'Dental care (special cost)', cost: 300, every: 'yearly' },
           { item: 'Spay or neuter', cost: 150, every: 'once' },
           { item: 'Initial vet care and microchip', cost: 195, every: 'once' },
           { item: 'Supplies', cost: 110, every: 'once' },

@@ -17,7 +17,7 @@ export default defineFormula({
   title: 'Recipe nutrition',
   summary: 'Adds up calories and nutrients from ingredient labels and splits them per serving.',
   about:
-    'For each ingredient, copy the values from its label or a food database, the amount those values describe, and the amount the recipe uses in the same unit. For values per 100 g, enter 100 as the label amount. For one egg, enter 1 and the number of eggs. Percent Daily Value uses the US FDA reference amounts for a 2,000-calorie diet. The split of energy among fat, carbohydrate, and protein uses 9, 4, and 4 kcal per gram. Cooking losses, drained fat, and rounding on labels are not accounted for.',
+    'For each ingredient, copy the values from its label or a food database, the amount those values describe, and the amount the recipe uses in the same unit. For values per 100 g, enter 100 as the label amount. For one egg, enter 1 and the number of eggs. US and Canadian labels count fiber inside total carbohydrate. UK, EU, Australian, and New Zealand labels list it separately, so choose that option and fiber is added back to give total carbohydrate. Percent Daily Value uses the US FDA reference amounts for a 2,000-calorie diet. The split of energy among fat, carbohydrate, and protein uses 9, 4, and 4 kcal per gram. Cooking losses, drained fat, and rounding on labels are not accounted for.',
   tags: [
     'nutrition',
     'calories per serving',
@@ -29,22 +29,42 @@ export default defineFormula({
     'how many calories in my recipe',
   ],
   equation:
-    'ingredient total = label value × amount used ÷ label amount\nper serving = sum of totals ÷ servings\n% Daily Value = per serving ÷ Daily Value × 100',
+    'ingredient total = label value × amount used ÷ label amount\ntotal carbohydrate = label carbohydrate (+ fiber when listed separately)\nper serving = sum of totals ÷ servings\n% Daily Value = per serving ÷ Daily Value × 100',
   sources: [
     {
       title: 'US FDA, Daily Value on the Nutrition and Supplement Facts Labels',
       url: 'https://www.fda.gov/food/nutrition-facts-label/daily-value-nutrition-and-supplement-facts-labels',
     },
     { title: 'USDA FoodData Central (example values)', url: 'https://fdc.nal.usda.gov/' },
+    {
+      title: 'Regulation (EU) No 1169/2011, Annex I (carbohydrate and fibre)',
+      url: 'https://eur-lex.europa.eu/eli/reg/2011/1169/oj',
+    },
   ],
   caution: 'An estimate for home cooking. It is not a compliant nutrition label or medical advice.',
   inputs: {
     servings: f.number({ label: 'Servings made', min: 0.25, max: 10000 }),
+    carbsLabel: f.choice({
+      label: 'Carbohydrate on the label',
+      default: 'withFiber',
+      options: {
+        withFiber: 'Includes fiber (US, Canada)',
+        withoutFiber: 'Excludes fiber (UK, EU, Australia)',
+      },
+      help: 'When fiber is excluded, it is added to give total carbohydrate in the results.',
+    }),
     ingredients: f.table({
       label: 'Ingredients',
       min: 1,
       max: 60,
-      help: 'Enter nutrients for the label amount. Use the same unit for both amounts in a row.',
+      help: 'Enter nutrients for the label amount, with fiber counted inside carbs. Use the same unit for both amounts in a row.',
+      follows: {
+        carbsLabel: {
+          withoutFiber: {
+            help: 'Enter nutrients for the label amount, with fiber left out of carbs. Use the same unit for both amounts in a row.',
+          },
+        },
+      },
       columns: {
         name: f.text({ label: 'Ingredient', maxLength: 60 }),
         used: f.number({ label: 'Used', min: 0, max: 1e6 }),
@@ -63,7 +83,12 @@ export default defineFormula({
     caloriesPerServing: f.number({ label: 'Calories per serving', unit: 'kcal', decimals: 0 }),
     totalCalories: f.number({ label: 'Calories in the whole recipe', unit: 'kcal', decimals: 0 }),
     proteinPerServing: f.number({ label: 'Protein per serving', unit: 'g', decimals: 1 }),
-    carbsPerServing: f.number({ label: 'Carbohydrate per serving', unit: 'g', decimals: 1 }),
+    carbsPerServing: f.number({
+      label: 'Carbohydrate per serving',
+      unit: 'g',
+      decimals: 1,
+      help: 'Total carbohydrate, including fiber.',
+    }),
     fatPerServing: f.number({ label: 'Fat per serving', unit: 'g', decimals: 1 }),
     fatShare: f.optional(f.percent({ label: 'Energy from fat', decimals: 0 })),
     carbsShare: f.optional(f.percent({ label: 'Energy from carbohydrate', decimals: 0 })),
@@ -86,7 +111,8 @@ export default defineFormula({
       },
     }),
   },
-  compute: ({ servings, ingredients }) => {
+  compute: ({ servings, carbsLabel, ingredients }) => {
+    const apart = carbsLabel === 'withoutFiber';
     const total = { calories: 0, fat: 0, saturated: 0, carbs: 0, fiber: 0, protein: 0, sodium: 0 };
     const each = ingredients.map((row, i) => {
       const name = row.name.trim() || `Ingredient ${i + 1}`;
@@ -96,12 +122,13 @@ export default defineFormula({
         'ingredients',
       );
       check(
-        row.fiber <= row.carbs,
-        `${name}: fiber can’t exceed total carbohydrate.`,
+        apart || row.fiber <= row.carbs,
+        `${name}: fiber can’t exceed total carbohydrate. If the label lists fiber separately, choose “Excludes fiber”.`,
         'ingredients',
       );
       const k = row.used / row.basis;
       for (const [key] of NUTRIENTS) total[key] += row[key] * k;
+      if (apart) total.carbs += row.fiber * k;
       return { name, kcal: row.calories * k };
     });
     const energy = total.fat * 9 + total.carbs * 4 + total.protein * 4;
@@ -215,6 +242,42 @@ export default defineFormula({
       tolerance: 0.006,
     },
     {
+      title: 'Bran from a UK label',
+      inputs: {
+        servings: 2,
+        carbsLabel: 'withoutFiber',
+        ingredients: [
+          {
+            name: 'Wheat bran (g)',
+            used: 100,
+            calories: 270,
+            fat: 5,
+            saturated: 1,
+            carbs: 20,
+            fiber: 40,
+            protein: 16,
+          },
+        ],
+      },
+      outputs: {
+        caloriesPerServing: 135,
+        carbsPerServing: 30,
+        fatShare: 12.89,
+        carbsShare: 68.77,
+        proteinShare: 18.34,
+        nutrients: [
+          { perServing: 135 },
+          { perServing: 2.5 },
+          { perServing: 0.5 },
+          { perServing: 30, dailyValue: 10.91 },
+          { perServing: 20, dailyValue: 71.43 },
+          { perServing: 8 },
+          { perServing: 0 },
+        ],
+      },
+      tolerance: 0.006,
+    },
+    {
       title: 'Calories only',
       inputs: {
         servings: 8,
@@ -230,6 +293,13 @@ export default defineFormula({
         ingredients: [{ name: 'Butter', used: 10, calories: 700, fat: 10, saturated: 20 }],
       },
       message: 'saturated fat',
+    },
+    {
+      inputs: {
+        servings: 1,
+        ingredients: [{ name: 'Bran', used: 100, calories: 270, carbs: 20, fiber: 40 }],
+      },
+      message: 'Excludes fiber',
     },
   ],
 });

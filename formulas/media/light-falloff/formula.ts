@@ -156,8 +156,8 @@ export default defineFormula({
   examples: [
     {
       title: 'Move a key light back',
-      inputs: { start: 1.5, end: 2.5, aperture: 8, illuminance: 1000 },
-      outputs: { stops: -1.473931, level: 36, apertureOut: 4.8, illuminanceOut: 360 },
+      inputs: { start: 1.5, end: 2.5, aperture: 8 },
+      outputs: { stops: -1.473931, level: 36, apertureOut: 4.8, illuminanceOut: null },
     },
     {
       title: 'Double the distance, in feet',
@@ -166,8 +166,8 @@ export default defineFormula({
     },
     {
       title: 'Bring the light closer',
-      inputs: { start: 3, end: 2 },
-      outputs: { stops: 1.169925, level: 225 },
+      inputs: { start: 3, end: 2, illuminance: 400 },
+      outputs: { stops: 1.169925, level: 225, illuminanceOut: 900 },
     },
     {
       title: 'Distance for one stop less',

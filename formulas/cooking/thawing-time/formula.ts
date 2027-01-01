@@ -2,12 +2,24 @@ import { addDays, defineFormula, f, formatNumber, round, WEEKDAYS, weekday } fro
 import { duration, KG_PER_LB, unitsField, us } from '../_shared/cooking-expansion';
 
 const days = (d: number) => formatNumber(round(d, 1));
+const minutes = (h: number) => Math.max(1, Math.round(h * 60));
+
+/**
+ * Hours in cold water. Up to 6 lb the range joins the USDA figures for small packages:
+ * up to 1 hour for about 1 lb and 2 to 3 hours for 3 to 4 lb.
+ */
+function coldWaterRange(lb: number) {
+  const rate = lb / 2;
+  const fast = lb <= 1 ? rate : lb < 3 ? 0.5 + 0.75 * (lb - 1) : Math.max(2, rate);
+  const slow = lb <= 1 ? 1 : lb < 3 ? lb : Math.max(3, rate);
+  return [fast, slow];
+}
 
 export default defineFormula({
   title: 'Thawing time',
   summary: 'Estimates how long frozen meat or poultry takes to thaw and the day to start.',
   about:
-    'US food safety guidance allows about 24 hours in the refrigerator for every 4 to 5 pounds (1.8 to 2.3 kg), and a full day even for a small package. The start date uses the slower end of that range, rounded up to whole days. Thawing in cold water is faster. The estimate uses the 30 minutes per pound given for turkeys; a 1 lb package may take up to an hour. For this method the food must sit in a leak-proof bag, the water must be changed every half hour, and cooking must follow right away. A colder refrigerator or a thick, compact cut takes longer. Weigh each separate package on its own.',
+    'US food safety guidance allows about 24 hours in the refrigerator for every 4 to 5 pounds (1.8 to 2.3 kg), and a full day even for a small package. The start date uses the slower end of that range, rounded up to whole days. In cold water, guidance allows up to an hour for about 1 lb, 2 to 3 hours for 3 to 4 lb, and 30 minutes per pound for whole turkeys. Below 6 lb (2.7 kg) the range is filled in between those figures, and water changes follow its slower end. For this method the food must sit in a leak-proof bag, the water must be changed every half hour, and cooking must follow right away. A colder refrigerator or a thick, compact cut takes longer. Weigh each separate package on its own.',
   tags: [
     'thawing',
     'defrost',
@@ -20,7 +32,7 @@ export default defineFormula({
     'when to start thawing',
   ],
   equation:
-    'refrigerator days = max(1, pounds ÷ 5) to max(1, pounds ÷ 4)\nstart date = cooking date − slower estimate rounded up to whole days\ncold water hours = pounds × 0.5',
+    'refrigerator days = max(1, pounds ÷ 5) to max(1, pounds ÷ 4)\nstart date = cooking date − slower estimate rounded up to whole days\ncold water hours, faster = pounds ÷ 2, rising from 0.5 at 1 lb to 2 at 3 lb, then at least 2\ncold water hours, slower = 1 up to 1 lb, pounds from 1 to 3 lb, then max(3, pounds ÷ 2)',
   sources: [
     {
       title: 'USDA FSIS, The Big Thaw: Safe Defrosting Methods',
@@ -62,7 +74,8 @@ export default defineFormula({
     maxDays: f.number({ label: 'Slower estimate', unit: 'days', decimals: 1 }),
     keeps: f.text({ label: 'Keeps after fridge thawing' }),
     coldWater: f.text({ label: 'Or thaw in cold water for' }),
-    coldWaterHours: f.number({ label: 'Cold water time', unit: 'h', decimals: 2 }),
+    coldWaterMinHours: f.number({ label: 'Faster cold water estimate', unit: 'h', decimals: 2 }),
+    coldWaterHours: f.number({ label: 'Slower cold water estimate', unit: 'h', decimals: 2 }),
     waterChanges: f.integer({
       label: 'Water changes in cold water',
       help: 'Changes of water every 30 minutes during the thaw.',
@@ -73,7 +86,8 @@ export default defineFormula({
     const minDays = Math.max(1, lb / 5);
     const maxDays = Math.max(1, lb / 4);
     const [a, b] = [days(minDays), days(maxDays)];
-    const coldWaterHours = lb / 2;
+    const [coldWaterMinHours, coldWaterHours] = coldWaterRange(lb);
+    const [fast, slow] = [minutes(coldWaterMinHours), minutes(coldWaterHours)];
     const startOn = cookOn ? addDays(cookOn, -Math.ceil(maxDays - 1e-9)) : null;
     return {
       fridgeTime: a === b ? `${a} ${a === '1' ? 'day' : 'days'}` : `${a}–${b} days`,
@@ -82,7 +96,9 @@ export default defineFormula({
       minDays,
       maxDays,
       keeps: food === 'redMeat' ? '3 to 5 days' : '1 to 2 days',
-      coldWater: duration(Math.max(1, Math.round(coldWaterHours * 60)) * 60),
+      coldWater:
+        fast === slow ? duration(slow * 60) : `${duration(fast * 60)} to ${duration(slow * 60)}`,
+      coldWaterMinHours,
       coldWaterHours,
       waterChanges: Math.max(0, Math.ceil(coldWaterHours * 2 - 1e-9) - 1),
     };
@@ -109,7 +125,8 @@ export default defineFormula({
         minDays: 1,
         maxDays: 1.25,
         startOn: '2027-02-27',
-        coldWater: '2 h 30 min',
+        coldWater: '2 h 30 min to 3 h',
+        waterChanges: 5,
         keeps: '1 to 2 days',
       },
     },
@@ -119,10 +136,25 @@ export default defineFormula({
       outputs: {
         fridgeTime: '1 day',
         startOn: null,
-        coldWater: '30 min',
-        waterChanges: 0,
+        coldWater: '30 min to 1 h',
+        waterChanges: 1,
         keeps: '3 to 5 days',
       },
+    },
+    {
+      title: '3 lb roast',
+      inputs: { units: 'us', weight: 3, food: 'redMeat' },
+      outputs: {
+        coldWater: '2 h to 3 h',
+        coldWaterMinHours: 2,
+        coldWaterHours: 3,
+        waterChanges: 5,
+      },
+    },
+    {
+      title: '2 lb of ground beef',
+      inputs: { units: 'us', weight: 2 },
+      outputs: { coldWaterMinHours: 1.25, coldWaterHours: 2, coldWater: '1 h 15 min to 2 h' },
     },
     {
       title: 'Large turkey, 24 lb',
