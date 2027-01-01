@@ -109,13 +109,11 @@ export default defineFormula({
     const cost = (w: number, r: number) => (w / unit) * r * (1 - discount / 100);
     let k = 0;
     while (k + 1 < t.length && t[k + 1].from <= weight) k++;
-    const options = t
-      .slice(k)
-      .map((r, j) => ({
-        weight: j ? r.from : weight,
-        rate: r.rate,
-        cost: cost(j ? r.from : weight, r.rate),
-      }));
+    const options = t.slice(k).map((r, j) => ({
+      weight: j ? r.from : weight,
+      rate: r.rate,
+      cost: cost(j ? r.from : weight, r.rate),
+    }));
     let best = options[0];
     for (const o of options) if (o.cost < best.cost - 1e-9) best = o;
     const charge = Math.max(best.cost, minimum);

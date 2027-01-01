@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { byUnits, CM_PER_IN, down, KG_PER_LB, unitsInput } from '../_shared/units';
 
 const u = byUnits('us');
-const KN_M_PER_LB_IN = (4.4482216152605 / 25.4);
+const KN_M_PER_LB_IN = 4.4482216152605 / 25.4;
 
 export default defineFormula({
   title: 'Box compression strength',
