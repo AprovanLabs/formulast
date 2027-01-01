@@ -1,9 +1,20 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { isValidElement, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import type { Spec, Value } from '../core/fields';
 import { formatNumber, formatValue } from '../core/format';
 import type { Chart as ChartSpec } from '../core/formula';
 
 type Row = Record<string, Value>;
+
+/** Whether a value reads as one number, which shouldn't break in the middle. */
+function numeric(v: ReactNode, most = 32): boolean {
+  if (typeof v === 'number') return true;
+  if (isValidElement<{ children?: ReactNode }>(v)) return numeric(v.props.children, most);
+  return (
+    typeof v === 'string' &&
+    v.length <= most &&
+    /^[-−+]?[$€£¥]?[-−]?\d[\d,.]*(e[-+]?\d+)?( ?[^\s\d][^\s]{0,15})?$/.test(v)
+  );
+}
 
 /** The headline result. */
 export function Headline({
@@ -18,7 +29,7 @@ export function Headline({
   return (
     <div className="fx-headline">
       <div className="fx-label">{label}</div>
-      <div className="fx-big">{value}</div>
+      <div className={numeric(value, 26) ? 'fx-big fx-n' : 'fx-big'}>{value}</div>
       {note && <div className="fx-muted">{note}</div>}
     </div>
   );
@@ -36,7 +47,7 @@ export function Figures({
       {items.map((i, n) => (
         <div key={n}>
           <dt title={i.help}>{i.label}</dt>
-          <dd>{i.value}</dd>
+          <dd className={numeric(i.value) ? 'fx-n' : undefined}>{i.value}</dd>
         </div>
       ))}
     </dl>
@@ -182,7 +193,13 @@ function Plot({
       ? ticks(min, max)
       : ticks(Math.min(0, min), Math.max(max, chart.type === 'bar' ? 0 : -Infinity));
   const first = columns[chart.y[0]];
-  const marks = ys.map((t) => short(t, first));
+  let marks = ys.map((t) => short(t, first));
+  // A narrow range far from zero needs more digits than short labels keep.
+  if (new Set(marks).size < marks.length) {
+    const step = Math.abs(ys[1] - ys[0]);
+    const decimals = Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(step))));
+    marks = ys.map((t) => formatValue({ ...first, unit: undefined, integer: false, decimals }, t));
+  }
   const L = Math.max(40, Math.min(96, 14 + 7 * Math.max(...marks.map((m) => m.length))));
   const [R, T, B] = [12, 10, 26];
   const at = log ? Math.log10 : (v: number) => v;

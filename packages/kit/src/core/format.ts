@@ -35,7 +35,7 @@ export function formatNumber(x: number, s?: Partial<Spec>): string {
     s?.format === 'percent' &&
     places === undefined &&
     x < 100 &&
-    100 - x < 0.005 &&
+    100 - x < 0.05 &&
     100 - x >= 1e-9
   ) {
     // Likewise just below 100, as for availability, so it doesn't read as a full 100.

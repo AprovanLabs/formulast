@@ -287,8 +287,8 @@ button {
   letter-spacing: normal;
   white-space: pre-wrap;
 }
-.fx-n {
-  overflow-wrap: normal;
+.fx-shares li > span {
+  overflow-wrap: anywhere;
 }
 .fx-headline .fx-muted {
   font-size: 13.5px;
@@ -318,6 +318,10 @@ button {
   overflow-wrap: anywhere;
   min-width: 0;
   white-space: pre-wrap;
+}
+.fx-big.fx-n,
+.fx-figures dd.fx-n {
+  overflow-wrap: normal;
 }
 .fx-section h3 {
   font-size: 14px;
@@ -465,14 +469,28 @@ button {
     padding: 0 0 0 40px;
     align-self: stretch;
   }
-  .fx[data-wide] .fx-body {
+  .fx[data-wide="always"] .fx-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
-  .fx[data-wide] .fx-fields {
+  .fx[data-wide="always"] .fx-fields {
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   }
-  .fx[data-wide] .fx-results {
+  .fx[data-wide="always"] .fx-results {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 20px 0 0;
+  }
+}
+@container (min-width: 680px) and (max-width: 879px) {
+  .fx[data-wide="narrow"] .fx-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .fx[data-wide="narrow"] .fx-fields {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+  .fx[data-wide="narrow"] .fx-results {
     border-left: 0;
     border-top: 1px solid var(--line);
     padding: 20px 0 0;
@@ -511,6 +529,15 @@ button {
 }
 .fx-grid[data-stack] td > div {
   min-width: 0;
+}
+.fx-grid[data-stack] .fx-scroll {
+  max-height: 1200px;
+}
+.fx-grid[data-stack] td:nth-child(odd) {
+  grid-column: 1;
+}
+.fx-grid[data-stack] td:nth-child(even) {
+  grid-column: 2;
 }
 .fx-grid[data-stack] td:last-child {
   grid-column: 3;

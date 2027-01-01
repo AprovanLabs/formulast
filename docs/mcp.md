@@ -11,7 +11,7 @@ The server exposes four tools however large the catalog grows. They follow the s
 | `search_tools` | `query`, `provider?`, `limit?` (default 10, at most 50)    | `[{ name, summary, effect }]`, best match first                           |
 | `tool_info`    | `tool_name`                                                | Description, `inputSchema`, `outputSchema`, examples, sources, and a link |
 | `call_tool`    | `tool_name`, `arguments`                                   | The formula's outputs                                                     |
-| `list_tools`   | `provider?`, `group_by?` (`provider`), `limit?`, `offset?` | Names, up to 500 at a time                                                |
+| `list_tools`   | `provider?`, `group_by?` (`provider`), `limit?`, `offset?` | Names, up to 1000 at a time                                               |
 
 A formula's name is `<category>.<camelCaseSlug>`, such as `finance.loanPayment`. `provider` is the category. Every formula has `effect: "observation"`.
 
@@ -21,11 +21,13 @@ A formula's name is `<category>.<camelCaseSlug>`, such as `finance.loanPayment`.
 
 Percentages are in points, so `rate: 6` means 6%. Unknown arguments are refused.
 
+When an input applies only in some cases, or its unit, bounds, or default depend on another input, its `description` says so and the schema carries the widest bounds. Inputs that don't apply are ignored.
+
 ## Results
 
-- `content[0].text` is the bare result as JSON.
-- `structuredContent` is `{ data, meta }`. `meta` holds the catalog version and, for `call_tool`, the engine and a link that opens the same inputs on the site.
-- When a formula carries a caution or a list has another page, a second text block holds `{ meta }`.
+- `structuredContent` is `{ data, meta }`.
+- `content[0].text` is the bare result as JSON and `content[1].text` is `{ meta }`, so text alone is complete.
+- `meta` holds the catalog version and, for lists and searches, `total` and any `nextOffset`. For `call_tool` it holds the engine, a link that opens the same inputs on the site, and where they apply `units` (by output, or `table.column`), `headline` (the leading output), and `caution`.
 - Failures set `isError` and carry `{ "error": { "code", "message", "status", "field"? } }`. Codes are `invalid_argument`, `not_found`, `unavailable`, and `internal`.
 
 ## Limits

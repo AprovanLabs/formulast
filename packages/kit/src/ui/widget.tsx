@@ -55,7 +55,6 @@ const show = (spec: Shown, outputs: Values, k: string, head?: string) => {
       data-lines={lines || undefined}
       data-long={(k === head && t.length > 18) || undefined}
       data-longer={(k === head && t.length > 26 && s.kind === 'number') || undefined}
-      className={s.kind === 'number' ? 'fx-n' : undefined}
     >
       {t}
     </span>
@@ -257,10 +256,14 @@ export function FormulaWidget({
       placeholder={group?.inputs.includes(k) ? 'Blank to solve' : undefined}
     />
   );
-  // Tables of three or more columns get the full width, with results below.
-  const wide = Object.values(spec.inputs).some(
-    (s) => s.kind === 'table' && Object.keys(s.columns!).length > 2,
-  );
+  // Tables of three or more columns get the full width, with results below. Charts, views,
+  // and broad results do too until the side column is roomy enough for them.
+  const cols = (s: Spec) => (s.kind === 'table' ? Object.keys(s.columns!).length : 0);
+  const wide = Object.values(spec.inputs).some((s) => cols(s) > 2)
+    ? 'always'
+    : spec.chart || View || Object.values(spec.outputs).some((s) => cols(s) > 4)
+      ? 'narrow'
+      : undefined;
   const failed = !ready.ok
     ? 'Check the highlighted input.'
     : result && !result.ok
@@ -271,7 +274,7 @@ export function FormulaWidget({
   const extraOpen = open || extra.some((k) => errorOf(k));
 
   return (
-    <div className="fx" data-wide={wide || undefined}>
+    <div className="fx" data-wide={wide}>
       {start.titled && <h2 className="fx-title">{spec.title}</h2>}
       <div className="fx-body">
         <form className="fx-form" onSubmit={(e) => e.preventDefault()} noValidate>

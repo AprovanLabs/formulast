@@ -170,3 +170,42 @@ test('embeds on another site and fits its height', async ({ page, baseURL }) => 
     host.close();
   }
 });
+
+test('clears the search from the site header @phone', async ({ page, isMobile }) => {
+  await page.goto('/');
+  await page.getByRole('searchbox').fill('how do I work out my loan payment?');
+  await expect(page.locator('.rows a').first()).toHaveAttribute('href', '/formulas/loan-payment');
+  if (isMobile) await expect(page.getByLabel('Category')).toContainText('All categories (');
+  else await expect(page.locator('.cats a[data-none]').first()).toBeVisible();
+  await page.locator('a.brand').click();
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await expect(page.locator('.group').first()).toBeVisible();
+});
+
+test('hides empty outputs and keeps table cells readable @phone', async ({ page, isMobile }) => {
+  await page.goto('/formulas/unit-margin');
+  await expect(out(page, 'markup')).toBeVisible();
+  await page.getByRole('button', { name: 'No unit cost' }).click();
+  await expect(out(page, 'marginPercent')).toHaveText('100.0%');
+  await expect(out(page, 'markup')).toHaveCount(0);
+
+  // Both formulas share one frame, and each still shows its own fields.
+  const src = await page.locator('.frame iframe').getAttribute('src');
+  await page.locator('.related a').first().click();
+  await expect(out(page, 'marginPercent')).toHaveCount(0);
+  await expect(widget(page).locator('.fx-out')).toBeVisible();
+
+  await page.goto('/formulas/recipe-scaling');
+  await expect(page.locator('.frame iframe')).toHaveAttribute('src', src!);
+  const cell = widget(page).getByLabel('Ingredient, row 1');
+  await expect(cell).toBeVisible();
+  const fits = () => cell.evaluate((i) => i.scrollWidth <= i.clientWidth);
+  expect(await fits()).toBe(true);
+  if (isMobile) {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect(widget(page).locator('.fx-cell').first()).toBeVisible();
+    expect(await fits()).toBe(true);
+  }
+  await widget(page).getByLabel('Quantity, row 1').fill('10');
+  await expect(widget(page).locator('.fx-table tbody tr').first()).toContainText('15');
+});
