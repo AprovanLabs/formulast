@@ -18,7 +18,7 @@ export default defineFormula({
     'how to calculate psi',
   ],
   equation:
-    'PSI = Σ (c − b) · ln(c ÷ b)\nKL(c ‖ b) = Σ c · ln(c ÷ b)\nJS = ½ KL(c ‖ m) + ½ KL(b ‖ m), m = (b + c) ÷ 2\ntotal variation = ½ Σ |c − b|',
+    'PSI = Σ (c − b) · ln(c ÷ b)\nKL(c ‖ b) = Σ c · ln(c ÷ b)\nJS distance = √(½ KL₂(c ‖ m) + ½ KL₂(b ‖ m)), m = (b + c) ÷ 2\nKL₂(c ‖ m) = Σ c · log₂(c ÷ m)\ntotal variation = ½ Σ |c − b|',
   sources: [
     {
       title: 'Yurdakul, Statistical Properties of Population Stability Index (2018)',

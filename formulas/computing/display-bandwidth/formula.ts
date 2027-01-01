@@ -1,17 +1,17 @@
 import { check, defineFormula, f } from 'formulast';
 
-/** Usable Gbit/s after line coding. */
-const LINKS: [string, number][] = [
-  ['HDMI 1.4', 8.16],
-  ['HDMI 2.0', 14.4],
-  ['HDMI 2.1 (40 Gbit/s)', (40 * 16) / 18],
-  ['HDMI 2.1 (48 Gbit/s)', (48 * 16) / 18],
-  ['DisplayPort 1.1 (HBR)', 8.64],
-  ['DisplayPort 1.2 (HBR2)', 17.28],
-  ['DisplayPort 1.4 (HBR3)', 25.92],
-  ['DisplayPort 2.1 (UHBR10)', (40 * 128) / 132],
-  ['DisplayPort 2.1 (UHBR13.5)', (54 * 128) / 132],
-  ['DisplayPort 2.1 (UHBR20)', (80 * 128) / 132],
+/** Usable Gbit/s after line coding, and whether the link can carry DSC. */
+const LINKS: [string, number, boolean][] = [
+  ['HDMI 1.4', 8.16, false],
+  ['HDMI 2.0', 14.4, false],
+  ['HDMI 2.1 (40 Gbit/s)', (40 * 16) / 18, true],
+  ['HDMI 2.1 (48 Gbit/s)', (48 * 16) / 18, true],
+  ['DisplayPort 1.1 (HBR)', 8.64, false],
+  ['DisplayPort 1.2 (HBR2)', 17.28, false],
+  ['DisplayPort 1.4 (HBR3)', 25.92, true],
+  ['DisplayPort 2.1 (UHBR10)', (40 * 128) / 132, true],
+  ['DisplayPort 2.1 (UHBR13.5)', (54 * 128) / 132, true],
+  ['DisplayPort 2.1 (UHBR20)', (80 * 128) / 132, true],
 ];
 
 function vsync(w: number, h: number) {
@@ -39,7 +39,7 @@ export default defineFormula({
   summary:
     'Works out the data rate a display mode needs and which HDMI and DisplayPort links carry it.',
   about:
-    'The data rate of a video signal is its pixel clock times the bits sent per pixel. The pixel clock includes blanking intervals around each frame, estimated here with the VESA reduced blanking formulas that most monitors follow. Televisions often use wider CEA-861 timings, so enter a known pixel clock when you have one. Link capacities are the usable rates after line coding. Error correction and packet overhead take a few percent more on newer links, so a mode right at the limit may not work. HDMI 1.4 and 2.0 send 4:2:2 video at the 8-bit 4:4:4 rate.',
+    'The data rate of a video signal is its pixel clock times the bits sent per pixel. The pixel clock includes blanking intervals around each frame, estimated here with the VESA reduced blanking formulas that most monitors follow. Televisions often use wider CEA-861 timings, so enter a known pixel clock when you have one. Link capacities are the usable rates after line coding. Error correction and packet overhead take a few percent more on newer links, so a mode right at the limit may not work. HDMI 1.4 and 2.0 send 4:2:2 video at the 8-bit 4:4:4 rate. Compression (DSC) needs HDMI 2.1 or DisplayPort 1.4 or later.',
   tags: [
     'display bandwidth',
     'hdmi bandwidth',
@@ -108,7 +108,7 @@ export default defineFormula({
         min: 6,
         max: 24,
         advanced: true,
-        help: 'Leave blank for uncompressed video. 8 to 12 is typical.',
+        help: 'Leave blank for uncompressed video. 8 to 12 is typical. Needs HDMI 2.1 or DisplayPort 1.4 or later.',
       }),
     ),
   },
@@ -124,7 +124,7 @@ export default defineFormula({
       columns: {
         link: f.text({ label: 'Link' }),
         capacity: f.number({ label: 'Capacity', unit: 'Gbit/s', decimals: 2 }),
-        use: f.percent({ label: 'Used', decimals: 0 }),
+        use: f.optional(f.percent({ label: 'Used', decimals: 0 })),
         fits: f.boolean({ label: 'Fits' }),
       },
     }),
@@ -143,12 +143,14 @@ export default defineFormula({
       clock = i.knownClock;
     }
     const rate = (clock * bpp) / 1000;
-    const links = LINKS.map(([link, capacity], n) => {
-      const need = n < 2 && i.chroma === 'c422' && i.dsc === null ? (clock * 24) / 1000 : rate;
+    const packed = i.dsc !== null;
+    const links = LINKS.map(([link, capacity, dsc], n) => {
+      if (packed && !dsc) return { link: `${link}, no DSC`, capacity, use: null, fits: false };
+      const need = n < 2 && i.chroma === 'c422' && !packed ? (clock * 24) / 1000 : rate;
       return { link, capacity, use: (need / capacity) * 100, fits: need <= capacity + 1e-9 };
     });
-    const first = (p: string) =>
-      links.find((l) => l.link.startsWith(p) && l.fits)?.link ?? 'None without compression';
+    const none = packed ? 'None at this compression' : 'None without compression';
+    const first = (p: string) => links.find((l) => l.link.startsWith(p) && l.fits)?.link ?? none;
     return { rate, clock, bpp, totals, hdmi: first('HDMI'), dp: first('DisplayPort'), links };
   },
   examples: [
@@ -181,7 +183,12 @@ export default defineFormula({
     {
       title: 'Compressed 4K at 120 Hz',
       inputs: { width: 3840, height: 2160, refresh: 120, timing: 'none', dsc: 12 },
-      outputs: { clock: 995.328, rate: 11.943936 },
+      outputs: {
+        clock: 995.328,
+        rate: 11.943936,
+        hdmi: 'HDMI 2.1 (40 Gbit/s)',
+        dp: 'DisplayPort 1.4 (HBR3)',
+      },
     },
   ],
 });
