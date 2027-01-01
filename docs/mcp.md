@@ -25,8 +25,8 @@ When an input applies only in some cases, or its unit, bounds, or default depend
 
 ## Results
 
-- `structuredContent` is `{ data, meta }`.
-- `content[0].text` is the bare result as JSON and `content[1].text` is `{ meta }`, so text alone is complete.
+- A successful result is `{ data, meta }`, where `data` is what the table above lists.
+- `structuredContent` holds that object, and the single text block in `content` holds the same object as JSON.
 - `meta` holds the catalog version and, for lists and searches, `total` and any `nextOffset`. For `call_tool` it holds the engine, a link that opens the same inputs on the site, and where they apply `units` (by output, or `table.column`), `headline` (the leading output), and `caution`.
 - Failures set `isError` and carry `{ "error": { "code", "message", "status", "field"? } }`. Codes are `invalid_argument`, `not_found`, `unavailable`, and `internal`.
 

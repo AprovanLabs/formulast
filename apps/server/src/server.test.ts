@@ -55,14 +55,18 @@ describe.each(['legacy', 'auto'] as const)('mcp (%s)', (mode) => {
   let client: Client;
   const call = async (name: string, args: object) => {
     const r: any = await client.callTool({ name, arguments: args as any });
-    let text: any = r.content[0].text;
-    try {
-      text = JSON.parse(text);
-    } catch {}
-    // Text alone carries everything the structured result does.
-    if (!r.isError)
-      expect({ data: text, ...JSON.parse(r.content[1].text) }).toEqual(r.structuredContent);
-    return { error: !!r.isError, text, out: r.structuredContent };
+    // Clients may join every block and parse the whole as one JSON value.
+    let text: any = r.content.map((c: any) => c.text).join('\n');
+    if (r.isError) {
+      try {
+        text = JSON.parse(text);
+      } catch {}
+      return { error: true, text, out: r.structuredContent };
+    }
+    expect(r.content).toHaveLength(1);
+    text = JSON.parse(text);
+    expect(text).toEqual(r.structuredContent);
+    return { error: false, text: text.data, out: r.structuredContent };
   };
   beforeAll(async () => {
     client = new Client({ name: 't', version: '1' }, { versionNegotiation: { mode } });
@@ -150,6 +154,7 @@ it('serves older clients', async () => {
     arguments: { tool_name: 'math.half', arguments: { value: 8 } },
   });
   expect(r.structuredContent.data).toEqual({ result: 4 });
+  expect(JSON.parse(r.content[0].text)).toEqual(r.structuredContent);
   const l: any = await c.callTool({ name: 'list_tools', arguments: {} });
   expect(l.structuredContent.data).toHaveLength(3);
   const bad: any = await c.callTool({ name: 'tool_info', arguments: { tool_name: 'nope' } });

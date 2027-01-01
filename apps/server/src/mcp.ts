@@ -221,7 +221,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
       name: 'call_tool',
       title: 'Run a formula',
       description:
-        'Run one formula with the given arguments. The same arguments always give the same result. Percentages are in points: 6 means 6%.',
+        'Run one formula with the given arguments. Returns the outputs in `data` and their units in `meta`. The same arguments always give the same result. Percentages are in points: 6 means 6%.',
       input: obj(
         {
           tool_name: TOOL,
@@ -255,7 +255,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
 }
 
 const INSTRUCTIONS =
-  'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
+  'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Every result is { data, meta }. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
 
 /** Builds a factory for MCP servers. Schemas compile once. */
 export function mcpFactory(store: Store, exec: Executor, origin: string) {
@@ -291,14 +291,13 @@ export function mcpFactory(store: Store, exec: Executor, origin: string) {
         async (args: Record<string, unknown>) => {
           try {
             const { data, meta = {} } = await t.run(args);
-            const full = { ...meta, catalog: store.catalog.version };
-            // The first block is the bare result, as Registry clients expect. The second
-            // carries the rest, so clients that read only text miss nothing.
-            const content = [data, { meta: full }].map((v) => ({
-              type: 'text' as const,
-              text: JSON.stringify(v),
-            }));
-            return { content, structuredContent: { data, meta: full } };
+            const result = { data, meta: { ...meta, catalog: store.catalog.version } };
+            // One block holding the whole result, because some clients keep only the text
+            // and parse it as a single JSON value.
+            return {
+              content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+              structuredContent: result,
+            };
           } catch (e) {
             const err =
               e instanceof ToolError ? e : new ToolError('internal', 'Something went wrong.');

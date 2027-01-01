@@ -2,8 +2,11 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { expect, test } from '@playwright/test';
 
-const ask = async (c: Client, name: string, args: Record<string, unknown>) =>
-  ((await c.callTool({ name, arguments: args })) as any).structuredContent;
+const ask = async (c: Client, name: string, args: Record<string, unknown>) => {
+  const r: any = await c.callTool({ name, arguments: args });
+  expect(JSON.parse(r.content.map((b: any) => b.text).join('\n'))).toEqual(r.structuredContent);
+  return r.structuredContent;
+};
 
 async function flow(c: Client) {
   const found = await ask(c, 'search_tools', { query: 'loan payment', limit: 3 });
