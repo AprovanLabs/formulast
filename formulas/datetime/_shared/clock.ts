@@ -86,7 +86,7 @@ const ZONES: [number, string][] = [
   [840, 'Kiritimati'],
 ];
 
-export function offsetText(min: number) {
+function offsetText(min: number) {
   if (min === 0) return 'UTC';
   const a = Math.abs(min);
   return `UTC${min < 0 ? '-' : '+'}${clock24(a)}`;
@@ -95,10 +95,11 @@ export function offsetText(min: number) {
 const OFFSETS: Record<string, string> = {};
 for (const [m, place] of ZONES) OFFSETS[offsetText(m)] = `${offsetText(m)} · ${place}`;
 
-export const offsetField = (label: string) =>
+export const offsetField = (label: string, def?: string) =>
   f.choice<string>({
     label,
     options: OFFSETS,
+    default: def,
     help: 'Cities are shown at standard time. Add an hour during daylight saving.',
   });
 

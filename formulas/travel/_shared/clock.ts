@@ -1,6 +1,6 @@
 import { check, dayNumber, f, fromDayNumber, WEEKDAYS } from 'formulast';
 
-export const pad = (n: number) => String(n).padStart(2, '0');
+const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Minutes after midnight from "14:30", "2:30 pm", or "9am". */
 export function readClock(text: string, field?: string): number {
@@ -23,8 +23,8 @@ export const clock12 = (min: number) => {
   return `${h % 12 || 12}:${pad(min % 60)} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-export const FIRST_DAY = dayNumber('0001-01-01');
-export const LAST_DAY = dayNumber('9999-12-31');
+const FIRST_DAY = dayNumber('0001-01-01');
+const LAST_DAY = dayNumber('9999-12-31');
 
 /** A date from a day number, refusing anything outside years 1 to 9999. */
 export function dateOf(n: number, field?: string) {
@@ -36,7 +36,7 @@ export function dateOf(n: number, field?: string) {
   return fromDayNumber(n);
 }
 
-export const dow = (n: number) => (((n + 3) % 7) + 7) % 7;
+const dow = (n: number) => (((n + 3) % 7) + 7) % 7;
 export const dayName = (n: number) => WEEKDAYS[dow(n)];
 
 /** Splits minutes since 1970 into a day number and minute of day. */
@@ -86,7 +86,7 @@ const ZONES: [number, string][] = [
   [840, 'Kiritimati'],
 ];
 
-export function offsetText(min: number) {
+function offsetText(min: number) {
   if (min === 0) return 'UTC';
   const a = Math.abs(min);
   return `UTC${min < 0 ? '-' : '+'}${clock24(a)}`;
