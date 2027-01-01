@@ -113,3 +113,45 @@ it('refuses bad income rows', () => {
   expect(refusal(formula, { ...a, income: [r, r] })).toContain('twice');
   expect(refusal(formula, { ...a, income: [{ ...r, from: 4, until: 3 }] })).toContain('ends');
 });
+
+it('measures the withdrawal rate against savings when withdrawals begin', () => {
+  const base = { savings: 500000, spending: 60000 };
+  expect(run(formula, base).withdrawalRate).toBeCloseTo(12, 10);
+  const o = run(formula, { ...base, delay: 15 });
+  expect(o.withdrawalRate).toBeCloseTo((60000 / o.path[15].p50) * 100, 10);
+  // Closed-form median balance after 15 years.
+  const exact = (60000 / (500000 * Math.exp(15 * lognormal(0.05, 0.12).mu))) * 100;
+  expect(Math.abs(avg({ ...base, delay: 15 }, (x) => x.withdrawalRate) / exact - 1)).toBeLessThan(
+    0.03,
+  );
+  for (const timing of ['start', 'monthly', 'end']) {
+    const r = run(formula, {
+      ...base,
+      delay: 2,
+      meanReturn: 10,
+      volatility: 0,
+      fee: 1,
+      timing,
+      income: [
+        { source: 'Rent', perYear: 6000 },
+        { source: 'Later', perYear: 9000, from: 2 },
+      ],
+    });
+    expect(r.withdrawalRate).toBeCloseTo((54000 / (500000 * (1.1 * 0.99) ** 2)) * 100, 8);
+  }
+  const covered = run(formula, {
+    ...base,
+    delay: 5,
+    income: [{ source: 'Pension', perYear: 70000 }],
+  });
+  expect(covered.withdrawalRate).toBe(0);
+  const worst = run(formula, {
+    savings: 1,
+    spending: 1e9,
+    delay: 20,
+    meanReturn: -5,
+    volatility: 40,
+    fee: 5,
+  });
+  expect(Number.isFinite(worst.withdrawalRate)).toBe(true);
+});

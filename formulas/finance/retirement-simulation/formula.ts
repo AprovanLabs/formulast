@@ -10,7 +10,7 @@ export default defineFormula({
   summary:
     'Estimates the chance that savings cover your spending through retirement, using hundreds of simulated markets.',
   about:
-    'All amounts are in today’s money, so spending and income keep pace with inflation. Each year’s real return is drawn independently from a lognormal distribution whose arithmetic mean and standard deviation are the values you enter; the median compounded return is lower. Fees come off each year’s growth. A path succeeds when every withdrawal is paid in full. Other income offsets spending, and any surplus is saved. Monthly timing takes a twelfth at the start of each month with that year’s return spread evenly. Real markets have fatter tails and losing streaks, and taxes are not modeled, so include them in spending. It runs 1,000 paths, or fewer (down to 400) beyond 30 years, so the chance moves a point or two between seeds.',
+    'All amounts are in today’s money, so spending and income keep pace with inflation. Each year’s real return is drawn independently from a lognormal distribution whose arithmetic mean and standard deviation are the values you enter; the median compounded return is lower. Fees come off each year’s growth. A path succeeds when every withdrawal is paid in full. Other income offsets spending, and any surplus is saved. The withdrawal rate divides the first year’s net withdrawal by the median balance when withdrawals begin. Monthly timing takes a twelfth at the start of each month with that year’s return spread evenly. Real markets have fatter tails and losing streaks, and taxes are not modeled, so include them in spending. It runs 1,000 paths, or fewer (down to 400) beyond 30 years, so the chance moves a point or two between seeds.',
   tags: [
     'monte carlo',
     'retirement',
@@ -108,7 +108,11 @@ export default defineFormula({
     lowEnd: cash('Left in a poor outcome (10th percentile)'),
     highEnd: cash('Left in a good outcome (90th percentile)'),
     sustainable: cash('Spending that lasts in 90% of paths'),
-    withdrawalRate: f.percent({ label: 'First-year withdrawal rate', decimals: 1 }),
+    withdrawalRate: f.percent({
+      label: 'First-year withdrawal rate',
+      decimals: 1,
+      help: 'First year’s spending less other income, as a share of savings when withdrawals begin. With a delay, that is the median simulated balance at that point.',
+    }),
     runsOut: f.optional(
       f.integer({
         label: 'Typical year savings run out',
@@ -174,6 +178,8 @@ export default defineFormula({
     const sim = simulate(plan);
     const steady = simulate({ ...plan, sd: 0, trials: 1 });
     const end = sim.rows[total].q;
+    // Balance at the start of the first withdrawal year.
+    const begin = sim.rows[i.delay].q[2];
     const fails: number[] = [];
     sim.failed.forEach((n, y) => {
       for (let k = 0; k < n; k++) fails.push(y - i.delay + 1);
@@ -186,7 +192,7 @@ export default defineFormula({
       lowEnd: end[0],
       highEnd: end[4],
       sustainable: sim.most[plan.trials / 10],
-      withdrawalRate: (Math.max(0, i.spending - income[i.delay]) / i.savings) * 100,
+      withdrawalRate: (Math.max(0, i.spending - income[i.delay]) / begin) * 100,
       runsOut: fails.length ? Math.round(quantile(fails, 0.5)) : null,
       steadyEnd: steady.rows[total].q[2],
       model: `Independent lognormal yearly real returns: mean ${pct(i.meanReturn)}, standard deviation ${pct(i.volatility)}, median ${pct(Math.expm1(mu) * 100)} before ${pct(i.fee)} fees.`,

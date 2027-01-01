@@ -1,4 +1,4 @@
-import { check, defineFormula, f, parseDate, sum } from 'formulast';
+import { check, defineFormula, f, parseDate, round, sum } from 'formulast';
 import { currencyInput, moneyText } from 'formulast/lib/money';
 import { amount, cents, inRange, money, names } from '../_shared/w2-money-fields';
 
@@ -39,7 +39,6 @@ const GROUPS = {
 type Group = keyof typeof GROUPS;
 
 const often = () => f.choice({ label: 'How often', options: EVERY, default: 'monthly' });
-const perMonth = (v: number, n: number) => Math.round((cents(v) * n) / 12);
 const monthIndex = (d: string) => {
   const { year, month } = parseDate(d);
   return year * 12 + month;
@@ -57,7 +56,7 @@ export default defineFormula({
   summary:
     'Turns itemized income, expenses, and savings goals into one monthly plan and shows what is left to assign.',
   about:
-    'A zero-based budget gives every unit of income a job, so the aim is to bring the unassigned amount to zero. Each line is converted to an average month: weekly amounts count 52 times a year, every two weeks 26, twice a month 24. Lines are rounded to the cent so they add up. A sinking fund spreads what is still missing evenly over the months from the budget month through the target month, both included, rounded up to the cent. Funds earn no interest, and their yearly figure counts at most the next 12 months. To budget on the cautious side, count only two paychecks a month from pay every two weeks, or four from weekly pay, and treat the extra ones as windfalls.',
+    'A zero-based budget gives every unit of income a job, so the aim is to bring the unassigned amount to zero. Each line is converted to an average month: weekly amounts count 52 times a year, every two weeks 26, twice a month 24. Lines are rounded to the cent, or to the whole yen, so they add up. A sinking fund spreads what is still missing evenly over the months from the budget month through the target month, both included, rounded up to the same unit. Funds earn no interest, and their yearly figure counts at most the next 12 months. To budget on the cautious side, count only two paychecks a month from pay every two weeks, or four from weekly pay, and treat the extra ones as windfalls.',
   tags: [
     'zero based budget',
     'budget',
@@ -172,6 +171,11 @@ export default defineFormula({
     if (month) inRange(month, 'month');
     check(!funds.length || month, 'Pick the budget month to plan sinking funds.', 'month');
 
+    // Work in the smallest unit of the currency: cents, or whole yen.
+    const unit = currency === 'JPY' ? 1 : 100;
+    const minor = (v: number) => (unit === 1 ? round(v) : cents(v));
+    const perMonth = (v: number, n: number) => Math.round((minor(v) * n) / 12);
+
     const lines: { line: string; group: string; monthly: number; yearly: number }[] = [];
     let inc = 0;
     income.forEach((r, i) => {
@@ -186,8 +190,8 @@ export default defineFormula({
       lines.push({
         line: inNames[i],
         group: 'Income',
-        monthly: m / 100,
-        yearly: (cents(r.amount) * n) / 100,
+        monthly: m / unit,
+        yearly: (minor(r.amount) * n) / unit,
       });
     });
     const totals = new Map<string, number>();
@@ -201,8 +205,8 @@ export default defineFormula({
       lines.push({
         line: exNames[i],
         group: g,
-        monthly: m / 100,
-        yearly: (cents(r.amount) * n) / 100,
+        monthly: m / unit,
+        yearly: (minor(r.amount) * n) / unit,
       });
     });
     let saved = 0;
@@ -214,37 +218,37 @@ export default defineFormula({
         `"${fundNames[i]}" is due before the budget month. Move its date or remove it.`,
         'funds',
       );
-      const need = Math.max(0, cents(r.target) - cents(r.saved));
+      const need = Math.max(0, minor(r.target) - minor(r.saved));
       const m = Math.ceil(need / months);
       saved += m;
       lines.push({
         line: fundNames[i],
         group: 'Sinking funds',
-        monthly: m / 100,
-        yearly: Math.min(need, m * 12) / 100,
+        monthly: m / unit,
+        yearly: Math.min(need, m * 12) / unit,
       });
-      return { goal: fundNames[i], remaining: need / 100, months, monthly: m / 100 };
+      return { goal: fundNames[i], remaining: need / unit, months, monthly: m / unit };
     });
     if (funds.length) totals.set('Sinking funds', saved);
 
     const left = inc - exp - saved;
     const share = (v: number) => (inc > 0 ? (v / inc) * 100 : null);
-    const say = (v: number) => moneyText(v / 100, currency);
+    const say = (v: number) => moneyText(v / unit, currency);
     return {
-      unassigned: left / 100,
+      unassigned: left / unit,
       status:
         left === 0
           ? 'Balanced: all income has a job'
           : left > 0
             ? `Assign ${say(left)} more to reach zero`
             : `Over budget: cut ${say(-left)} or add income`,
-      monthlyIncome: inc / 100,
-      monthlyExpenses: exp / 100,
-      monthlyFunds: saved / 100,
+      monthlyIncome: inc / unit,
+      monthlyExpenses: exp / unit,
+      monthlyFunds: saved / unit,
       assignedShare: share(exp + saved),
       groups: [...totals]
         .sort((a, b) => b[1] - a[1])
-        .map(([group, v]) => ({ group, monthly: v / 100, share: share(v) })),
+        .map(([group, v]) => ({ group, monthly: v / unit, share: share(v) })),
       fundPlan,
       lines,
     };

@@ -38,7 +38,9 @@ it('moves weekend dates across the edges of the range', () => {
   expect(dates('once', '2027-01-02', { start: '2027-01-04', weekends: 'after' })).toEqual([
     '2027-01-04',
   ]);
-  expect(dates('once', '2027-01-02', { start: '2027-01-02', weekends: 'before' })).toEqual([]);
+  expect(
+    dates('monthly', '2026-12-02', { start: '2027-01-02', days: 7, weekends: 'before' }),
+  ).toEqual([]);
 });
 
 it('keeps cents exact and takes the earliest low', () => {
@@ -63,4 +65,51 @@ it('refuses bad input', () => {
   expect(refusal(formula, { ...base, start: '9999-12-01', bills: [b] })).toContain('2199');
   const many = Array.from({ length: 25 }, (_, i) => ({ ...b, name: `b${i}` }));
   expect(refusal(formula, { ...base, days: 366, bills: many })).toContain('1,000');
+});
+
+const pay = (date: string, repeats = 'monthly') => [{ name: 'Pay', amount: 1000, repeats, date }];
+const rent = [{ name: 'Rent', amount: 800, repeats: 'monthly', date: '2027-05-01' }];
+const may = { balance: 0, start: '2027-05-01', days: 30, weekends: 'bank', bills: rent };
+
+it('keeps a first payment dated on a weekend start', () => {
+  const o = run(formula, { ...may, income: pay('2027-05-01') });
+  expect(o.totalIn).toBe(1000);
+  expect(o.closing).toBe(200);
+  expect(o.movedOut).toBeNull();
+  for (const r of ['weekly', 'biweekly', 'semimonthly', 'monthly', 'yearly', 'once'])
+    for (const d of ['2027-05-01', '2027-05-02'])
+      for (const weekends of ['bank', 'before', 'after']) {
+        const x = run(formula, { ...may, weekends, income: pay(d, r) });
+        expect(x.events.find((e: any) => e.change > 0).day).toBe('2027-05-03');
+        expect(x.totalOut).toBe(800);
+      }
+  // Later payments still move back to Friday.
+  const y = run(formula, { ...may, days: 100, income: pay('2027-05-01') });
+  expect(y.events.filter((e: any) => e.change > 0).map((e: any) => e.day)).toEqual([
+    '2027-05-03',
+    '2027-06-01',
+    '2027-07-01',
+    '2027-07-30',
+  ]);
+});
+
+it('notes payments a weekend move takes outside the range', () => {
+  const o = run(formula, { ...may, income: pay('2027-03-01') });
+  expect(o.totalIn).toBe(0);
+  expect(o.movedOut).toContain('Pay (2027-05-01)');
+  expect(o.movedOut).toContain('starting balance');
+  const end = run(formula, {
+    ...may,
+    start: '2027-05-24',
+    days: 7,
+    bills: Array.from({ length: 5 }, (_, i) => ({
+      name: `B${i}`,
+      amount: 5,
+      repeats: 'once',
+      date: '2027-05-30',
+    })),
+  });
+  expect(end.movedOut).toContain('5 payments moved past the end');
+  expect(end.movedOut).toContain('and 2 more');
+  expect(run(formula, { ...may, weekends: 'keep', income: pay('2027-03-01') }).movedOut).toBeNull();
 });

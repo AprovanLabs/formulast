@@ -70,3 +70,52 @@ it('refuses past funds and duplicates', () => {
     }),
   ).toContain('twice');
 });
+
+it('budgets yen in whole yen', () => {
+  const jpy = { currency: 'JPY', income: [{ source: 'Pay', amount: 300000 }] };
+  const o = run(formula, {
+    ...jpy,
+    expenses: [
+      { item: 'Insurance', amount: 100000, every: 'yearly' },
+      { item: 'Rent', amount: 291667 },
+    ],
+  });
+  expect(o.unassigned).toBe(0);
+  expect(o.status).toContain('Balanced');
+  expect(o.lines[1].monthly).toBe(8333);
+
+  const p = run(formula, {
+    ...jpy,
+    month: '2027-01-01',
+    expenses: [{ item: 'Food', amount: 10001.4, every: 'weekly' }],
+    funds: [{ goal: 'Trip', target: 100000, saved: 0.2, by: '2027-03-01' }],
+  });
+  expect(p.monthlyExpenses).toBe(43338);
+  expect(p.lines[1].yearly).toBe(520052);
+  expect(p.fundPlan[0]).toMatchObject({ remaining: 100000, monthly: 33334 });
+  expect(p.lines[2].yearly).toBe(100000);
+  expect(p.unassigned).toBe(300000 - 43338 - 33334);
+  expect(p.status).toContain('¥223,328');
+});
+
+it('balances once the shown remainder is assigned', () => {
+  for (const currency of ['USD', 'EUR', 'JPY'])
+    for (const every of ['weekly', 'biweekly', 'quarterly', 'halfYearly', 'yearly']) {
+      const base = {
+        currency,
+        month: '2027-01-01',
+        income: [{ source: 'Pay', amount: 23456.67, every }],
+        expenses: [{ item: 'A', amount: 777.77, every: 'yearly' }],
+        funds: [{ goal: 'G', target: 999.99, by: '2027-07-01' }],
+      };
+      const left = run(formula, base).unassigned;
+      const unit = currency === 'JPY' ? 1 : 100;
+      expect(Math.abs(left * unit - Math.round(left * unit))).toBeLessThan(1e-6);
+      const done = run(formula, {
+        ...base,
+        expenses: [...base.expenses, { item: 'Rest', amount: left }],
+      });
+      expect(done.unassigned).toBe(0);
+      expect(done.status).toContain('Balanced');
+    }
+});

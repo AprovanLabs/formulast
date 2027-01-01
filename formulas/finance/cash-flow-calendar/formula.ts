@@ -1,7 +1,7 @@
-import { check, dayNumber, defineFormula, f, fromDayNumber, sum } from 'formulast';
+import { check, dayNumber, defineFormula, f, fromDayNumber, plural, sum } from 'formulast';
 import { currencyInput } from 'formulast/lib/money';
 import { amount, cents, inRange, money, names } from '../_shared/w2-money-fields';
-import { occurrences, REPEATS, type Repeat, weekdayShift } from './schedule';
+import { landing, occurrences, REPEATS, type Repeat } from './schedule';
 
 const ROWS = 30;
 const DAYS = 366;
@@ -33,7 +33,7 @@ export default defineFormula({
   summary:
     'Projects your bank balance day by day from paydays and bills and finds the lowest point.',
   about:
-    'Enter the balance at the start of the first day, then each payday and bill with the first date it happens. Earlier dates are fine for anything already running; nothing happens before its first date. Each balance is at the end of the day, after that day’s money in and out. Twice a month falls on the given day and 15 days apart, such as the 1st and 16th, or pairs it with the last day of the month. A date past the end of a short month moves to its last day. Weekend moves skip Saturday and Sunday but not holidays. Add everyday spending as a weekly bill so the projection stays realistic.',
+    'Enter the balance at the start of the first day, then each payday and bill with the first date it happens. Earlier dates are fine for anything already running; nothing happens before its first date. Each balance is at the end of the day, after that day’s money in and out. Twice a month falls on the given day and 15 days apart, such as the 1st and 16th, or pairs it with the last day of the month. A date past the end of a short month moves to its last day. Weekend moves skip Saturday and Sunday but not holidays. A first payment never moves earlier than its date, so it goes to Monday. A later payment moved outside the range is left out and noted; one moved before the start is taken as already in the starting balance. Add everyday spending as a weekly bill so the projection stays realistic.',
   tags: [
     'cash flow',
     'bill calendar',
@@ -74,6 +74,7 @@ export default defineFormula({
       },
       default: 'keep',
       advanced: true,
+      help: 'A first payment that would move before its own date goes to Monday instead.',
     }),
     currency: currencyInput(),
   },
@@ -87,6 +88,7 @@ export default defineFormula({
     closing: money('Closing balance'),
     totalIn: money('Total in'),
     totalOut: money('Total out'),
+    movedOut: f.optional(f.text({ label: 'Moved outside this range' })),
     daily: f.table({
       label: 'Daily balances',
       max: DAYS,
@@ -126,6 +128,8 @@ export default defineFormula({
     const window: [string, string] = [start, fromDayNumber(e)];
     const byDay: { name: string; c: number }[][] = Array.from({ length: days }, () => []);
     let count = 0;
+    const early: string[] = [];
+    const late: string[] = [];
     const add = (rows: typeof income, field: string, what: string, sign: number) => {
       const label = names(
         rows.map((r) => r.name),
@@ -136,6 +140,7 @@ export default defineFormula({
       rows.forEach((r, i) => {
         inRange(r.date, field);
         const c = sign * cents(r.amount);
+        const anchor = dayNumber(r.date);
         for (const d0 of occurrences(
           r.date,
           r.repeats,
@@ -144,8 +149,12 @@ export default defineFormula({
           window,
           pairing === 'monthEnd',
         )) {
-          const d = weekdayShift(d0, move);
-          if (d < s || d > e) continue;
+          const d = landing(d0, anchor, move);
+          if (d < s || d > e) {
+            if (d0 >= s && d0 <= e && c !== 0)
+              (d < s ? early : late).push(`${label[i]} (${fromDayNumber(d0)})`);
+            continue;
+          }
           check(
             ++count <= 1000,
             'That is over 1,000 payments. Shorten the range or combine rows.',
@@ -188,6 +197,15 @@ export default defineFormula({
       if (bal < 0) over++;
       return { day, moneyIn: a / 100, moneyOut: b / 100, end: bal / 100, below: bal < floor };
     });
+    const some = (l: string[]) =>
+      l.length > 3 ? `${l.slice(0, 3).join(', ')} and ${l.length - 3} more` : l.join(', ');
+    const notes: string[] = [];
+    if (early.length)
+      notes.push(
+        `${plural(early.length, 'payment')} moved before the start, taken as already in the starting balance: ${some(early)}.`,
+      );
+    if (late.length)
+      notes.push(`${plural(late.length, 'payment')} moved past the end: ${some(late)}.`);
     return {
       lowest: low / 100,
       lowestOn: daily[lowAt].day,
@@ -198,6 +216,7 @@ export default defineFormula({
       closing: bal / 100,
       totalIn: tin / 100,
       totalOut: tout / 100,
+      movedOut: notes.length ? notes.join(' ') : null,
       daily,
       events,
     };
@@ -292,13 +311,13 @@ export default defineFormula({
         ],
       },
       outputs: {
-        lowest: -1400,
+        lowest: -300,
         lowestOn: '2027-06-14',
-        daysBelow: 58,
-        firstBelow: '2027-05-03',
-        daysOverdrawn: 58,
-        closing: -700,
-        totalIn: 3300,
+        daysBelow: 13,
+        firstBelow: '2027-05-10',
+        daysOverdrawn: 13,
+        closing: 400,
+        totalIn: 4400,
       },
     },
     {

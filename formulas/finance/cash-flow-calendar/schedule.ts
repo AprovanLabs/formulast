@@ -64,3 +64,8 @@ export function weekdayShift(d: number, move: 'keep' | 'before' | 'after') {
   if (w < 5 || move === 'keep') return d;
   return move === 'before' ? d - (w - 4) : d + (7 - w);
 }
+
+/** Where a payment due on `d` lands. The first one never moves before its own date. */
+export function landing(d: number, anchor: number, move: 'keep' | 'before' | 'after') {
+  return weekdayShift(d, move === 'before' && d === anchor ? 'after' : move);
+}
