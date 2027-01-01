@@ -26,7 +26,7 @@ export default defineFormula({
   sources: [
     {
       title: 'Concept2, Watts calculator',
-      url: 'https://www.concept2.com/indoor-rowers/training/calculators/watts-calculator',
+      url: 'https://www.concept2.com/training/watts-calculator',
     },
   ],
   headline: { mode: { watts: 'splitOut' } },

@@ -30,7 +30,8 @@ const fromCm = (g: Group, s: Sys, cm: number) =>
 const half = (x: number) => Math.round(x * 2 + 1e-9) / 2;
 
 const sizes = (g: Group, cm: number) => {
-  let uk = half(fromCm(g, 'uk', cm));
+  // The quarter-size US–UK gap for children lands on ties; break them downward.
+  let uk = half(fromCm(g, 'uk', cm) - 2e-9);
   // The UK scale rolls over from child 13.5 to adult 1.
   let ukText = String(uk);
   if (g === 'kids' && uk > 13.5) ukText = String(uk - 13);
@@ -50,7 +51,7 @@ export default defineFormula({
   title: 'Shoe size conversion',
   summary: 'Converts approximate shoe sizes among US, UK, European, and centimeter scales.',
   about:
-    'Each system is tied to foot length, which lets one scale translate into another. US and UK sizes step by a third of an inch and European sizes by two thirds of a centimeter, with an allowance of two sizes between foot and shoe. Japanese and Mondopoint sizes state the foot length itself. US women’s sizes here run one above men’s; many athletic brands use 1.5. Children’s charts often add room to grow, so they vary more. Treat every result as a starting point and check the maker’s own chart.',
+    'Each system is tied to foot length, which lets one scale translate into another. US and UK sizes step by a third of an inch and European sizes by two thirds of a centimeter, with an allowance of two sizes between foot and shoe. Japanese and Mondopoint sizes state the foot length itself. US women’s sizes here run one above men’s; many athletic brands use 1.5. US children’s sizes here sit a quarter size above UK sizes, while many brands use a half or full size, so children’s charts vary more. Treat every result as a starting point and check the maker’s own chart.',
   tags: [
     'shoe size',
     'us to eu shoe size',
@@ -194,13 +195,13 @@ export default defineFormula({
     {
       title: 'Little kids’ US 10',
       inputs: { group: 'kids', system: 'us', size: 10 },
-      outputs: { uk: '10', eu: 27, footCm: 16.7217 },
+      outputs: { uk: '9.5', eu: 27, footCm: 16.7217 },
       tolerance: 0.001,
     },
     {
       title: 'Big kids’ US 4',
       inputs: { group: 'youth', system: 'us', size: 4 },
-      outputs: { uk: '4', eu: 36, footCm: 22.6483 },
+      outputs: { uk: '3.5', eu: 36, footCm: 22.6483 },
       tolerance: 0.001,
     },
     {

@@ -58,7 +58,7 @@ export default defineFormula({
       min: 30,
       max: 100,
       default: 80,
-      help: '80 to 85% leaves a safety margin.',
+      help: 'Keep it at or below 85%. Lower values leave more margin.',
     }),
     bsfc: f.optional(
       f.number({

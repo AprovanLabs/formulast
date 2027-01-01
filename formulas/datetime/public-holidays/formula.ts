@@ -130,8 +130,8 @@ export default defineFormula({
       url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F2405',
     },
     {
-      title: 'German Federal Ministry of the Interior, Nationale Feiertage',
-      url: 'https://www.bmi.bund.de/DE/themen/verfassung/staatliche-symbole/nationale-feiertage/nationale-feiertage-node.html',
+      title: 'Einigungsvertrag, article 2 (German Unity Day)',
+      url: 'https://www.gesetze-im-internet.de/einigvtr/art_2.html',
     },
   ],
   inputs: {

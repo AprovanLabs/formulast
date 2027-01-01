@@ -31,8 +31,8 @@ export default defineFormula({
       url: 'https://www.curtmfg.com/towing-capacity',
     },
     {
-      title: 'NHTSA, Towing a trailer: being equipped for safety',
-      url: 'https://www.nhtsa.gov/sites/nhtsa.gov/files/documents/towing_a_trailer.pdf',
+      title: 'Nissan, 2024 towing guide',
+      url: 'https://www.nissanusa.com/content/dam/Nissan/us/manuals-and-guides/shared/2024/2024-nissan-towing-guide.pdf',
     },
   ],
   caution:
