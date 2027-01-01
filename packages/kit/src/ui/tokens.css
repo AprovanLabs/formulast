@@ -1,0 +1,20 @@
+/* Colors and type shared by the site and every widget. */
+:root {
+  --ink: #141a33;
+  --soft: #3a4260;
+  --muted: #5c6480;
+  --line: #e3e1d8;
+  --edge: #b9b7ad;
+  --paper: #f6f3ea;
+  --wash: #f1efe6;
+  --card: #fff;
+  --brand: #2340c8;
+  --brand-deep: #172a8f;
+  --brand-wash: #e8ecfc;
+  --sun: #ffcf33;
+  --sun-wash: #fff3c4;
+  --bad: #b3261e;
+  --font: "Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}

@@ -48,6 +48,6 @@ SOFTWARE.
 
 ## Dependencies included in builds
 
-`pnpm build` bundles open-source packages into `dist/`, including React, the Model Context Protocol SDK, Zod, quickjs-wasi, and the Inter typeface. The build collects their licenses into `dist/BUNDLED_LICENSES.txt`.
+`pnpm build` bundles open-source packages into `dist/`, including React, the Model Context Protocol SDK, Zod, quickjs-wasi, and the Bricolage Grotesque typeface. The build collects their licenses into `dist/BUNDLED_LICENSES.txt`.
 
 quickjs-wasi includes QuickJS, Copyright (c) 2017-2021 Fabrice Bellard and Copyright (c) 2017-2021 Charlie Gordon, under the MIT license.

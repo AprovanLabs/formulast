@@ -27,7 +27,7 @@ test('finds a formula and uses it @phone', async ({ page }) => {
 
   await widget(page).getByLabel('Term').fill('0');
   await expect(widget(page).getByText('Must be at least 1.')).toBeVisible();
-  await page.getByRole('button', { name: 'Interest-free' }).click();
+  await page.getByRole('button', { name: 'Interest-free', exact: true }).click();
   await expect(out(page, 'payment')).toHaveText('$500.00');
   await widget(page).getByText('Show yearly schedule').click();
   await expect(widget(page).getByRole('table')).toBeVisible();
@@ -42,13 +42,13 @@ test('finds a formula and uses it @phone', async ({ page }) => {
 
 test('browses a category and handles no results @phone', async ({ page, isMobile }) => {
   await page.goto('/');
-  if (isMobile) await page.getByLabel('Category').selectOption('business');
-  else
-    await page
-      .getByRole('navigation', { name: 'Categories' })
-      .getByRole('link', { name: /Business and accounting/ })
-      .click();
+  await page
+    .getByRole('navigation', { name: 'Categories' })
+    .getByRole('link', { name: /Business and accounting/ })
+    .click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Business and accounting');
+  expect(await fits(page)).toBe(true);
+  if (isMobile) await expect(page.getByLabel('Category')).toHaveValue('business');
   await expect(page.locator('.rows a[href="/formulas/current-ratio"]')).toBeVisible();
   await page.getByRole('searchbox').fill('qqqzzz');
   await expect(page.getByText('Nothing matches')).toBeVisible();
@@ -83,7 +83,7 @@ test('edits tables, lists, dates, and custom views', async ({ page }) => {
 test('resets inputs a later example omits to their defaults', async ({ page }) => {
   await page.goto('/formulas/compound-interest');
   await expect(out(page, 'balance')).toHaveText('$171,714.31');
-  const later = page.getByRole('button', { name: 'Lump sum, yearly' });
+  const later = page.getByRole('button', { name: 'Lump sum, yearly', exact: true });
   await later.click();
   await expect(out(page, 'balance')).toHaveText('$1,210.00');
   await expect(widget(page).getByLabel('Monthly deposit')).toHaveValue('0');
@@ -118,7 +118,10 @@ test('shows missing pages and recovers from a failed load', async ({ page }) => 
   await page.unroute('**/api/catalog');
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('searchbox')).toBeVisible();
-  await page.getByRole('link', { name: 'For agents' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'For agents' })
+    .click();
   await expect(page.getByText('/mcp').first()).toBeVisible();
 });
 
@@ -176,8 +179,8 @@ test('clears the search from the site header @phone', async ({ page, isMobile })
   await page.getByRole('searchbox').fill('how do I work out my loan payment?');
   await expect(page.locator('.rows a').first()).toHaveAttribute('href', '/formulas/loan-payment');
   if (isMobile) await expect(page.getByLabel('Category')).toContainText('All categories (');
-  else await expect(page.locator('.cats a[data-none]').first()).toBeVisible();
-  await page.locator('a.brand').click();
+  else await expect(page.locator('.cats a[href^="/c/finance"]')).toBeVisible();
+  await page.locator('.top a.brand').click();
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page.locator('.group').first()).toBeVisible();
 });
@@ -185,13 +188,13 @@ test('clears the search from the site header @phone', async ({ page, isMobile })
 test('hides empty outputs and keeps table cells readable @phone', async ({ page, isMobile }) => {
   await page.goto('/formulas/unit-margin');
   await expect(out(page, 'markup')).toBeVisible();
-  await page.getByRole('button', { name: 'No unit cost' }).click();
+  await page.getByRole('button', { name: 'No unit cost', exact: true }).click();
   await expect(out(page, 'marginPercent')).toHaveText('100.0%');
   await expect(out(page, 'markup')).toHaveCount(0);
 
   // Both formulas share one frame, and each still shows its own fields.
   const src = await page.locator('.frame iframe').getAttribute('src');
-  await page.locator('.related a').first().click();
+  await page.locator('.related .rows a').first().click();
   await expect(out(page, 'marginPercent')).toHaveCount(0);
   await expect(widget(page).locator('.fx-out')).toBeVisible();
 
@@ -208,4 +211,48 @@ test('hides empty outputs and keeps table cells readable @phone', async ({ page,
   }
   await widget(page).getByLabel('Quantity, row 1').fill('10');
   await expect(widget(page).locator('.fx-table tbody tr').first()).toContainText('15');
+});
+
+test('tries a calculator on the home page and carries its inputs over @phone', async ({ page }) => {
+  await page.goto('/');
+  await expect(out(page, 'balance')).toHaveText('$171,714.31');
+  await widget(page).getByLabel('Monthly deposit').fill('0');
+  await expect(out(page, 'balance')).not.toHaveText('$171,714.31');
+  const now = await out(page, 'balance').textContent();
+  await page.getByRole('link', { name: 'Full calculator' }).click();
+  await expect(page).toHaveURL(/compound-interest\?monthly=0/);
+  await expect(out(page, 'balance')).toHaveText(now!);
+
+  await page.goto('/');
+  await page.getByRole('group', { name: 'Calculator to try' }).getByRole('button').nth(1).click();
+  await expect(widget(page).locator('.fx-out')).toBeVisible();
+  await expect(out(page, 'balance')).toHaveCount(0);
+});
+
+test('searches from the header and browses the index', async ({ page }) => {
+  await page.goto('/formulas/current-ratio');
+  const find = page.getByRole('combobox', { name: 'Search formulas' });
+  await find.fill('qqqzzz');
+  await expect(page.getByText('Nothing matches')).toBeVisible();
+  await find.fill('compound interest');
+  await expect(page.getByRole('option').first()).toContainText('Compound interest');
+  await find.press('ArrowDown');
+  await find.press('Enter');
+  await expect(page).toHaveURL(/\/formulas\/compound-interest/);
+  await expect(out(page, 'balance')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Load example: Lump sum, yearly' }).click();
+  await expect(out(page, 'balance')).toHaveText('$1,210.00');
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'All formulas' })
+    .click();
+  await page
+    .getByRole('group', { name: 'First letter' })
+    .getByRole('button', { name: 'L', exact: true })
+    .click();
+  await expect(page.locator('.az h2')).toHaveText(['L']);
+  await page.locator('.az a[href="/formulas/loan-payment"]').click();
+  await expect(out(page, 'payment')).toBeVisible();
 });
