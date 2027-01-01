@@ -4,6 +4,15 @@ import { amount, money, pct } from '../_shared/money';
 /** Square meters in each unit. */
 const M2 = { sqft: 0.09290304, sqm: 1, acre: 4046.8564224, hectare: 10000 };
 
+const per = (prefix: string) => ({
+  unit: {
+    sqft: { label: `${prefix} per square foot` },
+    sqm: { label: `${prefix} per square meter` },
+    acre: { label: `${prefix} per acre` },
+    hectare: { label: `${prefix} per hectare` },
+  },
+});
+
 export default defineFormula({
   title: 'Price per square foot',
   summary:
@@ -30,23 +39,36 @@ export default defineFormula({
   ],
   inputs: {
     price: amount('Price'),
-    area: f.number({ label: 'Area', min: 0.01, max: 1e9 }),
     unit: f.choice({
       label: 'Area unit',
       default: 'sqft',
       options: { sqft: 'Square feet', sqm: 'Square meters', acre: 'Acres', hectare: 'Hectares' },
+    }),
+    area: f.number({
+      label: 'Area',
+      unit: 'sq ft',
+      min: 0.01,
+      max: 1e9,
+      follows: {
+        unit: {
+          sqm: { unit: 'm²' },
+          acre: { unit: 'acres' },
+          hectare: { unit: 'hectares' },
+        },
+      },
     }),
     benchmark: f.optional(
       f.money({
         label: 'Benchmark price per unit',
         min: 0.01,
         max: 1e10,
-        help: 'Optional, in the same area unit.',
+        help: 'Optional. A typical price from recent nearby sales.',
+        follows: per('Benchmark price'),
       }),
     ),
   },
   outputs: {
-    perUnit: money('Price per unit of area'),
+    perUnit: f.money({ label: 'Price per unit of area', follows: per('Price') }),
     perSqft: money('Per square foot'),
     perSqm: money('Per square meter'),
     perAcre: money('Per acre'),
@@ -85,6 +107,11 @@ export default defineFormula({
       title: 'Two acres of land',
       inputs: { price: 87120, area: 2, unit: 'acre' },
       outputs: { perAcre: 43560, perSqft: 1 },
+    },
+    {
+      title: 'Farmland in hectares',
+      inputs: { price: 500000, area: 20, unit: 'hectare' },
+      outputs: { perUnit: 25000, perSqm: 2.5 },
     },
   ],
 });

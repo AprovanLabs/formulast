@@ -20,11 +20,16 @@ export default defineFormula({
     'adding: tax = price × rate\nextracting: pre-tax price = total ÷ (1 + rate), tax = total − pre-tax price',
   caution: TAX,
   inputs: {
-    amount: f.money({ label: 'Amount', min: 0, max: MAX }),
     mode: f.choice({
       label: 'This amount is',
       default: 'add',
       options: { add: 'Before tax (add tax)', extract: 'After tax (extract tax)' },
+    }),
+    amount: f.money({
+      label: 'Amount before tax',
+      min: 0,
+      max: MAX,
+      follows: { mode: { extract: { label: 'Amount including tax' } } },
     }),
     stateRate: rate('State or combined rate', { max: 50, step: 0.125 }),
     localRate: rate('Local rate', { max: 50, step: 0.125, default: 0 }),
@@ -39,6 +44,7 @@ export default defineFormula({
     before: money('Price before tax'),
     combined: pct('Combined rate', 3),
   },
+  headline: { mode: { extract: 'before' } },
   compute: ({ amount, mode, stateRate, localRate, exempt }) => {
     check(exempt <= amount, 'The exempt portion cannot exceed the amount.', 'exempt');
     const combined = stateRate + localRate;
