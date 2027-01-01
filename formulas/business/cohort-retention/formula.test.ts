@@ -1,0 +1,120 @@
+import { addDays, seeded } from 'formulast';
+import { refusal, run } from 'formulast/test';
+import { describe, expect, it } from 'vitest';
+import formula from './formula';
+
+const base = 'user,date\n';
+
+describe('cohort retention', () => {
+  it('matches a brute-force count on random daily events', () => {
+    const rnd = seeded(3);
+    const ev: [string, number][] = [];
+    for (let u = 0; u < 40; u++) {
+      const s = Math.floor(rnd() * 10);
+      ev.push([`u${u}`, s]);
+      for (let k = 0; k < 6; k++) ev.push([`u${u}`, Math.min(15, s + Math.floor(rnd() * 8))]);
+    }
+    ev.push(['z', 15]);
+    const text = ev.map(([u, d]) => `${u},${addDays('2027-02-20', d)}`).join('\n');
+    const days = new Map<string, number[]>();
+    for (const [u, d] of ev) days.set(u, [...(days.get(u) ?? []), d]);
+    for (const method of ['classic', 'rolling']) {
+      const o = run(formula, { events: text, period: 'day', method, includeStart: true });
+      for (const row of o.curve) {
+        let hit = 0;
+        let all = 0;
+        for (const ds of days.values()) {
+          const c = Math.min(...ds);
+          if (c + row.age > 15) continue;
+          all++;
+          const t = c + row.age;
+          if (method === 'classic' ? ds.includes(t) : ds.some((d) => d >= t)) hit++;
+        }
+        expect(row.retained).toBe(hit);
+        expect(row.eligible).toBe(all);
+      }
+    }
+  });
+
+  it('ignores order, repeats, and column order', () => {
+    const a = run(formula, { events: `${base}1,2027-01-05\n1,2027-02-05\n2,2027-01-09` });
+    const b = run(formula, {
+      events:
+        'created_at\tcustomer_id\n2027/2/5 10:00\t1\n2027-01-09T08:00:00Z\t2\n2027-01\t1\n2027-02-05\t1',
+    });
+    expect(a.retention).toBe(50);
+    expect(b.triangle).toEqual(a.triangle);
+  });
+
+  it('starts weeks on Monday', () => {
+    // 2027-03-07 is a Sunday.
+    const o = run(formula, { events: 'a,2027-03-07\na,2027-03-08\na,2027-03-14', period: 'week' });
+    expect(o.cohorts[0].start).toBe('2027-03-01');
+    expect(o.retention).toBe(100);
+    expect(o.curve.length).toBe(1);
+  });
+
+  it('treats odd user names as ordinary', () => {
+    const o = run(formula, {
+      events:
+        '__proto__,2027-01-01\n__proto__,2027-02-01\nconstructor,2027-01-01\ntoString,2027-01-02',
+    });
+    expect(o.users).toBe(3);
+    expect(o.retention).toBeCloseTo(100 / 3, 10);
+  });
+
+  it('handles nobody returning', () => {
+    const o = run(formula, { events: 'a,2027-01-01\nb,2027-03-01', method: 'rolling' });
+    expect(o.retention).toBe(0);
+    expect(o.cohorts[1].first).toBeNull();
+  });
+
+  it('filters by event and skips activity before the start', () => {
+    const events = [
+      'user,date,event',
+      'a,2027-01-01,visit',
+      'a,2027-02-01,signup',
+      'a,2027-03-01,visit',
+      'b,2027-02-03,signup',
+      'c,2027-03-04,visit',
+    ].join('\n');
+    const o = run(formula, {
+      events,
+      startEvent: 'Signup',
+      returnEvent: 'visit',
+      includeStart: true,
+    });
+    expect(o.users).toBe(2);
+    expect(o.curve.map((c: any) => c.retention)).toEqual([0, 50]);
+    expect(o.note).toContain('1 user without a start event');
+  });
+
+  it('can drop an unfinished period', () => {
+    const events = 'a,2027-01-01\na,2027-02-01\nb,2027-01-01\nb,2027-03-10';
+    expect(run(formula, { events }).note).toContain('unfinished');
+    const o = run(formula, { events, fullOnly: true });
+    expect(o.curve.length).toBe(1);
+    expect(o.eventsUsed).toBe(3);
+  });
+
+  it('caps long histories', () => {
+    const events = Array.from(
+      { length: 60 },
+      (_, k) => `u${k},${addDays('2027-01-01', k)}\nu${k},2027-06-01`,
+    ).join('\n');
+    const o = run(formula, { events, period: 'day', includeStart: true, later: 24 });
+    expect(o.cohortCount).toBe(24);
+    expect(o.triangle.columns.length).toBe(25);
+    expect(o.note).toContain('latest 24 of 60');
+  });
+
+  it('refuses unusable input', () => {
+    expect(refusal(formula, { events: '' })).toContain('one event per row');
+    expect(refusal(formula, { events: 'user,date' })).toContain('below the header');
+    expect(refusal(formula, { events: 'a,2027-01-01\nb,2027-02-30' })).toContain('row 2');
+    expect(refusal(formula, { events: 'a,2027-01-01\n,2027-02-01' })).toContain('no user');
+    expect(refusal(formula, { events: 'a,2027-01-01', startEvent: 'x' })).toContain('third column');
+    expect(refusal(formula, { events: 'a,2027-01-01,go', returnEvent: 'x' })).toContain('go');
+    expect(refusal(formula, { events: 'a,2027-01-01', asOf: '2026-01-01' })).toContain('No events');
+  });
+});
