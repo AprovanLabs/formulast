@@ -116,6 +116,13 @@ export function Agents({ site }: { site?: Site }) {
                 </dd>
               </div>
               <div>
+                <dt>What if</dt>
+                <dd>
+                  Add <code>what_if</code> to <code>call_tool</code> to compare scenarios, sweep
+                  inputs, work backward from a result, or run a batch.
+                </dd>
+              </div>
+              <div>
                 <dt>Mistakes</dt>
                 <dd>
                   Unknown or out-of-range inputs are refused with a message saying what to fix.

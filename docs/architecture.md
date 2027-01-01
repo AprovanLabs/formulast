@@ -23,7 +23,15 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 - In the browser, the sandbox runs in a Web Worker, so using a calculator costs the server nothing.
 - On the server, a small pool of supervised workers answers MCP calls.
 
-`runtime/follow.ts` decides how dependent inputs move when one they depend on changes, including unit conversion in `runtime/convert.ts`, which converts every field a switch touches or none. `build/trials.ts` tries those conversions on the examples and marks inputs whose results would change. The form and links (`linkInputs` in `runtime/query.ts`) share it. `compute` and MCP calls take inputs as given.
+`runtime/follow.ts` decides how dependent inputs move when one they depend on changes, including unit conversion in `runtime/convert.ts`, which converts every field a switch touches or none. `build/trials.ts` tries those conversions on the examples and marks inputs whose results would change. The form, links (`linkInputs` in `runtime/query.ts`), and what-if analysis on the page share it. `compute` and MCP calls take inputs as given.
+
+## What-if analysis
+
+`whatIf` in `packages/kit/src/runtime/whatif/` (`formulast/whatif`) runs one formula many times to compare scenarios, sweep inputs, seek a goal, or run a batch. It works from the field descriptions alone, so every formula gets it without changes. Each run goes through `runFormula`.
+
+`meter.ts` holds one budget for the whole request. The sandbox doesn't report what a run used, so runs get a rising allowance and are charged all of it. That keeps where a request stops the same everywhere. `scale.ts` puts numbers, dates, and times on a number line, and `seek.ts` searches it. `measure.ts` tells whether two results are measured alike and can be subtracted.
+
+The formula page shows the analysis in `apps/web/src/whatif/`, below the frame and loaded on first use. It reuses the widget's inputs and chart inside a shadow root and runs on the page's worker. `apps/server/src/whatif.ts` offers the same analysis as `what_if` on `call_tool`. The page lets inputs that depend on a varied one move as they do in the form, conversion included (`whatif/follow.ts`), and doesn't offer two axes where one changes the other's unit or meaning. The server keeps shared inputs as given. Both judge conditions and units that read outputs by each run's outputs.
 
 ## Frames
 
@@ -56,10 +64,10 @@ Search runs over the index in memory, in the browser and on the server. Formulas
 
 ## Limits
 
-| Where                                   | Holds                                                                                 |
-| --------------------------------------- | ------------------------------------------------------------------------------------- |
-| `LIMITS` in `core/fields.ts`            | Counts of fields, items, examples, views, and composed calls, and work in expressions |
-| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run                                                       |
-| `SIZE` in `build/compile.ts`            | Source and data per formula                                                           |
-| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host                                                       |
-| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates                                              |
+| Where                                   | Holds                                                                                                      |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `LIMITS` in `core/fields.ts`            | Counts of fields, items, examples, views, and composed calls, and work in expressions and what-if requests |
+| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run                                                                            |
+| `SIZE` in `build/compile.ts`            | Source and data per formula                                                                                |
+| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host                                                                            |
+| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates                                                                   |
