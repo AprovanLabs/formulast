@@ -9,7 +9,7 @@ export default defineFormula({
   summary:
     'Finds how far a dissolved substance lowers water’s freezing point and raises its boiling point.',
   about:
-    'Dissolved particles lower water’s freezing point and raise its boiling point in proportion to how many there are. The van ’t Hoff factor counts particles per formula unit: 1 for sugar, 2 for table salt, 3 for calcium chloride. The relation holds for dilute solutions. In concentrated brines the real shift is smaller than predicted, and salt stops helping once no more dissolves. Boiling assumes sea-level pressure.',
+    'Dissolved particles lower water’s freezing point and raise its boiling point in proportion to how many there are. The van ’t Hoff factor counts particles per formula unit: 1 for sugar, 2 for table salt, 3 for calcium chloride. The relation holds for dilute solutions. In stronger solutions the real shift can be smaller or larger than predicted: moderately salty water shifts a little less, while strong brines of table salt or calcium chloride shift more. Salt stops helping once no more dissolves. Boiling assumes sea-level pressure.',
   tags: [
     'freezing point depression',
     'boiling point elevation',
@@ -45,6 +45,7 @@ export default defineFormula({
     boiling: f.number({ label: 'New boiling point', unit: '°C', decimals: 2 }),
     elevation: f.number({ label: 'Boiling point raised by', unit: '°C', decimals: 2 }),
     molality: f.number({ label: 'Molality', unit: 'mol/kg' }),
+    accuracy: f.text({ label: 'Accuracy' }),
   },
   compute: ({ mass, molarMass, solventMass, particles }) => {
     const molality = mass / molarMass / solventMass;
@@ -55,7 +56,17 @@ export default defineFormula({
     );
     const depression = particles * KF * molality;
     const elevation = particles * KB * molality;
-    return { freezing: -depression, depression, boiling: 100 + elevation, elevation, molality };
+    return {
+      freezing: -depression,
+      depression,
+      boiling: 100 + elevation,
+      elevation,
+      molality,
+      accuracy:
+        particles * molality > 2
+          ? 'Rough: the real shift may be smaller or larger'
+          : 'Dilute enough for a fair estimate',
+    };
   },
   examples: [
     {
@@ -72,8 +83,17 @@ export default defineFormula({
     {
       title: 'Salt in pasta water',
       inputs: { mass: 10, molarMass: 58.44, particles: 2 },
-      outputs: { elevation: 0.175222 },
+      outputs: { elevation: 0.175222, accuracy: 'Dilute enough for a fair estimate' },
       tolerance: 0.000001,
+    },
+    {
+      title: 'Strong salt brine',
+      inputs: { mass: 282, molarMass: 58.44, particles: 2 },
+      outputs: {
+        depression: 17.9507,
+        accuracy: 'Rough: the real shift may be smaller or larger',
+      },
+      tolerance: 0.0001,
     },
   ],
 });

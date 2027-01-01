@@ -7,11 +7,23 @@ function hill(symbols: string[]) {
   return symbols.slice().sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
+const reduce = (atoms: number[]) => {
+  const d = atoms.reduce(gcd);
+  return atoms.map((n) => n / d);
+};
+
+/** Whole empirical units in a molecule whose mass is within 5% of the given one, or 0. */
+function units(molarMass: number, unitMass: number) {
+  const x = molarMass / unitMass;
+  const n = Math.round(x);
+  return n >= 1 && Math.abs(x - n) / n <= 0.05 ? n : 0;
+}
+
 export default defineFormula({
   title: 'Empirical formula',
   summary: 'Turns the mass or percent of each element into the simplest whole-number formula.',
   about:
-    'List each element with its mass in grams or its percent by mass. Each amount is converted to moles, divided by the smallest, and scaled up until every ratio is close to a whole number. Add the compound’s molar mass to get the molecular formula as well. The result is written in Hill order. Noisy measurements can lead to the wrong multiple, and large molecules such as table sugar need a tighter tolerance.',
+    'List each element with its mass in grams or its percent by mass. Each amount is converted to moles, divided by the smallest, and scaled up until every ratio is close to a whole number. Add the compound’s molar mass to get the molecular formula as well. The formula then has to come within 5% of that mass, and among the candidates the simplest one that fits the composition closely is chosen. The result is written in Hill order. Noisy measurements can lead to the wrong multiple. Without a molar mass, large molecules such as table sugar need a tighter tolerance.',
   tags: [
     'empirical formula',
     'molecular formula',
@@ -75,30 +87,56 @@ export default defineFormula({
     );
     const least = Math.min(...rows.map((r) => r.moles));
     const ratios = rows.map((r) => r.moles / least);
-    let k = 0;
-    for (let i = 1; i <= 12 && !k; i++)
-      if (ratios.every((r) => Math.abs(r * i - Math.round(r * i)) <= tolerance)) k = i;
+    const fits: number[][] = [];
+    for (let i = 1; i <= 12; i++)
+      if (ratios.every((r) => Math.abs(r * i - Math.round(r * i)) <= tolerance)) {
+        fits.push(reduce(ratios.map((r) => Math.round(r * i))));
+        if (molarMass === null) break;
+      }
+    const massOf = (c: number[]) => sum(c.map((n, i) => n * rows[i].mass));
+    let best = fits[0];
+    let multiple: number | null = null;
+    if (molarMass !== null) {
+      const total = sum(parts.map((p) => p.amount));
+      const share = parts.map((p) => p.amount / total);
+      // Also try the atom counts the molar mass itself implies.
+      const guess = (molarMass * share[0]) / rows[0].mass / ratios[0];
+      for (const k of [Math.floor(guess), Math.ceil(guess)])
+        if (
+          k >= 1 &&
+          ratios.every((r) => Math.abs(r * k - Math.round(r * k)) <= Math.max(tolerance, 0.3))
+        )
+          fits.push(reduce(ratios.map((r) => Math.round(r * k))));
+      const options = fits
+        .map((c) => {
+          const m = massOf(c);
+          const n = units(molarMass, m);
+          const off = Math.max(...c.map((v, i) => Math.abs((v * rows[i].mass) / m / share[i] - 1)));
+          return { c, n, size: sum(c), score: off + 0.3 * Math.abs((n * m) / molarMass - 1) };
+        })
+        .filter((o) => o.n > 0)
+        .sort((x, y) => x.size - y.size);
+      check(
+        options.length > 0,
+        fits.length
+          ? 'That molar mass is not close to a whole multiple of the empirical mass.'
+          : 'No simple whole-number ratio fits. Check the amounts or raise the tolerance.',
+        fits.length ? 'molarMass' : 'parts',
+      );
+      const top = Math.min(...options.map((o) => o.score));
+      const pick = options.find((o) => o.score <= top + 0.003)!;
+      best = pick.c;
+      multiple = pick.n;
+    }
     check(
-      k,
+      best,
       'No simple whole-number ratio fits. Check the amounts or raise the tolerance.',
       'parts',
     );
-    const raw = ratios.map((r) => Math.round(r * k));
-    const d = raw.reduce(gcd);
-    const atoms = new Map(rows.map((r, i) => [r.symbol, raw[i] / d]));
+    const atoms = new Map(rows.map((r, i) => [r.symbol, best[i]]));
     const order = hill([...atoms.keys()]);
     const write = (n: number) => order.map((s) => s + subscript(atoms.get(s)! * n)).join('');
-    const empiricalMass = sum(rows.map((r) => r.mass * atoms.get(r.symbol)!));
-    let multiple: number | null = null;
-    if (molarMass !== null) {
-      const x = molarMass / empiricalMass;
-      multiple = Math.round(x);
-      check(
-        multiple >= 1 && Math.abs(x - multiple) < 0.2,
-        'That molar mass is not close to a whole multiple of the empirical mass.',
-        'molarMass',
-      );
-    }
+    const empiricalMass = massOf(best);
     return {
       empirical: write(1),
       empiricalMass,
@@ -149,6 +187,24 @@ export default defineFormula({
       },
       outputs: { empirical: 'Fe₂O₃', multiple: null },
     },
+    {
+      title: 'Table sugar, settled by its molar mass',
+      inputs: {
+        parts: [
+          { element: 'C', amount: 42.11 },
+          { element: 'H', amount: 6.48 },
+          { element: 'O', amount: 51.41 },
+        ],
+        molarMass: 342.3,
+      },
+      outputs: {
+        empirical: 'C₁₂H₂₂O₁₁',
+        empiricalMass: 342.3,
+        molecular: 'C₁₂H₂₂O₁₁',
+        multiple: 1,
+      },
+      tolerance: 0.01,
+    },
   ],
   refusals: [
     {
@@ -159,6 +215,16 @@ export default defineFormula({
           { element: 'O', amount: 53.29 },
         ],
         molarMass: 75,
+      },
+      message: 'whole multiple',
+    },
+    {
+      inputs: {
+        parts: [
+          { element: 'H', amount: 11.19 },
+          { element: 'O', amount: 88.81 },
+        ],
+        molarMass: 20.5,
       },
       message: 'whole multiple',
     },

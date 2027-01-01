@@ -38,3 +38,31 @@ it('keeps the worked examples within two minutes of almanac times', () => {
     expect(Math.abs(r.sunsetMinutes - set)).toBeLessThanOrEqual(2);
   }
 });
+
+it('reports the events of days when polar day begins or ends', () => {
+  // USNO: set 00:48, rise 01:58.
+  const a = run(formula, {
+    date: '2026-05-10',
+    latitude: 71.29,
+    longitude: -156.79,
+    utcOffset: -9,
+  });
+  near(a.sunset, '00:48');
+  near(a.sunrise, '01:58');
+  expect(a.times).toBe(`Sets ${a.sunset}, rises ${a.sunrise}`);
+  expect(a.daylightHours).toBeCloseTo(24 - 70 / 60, 1);
+
+  // USNO: rise 00:42 only.
+  const b = run(formula, { date: '2026-04-18', latitude: 78.2, longitude: 15.6, utcOffset: 1 });
+  near(b.sunrise, '00:42');
+  expect(b.sunset).toBeNull();
+  expect(b.times).toBe(`Rises ${b.sunrise} and stays up`);
+  expect(Math.abs(b.daylightHours * 60 - (1440 - 42))).toBeLessThanOrEqual(2);
+
+  // USNO: set 23:36 only.
+  const c = run(formula, { date: '2026-07-25', latitude: 69.65, longitude: 18.96, utcOffset: 1 });
+  near(c.sunset, '23:36');
+  expect(c.sunrise).toBeNull();
+  expect(c.times).toBe(`Up until ${c.sunset}`);
+  expect(Math.abs(c.daylightHours * 60 - 1416)).toBeLessThanOrEqual(3);
+});

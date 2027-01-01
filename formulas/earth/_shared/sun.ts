@@ -112,3 +112,47 @@ export function dayEvents(jd: number, lat: number, lon: number, offset: number) 
     dusk: at(96, 1),
   };
 }
+
+/**
+ * Every crossing of `zenith` within the local day, for days near the edge of polar day or night.
+ * `up` is the time spent above it, in minutes.
+ */
+export function scanDay(
+  jd: number,
+  noon: number,
+  lat: number,
+  lon: number,
+  offset: number,
+  zenith: number,
+) {
+  const jd0 = jd - offset / 24;
+  const height = (m: number) => position(jd0 + m / 1440, lat, lon).geometric - (90 - zenith);
+  // The sun's height turns at solar noon and midnight and moves one way in between.
+  const cuts = [0];
+  for (let k = -3; k <= 3; k++) {
+    const m = noon + 720 * k;
+    if (m > 0 && m < 1440) cuts.push(m);
+  }
+  cuts.push(1440);
+  const events: { at: number; rising: boolean }[] = [];
+  let up = 0;
+  let above = height(0) > 0;
+  const start = above;
+  for (let i = 1; i < cuts.length; i++) {
+    let [a, b] = [cuts[i - 1], cuts[i]];
+    if (height(b) > 0 === above) {
+      if (above) up += b - a;
+      continue;
+    }
+    for (let j = 0; j < 20; j++) {
+      const mid = (a + b) / 2;
+      if (height(mid) > 0 === above) a = mid;
+      else b = mid;
+    }
+    const at = (a + b) / 2;
+    up += above ? at - cuts[i - 1] : cuts[i] - at;
+    above = !above;
+    events.push({ at, rising: above });
+  }
+  return { events, up, start };
+}

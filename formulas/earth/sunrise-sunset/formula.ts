@@ -1,21 +1,39 @@
 import { defineFormula, f } from 'formulast';
 import { clock, compass, julian, latitude, longitude, span, utcOffset } from '../_shared/common';
-import { dayEvents, NOAA, position } from '../_shared/sun';
+import { dayEvents, NOAA, position, scanDay } from '../_shared/sun';
 
 type Event = number | 'above' | 'below';
 const show = (e: Event) => (typeof e === 'number' ? clock(e) : null);
-const length = (a: Event, b: Event) =>
-  typeof a === 'number' && typeof b === 'number'
-    ? b - a
-    : a === 'above' || b === 'above'
-      ? 1440
-      : 0;
+
+/** A pair of crossings and the minutes spent above them. */
+function pair(rise: Event, set: Event, scan: () => ReturnType<typeof scanDay>) {
+  if (typeof rise === 'number' && typeof set === 'number')
+    return { rise: rise as Event, set: set as Event, up: set - rise };
+  // Near the edge of polar day or night, use what happens within the calendar day.
+  const { events, up, start } = scan();
+  const none: Event = start ? 'above' : 'below';
+  return {
+    rise: events.find((e) => e.rising)?.at ?? none,
+    set: events.find((e) => !e.rising)?.at ?? none,
+    up,
+  };
+}
+
+function headline(rise: Event, set: Event, up: number) {
+  if (typeof rise === 'number' && typeof set === 'number')
+    return rise < set
+      ? `${clock(rise)} – ${clock(set)}`
+      : `Sets ${clock(set)}, rises ${clock(rise)}`;
+  if (typeof rise === 'number') return `Rises ${clock(rise)} and stays up`;
+  if (typeof set === 'number') return `Up until ${clock(set)}`;
+  return up ? 'Sun up all day' : 'Sun down all day';
+}
 
 export default defineFormula({
   title: 'Sunrise and sunset',
   summary: 'Finds sunrise, sunset, solar noon, twilight, and day length for any place and date.',
   about:
-    'Times follow the method behind NOAA’s solar calculator and mark when the sun’s upper edge meets a flat horizon at sea level. They are usually within a minute or two of almanac tables. Hills, elevation, and unusual air refraction can shift what you actually see. Civil twilight lasts while the sun is less than 6° below the horizon. Enter the UTC offset in effect on that date.',
+    'Times follow the method behind NOAA’s solar calculator and mark when the sun’s upper edge meets a flat horizon at sea level. They are usually within a minute or two of almanac tables. Hills, elevation, and unusual air refraction can shift what you actually see. Civil twilight lasts while the sun is less than 6° below the horizon. When polar day begins or ends, only the events within that calendar day are listed. Enter the UTC offset in effect on that date.',
   tags: [
     'sunrise',
     'sunset',
@@ -69,33 +87,33 @@ export default defineFormula({
     const jd = julian(date);
     const d = dayEvents(jd, lat, lon, off);
     const prev = dayEvents(jd - 1, lat, lon, off);
-    const len = length(d.rise, d.set);
+    const scan = (j: number, noon: number, zenith: number) => () =>
+      scanDay(j, noon, lat, lon, off, zenith);
+    const day = pair(d.rise, d.set, scan(jd, d.noon, 90.833));
+    const before = pair(prev.rise, prev.set, scan(jd - 1, prev.noon, 90.833));
+    const twilight = pair(d.dawn, d.dusk, scan(jd, d.noon, 96));
+    const len = day.up;
     const at = (m: number) => position(jd + (m - off * 60) / 1440, lat, lon);
     const bearing = (e: Event) => {
       if (typeof e !== 'number') return null;
       const az = at(e).azimuth;
       return `${Math.round(az) % 360}° ${compass(az)}`;
     };
-    const both = typeof d.rise === 'number' && typeof d.set === 'number';
     return {
-      times: both
-        ? `${clock(d.rise as number)} – ${clock(d.set as number)}`
-        : len
-          ? 'Sun up all day'
-          : 'Sun down all day',
-      sunrise: show(d.rise),
-      sunset: show(d.set),
+      times: headline(day.rise, day.set, len),
+      sunrise: show(day.rise),
+      sunset: show(day.set),
       noon: clock(d.noon),
       daylight: span(len),
       daylightHours: len / 60,
-      change: len - length(prev.rise, prev.set),
-      dawn: show(d.dawn),
-      dusk: show(d.dusk),
-      riseBearing: bearing(d.rise),
-      setBearing: bearing(d.set),
+      change: len - before.up,
+      dawn: show(twilight.rise),
+      dusk: show(twilight.set),
+      riseBearing: bearing(day.rise),
+      setBearing: bearing(day.set),
       noonHeight: at(d.noon).elevation,
-      sunriseMinutes: typeof d.rise === 'number' ? d.rise : null,
-      sunsetMinutes: typeof d.set === 'number' ? d.set : null,
+      sunriseMinutes: typeof day.rise === 'number' ? day.rise : null,
+      sunsetMinutes: typeof day.set === 'number' ? day.set : null,
     };
   },
   examples: [
@@ -126,6 +144,18 @@ export default defineFormula({
       title: 'Polar night in Tromsø',
       inputs: { date: '2026-12-21', latitude: 69.65, longitude: 18.96, utcOffset: 1 },
       outputs: { times: 'Sun down all day', daylightHours: 0 },
+    },
+    {
+      title: 'Last night before polar day, Utqiaġvik',
+      inputs: { date: '2026-05-10', latitude: 71.29, longitude: -156.79, utcOffset: -9 },
+      outputs: { daylightHours: 22.83 },
+      tolerance: 0.07,
+    },
+    {
+      title: 'Polar day ends in Svalbard',
+      inputs: { date: '2026-08-24', latitude: 78.2, longitude: 15.6, utcOffset: 1 },
+      outputs: { sunrise: null, times: 'Up until 23:26', daylightHours: 23.43 },
+      tolerance: 0.07,
     },
   ],
 });

@@ -17,17 +17,18 @@ function Band({ from, to, color }: { from: number; to: number; color: string }) 
   );
 }
 
+/** The span above the horizon between a rise and a set, either of which may be missing. */
+function between(rise: number | null, set: number | null): [number, number] | null {
+  if (rise !== null && set !== null) return [rise, set < rise ? set + 1440 : set];
+  if (rise !== null) return [rise, 1440];
+  if (set !== null) return [0, set];
+  return null;
+}
+
 export default function View({ outputs: o, spec }: ViewProps) {
-  const rise: number | null = o.sunriseMinutes;
-  const set: number | null = o.sunsetMinutes;
   const len = o.daylightHours * 60;
-  const noon = mins(o.noon)!;
-  const dawn = mins(o.dawn);
-  const dusk = mins(o.dusk);
-  const start = rise ?? (set !== null ? set - len : noon - len / 2);
-  let tw: [number, number] | null = null;
-  if (dawn !== null && dusk !== null) tw = [dawn, dawn + ((((dusk - dawn) % 1440) + 1440) % 1440)];
-  else if (len > 0) tw = [0, 1440];
+  const day = between(o.sunriseMinutes, o.sunsetMinutes) ?? (len > 0 ? [0, 1440] : null);
+  const tw = between(mins(o.dawn), mins(o.dusk)) ?? (len > 0 ? [0, 1440] : null);
   return (
     <Figured
       outputs={o}
@@ -39,7 +40,7 @@ export default function View({ outputs: o, spec }: ViewProps) {
     >
       <Band from={0} to={1440} color={INK} />
       {tw && <Band from={tw[0]} to={tw[1]} color="#7d8fa8" />}
-      {len > 0 && <Band from={start} to={start + len} color="#f2c14e" />}
+      {day && <Band from={day[0]} to={day[1]} color="#f2c14e" />}
       {[0, 6, 12, 18, 24].map((h) => (
         <text
           key={h}
