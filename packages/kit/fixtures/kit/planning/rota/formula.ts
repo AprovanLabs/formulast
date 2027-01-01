@@ -19,6 +19,7 @@ export default defineFormula({
       columns: {
         person: f.choice({ label: 'Person', options: who }),
         zone: f.zone({ label: 'Zone' }),
+        since: f.optional(f.datetime({ label: 'Since' })),
       },
     }),
   },
