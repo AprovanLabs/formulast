@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { ADVICE, money, num, pct, times } from '../_shared/fields';
 
 export default defineFormula({
-  title: 'Position size for a trade',
+  title: 'Position size',
   summary:
     'Works out how many shares to trade so that hitting the stop loses a set share of the account.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'risk reward',
     'shares to buy',
     'r multiple',
+    'how many shares should i buy',
   ],
   equation:
     'risk budget = account × risk %\nshares = floor(risk budget ÷ |entry − stop|)\nreward to risk = |target − entry| ÷ |entry − stop|',
@@ -96,12 +97,12 @@ export default defineFormula({
     },
     {
       title: 'Capped by account size',
-      inputs: { account: 10000, risk: 2, entry: 100, stop: 99.5 },
+      inputs: { account: 10000, risk: 2, entry: 100, stop: 99.5, target: null },
       outputs: { shares: 100, atRisk: 50, note: 'The position cap', ratio: null },
     },
     {
       title: 'Fractional units',
-      inputs: { account: 5000, risk: 1, entry: 60000, stop: 56000, fractional: true },
+      inputs: { account: 5000, risk: 1, entry: 60000, stop: 56000, fractional: true, target: null },
       outputs: { shares: 0.0125 },
     },
   ],

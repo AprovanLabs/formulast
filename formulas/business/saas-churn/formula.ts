@@ -16,6 +16,7 @@ export default defineFormula({
     'customer lifetime',
     'subscription',
     'logo churn',
+    'how many customers am i losing',
   ],
   equation:
     'monthly churn = customers lost ÷ customers at start\nannual churn = 1 − (1 − monthly churn)¹²\naverage lifetime = 1 ÷ monthly churn',

@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { money, owed, pct } from '../_shared/fields';
 
 export default defineFormula({
-  title: 'Equity dilution in a funding round',
+  title: 'Equity dilution',
   summary: 'Shows how a priced funding round and option pool change a founder’s ownership.',
   about:
     'New investors buy a share of the company equal to their investment divided by the post-money valuation, and every existing holder is diluted in proportion. Investors often require a new option pool to be created inside the pre-money valuation, so only existing holders bear that dilution. Enter the new pool as a percentage of the company after the round. The model covers one priced round with no converting notes.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'fundraising',
     'venture capital',
     'ownership',
+    'how much equity will i give up',
   ],
   equation:
     'post-money = pre-money + investment\ninvestor % = investment ÷ post-money\nexisting holders keep = 1 − investor % − pool %\nprice per share = post-money × kept % ÷ existing shares',
@@ -34,7 +35,7 @@ export default defineFormula({
     investor: pct('New investors’ ownership', 2),
     price: f.money({ label: 'Price per share', decimals: 4 }),
     stake: money('Paper value of your stake'),
-    effective: money('Effective pre-money for existing holders'),
+    effective: money('Effective pre-money valuation'),
     capTable: f.table({
       label: 'Cap table after the round',
       columns: {
@@ -101,7 +102,7 @@ export default defineFormula({
     },
     {
       title: 'No pool',
-      inputs: { preMoney: 3000000, investment: 1000000, shares: 6000000, owned: 6000000 },
+      inputs: { preMoney: 3000000, investment: 1000000, shares: 6000000, owned: 6000000, pool: 0 },
       outputs: { after: 75, price: 0.5, capTable: [{ count: 6000000 }, { count: 2000000 }] },
     },
   ],

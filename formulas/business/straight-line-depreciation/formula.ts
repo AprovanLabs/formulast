@@ -14,6 +14,7 @@ export default defineFormula({
     'salvage value',
     'accounting',
     'depreciation schedule',
+    'how much depreciation per year',
   ],
   equation:
     'annual depreciation = (cost − salvage value) ÷ useful life\nbook value = cost − accumulated depreciation',
@@ -79,7 +80,7 @@ export default defineFormula({
     },
     {
       title: 'Bought in October',
-      inputs: { cost: 12000, life: 3, firstMonths: 3 },
+      inputs: { cost: 12000, life: 3, firstMonths: 3, salvage: 0 },
       outputs: {
         monthly: 333.3333333,
         schedule: [

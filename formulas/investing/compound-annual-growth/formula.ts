@@ -6,7 +6,15 @@ export default defineFormula({
   summary: 'Finds the steady yearly growth rate that takes a starting value to an ending value.',
   about:
     'The compound annual growth rate (CAGR) smooths an uneven path into one constant yearly rate. Use it to compare investments, revenue, or any other quantity measured over different lengths of time. It looks only at the two endpoints, so it hides swings along the way and is distorted by deposits or withdrawals in between.',
-  tags: ['cagr', 'annualized return', 'growth rate', 'annual return', 'returns', 'doubling time'],
+  tags: [
+    'cagr',
+    'annualized return',
+    'growth rate',
+    'annual return',
+    'returns',
+    'doubling time',
+    'how fast did it grow',
+  ],
   equation:
     'CAGR = (ending value ÷ starting value)^(1 ÷ years) − 1\ntotal growth = ending value ÷ starting value − 1',
   caution: ADVICE,

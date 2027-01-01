@@ -13,10 +13,10 @@ export default defineFormula({
     'ctr',
     'cpa',
     'acos',
-    'advertising',
     'ppc',
     'marketing',
     'click-through rate',
+    'are my ads profitable',
   ],
   equation:
     'CPM = spend ÷ impressions × 1000\nCTR = clicks ÷ impressions\nCPC = spend ÷ clicks\nCPA = spend ÷ conversions\nROAS = revenue ÷ spend\nbreak-even ROAS = 1 ÷ gross margin',
@@ -82,7 +82,14 @@ export default defineFormula({
     },
     {
       title: 'Awareness only',
-      inputs: { spend: 1200, impressions: 300000, clicks: 900 },
+      inputs: {
+        spend: 1200,
+        impressions: 300000,
+        clicks: 900,
+        conversions: 0,
+        revenue: null,
+        margin: null,
+      },
       outputs: { roas: null, ctr: 0.3, cpm: 4, cpa: null },
     },
   ],

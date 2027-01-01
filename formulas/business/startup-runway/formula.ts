@@ -17,6 +17,7 @@ export default defineFormula({
     'startup',
     'cash flow',
     'fundraising',
+    'how long will my cash last',
   ],
   equation:
     'net burn = monthly expenses − monthly revenue\nsimple runway = cash ÷ net burn\ncashₜ = cashₜ₋₁ + revenueₜ − expensesₜ',
@@ -117,12 +118,18 @@ export default defineFormula({
     },
     {
       title: 'Constant burn',
-      inputs: { cash: 500000, expenses: 50000 },
+      inputs: { cash: 500000, expenses: 50000, revenue: 0, revenueGrowth: 0, expenseGrowth: 0 },
       outputs: { months: 10, runway: '10.0 months' },
     },
     {
       title: 'Reaches profitability',
-      inputs: { cash: 2000000, expenses: 100000, revenue: 50000, revenueGrowth: 8 },
+      inputs: {
+        cash: 2000000,
+        expenses: 100000,
+        revenue: 50000,
+        revenueGrowth: 8,
+        expenseGrowth: 0,
+      },
       outputs: { months: null, breakeven: 11, lowest: 1724328.123 },
     },
   ],

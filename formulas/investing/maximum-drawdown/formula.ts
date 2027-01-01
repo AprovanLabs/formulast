@@ -6,7 +6,16 @@ export default defineFormula({
   summary: 'Finds the largest fall from a peak to a later low in a series of prices or returns.',
   about:
     'Maximum drawdown is the worst peak-to-trough decline an investor would have sat through. Enter portfolio values or prices in order, or switch to percentage returns per period, which start from a value of 100 at point 0. Drawdowns are shown as negative percentages. The longest stretch underwater counts the periods spent below a previous peak. Results depend on how often values were sampled; monthly data hides deeper falls within a month.',
-  tags: ['drawdown', 'max drawdown', 'mdd', 'peak to trough', 'underwater', 'risk', 'portfolio'],
+  tags: [
+    'drawdown',
+    'max drawdown',
+    'mdd',
+    'peak to trough',
+    'underwater',
+    'risk',
+    'portfolio',
+    'how far did it fall',
+  ],
   equation:
     'drawdownₜ = valueₜ ÷ max(value₁ … valueₜ) − 1\nmaximum drawdown = min(drawdownₜ)\ngain needed to recover = 1 ÷ (1 + drawdown) − 1',
   caution: ADVICE,

@@ -3,7 +3,7 @@ import { bondInputs, price, risk, terms, yieldInput } from '../_shared/bonds';
 import { ADVICE, money, num, pct } from '../_shared/fields';
 
 export default defineFormula({
-  title: 'Bond duration and convexity',
+  title: 'Bond duration',
   summary: 'Measures how sensitive a bond’s price is to a change in interest rates.',
   about:
     'Macaulay duration is the weighted average time until a bond’s cash flows arrive. Modified duration turns that into the approximate percentage price change for a one-point move in yield. Convexity corrects the estimate for the curve in the price–yield relationship. Longer maturities and lower coupons raise duration. The measures apply to plain fixed-rate bonds valued on a coupon date and assume the whole yield curve shifts in parallel.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'interest rate risk',
     'fixed income',
     'bonds',
+    'what if interest rates rise',
   ],
   equation:
     'Macaulay = Σ (t ÷ k) × PV(CFₜ) ÷ price\nmodified = Macaulay ÷ (1 + y)\nconvexity = Σ t(t + 1) × PV(CFₜ) ÷ [price × (1 + y)² × k²]\nΔP/P ≈ −modified × Δy + ½ × convexity × Δy²\ny = yield per period, k = periods per year',

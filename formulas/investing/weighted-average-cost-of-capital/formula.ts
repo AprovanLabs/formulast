@@ -15,6 +15,7 @@ export default defineFormula({
     'valuation',
     'dcf',
     'hurdle rate',
+    'what discount rate to use',
   ],
   equation: 'WACC = E/V × Re + D/V × Rd × (1 − t) + P/V × Rp\nV = E + D + P',
   sources: [
@@ -69,11 +70,11 @@ export default defineFormula({
   },
   examples: [
     {
-      title: 'Typical public company',
-      inputs: { equity: 600000000, costEquity: 10, debt: 400000000, costDebt: 6, tax: 25 },
+      title: 'Typical company',
+      inputs: { equity: 600000, costEquity: 10, debt: 400000, costDebt: 6, tax: 25 },
       outputs: {
         wacc: 7.8,
-        capital: 1000000000,
+        capital: 1000000,
         afterTax: 4.5,
         parts: [
           { weight: 60, adds: 6 },
@@ -96,7 +97,7 @@ export default defineFormula({
     },
     {
       title: 'All equity',
-      inputs: { equity: 1000, costEquity: 11, debt: 0, costDebt: 0 },
+      inputs: { equity: 1000, costEquity: 11, debt: 0, costDebt: 0, tax: 21 },
       outputs: { wacc: 11 },
     },
   ],

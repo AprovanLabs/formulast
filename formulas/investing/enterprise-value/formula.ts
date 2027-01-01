@@ -4,7 +4,7 @@ import { ADVICE, amount, extra, MAX, money, times } from '../_shared/fields';
 const opt = (label: string, min = 0) => f.optional(f.money({ label, min, max: MAX }));
 
 export default defineFormula({
-  title: 'Enterprise value and multiples',
+  title: 'Enterprise value',
   summary: 'Calculates enterprise value and the valuation multiples built on it.',
   about:
     'Enterprise value approximates the price of buying a whole business: the market value of its shares plus debt and other senior claims, minus cash. Because it is independent of how the company is financed, multiples such as EV/EBITDA and EV/revenue compare companies with different debt loads. Add net income to see the price-to-earnings ratio alongside. Multiples are left blank when earnings are zero or negative.',
@@ -18,6 +18,7 @@ export default defineFormula({
     'market cap',
     'p/e ratio',
     'net debt',
+    'is this stock expensive',
   ],
   equation:
     'market cap = share price × shares\nEV = market cap + debt + preferred stock + minority interest − cash\nEV/EBITDA = EV ÷ EBITDA\nP/E = market cap ÷ net income',
@@ -59,20 +60,20 @@ export default defineFormula({
   },
   examples: [
     {
-      title: 'Mid-cap manufacturer',
+      title: 'Small manufacturer',
       inputs: {
         price: 40,
-        shares: 50000000,
-        debt: 800000000,
-        cash: 300000000,
-        ebitda: 250000000,
-        revenue: 1250000000,
-        netIncome: 100000000,
+        shares: 50000,
+        debt: 800000,
+        cash: 300000,
+        ebitda: 250000,
+        revenue: 1250000,
+        netIncome: 100000,
       },
       outputs: {
-        ev: 2500000000,
-        marketCap: 2000000000,
-        netDebt: 500000000,
+        ev: 2500000,
+        marketCap: 2000000,
+        netDebt: 500000,
         evEbitda: 10,
         evRevenue: 2,
         debtEbitda: 2,
@@ -90,6 +91,7 @@ export default defineFormula({
         revenue: 4000000,
         preferred: 1000000,
         minority: 500000,
+        netIncome: null,
       },
       outputs: { ev: 9500000, netDebt: -2000000, evEbitda: null, evRevenue: 2.375, pe: null },
     },

@@ -15,6 +15,7 @@ export default defineFormula({
     'r squared',
     'market risk',
     'adjusted beta',
+    'how volatile is a stock',
   ],
   equation:
     'β = Cov(asset, market) ÷ Var(market)\nα = mean(asset) − β × mean(market)\nadjusted β = 0.67β + 0.33',

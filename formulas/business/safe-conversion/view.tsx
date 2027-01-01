@@ -6,7 +6,7 @@ export default function View(view: ViewProps) {
   const { outputs: o, spec, inputs } = view;
   return (
     <>
-      <Summary view={view}>
+      <Summary view={view} hide={['existingShare', 'investorShare']}>
         <Section title="Ownership after the round">
           <Shares
             format={(v) => `${formatNumber((v / 100) * o.total, { decimals: 0 })} shares`}

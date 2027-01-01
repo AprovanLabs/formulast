@@ -15,7 +15,7 @@ export default function View(view: ViewProps) {
   ];
   const top = Math.max(...rows.map((r) => Math.abs(r[1])));
   return (
-    <Summary view={view}>
+    <Summary view={view} hide={['gross', 'operating', 'net']}>
       <Section title="From revenue to profit">
         <Stack>
           {rows

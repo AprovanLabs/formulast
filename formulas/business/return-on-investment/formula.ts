@@ -14,6 +14,7 @@ export default defineFormula({
     'gain',
     'multiple on invested capital',
     'moic',
+    'what was my return',
   ],
   equation:
     'net gain = total returned − total cost\nROI = net gain ÷ total cost × 100\nannualized ROI = (total returned ÷ total cost)^(1 ÷ years) − 1',
@@ -52,7 +53,7 @@ export default defineFormula({
     },
     {
       title: 'A loss',
-      inputs: { cost: 5000, returned: 4000 },
+      inputs: { cost: 5000, returned: 4000, costs: 0, years: null },
       outputs: { roi: -20, annualized: null },
     },
   ],

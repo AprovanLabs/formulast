@@ -1,5 +1,5 @@
-import { check, defineFormula, f, steps, sum } from 'formulast';
-import { ADVICE, MAX, money, pct, times } from '../_shared/fields';
+import { check, defineFormula, f, sum } from 'formulast';
+import { ADVICE, axis, MAX, money, pct, times } from '../_shared/fields';
 import { irrs, npvAt } from '../_shared/irr';
 
 const PER_YEAR = { annually: 1, quarterly: 4, monthly: 12 };
@@ -18,6 +18,7 @@ export default defineFormula({
     'cash flow',
     'npv',
     'hurdle rate',
+    'what return will i earn',
   ],
   equation:
     '0 = Σ CFₜ ÷ (1 + IRR)^t\nMIRR = (future value of inflows ÷ present value of outflows)^(1 ÷ n) − 1\nannual rate = (1 + IRR)^periods per year − 1',
@@ -52,7 +53,7 @@ export default defineFormula({
     multiple: times('Money multiple', 'Total inflows divided by total outflows.'),
     note: f.text({ label: 'Reading' }),
     profile: f.table({
-      label: 'NPV profile',
+      label: 'Profile of NPV',
       columns: { rate: pct('Discount rate', 1), value: money('NPV') },
     }),
   },
@@ -89,9 +90,9 @@ export default defineFormula({
     const mirr = (fv / pv) ** (1 / n) - 1;
     const npv = npvAt(flows, Math.log1p(h));
     const annual = (1 + irr) ** PER_YEAR[frequency] - 1;
-    const span = Math.max(0.1, Math.abs(irr) * 0.75);
-    const lo = Math.max(-0.95, Math.min(0, irr - span));
-    const hi = Math.max(irr + span, 0.2);
+    const span = Math.max(0.05, Math.abs(irr) * 0.6);
+    const lo = irr >= 0 ? 0 : Math.max(-0.95, irr - span);
+    const hi = Math.max(irr + span, 0.1);
     const others = roots.filter((r) => r !== irr).map((r) => `${(r * 100).toFixed(2)}%`);
     return {
       irr: irr * 100,
@@ -105,7 +106,7 @@ export default defineFormula({
         : irr > h
           ? 'Above the hurdle rate.'
           : 'At or below the hurdle rate.',
-      profile: steps(lo, hi, 25).map((r) => ({
+      profile: axis(lo, hi, -0.95).map((r) => ({
         rate: r * 100,
         value: npvAt(flows, Math.log1p(r)),
       })),

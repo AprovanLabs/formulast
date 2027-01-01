@@ -15,6 +15,7 @@ export default defineFormula({
     'unit economics',
     'margin of safety',
     'cvp',
+    'how many units to break even',
   ],
   equation:
     'contribution = price − variable cost\nbreak-even units = fixed costs ÷ contribution\nunits for target = (fixed costs + target profit) ÷ contribution\nmargin of safety = (expected units − break-even units) ÷ expected units',
@@ -91,7 +92,7 @@ export default defineFormula({
     },
     {
       title: 'Exact break-even',
-      inputs: { fixed: 10000, price: 50, variable: 30 },
+      inputs: { fixed: 10000, price: 50, variable: 30, target: 0, expected: null },
       outputs: { units: 500, revenue: 25000, profit: null },
     },
   ],

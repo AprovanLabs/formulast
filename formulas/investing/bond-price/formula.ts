@@ -1,6 +1,6 @@
-import { defineFormula, f, steps } from 'formulast';
+import { defineFormula, f } from 'formulast';
 import { bondInputs, price, terms, yieldInput } from '../_shared/bonds';
-import { ADVICE, money, pct } from '../_shared/fields';
+import { ADVICE, axis, money, pct } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Bond price',
@@ -16,6 +16,7 @@ export default defineFormula({
     'current yield',
     'premium',
     'discount bond',
+    'what is a bond worth',
   ],
   equation:
     'price = C × (1 − (1 + y)^−n) ÷ y + F ÷ (1 + y)^n\nC = coupon per period, y = yield ÷ periods per year, n = periods left\ncurrent yield = annual coupon ÷ price',
@@ -51,7 +52,7 @@ export default defineFormula({
       payment: t.c,
       currentYield: ((t.c * t.k) / p) * 100,
       status: Math.abs(gap) < i.face * 1e-9 ? 'Par' : gap > 0 ? 'A premium' : 'A discount',
-      curve: steps(Math.max(-5, i.yield - 4), i.yield + 4, 33).map((y) => ({
+      curve: axis(Math.max(-5, i.yield - 4), i.yield + 4, -10).map((y) => ({
         marketYield: y,
         value: price(t, y / 100 / t.k),
       })),

@@ -1,5 +1,5 @@
-import { defineFormula, f, steps } from 'formulast';
-import { ADVICE, money, pct } from '../_shared/fields';
+import { defineFormula, f } from 'formulast';
+import { ADVICE, axis, money, pct } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Kelly criterion',
@@ -16,6 +16,7 @@ export default defineFormula({
     'risk management',
     'trading',
     'edge',
+    'how much should i bet',
   ],
   equation:
     'f* = p ÷ L − (1 − p) ÷ W\nW, L = gain and loss as fractions of the stake\nlog growth g = p·ln(1 + fW) + (1 − p)·ln(1 − fL)\nexpected growth = e^g − 1',
@@ -29,9 +30,9 @@ export default defineFormula({
   caution: ADVICE,
   inputs: {
     winRate: f.percent({ label: 'Chance of winning', min: 0.1, max: 99.9 }),
-    win: f.percent({ label: 'Average win, as % of stake', min: 0.1, max: 10000 }),
+    win: f.percent({ label: 'Average gain on a win', min: 0.1, max: 10000 }),
     loss: f.percent({
-      label: 'Average loss, as % of stake',
+      label: 'Average loss on a loss',
       min: 0.1,
       max: 1000,
       default: 100,
@@ -72,29 +73,31 @@ export default defineFormula({
       amount: bankroll === null ? null : bankroll * f0,
       edge: (p * W - (1 - p) * L) * 100,
       growth: Math.expm1(g(f0)) * 100,
-      curve: steps(0, hi, 41).map((x) => ({ size: x * 100, rate: Math.expm1(g(x)) * 100 })),
+      curve: axis(0, Math.min(hi, 0.9 / L))
+        .filter((x) => x * L < 0.99)
+        .map((x) => ({ size: x * 100, rate: Math.expm1(g(x)) * 100 })),
     };
   },
   examples: [
     {
       title: 'Trading system, half Kelly',
-      inputs: { winRate: 55, win: 20, loss: 15, fraction: 50, bankroll: 20000 },
+      inputs: { winRate: 55, win: 60, loss: 50, fraction: 50, bankroll: 20000 },
       outputs: {
-        stake: 70.83333333,
-        full: 141.6666667,
-        amount: 14166.66667,
-        edge: 4.25,
-        growth: 2.257189297,
+        stake: 17.5,
+        full: 35,
+        amount: 3500,
+        edge: 10.5,
+        growth: 1.380410599,
       },
     },
     {
       title: 'Biased coin, even money',
-      inputs: { winRate: 60, win: 100, loss: 100, fraction: 100 },
+      inputs: { winRate: 60, win: 100, loss: 100, fraction: 100, bankroll: null },
       outputs: { full: 20, stake: 20, edge: 20 },
     },
     {
       title: 'No edge',
-      inputs: { winRate: 40, win: 100 },
+      inputs: { winRate: 40, win: 100, loss: 100, bankroll: null },
       outputs: { full: -20, stake: 0, growth: 0 },
     },
   ],

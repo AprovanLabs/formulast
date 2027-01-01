@@ -15,6 +15,7 @@ export default defineFormula({
     'beta',
     'equity risk premium',
     'security market line',
+    'what return should i expect',
   ],
   equation: 'E(R) = Rf + β × (Rm − Rf) + extra premium\nalpha = forecast return − E(R)',
   sources: [
@@ -80,7 +81,7 @@ export default defineFormula({
     },
     {
       title: 'Defensive stock with premium',
-      inputs: { riskFree: 3, beta: 0.6, market: 8, premium: 1.5 },
+      inputs: { riskFree: 3, beta: 0.6, market: 8, premium: 1.5, forecast: null },
       outputs: { expected: 7.5, alpha: null },
     },
   ],

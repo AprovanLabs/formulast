@@ -2,11 +2,12 @@ import { defineFormula, f } from 'formulast';
 import { amount, extra, MAX, money, owed, pct } from '../_shared/fields';
 
 export default defineFormula({
-  title: 'Gross, operating, and net margin',
+  title: 'Profit margins',
   summary: 'Turns revenue and costs into gross, operating, and net profit margins.',
   about:
     'Profit margins show how much of each dollar of revenue survives at three stages. Gross margin is what remains after the direct cost of goods sold. Operating margin also subtracts overhead such as salaries, rent, and marketing. Net margin further subtracts interest and taxes. Enter a tax credit or net other income as a negative number. Healthy margins differ widely between industries.',
   tags: [
+    'profit margins',
     'gross margin',
     'net margin',
     'operating margin',
@@ -15,6 +16,7 @@ export default defineFormula({
     'income statement',
     'cogs',
     'accounting',
+    'how profitable is my business',
   ],
   equation:
     'gross profit = revenue − cost of goods sold\noperating profit = gross profit − operating expenses\nnet profit = operating profit − interest − taxes\nmargin = profit ÷ revenue × 100',
@@ -62,7 +64,7 @@ export default defineFormula({
     },
     {
       title: 'Operating loss',
-      inputs: { revenue: 200000, cogs: 50000, opex: 200000 },
+      inputs: { revenue: 200000, cogs: 50000, opex: 200000, interest: 0, taxes: 0 },
       outputs: { net: -50000, netMargin: -25, grossMargin: 75 },
     },
   ],

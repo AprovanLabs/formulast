@@ -14,6 +14,7 @@ export default defineFormula({
     'cash flow',
     'valuation',
     'profitability index',
+    'is this project worth it',
   ],
   equation:
     'NPV = −initial cost + Σ CFₜ ÷ (1 + r)^t\nprofitability index = present value of future flows ÷ initial cost',

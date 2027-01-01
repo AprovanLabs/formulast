@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { money, pct } from '../_shared/fields';
 
 export default defineFormula({
-  title: 'Price from markup or margin',
+  title: 'Markup and margin',
   summary:
     'Sets a selling price from cost and a target markup or margin, and converts between the two.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'retail',
     'gross margin',
     'profit',
+    'what price should i charge',
   ],
   equation:
     'price from markup = cost × (1 + markup)\nprice from margin = cost ÷ (1 − margin)\nmargin = markup ÷ (1 + markup)\nmarkup = margin ÷ (1 − margin)',

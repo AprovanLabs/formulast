@@ -15,6 +15,7 @@ export default defineFormula({
     'fee drag',
     'index fund',
     'etf',
+    'how much do fees cost me',
   ],
   equation:
     'balanceₜ = balanceₜ₋₁ × (1 + r − fee) + contribution\ncost of fees = balance without fees − balance with fees',
@@ -113,7 +114,7 @@ export default defineFormula({
     },
     {
       title: 'Lump sum for 20 years',
-      inputs: { start: 100000, gross: 4, fee: 0.5, other: 0.25, years: 20 },
+      inputs: { start: 100000, gross: 4, fee: 0.5, other: 0.25, years: 20, yearly: 0 },
       outputs: {
         cost: 20133.42796,
         balance: 198978.8863,
@@ -126,7 +127,7 @@ export default defineFormula({
     },
     {
       title: 'Flat market',
-      inputs: { start: 1000, gross: 0, fee: 1, other: 0, years: 2 },
+      inputs: { start: 1000, gross: 0, fee: 1, other: 0, years: 2, yearly: 0 },
       outputs: { balance: 980.1, paid: 19.9, share: null },
     },
   ],

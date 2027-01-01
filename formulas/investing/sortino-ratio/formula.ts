@@ -14,6 +14,7 @@ export default defineFormula({
     'portfolio',
     'risk',
     'sharpe',
+    'how much downside risk',
   ],
   equation:
     'downside deviation = √(Σ min(0, Rᵢ − target)² ÷ n)\nSortino = (mean return − target) ÷ downside deviation\nannualized Sortino = Sortino × √(periods per year)',

@@ -15,6 +15,7 @@ export default defineFormula({
     'days sales of inventory',
     'working capital',
     'accounting',
+    'how fast does inventory sell',
   ],
   equation:
     'average inventory = (beginning + ending) ÷ 2\nturnover = cost of goods sold ÷ average inventory\ndays on hand = days in period ÷ turnover',

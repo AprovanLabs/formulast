@@ -15,6 +15,7 @@ export default defineFormula({
     'excess return',
     'risk',
     'performance',
+    'is my return worth the risk',
   ],
   equation:
     'Sharpe = (mean return − risk-free rate per period) ÷ sample standard deviation\nannualized Sharpe = Sharpe × √(periods per year)',

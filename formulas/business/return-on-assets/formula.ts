@@ -14,6 +14,7 @@ export default defineFormula({
     'accounting',
     'balance sheet',
     'financial ratios',
+    'how well are assets used',
   ],
   equation: 'ROA = net income ÷ average total assets × 100\nROA = net margin × asset turnover',
   inputs: {
@@ -52,7 +53,7 @@ export default defineFormula({
     },
     {
       title: 'Ending assets only',
-      inputs: { netIncome: -30000, assets: 1500000 },
+      inputs: { netIncome: -30000, assets: 1500000, startAssets: null, revenue: null },
       outputs: { roa: -2, turnover: null },
     },
   ],

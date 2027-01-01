@@ -27,7 +27,7 @@ function probit(p: number): number {
 }
 
 export default defineFormula({
-  title: 'Reorder point and safety stock',
+  title: 'Reorder point',
   summary:
     'Finds the stock level that should trigger a new order, with a buffer for uncertain demand.',
   about:
@@ -41,6 +41,7 @@ export default defineFormula({
     'lead time',
     'supply chain',
     'replenishment',
+    'when should i reorder',
   ],
   equation:
     'reorder point = daily demand × lead time + safety stock\nsafety stock = z × √(lead time × σd² + daily demand² × σL²)\nz = normal quantile of the service level',
@@ -116,12 +117,12 @@ export default defineFormula({
     },
     {
       title: 'No variability',
-      inputs: { demand: 25, lead: 6 },
+      inputs: { demand: 25, lead: 6, demandSd: 0, leadSd: 0 },
       outputs: { point: 150, safety: 0 },
     },
     {
       title: '99% service',
-      inputs: { demand: 100, lead: 16, demandSd: 20, service: 99 },
+      inputs: { demand: 100, lead: 16, demandSd: 20, service: 99, leadSd: 0 },
       outputs: {
         point: 1787,
         safety: 186.1078299,

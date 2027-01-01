@@ -16,6 +16,7 @@ export default defineFormula({
     'sip',
     'stocks',
     'crypto',
+    'dca or lump sum',
   ],
   equation:
     'shares bought = (amount − fee) ÷ price\naverage cost = total invested ÷ total shares\nvalue = total shares × final price',

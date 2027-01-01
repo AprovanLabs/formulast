@@ -1,5 +1,5 @@
-import { defineFormula, f, steps } from 'formulast';
-import { ADVICE, money, num } from '../_shared/fields';
+import { defineFormula, f } from 'formulast';
+import { ADVICE, axis, money, num } from '../_shared/fields';
 import { bsm, cdf, HULL, optionInputs, pdf } from '../_shared/options';
 
 export default defineFormula({
@@ -8,7 +8,18 @@ export default defineFormula({
     'Shows how an option’s price responds to moves in the underlying, time, volatility, and rates.',
   about:
     'The Greeks are the sensitivities of a Black–Scholes–Merton option price. Delta is the change per $1 rise in the underlying, and gamma is how much delta itself changes. Theta is the change from one calendar day passing. Vega and rho are changes for a one-point rise in volatility and in the interest rate. Values are per share for a long position; multiply by 100 for a standard contract. They describe small moves only and shift as markets move.',
-  tags: ['greeks', 'delta', 'gamma', 'theta', 'vega', 'rho', 'options', 'black scholes', 'hedging'],
+  tags: [
+    'greeks',
+    'delta',
+    'gamma',
+    'theta',
+    'vega',
+    'rho',
+    'options',
+    'black scholes',
+    'hedging',
+    'how will my option move',
+  ],
   equation:
     'Δ call = e^(−qT)·N(d₁), Δ put = e^(−qT)·(N(d₁) − 1)\nΓ = e^(−qT)·n(d₁) ÷ (Sσ√T)\nvega = S·e^(−qT)·n(d₁)·√T ÷ 100\nΘ call = [−S·e^(−qT)·n(d₁)σ ÷ (2√T) − rK·e^(−rT)·N(d₂) + qS·e^(−qT)·N(d₁)] ÷ 365\nΘ put = [−S·e^(−qT)·n(d₁)σ ÷ (2√T) + rK·e^(−rT)·N(−d₂) − qS·e^(−qT)·N(−d₁)] ÷ 365\nρ call = K·T·e^(−rT)·N(d₂) ÷ 100, ρ put = −K·T·e^(−rT)·N(−d₂) ÷ 100',
   sources: [HULL],
@@ -58,7 +69,7 @@ export default defineFormula({
       vega: (S * dq * n * Math.sqrt(T)) / 100,
       rho: (call ? K * T * dr * cdf(d2) : -K * T * dr * cdf(-d2)) / 100,
       price: call ? o.call : o.put,
-      curve: steps(K * (1 - width), K * (1 + width), 41).map((s) => ({
+      curve: axis(K * (1 - width), K * (1 + width), K * 0.05).map((s) => ({
         underlying: s,
         slope: deltaOf(bsm({ ...i, spot: s })),
       })),

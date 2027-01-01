@@ -16,6 +16,7 @@ export default defineFormula({
     'startup',
     'fundraising',
     'convertible',
+    'how many shares does a safe get',
   ],
   equation:
     'cap price = post-money cap ÷ (existing shares + all SAFE shares)\ndiscount price = round price × (1 − discount)\nSAFE shares = amount ÷ lower of the two prices\nround price = pre-money ÷ (existing + SAFE + new pool shares)',
@@ -36,12 +37,12 @@ export default defineFormula({
     }),
     safes: f.table({
       label: 'SAFEs',
+      help: 'Enter 0 for no cap or no discount.',
       min: 1,
       max: 30,
       columns: {
-        name: f.text({ label: 'Investor', maxLength: 60 }),
-        amount: f.money({ label: 'Amount', min: 1, max: MAX }),
-        cap: f.money({ label: 'Cap', min: 0, max: MAX }),
+        amount: f.number({ label: 'Amount ($)', min: 1, max: MAX }),
+        cap: f.number({ label: 'Cap ($)', min: 0, max: MAX }),
         discount: f.percent({ label: 'Discount', min: 0, max: 90 }),
       },
     }),
@@ -59,7 +60,7 @@ export default defineFormula({
     conversions: f.table({
       label: 'Conversions',
       columns: {
-        name: f.text({ label: 'Investor' }),
+        name: f.text({ label: 'SAFE' }),
         basis: f.text({ label: 'Basis' }),
         at: f.money({ label: 'Price', decimals: 4 }),
         count: f.number({ label: 'Shares', decimals: 0 }),
@@ -102,7 +103,7 @@ export default defineFormula({
       raised: sum(safes.map((s) => s.amount)),
       total,
       conversions: legs.map((l, i) => ({
-        name: l.s.name.trim() || `SAFE ${i + 1}`,
+        name: `SAFE ${i + 1}`,
         basis: l.basis,
         at: l.value / cap,
         count: l.frac * cap,
@@ -116,8 +117,8 @@ export default defineFormula({
       inputs: {
         shares: 8000000,
         safes: [
-          { name: 'Angel fund', amount: 500000, cap: 5000000, discount: 0 },
-          { name: 'Seed fund', amount: 1000000, cap: 10000000, discount: 0 },
+          { amount: 500000, cap: 5000000, discount: 0 },
+          { amount: 1000000, cap: 10000000, discount: 0 },
         ],
         preMoney: 20000000,
         investment: 5000000,
@@ -139,9 +140,10 @@ export default defineFormula({
       title: 'Single SAFE, no pool',
       inputs: {
         shares: 9000000,
-        safes: [{ name: 'Investor', amount: 1000000, cap: 10000000, discount: 0 }],
+        safes: [{ amount: 1000000, cap: 10000000, discount: 0 }],
         preMoney: 20000000,
         investment: 5000000,
+        pool: 0,
       },
       outputs: { safeShare: 8, existingShare: 72, price: 2, total: 12500000 },
     },
@@ -150,11 +152,12 @@ export default defineFormula({
       inputs: {
         shares: 10000000,
         safes: [
-          { name: 'Early angel', amount: 200000, cap: 8000000, discount: 20 },
-          { name: 'Friend', amount: 100000, cap: 0, discount: 20 },
+          { amount: 200000, cap: 8000000, discount: 20 },
+          { amount: 100000, cap: 0, discount: 20 },
         ],
         preMoney: 6000000,
         investment: 1500000,
+        pool: 0,
       },
       outputs: {
         safeShare: 5,
@@ -173,8 +176,8 @@ export default defineFormula({
       inputs: {
         shares: 9000000,
         safes: [
-          { name: 'Accelerator', amount: 250000, cap: 4000000, discount: 10 },
-          { name: 'Syndicate', amount: 750000, cap: 12000000, discount: 15 },
+          { amount: 250000, cap: 4000000, discount: 10 },
+          { amount: 750000, cap: 12000000, discount: 15 },
         ],
         preMoney: 12000000,
         investment: 3000000,
@@ -197,7 +200,7 @@ export default defineFormula({
     {
       inputs: {
         shares: 1000,
-        safes: [{ name: 'A', amount: 200, cap: 100, discount: 0 }],
+        safes: [{ amount: 200, cap: 100, discount: 0 }],
         preMoney: 1000,
         investment: 100,
       },

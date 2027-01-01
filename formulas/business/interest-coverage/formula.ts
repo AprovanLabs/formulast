@@ -15,6 +15,7 @@ export default defineFormula({
     'covenant',
     'ebit',
     'financial ratios',
+    'can it afford its interest',
   ],
   equation:
     'interest coverage = EBIT ÷ interest expense\nEBITDA coverage = (EBIT + D&A) ÷ interest expense\ncushion = 1 − interest ÷ EBIT',
@@ -55,7 +56,7 @@ export default defineFormula({
     },
     {
       title: 'Not covered',
-      inputs: { ebit: 80000, interest: 100000 },
+      inputs: { ebit: 80000, interest: 100000, da: null },
       outputs: { coverage: 0.8, cushion: null, ebitdaCoverage: null },
     },
   ],

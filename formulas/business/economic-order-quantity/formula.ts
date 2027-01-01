@@ -16,6 +16,7 @@ export default defineFormula({
     'supply chain',
     'operations',
     'lot size',
+    'how much should i order',
   ],
   equation:
     'EOQ = √(2 × D × S ÷ H)\nD = annual demand, S = cost per order, H = holding cost per unit per year\ntotal cost = D ÷ Q × S + Q ÷ 2 × H',

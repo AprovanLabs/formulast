@@ -16,6 +16,7 @@ export default defineFormula({
     'ote',
     'compensation',
     'marginal commission',
+    'how much commission do i earn',
   ],
   equation:
     'marginal: commission = Σ sales in tier × tier rate\nretroactive: commission = total sales × rate of highest tier reached\neffective rate = commission ÷ sales',
@@ -109,12 +110,13 @@ export default defineFormula({
           { from: 200000, rate: 12 },
         ],
         method: 'retroactive',
+        base: 0,
       },
       outputs: { commission: 12000, effective: 8 },
     },
     {
       title: 'Below threshold',
-      inputs: { sales: 8000, tiers: [{ from: 10000, rate: 10 }] },
+      inputs: { sales: 8000, tiers: [{ from: 10000, rate: 10 }], base: 0 },
       outputs: { commission: 0, topRate: 0 },
     },
   ],

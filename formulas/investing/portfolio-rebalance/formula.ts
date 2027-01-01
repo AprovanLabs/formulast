@@ -14,6 +14,7 @@ export default defineFormula({
     'drift',
     '60/40',
     'investing',
+    'how to rebalance my portfolio',
   ],
   equation: 'total = Σ current values + new cash\ntradeᵢ = target weightᵢ × total − current valueᵢ',
   caution: ADVICE,

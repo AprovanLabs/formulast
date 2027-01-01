@@ -16,6 +16,7 @@ export default defineFormula({
     'startup',
     'efficiency score',
     'runway',
+    'am i burning too much cash',
   ],
   equation: 'burn multiple = net burn ÷ net new ARR\nefficiency score = net new ARR ÷ net burn',
   sources: [

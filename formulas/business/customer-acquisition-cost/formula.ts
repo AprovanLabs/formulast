@@ -16,6 +16,7 @@ export default defineFormula({
     'unit economics',
     'saas',
     'marketing',
+    'what does a customer cost',
   ],
   equation:
     'CAC = (marketing + sales + other costs) ÷ new customers\npayback months = CAC ÷ (monthly revenue × gross margin)',
@@ -60,7 +61,7 @@ export default defineFormula({
     },
     {
       title: 'Ads only',
-      inputs: { marketing: 3000, customers: 120 },
+      inputs: { marketing: 3000, customers: 120, sales: 0, other: 0, revenue: null },
       outputs: { cac: 25, payback: null },
     },
   ],

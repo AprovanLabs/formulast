@@ -15,6 +15,7 @@ export default defineFormula({
     'net debt',
     'balance sheet',
     'financial ratios',
+    'how leveraged is a company',
   ],
   equation:
     'D/E = (short-term debt + long-term debt) ÷ equity\nnet D/E = (debt − cash) ÷ equity\ndebt to capital = debt ÷ (debt + equity)',
@@ -50,7 +51,7 @@ export default defineFormula({
     },
     {
       title: 'Net cash',
-      inputs: { longDebt: 100000, equity: 1000000, cash: 300000 },
+      inputs: { longDebt: 100000, equity: 1000000, cash: 300000, shortDebt: 0 },
       outputs: { ratio: 0.1, netRatio: -0.2 },
     },
   ],

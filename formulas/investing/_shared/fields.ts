@@ -51,3 +51,13 @@ export const returns = (label: string, min = 3, help?: string) =>
 
 /** The per-period rate that compounds to an annual rate. Both are fractions. */
 export const perPeriod = (annual: number, k: number) => Math.expm1(Math.log1p(annual) / k);
+
+/** Evenly spaced points on round numbers covering `lo` to `hi`. */
+export function axis(lo: number, hi: number, floor = -Infinity): number[] {
+  const raw = (hi - lo) / 24;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw * 0.999)!;
+  const a = Math.max(Math.floor(lo / step + 1e-9), Math.ceil(floor / step - 1e-9));
+  const b = Math.ceil(hi / step - 1e-9);
+  return Array.from({ length: b - a + 1 }, (_, i) => Number(((a + i) * step).toPrecision(12)));
+}

@@ -16,6 +16,7 @@ export default defineFormula({
     'coupon',
     'treasury',
     'bonds',
+    'what yield does this bond pay',
   ],
   equation:
     'price = Σ C ÷ (1 + y)^t + F ÷ (1 + y)^n\nYTM = y × periods per year\neffective annual yield = (1 + y)^periods per year − 1',

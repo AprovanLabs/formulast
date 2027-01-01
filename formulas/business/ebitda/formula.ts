@@ -15,6 +15,7 @@ export default defineFormula({
     'earnings',
     'accounting',
     'valuation',
+    'how to calculate ebitda',
   ],
   equation:
     'EBIT = net income + taxes + interest\nEBITDA = EBIT + depreciation + amortization\nEBITDA margin = EBITDA ÷ revenue × 100',
@@ -79,7 +80,15 @@ export default defineFormula({
     },
     {
       title: 'Loss with tax benefit',
-      inputs: { netIncome: -500000, interest: 100000, taxes: -100000, depreciation: 200000 },
+      inputs: {
+        netIncome: -500000,
+        interest: 100000,
+        taxes: -100000,
+        depreciation: 200000,
+        amortization: 0,
+        revenue: null,
+        adjustments: 0,
+      },
       outputs: { ebitda: -300000, ebit: -500000, margin: null },
     },
   ],

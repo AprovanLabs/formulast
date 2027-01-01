@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { money, num, pct } from '../_shared/fields';
+import { money, pct } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Average cost basis',
@@ -15,6 +15,7 @@ export default defineFormula({
     'realized gain',
     'stocks',
     'mutual fund',
+    'what is my average share price',
   ],
   equation:
     'average cost = total cost ÷ shares held\nrealized gain = shares sold × price − fee − shares sold × average cost',
@@ -35,14 +36,14 @@ export default defineFormula({
         side: f.choice({ label: 'Side', options: { buy: 'Buy', sell: 'Sell' } }),
         shares: f.number({ label: 'Shares', min: 0.0001, max: 1e10 }),
         price: f.money({ label: 'Price', min: 0, max: 1e8 }),
-        fee: f.money({ label: 'Fee', min: 0, max: 1e7 }),
       },
     }),
     current: f.optional(f.money({ label: 'Current price', min: 0, max: 1e8 })),
+    fee: f.money({ label: 'Fee per trade', min: 0, max: 1e7, default: 0 }),
   },
   outputs: {
     average: money('Average cost per share'),
-    held: num('Shares held', 4),
+    held: f.number({ label: 'Shares held' }),
     basis: money('Total cost basis'),
     realized: money('Realized gain'),
     unrealized: f.optional(money('Unrealized gain')),
@@ -51,13 +52,13 @@ export default defineFormula({
       label: 'Running ledger',
       columns: {
         trade: f.integer({ label: 'Trade' }),
-        holding: num('Shares held', 4),
+        holding: f.number({ label: 'Shares held' }),
         cost: money('Avg cost'),
         gain: money('Realized'),
       },
     }),
   },
-  compute: ({ trades, current }) => {
+  compute: ({ trades, current, fee }) => {
     let held = 0;
     let basis = 0;
     let realized = 0;
@@ -65,7 +66,7 @@ export default defineFormula({
       let gain = 0;
       if (t.side === 'buy') {
         held += t.shares;
-        basis += t.shares * t.price + t.fee;
+        basis += t.shares * t.price + fee;
       } else {
         check(
           t.shares <= held * (1 + 1e-12) + 1e-9,
@@ -73,7 +74,7 @@ export default defineFormula({
           'trades',
         );
         const out = t.shares >= held ? basis : (basis * t.shares) / held;
-        gain = t.shares * t.price - t.fee - out;
+        gain = t.shares * t.price - fee - out;
         realized += gain;
         held -= t.shares;
         basis -= out;
@@ -100,11 +101,12 @@ export default defineFormula({
       title: 'Buying in stages, then trimming',
       inputs: {
         trades: [
-          { side: 'buy', shares: 100, price: 20, fee: 5 },
-          { side: 'buy', shares: 50, price: 26, fee: 5 },
-          { side: 'sell', shares: 60, price: 30, fee: 5 },
+          { side: 'buy', shares: 100, price: 20 },
+          { side: 'buy', shares: 50, price: 26 },
+          { side: 'sell', shares: 60, price: 30 },
         ],
         current: 32,
+        fee: 5,
       },
       outputs: {
         average: 22.06666667,
@@ -119,9 +121,11 @@ export default defineFormula({
       title: 'Averaging down',
       inputs: {
         trades: [
-          { side: 'buy', shares: 10, price: 100, fee: 0 },
-          { side: 'buy', shares: 30, price: 60, fee: 0 },
+          { side: 'buy', shares: 10, price: 100 },
+          { side: 'buy', shares: 30, price: 60 },
         ],
+        current: null,
+        fee: 0,
       },
       outputs: { average: 70, held: 40, basis: 2800, unrealized: null },
     },
@@ -129,16 +133,18 @@ export default defineFormula({
       title: 'Fully sold',
       inputs: {
         trades: [
-          { side: 'buy', shares: 10, price: 50, fee: 0 },
-          { side: 'sell', shares: 10, price: 45, fee: 0 },
+          { side: 'buy', shares: 10, price: 50 },
+          { side: 'sell', shares: 10, price: 45 },
         ],
+        current: null,
+        fee: 0,
       },
       outputs: { average: 0, held: 0, basis: 0, realized: -50 },
     },
   ],
   refusals: [
     {
-      inputs: { trades: [{ side: 'sell', shares: 5, price: 10, fee: 0 }] },
+      inputs: { trades: [{ side: 'sell', shares: 5, price: 10 }] },
       message: 'more shares',
     },
   ],

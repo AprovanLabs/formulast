@@ -24,6 +24,7 @@ export default defineFormula({
     'break even',
     'cash flow',
     'roi',
+    'how long to earn back cost',
   ],
   equation:
     'payback = full periods before recovery + amount still owed ÷ flow in the next period\ndiscounted flow = flow ÷ (1 + r)^t',

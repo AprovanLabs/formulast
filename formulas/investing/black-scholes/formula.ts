@@ -1,5 +1,5 @@
-import { defineFormula, f, steps } from 'formulast';
-import { ADVICE, money, num, pct } from '../_shared/fields';
+import { defineFormula, f } from 'formulast';
+import { ADVICE, axis, money, num, pct } from '../_shared/fields';
 import { BLACK_SCHOLES, bsm, cdf, HULL, optionInputs } from '../_shared/options';
 
 export default defineFormula({
@@ -17,6 +17,7 @@ export default defineFormula({
     'derivatives',
     'options',
     'european option',
+    'what is an option worth',
   ],
   equation:
     'd₁ = [ln(S/K) + (r − q + σ²/2)T] ÷ (σ√T)\nd₂ = d₁ − σ√T\ncall = S·e^(−qT)·N(d₁) − K·e^(−rT)·N(d₂)\nput = K·e^(−rT)·N(−d₂) − S·e^(−qT)·N(−d₁)',
@@ -72,7 +73,7 @@ export default defineFormula({
       other: call ? o.put : o.call,
       d1: o.d1,
       d2: o.d2,
-      curve: steps(lo, hi, 41).map((s) => {
+      curve: axis(lo, hi, (hi - lo) / 100).map((s) => {
         const p = bsm({ ...i, spot: s });
         return { underlying: s, value: call ? p.call : p.put, expiry: inner(s) };
       }),

@@ -17,6 +17,7 @@ export default defineFormula({
     'churn',
     'saas',
     'quick ratio',
+    'are customers spending more',
   ],
   equation:
     'NRR = (start + expansion − contraction − churn) ÷ start\nGRR = (start − contraction − churn) ÷ start\nSaaS quick ratio = (new + expansion) ÷ (contraction + churn)',
@@ -65,7 +66,7 @@ export default defineFormula({
     },
     {
       title: 'Shrinking base',
-      inputs: { start: 50000, expansion: 2000, churned: 7000 },
+      inputs: { start: 50000, expansion: 2000, churned: 7000, contraction: 0, added: 0 },
       outputs: { nrr: 90, grr: 86, change: -5000 },
     },
   ],

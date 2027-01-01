@@ -21,12 +21,12 @@ export default function View(view: ViewProps) {
     <>
       <Summary
         view={view}
-        hide={['upside']}
+        hide={['upside', 'forecastValue', 'terminalValue', 'terminalShare']}
         note={o.upside === null ? undefined : `${show(view, 'upside')} versus the current price`}
       >
         <Section title="Where the value comes from">
           <Shares
-            format={(v) => formatValue(spec.outputs.enterprise, v)}
+            format={(v) => formatValue({ ...spec.outputs.enterprise, decimals: 0 }, v)}
             parts={[
               { label: 'Forecast years', value: o.forecastValue },
               { label: 'Terminal value', value: o.terminalValue },

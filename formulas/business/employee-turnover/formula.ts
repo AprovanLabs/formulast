@@ -15,6 +15,7 @@ export default defineFormula({
     'churn',
     'staff turnover',
     'human resources',
+    'how many employees leave',
   ],
   equation:
     'average headcount = (start + end) ÷ 2\nturnover = departures ÷ average headcount × 100\nannualized = turnover × 12 ÷ months',
@@ -76,7 +77,7 @@ export default defineFormula({
     },
     {
       title: 'One quarter',
-      inputs: { start: 100, end: 100, voluntary: 5, months: 3 },
+      inputs: { start: 100, end: 100, voluntary: 5, months: 3, involuntary: 0, costEach: 0 },
       outputs: { turnover: 5, annualized: 20, hires: 5 },
     },
   ],

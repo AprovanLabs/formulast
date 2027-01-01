@@ -16,6 +16,7 @@ export default defineFormula({
     'saas',
     'churn',
     'subscription',
+    'what is a customer worth',
   ],
   equation:
     'LTV = monthly revenue × gross margin ÷ monthly churn\nwith monthly discount d: LTV = margin per month × (1 + d) ÷ (churn + d)\nover N months: Σ margin per month × (1 − churn)^(t−1) ÷ (1 + d)^(t−1)',
@@ -74,17 +75,17 @@ export default defineFormula({
     },
     {
       title: 'Discounted and capped',
-      inputs: { revenue: 50, margin: 70, churn: 1, discount: 12, horizon: 60 },
+      inputs: { revenue: 50, margin: 70, churn: 1, discount: 12, horizon: 60, cac: null },
       outputs: { ltv: 1250.077407, revenueLtv: 1785.824867, lifetime: 100, ratio: null, net: null },
     },
     {
       title: 'Discounted, uncapped',
-      inputs: { revenue: 100, margin: 100, churn: 4, discount: 10 },
+      inputs: { revenue: 100, margin: 100, churn: 4, discount: 10, cac: null },
       outputs: { ltv: 2101.078063, revenueLtv: 2101.078063, lifetime: 25, ratio: null, net: null },
     },
     {
       title: 'Fixed term, no churn',
-      inputs: { revenue: 30, margin: 50, churn: 0, horizon: 24 },
+      inputs: { revenue: 30, margin: 50, churn: 0, horizon: 24, cac: null },
       outputs: { ltv: 360 },
     },
   ],

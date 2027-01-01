@@ -16,6 +16,7 @@ export default defineFormula({
     'marketing',
     'signup funnel',
     'cro',
+    'where do users drop off',
   ],
   equation:
     'step conversion = count ÷ previous count\noverall conversion = count ÷ first count\nentries needed = goal ÷ overall conversion',
@@ -111,6 +112,8 @@ export default defineFormula({
           { name: 'Proposals', count: 120 },
           { name: 'Won', count: 60 },
         ],
+        spend: 0,
+        goal: null,
       },
       outputs: { overall: 12, weakestRate: 40, costEach: null },
     },

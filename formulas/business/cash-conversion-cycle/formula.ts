@@ -16,6 +16,7 @@ export default defineFormula({
     'days payable outstanding',
     'liquidity',
     'cash flow',
+    'how long is cash tied up',
   ],
   equation:
     'DIO = inventory ÷ COGS × days\nDSO = receivables ÷ revenue × days\nDPO = payables ÷ COGS × days\ncash conversion cycle = DIO + DSO − DPO',
@@ -41,17 +42,6 @@ export default defineFormula({
     dpo: num('Days payables outstanding', 1, 'days'),
     operating: num('Operating cycle', 1, 'days'),
     tiedUp: money('Cash tied up in working capital'),
-    parts: f.table({
-      label: 'Components',
-      columns: { part: f.text({ label: 'Component' }), length: num('Days', 1, 'days') },
-    }),
-  },
-  chart: {
-    type: 'bar',
-    table: 'parts',
-    x: 'part',
-    y: ['length'],
-    title: 'What makes up the cycle',
   },
   compute: ({ revenue, cogs, inventory, receivables, payables, days }) => {
     const dio = (inventory / cogs) * days;
@@ -65,12 +55,6 @@ export default defineFormula({
       dpo,
       operating: dio + dso,
       tiedUp: inventory + receivables - payables,
-      parts: [
-        { part: 'Inventory', length: dio },
-        { part: 'Receivables', length: dso },
-        { part: 'Payables', length: -dpo },
-        { part: 'Net cycle', length: cycle },
-      ],
     };
   },
   examples: [

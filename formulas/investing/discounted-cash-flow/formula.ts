@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { ADVICE, money, pct, positive, signed } from '../_shared/fields';
 
 export default defineFormula({
-  title: 'Discounted cash flow valuation',
+  title: 'Discounted cash flow',
   summary:
     'Estimates what a company and each of its shares are worth from projected free cash flow.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'terminal value',
     'gordon growth',
     'enterprise value',
+    'what is a company worth',
   ],
   equation:
     'FCFₜ = FCFₜ₋₁ × (1 + g)\nterminal value = FCFₙ × (1 + g∞) ÷ (r − g∞)\nenterprise value = Σ FCFₜ ÷ (1 + r)^t + terminal value ÷ (1 + r)^n\nvalue per share = (enterprise value − net debt) ÷ shares',
@@ -130,24 +131,24 @@ export default defineFormula({
   },
   examples: [
     {
-      title: 'Mature company',
+      title: 'Established business',
       inputs: {
-        cashFlow: 500000000,
+        cashFlow: 500000,
         growth: 8,
         years: 5,
         discount: 9,
         terminal: 2.5,
-        netDebt: 1000000000,
-        shares: 200000000,
+        netDebt: 1000000,
+        shares: 200000,
         price: 38,
       },
       outputs: {
         perShare: 44.80770034,
         upside: 17.9150009,
-        enterprise: 9961540068,
-        equity: 8961540068,
-        forecastValue: 2432028570,
-        terminalValue: 7529511498,
+        enterprise: 9961540.068,
+        equity: 8961540.068,
+        forecastValue: 2432028.57,
+        terminalValue: 7529511.498,
         terminalShare: 75.58581752,
       },
     },
@@ -161,6 +162,7 @@ export default defineFormula({
         terminal: 0,
         netDebt: 0,
         shares: 10,
+        price: null,
       },
       outputs: { enterprise: 1000, perShare: 100 },
     },
@@ -174,6 +176,7 @@ export default defineFormula({
         terminal: 3,
         netDebt: -5000000,
         shares: 4000000,
+        price: null,
       },
       outputs: {
         perShare: 14.50263725,

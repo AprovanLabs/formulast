@@ -4,7 +4,7 @@ import { ADVICE, money, num, pct } from '../_shared/fields';
 const PAYS = { monthly: 12, quarterly: 4, semiannually: 2, annually: 1 };
 
 export default defineFormula({
-  title: 'Dividend yield and reinvestment',
+  title: 'Dividend yield',
   summary: 'Calculates dividend yield and projects income when dividends are reinvested.',
   about:
     'Dividend yield is a year of dividends divided by the share price. Yield on cost compares the same dividends with what you originally paid. The projection pays dividends on schedule, taxes them, and either reinvests the rest in new shares or keeps it as cash. The share price grows smoothly and the dividend per share steps up once a year. Companies can cut dividends, and an unusually high yield often signals that risk.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'passive income',
     'dividend income',
     'stocks',
+    'how much dividend income',
   ],
   equation:
     'yield = annual dividend per share ÷ price\nyield on cost = annual dividend per share ÷ cost per share\nshares bought = dividend × (1 − tax) ÷ price',
@@ -133,6 +134,7 @@ export default defineFormula({
         reinvest: false,
         dividendGrowth: 0,
         priceGrowth: 0,
+        cost: null,
       },
       outputs: { endValue: 5600, collected: 600, endShares: 100 },
     },
@@ -147,6 +149,7 @@ export default defineFormula({
         priceGrowth: 2,
         frequency: 'monthly',
         tax: 15,
+        cost: null,
       },
       outputs: {
         onCost: null,

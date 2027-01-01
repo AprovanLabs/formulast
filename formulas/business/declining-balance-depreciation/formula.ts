@@ -15,6 +15,7 @@ export default defineFormula({
     'book value',
     'fixed assets',
     'accounting',
+    'how to depreciate faster',
   ],
   equation:
     'rate = factor ÷ useful life\ndepreciation = min(book value × rate, book value − salvage)\nwith switch: max(that, (book value − salvage) ÷ years left)',
@@ -106,7 +107,7 @@ export default defineFormula({
     },
     {
       title: 'Five-year class, no salvage',
-      inputs: { cost: 10000, life: 5 },
+      inputs: { cost: 10000, life: 5, salvage: 0 },
       outputs: {
         switched: 'In year 4',
         schedule: [
