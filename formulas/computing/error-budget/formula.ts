@@ -36,7 +36,7 @@ export default defineFormula({
   outputs: {
     remainingShare: f.percent({ label: 'Budget remaining', decimals: 1 }),
     burnRate: f.number({ label: 'Burn rate', unit: '×', decimals: 2 }),
-    sli: f.percent({ label: 'Success rate so far' }),
+    sli: f.percent({ label: 'Success rate so far', decimals: 4 }),
     budget: f.number({ label: 'Budget for the full window', unit: 'failures', decimals: 0 }),
     left: f.number({ label: 'Failures left in budget', unit: 'failures', decimals: 0 }),
     exhaustIn: f.text({ label: 'Budget runs out' }),

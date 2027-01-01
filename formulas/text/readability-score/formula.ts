@@ -119,6 +119,22 @@ export default defineFormula({
   },
   examples: [
     {
+      title: 'Sleep advice',
+      inputs: {
+        text: 'Most people need about eight hours of sleep each night. A regular schedule helps your body rest well. Try to go to bed at the same time every day, even on weekends. Keep your bedroom dark and quiet, and put your phone away before you sleep.',
+      },
+      outputs: {
+        words: 46,
+        sentences: 4,
+        syllableTotal: 59,
+        ease: 86.65380435,
+        grade: 4.02978261,
+        fog: 5.46956522,
+        ari: 3.67195652,
+        coleman: 5.78521739,
+      },
+    },
+    {
       title: 'Health advice',
       inputs: {
         text: 'Regular exercise improves heart health. Researchers recommend moderate activity throughout the week.',

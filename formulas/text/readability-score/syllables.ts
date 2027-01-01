@@ -18,7 +18,7 @@ const KNOWN = new Map<string, number>(
     'genuine:3 fluid:2 fluids:2 ruin:2 fuel:2 cruel:2 annual:3 manual:3 visual:3 casual:3 ' +
     'influence:3 influences:4 continue:3 continued:3 value:2 values:2 issue:2 issues:2 ' +
     'argue:2 revenue:3 avenue:3 unique:2 technique:2 techniques:2 league:1 ' +
-    'database:3 software:2 hardware:2 ' +
+    'database:3 software:2 hardware:2 people:2 schedule:2 schedules:2 scheduled:2 ' +
     'otherwise:3 meanwhile:2 lifetime:2 baseline:2 framework:2 ' +
     'poet:2 poets:2 poetry:3 ' +
     'cooperate:4 coordinate:4 biology:4 geography:4 theory:3 theories:3 ' +

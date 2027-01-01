@@ -41,7 +41,9 @@ export default function View({ outputs: o, spec }: ViewProps) {
         </div>
       </Section>
       <Figures
-        items={KEYS.filter((k) => o[k] !== null).map((k) => ({
+        items={KEYS.filter(
+          (k) => o[k] !== null && o[k] !== o.result && !(k === 'exactValue' && o[k] === o.stored),
+        ).map((k) => ({
           label: spec.outputs[k].label,
           value: <span data-output={k}>{formatValue(spec.outputs[k], o[k])}</span>,
         }))}

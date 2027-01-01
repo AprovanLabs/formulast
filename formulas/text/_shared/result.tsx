@@ -7,20 +7,23 @@ export function TextResult({
   name,
   mono = true,
   action,
+  hide = [],
 }: {
   props: ViewProps;
   name: string;
   mono?: boolean;
+  /** Feeds the result back in as the `input` field. */
   action?: { label: string; run: () => void };
+  hide?: string[];
 }) {
-  const keys = Object.keys(spec.outputs).filter((k) => k !== name);
+  const keys = Object.keys(spec.outputs).filter((k) => k !== name && !hide.includes(k));
   const value: string = outputs[name];
   return (
     <>
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 6 }}>
           <span className="fx-label">{spec.outputs[name].label}</span>
-          {action && (
+          {action && value && value.length <= (spec.inputs.input.maxLength ?? Infinity) && (
             <button type="button" className="fx-link" onClick={action.run}>
               {action.label}
             </button>

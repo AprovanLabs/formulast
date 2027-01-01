@@ -58,7 +58,7 @@ export default defineFormula({
   outputs: {
     allowed: f.text({ label: 'Allowed downtime' }),
     allowedMinutes: f.number({ label: 'Allowed in minutes', unit: 'min' }),
-    achieved: f.optional(f.percent({ label: 'Availability achieved' })),
+    achieved: f.optional(f.percent({ label: 'Availability achieved', decimals: 4 })),
     remaining: f.optional(
       f.number({
         label: 'Allowance left',
