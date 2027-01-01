@@ -1,34 +1,31 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { problem } from '../core/evaluate';
-import { maxItems, maxText, type Spec, type Value } from '../core/fields';
-import { readNumber, readNumbers } from './edit';
+import { LIMITS, maxItems, maxText, type Row, type Spec, type Value } from '../core/fields';
+import { currencySign } from '../core/format';
+import {
+  BARE,
+  blank,
+  isSpread,
+  nowFor,
+  pasted,
+  pasteTable,
+  readFor,
+  readNumbers,
+  writeFor,
+} from './edit';
+import { Action } from './host';
+import {
+  aria,
+  GridInput,
+  JsonInput,
+  OpenFile,
+  type Props,
+  takeJson,
+  useDraft,
+  ZoneInput,
+} from './more';
 
 const show = (v: unknown) => (v === null || v === undefined || Number.isNaN(v) ? '' : String(v));
-
-interface Props {
-  spec: Spec;
-  value: Value | undefined;
-  onChange: (v: Value) => void;
-  id?: string;
-  label?: string;
-  invalid?: boolean;
-  describedBy?: string;
-  placeholder?: string;
-}
-
-/** Keeps typed text while it still means the current value. */
-function useDraft<T>(value: T, write: (v: T) => string, read: (t: string) => T) {
-  const [text, set] = useState(() => write(value));
-  useEffect(() => {
-    set((t) => {
-      const now = read(t);
-      return Object.is(now, value) || JSON.stringify(now) === JSON.stringify(value)
-        ? t
-        : write(value);
-    });
-  }, [value]);
-  return [text, set] as const;
-}
 
 function NumberInput({
   spec,
@@ -40,37 +37,40 @@ function NumberInput({
   describedBy,
   placeholder,
 }: Props) {
-  const read = (t: string) => (t.trim() === '' && spec.optional ? null : readNumber(t));
-  const [text, set] = useDraft<number | null>(value as number | null, show, read);
+  const read = (t: string) => (t.trim() === '' && spec.optional ? null : readFor(spec, t));
+  const write = (v: number | null) => writeFor(spec, v);
+  const [text, set] = useDraft<number | null>(value as number | null, write, read);
+  const timed = spec.format === 'duration';
   const put = (t: string) => {
     set(t);
     onChange(read(t) as Value);
   };
   return (
     <span className="fx-affix" data-invalid={invalid || undefined}>
-      {spec.format === 'money' && <span className="fx-pre">$</span>}
+      {spec.format === 'money' && <span className="fx-pre">{currencySign(spec).trim()}</span>}
       <input
         id={id}
         aria-label={label}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        inputMode={spec.min !== undefined && spec.min < 0 ? 'text' : 'decimal'}
+        inputMode={timed || (spec.min !== undefined && spec.min < 0) ? 'text' : 'decimal'}
         autoComplete="off"
         value={text}
-        placeholder={placeholder ?? (spec.optional ? 'Optional' : undefined)}
+        placeholder={placeholder ?? (spec.optional ? 'Optional' : timed ? '1 h 30 min' : undefined)}
         onChange={(e) => put(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
           const now = read(text);
           if (now === null || Number.isNaN(now)) return;
           e.preventDefault();
-          const step = (spec.step ?? 1) * (e.shiftKey ? 10 : 1);
+          const step =
+            (spec.step ?? (timed ? (BARE[spec.unit ?? 'min'] ?? 60) : 1)) * (e.shiftKey ? 10 : 1);
           let next = Number((now + (e.key === 'ArrowUp' ? step : -step)).toPrecision(12));
           next = Math.min(spec.max ?? Infinity, Math.max(spec.min ?? -Infinity, next));
-          put(String(next));
+          put(write(next));
         }}
       />
-      {(spec.format === 'percent' || spec.unit) && (
+      {(spec.format === 'percent' || (spec.unit && !timed)) && (
         <span className="fx-post">{spec.format === 'percent' ? '%' : spec.unit}</span>
       )}
     </span>
@@ -78,13 +78,8 @@ function NumberInput({
 }
 
 function ScalarInput(p: Props) {
-  const { spec, value, onChange, id, label, invalid, describedBy } = p;
-  const common = {
-    id,
-    'aria-label': label,
-    'aria-invalid': invalid || undefined,
-    'aria-describedby': describedBy,
-  };
+  const { spec, value, onChange } = p;
+  const common = aria(p);
   switch (spec.kind) {
     case 'number':
       return <NumberInput {...p} />;
@@ -114,13 +109,24 @@ function ScalarInput(p: Props) {
           ))}
         </select>
       );
+    case 'zone':
+      return <ZoneInput {...p} />;
     case 'date':
+    case 'time':
+    case 'datetime':
       return (
         <input
           {...common}
-          type="date"
+          type={spec.kind === 'datetime' ? 'datetime-local' : spec.kind}
           className="fx-input"
-          max="9999-12-31"
+          max={
+            spec.kind === 'date'
+              ? '9999-12-31'
+              : spec.kind === 'datetime'
+                ? '9999-12-31T23:59:59'
+                : undefined
+          }
+          step={spec.kind !== 'date' && /:\d\d:\d\d/.test(show(value)) ? 1 : undefined}
           value={show(value)}
           onChange={(e) => onChange(e.target.value === '' && spec.optional ? null : e.target.value)}
         />
@@ -137,23 +143,29 @@ function ScalarInput(p: Props) {
         onChange: (e: { target: { value: string } }) =>
           onChange(e.target.value === '' && spec.optional ? null : e.target.value),
       };
+      if (spec.syntax !== undefined)
+        return (
+          <textarea rows={spec.syntax === 'text' ? 6 : 8} {...props} className="fx-input fx-code" />
+        );
       return spec.multiline ? <textarea rows={4} {...props} /> : <input type="text" {...props} />;
     }
   }
 }
 
 function ListInput({ spec, value, onChange, id, invalid, describedBy }: Props) {
-  const numbers = spec.of!.kind === 'number';
+  const numbers = spec.of!.kind === 'number' && spec.of!.format !== 'duration';
+  const timed = spec.of!.format === 'duration';
   const read = (t: string): (number | string)[] =>
     numbers
       ? readNumbers(t)
       : t
-          .split('\n')
+          .split(timed ? /[\n,;]+/ : '\n')
           .map((x) => x.trim())
-          .filter(Boolean);
+          .filter(Boolean)
+          .map((x) => (timed ? readFor(spec.of!, x) : x));
   const [text, set] = useDraft<(number | string)[]>(
     (value as any[]) ?? [],
-    (v) => v.join(numbers ? ', ' : '\n'),
+    (v) => (timed ? v.map((x) => writeFor(spec.of!, x)) : v).join(numbers ? ', ' : '\n'),
     read,
   );
   return (
@@ -173,34 +185,30 @@ function ListInput({ spec, value, onChange, id, invalid, describedBy }: Props) {
   );
 }
 
-const blank = (s: Spec): Value =>
-  s.default !== undefined
-    ? s.default
-    : s.optional
-      ? null
-      : s.kind === 'number'
-        ? Math.min(s.max ?? 0, Math.max(s.min ?? 0, 0))
-        : s.kind === 'boolean'
-          ? false
-          : s.kind === 'choice'
-            ? Object.keys(s.options!)[0]
-            : s.kind === 'date'
-              ? '2027-01-01'
-              : '';
-
 /** The unit of a column, shown once in its heading. */
-const unitOf = (c: Spec) => (c.format === 'percent' ? '%' : c.format === 'money' ? '$' : c.unit);
+const unitOf = (c: Spec) =>
+  c.format === 'percent'
+    ? '%'
+    : c.format === 'money'
+      ? currencySign(c).trim()
+      : c.format === 'duration'
+        ? undefined
+        : c.unit;
 const heading = (c: Spec) => {
   const u = unitOf(c);
   return u && !c.label.includes(`(${u})`) ? `${c.label} (${u})` : c.label;
 };
 const bare = (c: Spec): Spec =>
-  c.kind === 'number' ? { ...c, unit: undefined, format: undefined } : c;
+  c.kind === 'number' && c.format !== 'duration' ? { ...c, unit: undefined, format: undefined } : c;
 
 /** Room a cell needs, in characters, so its longest value shows in full. */
 function room(c: Spec, rows: Record<string, Value>[], k: string) {
   if (c.kind === 'boolean') return 3;
   if (c.kind === 'date') return 13;
+  if (c.kind === 'time') return 12;
+  if (c.kind === 'datetime') return 21;
+  if (c.kind === 'zone') return 18;
+  if (c.format === 'duration') return 11;
   const texts = c.kind === 'choice' ? Object.values(c.options!) : rows.map((r) => show(r[k]));
   const longest = Math.max(c.optional ? 8 : 0, ...texts.map((t) => t.length));
   if (c.kind === 'choice') return Math.min(18, longest + 3);
@@ -244,7 +252,17 @@ function TableInput({ spec, value, onChange }: Props) {
             {rows.map((r, i) => (
               <tr key={i}>
                 {cols.map(([k, c]) => (
-                  <td key={k} data-kind={c.kind}>
+                  <td
+                    key={k}
+                    data-kind={c.kind}
+                    onPaste={(e) => {
+                      const t = e.clipboardData.getData('text');
+                      if (!isSpread(t)) return;
+                      e.preventDefault();
+                      const j = cols.findIndex(([o]) => o === k);
+                      onChange(pasteTable(spec, rows as Row[], pasted(t), i, j));
+                    }}
+                  >
                     <span className="fx-cell" aria-hidden="true">
                       {heading(c)}
                     </span>
@@ -302,21 +320,27 @@ export function FieldInput({
   onChange,
   error,
   placeholder,
+  name,
 }: Props & { error?: string }) {
   const id = useId();
   const note = `${id}-n`;
   const hint =
     spec.help ??
     (spec.kind === 'list'
-      ? spec.of!.kind === 'number'
-        ? `Separate numbers with commas or spaces${spec.of!.unit ? `, in ${spec.of!.unit}` : ''}.`
-        : 'One item per line.'
-      : undefined);
+      ? spec.of!.format === 'duration'
+        ? 'One duration per line, such as 1 h 30 min.'
+        : spec.of!.kind === 'number'
+          ? `Separate numbers with commas or spaces${spec.of!.unit ? `, in ${spec.of!.unit}` : ''}.`
+          : 'One item per line.'
+      : spec.kind === 'grid'
+        ? 'Paste cells from a spreadsheet to fill many at once.'
+        : undefined);
   const props = {
     spec,
     value,
     onChange,
     id,
+    name,
     placeholder,
     invalid: !!error,
     describedBy: hint || error ? note : undefined,
@@ -326,11 +350,11 @@ export function FieldInput({
       {error ?? hint}
     </div>
   );
-  if (spec.kind === 'table')
+  if (spec.kind === 'table' || spec.kind === 'grid')
     return (
       <fieldset className="fx-field fx-wide">
         <legend className="fx-label">{spec.label}</legend>
-        <TableInput {...props} />
+        {spec.kind === 'grid' ? <GridInput {...props} /> : <TableInput {...props} />}
         {foot}
       </fieldset>
     );
@@ -344,12 +368,60 @@ export function FieldInput({
         {foot}
       </div>
     );
+  const clock = spec.kind === 'date' || spec.kind === 'time' || spec.kind === 'datetime';
+  const label = (
+    <label className="fx-label" htmlFor={id}>
+      {spec.label}
+    </label>
+  );
+  const input =
+    spec.kind === 'list' ? (
+      <ListInput {...props} />
+    ) : spec.kind === 'json' ? (
+      <JsonInput {...props} />
+    ) : (
+      <ScalarInput {...props} />
+    );
   return (
-    <div className={`fx-field${spec.kind === 'list' || spec.multiline ? ' fx-wide' : ''}`}>
-      <label className="fx-label" htmlFor={id}>
-        {spec.label}
-      </label>
-      {spec.kind === 'list' ? <ListInput {...props} /> : <ScalarInput {...props} />}
+    <div
+      className={`fx-field${spec.kind === 'list' || spec.kind === 'json' || spec.multiline ? ' fx-wide' : ''}`}
+    >
+      {clock ? (
+        <div className="fx-head">
+          {label}
+          <Action
+            label={spec.kind === 'date' ? 'Today' : 'Now'}
+            name={spec.label}
+            run={() => onChange(nowFor(spec))}
+          />
+        </div>
+      ) : (
+        label
+      )}
+      {spec.format === 'seed' ? (
+        <div className="fx-with">
+          {input}
+          <Action
+            label="Reroll"
+            name={spec.label}
+            run={() => {
+              const r = crypto.getRandomValues(new Uint32Array(1))[0] % LIMITS.seedMax;
+              onChange(r >= Number(value) ? r + 1 : r);
+            }}
+          />
+        </div>
+      ) : (
+        input
+      )}
+      {(spec.syntax !== undefined || spec.kind === 'json') && (
+        <div className="fx-acts">
+          <OpenFile
+            name={name}
+            label={spec.label}
+            take={(t) => (spec.kind === 'json' ? takeJson(t, onChange) : onChange(t))}
+          />
+        </div>
+      )}
       {foot}
     </div>
   );

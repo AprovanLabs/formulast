@@ -12,8 +12,8 @@ const BANNED: Record<string, string> = {
   structuredClone: 'Copy with spread or map.',
   URL: 'Parse text yourself.',
   URLSearchParams: 'Parse text yourself.',
-  TextEncoder: 'Encode text yourself.',
-  TextDecoder: 'Decode text yourself.',
+  TextEncoder: 'Use utf8 from "formulast/lib/bytes".',
+  TextDecoder: 'Use fromUtf8 from "formulast/lib/bytes".',
   crypto: 'Not available.',
   performance: 'Formulas have no clock.',
   process: 'Not available.',
@@ -26,8 +26,8 @@ const BANNED: Record<string, string> = {
   FinalizationRegistry: 'Not deterministic.',
   SharedArrayBuffer: 'Not allowed.',
   Atomics: 'Not allowed.',
-  atob: 'Encode text yourself.',
-  btoa: 'Encode text yourself.',
+  atob: 'Use fromBase64 from "formulast/lib/bytes".',
+  btoa: 'Use toBase64 from "formulast/lib/bytes".',
 };
 const METHODS = new Set([
   'toLocaleString',
@@ -83,7 +83,7 @@ export function sourceProblems(text: string): string[] {
       say(n, `${n.text} is unavailable in formulas. ${BANNED[n.text]}`);
     if (ts.isPropertyAccessExpression(n)) {
       if (n.name.text === 'random' && n.expression.getText() === 'Math')
-        say(n, 'Math.random is unavailable. Take a seed input and use seeded().');
+        say(n, 'Math.random is unavailable. Take an f.seed input and use seeded().');
       if (METHODS.has(n.name.text))
         say(n, `${n.name.text} depends on the locale. Compare or format explicitly.`);
     }

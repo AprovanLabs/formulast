@@ -14,8 +14,8 @@ import { build as viteBuild } from 'vite';
 
 const dist = resolve('dist');
 
-export async function buildCatalog(check = true, out = join(dist, 'catalog')) {
-  const built = await buildFormulas('formulas', 'packages/kit/src', { check });
+export async function buildCatalog(check = true, out = join(dist, 'catalog'), from = 'formulas') {
+  const built = await buildFormulas(from, 'packages/kit/src', { check });
   if (built.problems.length) {
     console.error(describeProblems(built));
     process.exit(1);

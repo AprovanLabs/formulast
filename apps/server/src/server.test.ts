@@ -8,7 +8,7 @@ import { Client as OldClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as OldTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildFormulas, openSandbox, writeCatalog } from 'formulast/build';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { readConfig } from './config';
+import { BUDGET, readConfig } from './config';
 import { createServers } from './http';
 import { createLimiter } from './limit';
 import { Lru, openStore, type Store } from './store';
@@ -202,7 +202,7 @@ describe('http', () => {
   it('bounds request size and rate', async () => {
     const big = await fetch(`${site}/mcp`, {
       method: 'POST',
-      body: 'x'.repeat(200_000),
+      body: 'x'.repeat(BUDGET.bodyBytes + 1),
       headers: { 'content-type': 'application/json' },
     });
     expect(big.status).toBe(413);

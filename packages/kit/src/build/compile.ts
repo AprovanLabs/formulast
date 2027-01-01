@@ -160,6 +160,9 @@ function fence(f: Found, kit: Kit, view: boolean): Plugin {
         if (inside(a.importer, kit.src)) return;
         if (a.path === 'formulast')
           return view ? { path: a.path, external: true } : { path: join(kit.src, 'core/index.ts') };
+        const lib = /^formulast\/lib\/([a-z]+)$/.exec(a.path);
+        if (lib && existsSync(join(kit.src, 'lib', `${lib[1]}.ts`)))
+          return { path: join(kit.src, 'lib', `${lib[1]}.ts`) };
         if (view && FRAME_IMPORTS.includes(a.path)) return { path: a.path, external: true };
         if (!a.path.startsWith('.'))
           return {
@@ -167,7 +170,7 @@ function fence(f: Found, kit: Kit, view: boolean): Plugin {
               {
                 text: view
                   ? `A view may import only react, formulast, formulast/ui, and its own files, not "${a.path}"`
-                  : `A formula may import only "formulast" and its own files, not "${a.path}"`,
+                  : `A formula may import only "formulast", "formulast/lib/*", and its own files, not "${a.path}"`,
               },
             ],
           };
@@ -193,6 +196,8 @@ export interface Compiled {
   found: Found;
   spec: Specs;
   program: string;
+  /** The program followed by its declared checks, when it has any. */
+  checked?: string;
   /** The same formula as a standalone widget module. */
   widget: string;
   /** CommonJS body for its frame, when it has a custom view. */
@@ -216,10 +221,11 @@ export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promis
 
   const entry = JSON.stringify(join(f.dir, 'formula.ts'));
   const guest = JSON.stringify(join(kit.src, 'build/guest.ts'));
+  let setup = '';
   const wrap = async (name: string) => {
     const out = await bundle({
       stdin: {
-        contents: `import f from ${entry}; import { ${name} } from ${guest}; export default ${name}(f);`,
+        contents: `import f from ${entry}; import { ${name} } from ${guest}; ${setup}export default ${name}(f);`,
         resolveDir: f.dir,
       },
       format: 'iife',
@@ -239,17 +245,20 @@ export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promis
     };
   };
 
-  const main = await wrap('guest');
+  let main = await wrap('guest');
   const bad = main.inputs.flatMap((p) =>
     sourceProblems(readFileSync(p, 'utf8')).map((m) => `${relative(f.root, p)}: ${m}`),
   );
   if (bad.length) throw new Error(bad.join('\n'));
-  const program = `${main.body}\n__formula;`;
-  if (program.length > SIZE.programChars)
-    throw new Error(
-      `The bundled formula is ${program.length} characters; the limit is ${SIZE.programChars}`,
-    );
-
+  const sized = (body: string) => {
+    const program = `${body}\n__formula;`;
+    if (program.length > SIZE.programChars)
+      throw new Error(
+        `The bundled formula is ${program.length} characters; the limit is ${SIZE.programChars}`,
+      );
+    return program;
+  };
+  let program = sized(main.body);
   const described = await wrap('describeGuest');
   const spec = (await exec.run(`${described.body}\n__formula;`, [], {
     ticks: 200,
@@ -257,6 +266,15 @@ export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promis
   })) as Specs;
   if (!spec?.inputs || !spec.outputs)
     throw new Error('formula.ts must `export default defineFormula({...})`');
+
+  // Only formulas with zone fields carry the list of zones.
+  if (JSON.stringify([spec.inputs, spec.outputs]).includes('"kind":"zone"')) {
+    const zones = JSON.stringify(join(kit.src, 'lib/zones.ts'));
+    setup = `import { installZones } from ${zones}; installZones(); `;
+    main = await wrap('guest');
+    program = sized(main.body);
+  }
+  const checked = spec.checks?.length ? sized((await wrap('checked')).body) : undefined;
 
   const widget = widgetSource(spec, (await wrap('exported')).body);
   if (widget.length > SIZE.programChars)
@@ -266,7 +284,7 @@ export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promis
 
   const viewFile = join(f.dir, 'view.tsx');
   const custom = existsSync(viewFile);
-  const made = { found: f, spec, program, widget, custom };
+  const made = { found: f, spec, program, widget, custom, ...(checked ? { checked } : {}) };
   if (!custom) return { ...made, frame: kit.shared };
   const view = (
     await bundle({

@@ -95,8 +95,9 @@ export function writeCatalog(out: string, built: Awaited<ReturnType<typeof build
   const hash = createHash('sha256');
   for (const c of built.compiled) {
     const { id, category } = c.found;
+    const { probes: _p, ...spec } = c.spec;
     const loaded: Loaded = {
-      ...c.spec,
+      ...spec,
       id,
       category,
       tool: toolName(category, id),

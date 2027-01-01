@@ -24,7 +24,7 @@ The slug is the formula's permanent address (`/formulas/<slug>`) and, with the c
 | `*.test.ts`       | Optional unit tests.                             |
 | `*.md`            | Optional notes, such as where data came from.    |
 
-Code shared within a category goes in `formulas/<category>/_shared/`. A formula can't import from another formula or another category.
+Code shared within a category goes in `formulas/<category>/_shared/`. A formula can't import from another formula or another category. Helpers for every category are in the [shared libraries](#shared-libraries).
 
 ## Definition
 
@@ -37,41 +37,133 @@ Code shared within a category goes in `formulas/<category>/_shared/`. A formula 
 | `equation`          | Optional. The math in plain Unicode text, one relation per line, up to 800 characters.                                                                                                                              |
 | `sources`           | Optional `{ title, url? }` with an https URL. Cite the standard, paper, or agency behind any non-obvious method.                                                                                                    |
 | `caution`           | Up to 240 characters shown under results. Add one for health, safety, legal, tax, and investing.                                                                                                                    |
-| `chart`             | Optional `{ type: 'line' \| 'bar', table, x, y: [...], title?, scale? }` over a table output, with 1 to 4 number columns in `y`. Line charts take `scale: 'fit'` to leave out zero or `scale: 'log'`.               |
+| `chart`             | Optional chart, timeline, or calendar over a table output. See [Charts and views](#charts-and-views).                                                                                                               |
 | `headline`          | Optional. Which output leads when that varies. See [Fields that depend on others](#fields-that-depend-on-others).                                                                                                   |
 | `solve`             | Optional `{ inputs: [...], count }` for "fill in any two" formulas.                                                                                                                                                 |
 | `inputs`, `outputs` | Up to 32 and 16 fields. A single value in the first output becomes the headline. Outputs that are `null` or empty are hidden.                                                                                       |
 | `compute`           | A pure, synchronous function from inputs to outputs.                                                                                                                                                                |
 | `examples`          | 2 to 10 cases with expected outputs. The widget opens with the first.                                                                                                                                               |
 | `refusals`          | Optional cases that must be refused: `{ inputs, message? }`.                                                                                                                                                        |
+| `checks`, `probes`  | Optional properties every result must have, and extra inputs to try. See [Property checks](#property-checks).                                                                                                       |
 
 ## Fields
 
 Names are camelCase. An output can't reuse an input's name, and `id`, `of`, `class`, `key`, `ref`, and `children`, `constructor`, and `prototype` are reserved.
 
-| Field               | Value            | Notes                                                                                                     |
-| ------------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |
-| `f.number`          | number           | `unit`, `min`, `max`, `step`, `decimals`, `grouping`                                                      |
-| `f.integer`         | number           | Whole numbers.                                                                                            |
-| `f.money`           | number           | Shown as dollars with two decimals. For other currencies use `f.number` with a `unit`.                    |
-| `f.percent`         | number           | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                      |
-| `f.text`            | string           | `maxLength` (default 2000, at most 10,000), `multiline`                                                   |
-| `f.boolean`         | boolean          |                                                                                                           |
-| `f.choice`          | string           | 2 to 60 `options`, such as `{ metric: 'Metric', imperial: 'Imperial' }`                                   |
-| `f.date`            | string           | `YYYY-MM-DD`                                                                                              |
-| `f.list`            | array            | `of` is a number, text, or date field. `min`/`max` bound the length.                                      |
-| `f.table`           | array of records | `columns` holds up to 12 single-value fields. Three or more columns in an input table get the full width. |
-| `f.optional(field)` | value or `null`  | For single values that may be absent.                                                                     |
+| Field               | Value                        | Notes                                                                                                     |
+| ------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `f.number`          | number                       | `unit`, `min`, `max`, `step`, `decimals`, `grouping`                                                      |
+| `f.integer`         | number                       | Whole numbers.                                                                                            |
+| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`.                                       |
+| `f.percent`         | number                       | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                      |
+| `f.text`            | string                       | `maxLength` (default 2000, at most 10,000), `multiline`                                                   |
+| `f.bulk`            | string                       | Long text, up to 50,000 characters, that can be opened from a file. `syntax`, `maxLength`                 |
+| `f.code`            | string                       | Data or code with copy and download. `syntax`, `maxLength` (default 10,000, at most 50,000)               |
+| `f.boolean`         | boolean                      |                                                                                                           |
+| `f.choice`          | string                       | 2 to 60 `options`, such as `{ metric: 'Metric', imperial: 'Imperial' }`                                   |
+| `f.date`            | string                       | `YYYY-MM-DD`                                                                                              |
+| `f.time`            | string                       | `HH:MM` or `HH:MM:SS`                                                                                     |
+| `f.datetime`        | string                       | `YYYY-MM-DDTHH:MM`, without an offset                                                                     |
+| `f.duration`        | number                       | **In seconds.** `min`, `max`, and `unit` for bare typed numbers.                                          |
+| `f.seed`            | number                       | Input only. Defaults to 1 and has a Reroll button.                                                        |
+| `f.zone`            | string                       | An IANA time zone such as `Europe/Paris`                                                                  |
+| `f.list`            | array                        | `of` is a number or string field, such as number, text, date, or time. `min`/`max` bound the length.      |
+| `f.table`           | array of records             | `columns` holds up to 12 single-value fields. Three or more columns in an input table get the full width. |
+| `f.grid`            | `{ columns, rows, labels? }` | Columns from the data, or a matrix. `of`, `min`, `max`, `minColumns`, `maxColumns`, `labels`, `square`    |
+| `f.json`            | any JSON                     | Nested data. `shape: 'object' \| 'array'`, `maxLength`                                                    |
+| `f.optional(field)` | value or `null`              | For single values that may be absent.                                                                     |
+| `f.hidden(field)`   | same                         | An output for agents and charts that the widget doesn't list.                                             |
 
 Every field takes `label` (up to 48 characters) and `help` (up to 200). Inputs and their table columns take `default`. Top-level inputs also take `advanced` and `when`.
 
-- **Every number input needs `min` and `max`**, including list items and table columns. Choose bounds that cover real use and keep the computation finite and fast. Number outputs take no bounds.
+- **Every number input needs `min` and `max`**, including list items, table columns, and grid cells. Choose bounds that cover real use and keep the computation finite and fast. Number outputs take no bounds.
 - An input without `default` is required. Give defaults to settings most people leave alone. Don't default the main quantity, or an agent that forgets it gets a plausible wrong answer.
 - `advanced: true` folds an input under "More options" and needs a `default` or `f.optional`.
 - `decimals` affects display only. Return full precision unless rounding is part of the method. It takes 0 to 12. Small percentages keep two significant digits.
 - `grouping: false` drops thousands separators for codes and timestamps. Four-digit values in a field labelled "Year" already go without.
 - Put units in `unit` (up to 16 characters). Use `f.percent` and `f.money` for `%` and `$`. Prefer SI, and offer a unit choice where many users expect imperial.
-- Lists and tables, outputs included, hold at most 200 items unless `max` says otherwise (limit 1000). Set a lower `max` when work grows with length.
+- Lists, tables, and grid rows, outputs included, hold at most 200 items unless `max` says otherwise (limit 1000). Set a lower `max` when work grows with length.
+
+## Time, seeds, and currencies
+
+- **Times** are wall-clock values with no offset. `f.time` takes `HH:MM` and `f.datetime` takes `YYYY-MM-DDTHH:MM`, both optionally with `:SS`. Helpers in `formulast` do the arithmetic in seconds: `timeSeconds`, `writeTime` (wraps past midnight), `dateTimeSeconds`, `writeDateTime`, `addSeconds`, `secondsBetween`, and the constants `MINUTE`, `HOUR`, and `DAY`.
+- **Durations** are always seconds, in `min`, `max`, `default`, examples, and over MCP. People type "1h 30m", "90 min", or "1:30". `unit` (`s`, `min`, `h`, or `d`, default `min`) only decides what a bare typed number means. With `unit: 's'`, "4:30" reads as minutes and seconds.
+- The form adds **Today** or **Now** beside date and time inputs. The browser fills in the value, so `compute` stays free of any clock.
+- **Seeds.** `seed: f.seed()` is a whole number from 0 to 999,999 with a Reroll button. Pass it to `random(seed)` from `formulast/lib/random`. Fix the number of trials so the worst case fits the budget.
+- **Currencies.** `f.money({ currency: 'EUR' })` shows euros. To let people choose, add the input `currency: currencyInput()`, which sits under "More options", and put `follows: inCurrency()` on each money field, both from `formulast/lib/money`. Amounts are not converted.
+
+## Long text and files
+
+```ts
+inputs: { source: f.bulk({ label: 'CSV', syntax: 'csv' }) },
+outputs: {
+  rows: f.integer({ label: 'Rows' }),
+  cleaned: f.code({ label: 'Cleaned CSV', syntax: 'csv', maxLength: 50000 }),
+},
+```
+
+- `f.bulk` is for long input and holds 50,000 characters. `f.code` holds 10,000 unless `maxLength` raises it, up to 50,000. Both are plain strings to `compute` and to agents.
+- Inputs get a monospace editor and an **Open file** button. Outputs get a monospace block with their own copy and download buttons, and never become the headline. Table and grid outputs download as CSV and JSON outputs as `.json` without any extra work.
+- `syntax` picks the file type: `text`, `csv`, `tsv`, `json`, `ics`, `svg`, `md`, `sql`, `xml`, `yaml`, `toml`, `css`, `diff`, `srt`, or `vtt`. `follows` can switch it for converters.
+- An `svg` output is shown as a picture. Write a complete `<svg xmlns="http://www.w3.org/2000/svg" viewBox="…">` and style it with attributes. Downloads keep only plain drawing elements, so scripts, `<style>` blocks, links, images, and `foreignObject` are removed. Escape any text from inputs.
+- `ics([{ title, start, end?, description?, location?, rrule? }], { name?, zone?, utc? })` from `formulast/lib/clock` writes calendar files. A date `start` makes an all-day event and `end` is exclusive.
+- The checks try every `f.bulk` and `f.code` input at full length, including the example text repeated. Make sure the output fits too: raise its `maxLength`, lower the input's, or refuse.
+- Embedded widgets leave out the file buttons, and the page address stops carrying inputs once they pass 4000 characters.
+
+## Grids and JSON
+
+Use `f.grid` when the columns come from the data or when you need a matrix. Prefer `f.table` when the columns are fixed.
+
+```ts
+inputs: {
+  scores: f.grid({
+    label: 'Scores',
+    of: f.number({ label: 'Score', min: 0, max: 10 }),
+    labels: true,
+    min: 2, max: 20, minColumns: 2, maxColumns: 10,
+  }),
+},
+// { columns: ['Cost', 'Speed'], labels: ['A', 'B'], rows: [[3, 8], [6, 5]] }
+```
+
+- Without `of`, each cell is a number, text, a boolean, or `null`. With `of`, every cell has that type. Wrap it in `f.optional` to allow empty cells.
+- `min` and `max` bound rows (default 200, at most 1000) and `minColumns` and `maxColumns` bound columns (default 24, at most 60). A grid holds at most 10,000 cells. `min` and `minColumns` apply to inputs only. `labels: true` requires one name per row and `square: true` keeps rows and columns equal.
+- People can paste from a spreadsheet, edit the grid as text, or open a CSV file. Pasting also fills ordinary tables.
+- `formulast/lib/csv` helps: `csvGrid(text)` and `gridCsv(grid)` convert, `columnIndex(grid, name)` finds a column, `numbersIn(grid, i)` reads its numbers, `records` and `gridOf` move between grids and records, and `matrix(rows)` numbers the columns.
+
+`f.json` carries any JSON value except `null` at the top. `shape: 'object'` or `'array'` narrows it. Inputs hold 50,000 characters, outputs 150,000, and nesting stops at 16 levels. The key `__proto__` is refused. Agents pass objects directly. Check the structure yourself and refuse what you can't use. To inspect malformed JSON, take `f.bulk` text instead.
+
+## Outputs for agents only
+
+`f.hidden(field)` keeps an output out of the widget while agents and exported widgets still receive it. Use it for chart data, the position of a reference line, or detail only a program wants. Hidden outputs count toward the limit of 16, and at least one output or a chart must stay visible. A custom view still receives them.
+
+## Charts and views
+
+`chart` draws one table output. Agents get the same numbers from that table, so put everything meaningful in it. Every chart takes `type`, `table`, and an optional `title`.
+
+| `type`     | Takes                                           | Draws                                                                                                                           |
+| ---------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `line`     | `x`, `y`                                        | Lines over numbers, dates, or categories.                                                                                       |
+| `bar`      | `x`, `y`                                        | Grouped bars.                                                                                                                   |
+| `scatter`  | `x`, `y`, `group?`, `label?`, `size?`, `trend?` | Points over a number `x`. `group` colors them, `label` names them, `size` scales them, and `trend` is a column drawn as a line. |
+| `band`     | `x`, `y`, `bands`                               | Up to three shaded `[low, high]` ranges under optional lines.                                                                   |
+| `timeline` | `label`, `start`, `end`, `lane?`, `group?`      | Spans of dates, times, date-times, or numbers.                                                                                  |
+| `calendar` | `date`, `label?`, `value?`, `group?`            | Days by month, shaded by `value` or colored by `group`.                                                                         |
+
+```ts
+chart: {
+  type: 'band', table: 'path', x: 'year', y: ['median'],
+  bands: [['p10', 'p90'], ['p25', 'p75']],
+  lines: [{ y: 'goal', label: 'Goal' }],
+},
+```
+
+- `y` lists 1 to 4 number columns, or none on a band chart. List the widest band first.
+- `scale: 'fit'` leaves out zero and `scale: 'log'` spaces values by powers of ten. `xScale: 'log'` does the same along a number `x`. Neither applies to bars. Scatter charts fit their range by default.
+- `lines` adds up to six dashed reference lines. `{ y: 70, label: 'High' }` is horizontal and `{ x: 'deadline' }` vertical on a number, date, or time axis. A name reads the position from an input or output of the same kind as the axis, and `null` hides the line. Bars take only `y` and timelines only `x`.
+- On a timeline, a date `end` includes that day and a time `end` before `start` runs past midnight. `lane` puts several spans on one row. The first 60 lanes are drawn.
+- On a calendar, `date` may also be a date-time and values on one day add up. Give `value` or `group`. With `label` and at most three months, the entries are written out.
+- Exported widgets show band charts as lines and the other new types as tables.
 
 ## Fields that depend on others
 
@@ -95,7 +187,7 @@ headline: { tolls: { true: 'cost' } },
 ```
 
 - `when` shows an input only while every named input has the given value. A list accepts any of its values and `null` means left out. The input needs a `default` or `f.optional`, and `compute` receives that whenever the condition fails, whatever the caller sent.
-- `follows` changes `label`, `help`, `unit`, `min`, `max`, `step`, `decimals`, or `default` by the value of one choice or boolean input. It works on inputs, outputs, list items, and table columns. Cases you leave out keep the field as written. A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one.
+- `follows` changes `label`, `help`, `unit`, `min`, `max`, `step`, `decimals`, `currency`, `syntax`, or `default` by the value of one choice or boolean input. It works on inputs, outputs, list items, and table columns. Cases you leave out keep the field as written. A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one.
 - `headline` takes a map from the value of one input or output to the output that leads. Or give the name of a text or choice output whose value names the leading output; that output is hidden on the site. Without a match, the first output present leads. The leading result of the first example also previews the formula in lists when it is short.
 - `solve: { inputs: ['a', 'b', 'c'], count: 2 }` marks optional inputs of which callers give exactly `count`. Typing into one more clears the one touched longest ago. `compute` must still refuse other counts.
 
@@ -116,16 +208,87 @@ Write messages a person can act on. The optional field name puts the message bes
 
 `compute` runs in a sandbox with no clock, randomness, network, or locale.
 
-- Not available: `Date`, `Intl`, `Math.random`, `Promise`/`async`, `URL`, `TextEncoder`, `atob`/`btoa`, `structuredClone`, `crypto`, `console`, timers, `toLocaleString`, `localeCompare`, and every package except `formulast`. The full list is in `packages/kit/src/build/source.ts`.
+- Not available: `Date`, `Intl`, `Math.random`, `Promise`/`async`, `URL`, `TextEncoder`, `atob`/`btoa`, `structuredClone`, `crypto`, `console`, timers, `toLocaleString`, `localeCompare`, and every package except `formulast` and `formulast/lib/*`. The full list is in `packages/kit/src/build/source.ts`.
 - Available: ordinary JavaScript, including `Math`, `BigInt`, `Map`, `Set`, and typed arrays.
-- If a result depends on today, take a date input. If it needs randomness, take a `seed` input and use `seeded(seed)`.
+- If a result depends on today, take a date input. If it needs randomness, take an `f.seed()` input and use `seeded(seed)` or `random(seed)`.
 - Inputs are copies, so mutating them is harmless.
 
 Helpers from `formulast`:
 
 - Numbers: `round`, `clamp`, `sum`, `mean`, `median`, `quantile`, `variance`, `stdev`, `gcd`, `lcm`, `radians`, `degrees`, `steps`, `solve` (root finding, returns `null` when none), `seeded`.
 - Dates: `parseDate`, `readDay`, `writeDay`, `dayNumber`, `fromDayNumber`, `addDays`, `addMonths`, `daysBetween`, `weekday` (0 is Monday), `dayOfYear`, `daysInMonth`, `isLeap`, `WEEKDAYS`, `MONTHS`.
+- Clocks: `readTime`, `timeSeconds`, `writeTime`, `readDateTime`, `dateTimeSeconds`, `writeDateTime`, `addSeconds`, `secondsBetween`, `readDuration`, `writeDuration`, `MINUTE`, `HOUR`, `DAY`.
 - Other: `check`, `refuse`, `plural`, `formatNumber`, `formatValue`.
+
+## Shared libraries
+
+Helpers useful in more than one category live in `packages/kit/src/lib`. Import them as `formulast/lib/<name>`. Only what you use is bundled. Check here before writing a helper in `_shared/`.
+
+| Library  | Holds                                                                                                                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bytes`  | `utf8`, `fromUtf8`, `parseHex`, `toHex`, `toBase64`, `fromBase64`                                                                                                                                                                                                   |
+| `csv`    | `parseCsv`, `writeCsv`, `sniff`, `readCell`, `csvGrid`, `gridCsv`, `columnIndex`, `numbersIn`, `records`, `gridOf`, `matrix`                                                                                                                                        |
+| `clock`  | Everything on clocks in `formulast`, plus `parseTime`, `time12`, `hms`, `isoDuration`, `splitDateTime`, `joinDateTime`, `dateAt`, `shiftMonths`, `calendarSpan`, `weekdayOf`, `nthWeekday`, `addWorkdays`, `mergeSpans`, `subtractSpans`, `intersectSpans`, `ics`   |
+| `zones`  | `offsetAt`, `abbrAt`, `isSummerTime`, `toUtc`, `toLocal`, `convertZone`, `transitions`, `offsetText`, `zoneName`, `zoneNames`, `TZ_SOURCE`, `TZ_YEARS`                                                                                                              |
+| `random` | `random(seed)` with `next`, `uniform`, `int`, `chance`, `normal`, `lognormal`, `triangular`, `exponential`, `pick`, `shuffle`, `sample`, `weighted`                                                                                                                 |
+| `stats`  | `normCdf`, `normInv`, `normPdf`, `normBetween`, `tCdf`, `tInv`, `chi2Cdf`, `chi2Inv`, `fCdf`, `fInv`, their upper tails (`…Sf`, `…Isf`), `binomPmf`, `binomTails`, `poissonPmf`, `poissonTails`, `discreteQuantile`, `lgamma`, `lchoose`, `gammaTails`, `betaTails` |
+| `money`  | `payment`, `remaining`, `annuity`, `sinking`, `growth`, `impliedRate`, `npv`, `irr`, `irrs`, `allocate`, `clean`, `moneyText`, `currencyInput`, `inCurrency`                                                                                                        |
+| `units`  | `convert`, `parseUnit`, `unitNamed`, `systemInput`, `measure`, `toMetric`, `fromMetric`, and constants such as `FOOT` and `POUND`                                                                                                                                   |
+| `geo`    | `distance`, `bearing`, `destination`, `along`, `rhumb`, `crossTrack`, `compass`, `dms`, `wrap360`, `wrap180`                                                                                                                                                        |
+| `expr`   | `calc`, `parse`, `fnOf`, `budget`, `relation`, `linear`, `notepad`, `print`, `showQuantity`, `inUnit`, `unitOf`                                                                                                                                                     |
+
+Each helper is commented in its source. Conventions:
+
+- `random`: `int(lo, hi)` includes both ends, `triangular(lo, mode, hi)` puts the mode in the middle, and `weighted(weights)` returns an index.
+- `stats`: `binomTails(k, n, p)` and `poissonTails(k, mean)` return `[P(X ≤ k), P(X > k)]`. `discreteQuantile(cdf, p, lo, hi)` searches for the smallest k.
+- `money`: rates are fractions per period, as in `payment(principal, r, n)`. In `npv(r, flows)` and `irr(flows)` the first flow happens now. `allocate(total, weights)` splits to the cent.
+- `geo`: points are `{ lat, lon }` in degrees and distances are meters.
+- `clock`: spans are `{ start, end }` numbers, and `weekdayOf(dayNumber)` counts from Monday as 0.
+- Many helpers take a last `field` argument that places their refusal beside that input.
+- `expr`, `zones`, and `units` each add roughly 12,000 to 18,000 characters to the bundled program.
+
+To switch between metric and US units, name the input `units`. Bounds and defaults convert for you:
+
+```ts
+import { fromMetric, measure, systemInput, toMetric } from 'formulast/lib/units';
+
+inputs: { units: systemInput(), height: measure('Height', 'm', 'ft', { min: 0, max: 100, default: 10 }) },
+outputs: { drop: measure('Drop', 'm', 'ft') },
+compute: ({ units, height }) => ({
+  drop: fromMetric(toMetric(height, units, 'm', 'ft') / 2, units, 'm', 'ft'),
+}),
+```
+
+### Time zones
+
+`f.zone` holds an IANA name such as `Europe/Paris` and gives people a searchable picker. The rules come from the IANA database and cover 2025 through 2035. Other years are refused. Cite `TZ_SOURCE` in `sources`.
+
+```ts
+import { toLocal, toUtc, TZ_SOURCE } from 'formulast/lib/zones';
+
+const { utc, kind } = toUtc(departure, from, 'departure'); // kind: 'exact' | 'gap' | 'overlap'
+const arrival = toLocal(utc + flight, to); // flight in seconds
+```
+
+Instants and offsets are in seconds, counted from 1970 UTC for instants. `transitions(zone, year)` lists `{ utc, before, after }`. A time skipped when clocks go forward moves forward, and a repeated time takes the earlier instant.
+
+### Expressions
+
+`formulast/lib/expr` evaluates math that people type. It never runs code and refuses mistakes with a readable message.
+
+```ts
+import { budget, calc, fnOf, parse, showQuantity } from 'formulast/lib/expr';
+
+calc('price * (1 - off)', { price, off }, { field: 'rule' });
+const g = fnOf('sin(x) / x', 'x', { field: 'curve' }); // may return NaN or Infinity
+showQuantity(parse('3 ft * 20 in to m²', { units: true, variables: [] }).quantity()); // '0.46452 m^2'
+```
+
+- Supported: `+ - * / ^`, implicit multiplication (`2x`), `!` for factorials, percentages (`200 + 10%`, `15% of 80`), `%` between two values for remainders, comparisons, `and`, `or`, `not`, `c ? a : b`, `if(c, a, b)`, the constants `pi`, `e`, and `tau`, and the usual functions (`FUNCTIONS` lists them). `log` is base 10, `log(x, b)` takes a base, and `ln` is natural.
+- Options: `field`, `variables` (allowed names), `functions` (your own, as `{ twice: { args: [1, 1], fn: (x) => 2 * x } }`), `units`, `degrees`, `logic: false`, and `budget`.
+- With `units: true`, write `5 km in miles`, `60 mph to km/h`, `5 ft 3 in`, or `$20/h`. Mixing unlike units is refused. `evaluate` then returns SI base units and `quantity` keeps the unit. Names that look like units are read as units unless listed in `variables`.
+- `relation` splits `x^2 = 4` or `3x + y <= 10` into `{ op, left, right }`, `linear(expr)` returns `{ constant, terms }`, and `notepad(text)` evaluates lines with `name = …`, `prev`, `total`, and `#` comments. `parse(src).ast` exposes the tree.
+- An expression is at most 2000 characters and 16 levels deep. Each parsed expression gets 50,000 evaluation steps, about half a run, and then refuses. Share one `budget()` across several expressions and keep simulations to a few thousand samples.
 
 ## Examples
 
@@ -136,7 +299,7 @@ Examples are both documentation and tests.
 - Cover different branches and edge cases in the rest.
 - Each example stands alone. An input it leaves out takes its default, whatever the first example set.
 - Give each a distinct `title` of up to 48 characters.
-- Name only the outputs you verified. Table rows may be partial, but the number of rows must match. Input rows may leave out cells that are optional or have a default.
+- Name only the outputs you verified. Table rows, grids, and JSON objects may be partial, but the number of rows must match. Input rows may leave out cells that are optional or have a default.
 - `tolerance` is an absolute difference. Without it, numbers must match within one part in a million, but never tighter than 1e-9. Set a `tolerance` for expected values below about 0.001.
 
 For properties that span many inputs, add `formula.test.ts`:
@@ -150,6 +313,23 @@ it('doubles', () => expect(run(formula, { a: 1 }).b).toBe(2));
 it('refuses zero', () => expect(refusal(formula, { a: 0 })).toContain('above zero'));
 ```
 
+## Property checks
+
+When several answers are equally right, as in solvers, draws, and simulations, declare what every result must satisfy:
+
+```ts
+checks: {
+  'Everyone gets one gift': (o, i) => new Set(o.pairs.map((p) => p.to)).size === i.names.length,
+  'Within budget': (o, i) => o.cost <= i.limit || `cost ${o.cost} is over the limit`,
+},
+probes: [{ names: worstCase }],
+examples: [{ title: 'Team of six', inputs: { names: six }, outputs: {} }],
+```
+
+- Give up to 10 named checks. Each returns `true`, or `false` or a message when broken. They run on every example, every edge case, and every call to `run` in `formula.test.ts`. They don't run for users.
+- With checks, an example may expect `{}`. Still pin down an exact answer where one exists.
+- `probes` adds up to 10 extra input sets, laid over the first example, for worst cases the generated edges miss. Each must compute or be refused.
+
 ## What the checks enforce
 
 `pnpm formulas` and `pnpm check` fail a formula when:
@@ -157,11 +337,12 @@ it('refuses zero', () => expect(refusal(formula, { a: 0 })).toContain('above zer
 - its definition breaks a rule above;
 - an example gives a different result, or two runs differ;
 - an example needs more than half the work budget (100 of 200 ticks, a few hundred thousand simple loop iterations);
-- trying each input at its bounds (and zero), all bounds together, each choice, odd text, dates from 1900 to 2100, and empty or full lists crashes, returns a non-finite number, or exceeds the budget;
+- trying each input at its bounds (and zero), all bounds together, each choice, odd text, full-length `f.bulk` and `f.code` text, dates from 1900 to 2100, distant time zones, odd JSON, empty or full lists and grids, and your `probes` crashes, returns a non-finite number, or exceeds the budget;
+- a declared check fails;
 - the exported widget fails validation or disagrees;
 - source exceeds 48 KiB, data 64 KiB, or the bundled program 100,000 characters.
 
-A run gets 200 ticks and 16 MiB. Inputs are capped at 60,000 characters of JSON and outputs at 200,000. Keep loops bounded and avoid deep recursion.
+A run gets 200 ticks and 16 MiB. Inputs are capped at 160,000 characters of JSON and outputs at 200,000. Keep loops bounded and avoid deep recursion.
 
 ## Custom views
 
@@ -180,9 +361,9 @@ export default function View({ outputs, standard }: ViewProps) {
 }
 ```
 
-Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, and `Results`. `standard` holds the default rendering and `set(name, value)` changes an input. The caution is shown for you. Style with inline styles or SVG; separate CSS files aren't supported. Results sit on white, and the colors in `packages/kit/src/ui/tokens.css`, such as `var(--ink)` and `var(--brand)`, are available. Everything an agent needs must still be in the outputs.
+Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `GridTable`, `Code`, `Chart`, `Shares`, and `Results`. `standard` holds the default rendering and `set(name, value)` changes an input. The caution is shown for you. Style with inline styles or SVG; separate CSS files aren't supported. Results sit on white, and the colors in `packages/kit/src/ui/tokens.css`, such as `var(--ink)` and `var(--brand)`, are available. Everything an agent needs must still be in the outputs.
 
-`spec` arrives with `follows` already applied. Views sit beside the form on wide screens, so let them fit a column of about 500 pixels. Views run in an isolated frame without network, storage, or clipboard access. Look at a custom view in the browser at phone width before you finish.
+`spec` arrives with `follows` already applied. Views sit beside the form on wide screens, so let them fit a column of about 500 pixels. Views run in an isolated frame without network, storage, clipboard, or file access. Return an `f.code` output and include `standard` to offer a download. Look at a custom view in the browser at phone width before you finish.
 
 ## Content rules
 
@@ -193,45 +374,71 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 
 ## Categories
 
-| Folder | Category |
-| ------ | -------- |
+The site and MCP list a category once it holds a formula.
 
-| `everyday` | Everyday math |
-| `units` | Unit conversion |
-| `datetime` | Dates and time |
-| `finance` | Personal finance |
-| `investing` | Investing |
-| `housing` | Housing and real estate |
-| `business` | Business and accounting |
-| `tax` | Tax and payroll |
-| `math` | Algebra and arithmetic |
-| `geometry` | Geometry and trigonometry |
-| `stats` | Statistics and probability |
-| `physics` | Physics |
-| `chemistry` | Chemistry |
-| `electronics` | Electronics and electrical |
-| `engineering` | Mechanical and civil engineering |
-| `construction` | Home and construction |
-| `computing` | Computing and networking |
-| `ai` | AI and machine learning |
-| `health` | Health and fitness |
-| `cooking` | Cooking and food |
-| `garden` | Garden, outdoors, and pets |
-| `travel` | Travel and automotive |
-| `earth` | Earth, weather, and astronomy |
-| `media` | Photo, audio, video, and design |
-| `games` | Games, sports, and hobbies |
-| `text` | Text and encoding |
+| Folder          | Category                         |
+| --------------- | -------------------------------- |
+| `everyday`      | Everyday math                    |
+| `units`         | Unit conversion                  |
+| `datetime`      | Dates and time                   |
+| `finance`       | Personal finance                 |
+| `investing`     | Investing                        |
+| `housing`       | Housing and real estate          |
+| `business`      | Business and accounting          |
+| `tax`           | Tax and payroll                  |
+| `math`          | Algebra and arithmetic           |
+| `geometry`      | Geometry and trigonometry        |
+| `stats`         | Statistics and probability       |
+| `physics`       | Physics                          |
+| `chemistry`     | Chemistry                        |
+| `electronics`   | Electronics and electrical       |
+| `engineering`   | Mechanical and civil engineering |
+| `construction`  | Home and construction            |
+| `computing`     | Computing and networking         |
+| `ai`            | AI and machine learning          |
+| `health`        | Health and fitness               |
+| `cooking`       | Cooking and food                 |
+| `garden`        | Garden, outdoors, and pets       |
+| `travel`        | Travel and automotive            |
+| `earth`         | Earth, weather, and astronomy    |
+| `media`         | Photo, audio, video, and design  |
+| `games`         | Games, sports, and hobbies       |
+| `text`          | Text and encoding                |
+| `logistics`     | Freight and logistics            |
+| `retail`        | Retail and e-commerce            |
+| `manufacturing` | Manufacturing and quality        |
+| `projects`      | Project management               |
+| `workforce`     | Workforce and safety             |
+| `hospitality`   | Hospitality and events           |
+| `farming`       | Farming and livestock            |
+| `forestry`      | Forestry and trees               |
+| `biology`       | Ecology and genetics             |
+| `sewing`        | Sewing, quilting, and fiber      |
+| `woodworking`   | Woodworking                      |
+| `crafts`        | Studio crafts and making         |
+| `publishing`    | Print and publishing             |
+| `aviation`      | Aviation and spaceflight         |
+| `marine`        | Boating, sailing, and diving     |
+| `radio`         | Radio and RF                     |
+| `music`         | Music                            |
+| `acoustics`     | Acoustics and sound systems      |
+| `fabrication`   | Machining and metal fabrication  |
+| `economics`     | Economics                        |
+| `insurance`     | Insurance and risk               |
+| `society`       | Elections and demography         |
+| `data`          | Data and tables                  |
+| `planning`      | Scheduling and planning          |
 
 ## Reference formulas
 
-| To see                            | Look at                                                    |
-| --------------------------------- | ---------------------------------------------------------- |
-| A simple ratio and shared helpers | `business/current-ratio`                                   |
-| Optional inputs                   | `business/return-on-equity`                                |
-| Charts and schedules              | `finance/loan-payment`, `finance/compound-interest`        |
-| Dates                             | `datetime/business-days`                                   |
-| Lists                             | `stats/descriptive-statistics`                             |
-| Table input                       | `cooking/recipe-scaling`                                   |
-| Parsing text                      | `computing/ipv4-subnet`, `computing/number-base-converter` |
-| Custom views                      | `media/color-contrast`, `health/body-mass-index`           |
+| To see                                | Look at                                                    |
+| ------------------------------------- | ---------------------------------------------------------- |
+| A simple ratio and shared helpers     | `business/current-ratio`                                   |
+| Optional inputs                       | `business/return-on-equity`                                |
+| Charts and schedules                  | `finance/loan-payment`, `finance/compound-interest`        |
+| Dates                                 | `datetime/business-days`                                   |
+| Lists                                 | `stats/descriptive-statistics`                             |
+| Table input                           | `cooking/recipe-scaling`                                   |
+| Parsing text                          | `computing/ipv4-subnet`, `computing/number-base-converter` |
+| Custom views                          | `media/color-contrast`, `health/body-mass-index`           |
+| Grids, clocks, seeds, and newer views | `packages/kit/fixtures/kit/`                               |

@@ -1,21 +1,14 @@
-import {
-  type ComponentType,
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { initialInputs, leadOf, pointerOf, prepare, problem, resolved } from '../core/evaluate';
-import { isScalar, type Spec, type Value, type Values } from '../core/fields';
+import { applies, type Grid, isBlock, type Spec, type Value, type Values } from '../core/fields';
 import { formatValue } from '../core/format';
-import { BRIDGE, type FrameInputs, type Shown } from '../runtime/bridge';
+import { BRIDGE, type FrameInputs, OPEN_MS, type Shown } from '../runtime/bridge';
+import { FILE_TYPES, fileKind } from '../runtime/files';
 import type { RunResult } from '../runtime/run';
 import { edit, formOf } from './edit';
+import { Action, type Around, AroundContext, useAround } from './host';
 import { FieldInput } from './inputs';
-import { Chart, Figures, Headline, Note, Section, Table } from './pieces';
+import { Chart, Code, Figures, GridTable, Headline, Note, Section, Table } from './pieces';
 
 export type { Shown };
 
@@ -30,18 +23,24 @@ export interface ViewProps<I = Record<string, any>, O = Record<string, any>> {
   standard: ReactNode;
 }
 
-type Call = (op: string, args: Record<string, unknown>) => Promise<any>;
+type Call = (op: string, args: Record<string, unknown>, o?: { callMs: number }) => Promise<any>;
 
-const hostCall: Call = (op, args) => (window as any).__patchwork.call(BRIDGE, op, args);
+const hostCall: Call = (op, args, o) => (window as any).__patchwork.call(BRIDGE, op, args, o);
 
-const empty = (v: Value | undefined) =>
-  v === null || v === undefined || (Array.isArray(v) && !v.length);
+const empty = (s: Spec, v: Value | undefined) =>
+  v === null ||
+  v === undefined ||
+  (s.kind !== 'json' && Array.isArray(v) && !v.length) ||
+  (s.kind === 'grid' && !(v as Grid).rows.length) ||
+  (s.syntax !== undefined && v === '');
 
 /** The outputs worth showing for one run, headline first. */
 function present(spec: Shown, outputs: Values, inputs: Values = {}) {
   const head = leadOf(spec, inputs, outputs);
   const pointer = pointerOf(spec);
-  const keys = Object.keys(spec.outputs).filter((k) => k !== pointer && !empty(outputs[k]));
+  const keys = Object.keys(spec.outputs).filter(
+    (k) => k !== pointer && !spec.outputs[k].hidden && !empty(spec.outputs[k], outputs[k]),
+  );
   return { head, keys: head ? [head, ...keys.filter((k) => k !== head)] : keys };
 }
 
@@ -73,7 +72,53 @@ function Items({ spec, items }: { spec: Spec; items: Value[] }) {
   );
 }
 
-const RunInputs = createContext<Values>({});
+/** The text of a block output exactly as it is. */
+const rawOf = (s: Spec, v: Value) => (s.kind === 'json' ? JSON.stringify(v, null, 2) : String(v));
+
+/** Copy and download for one output. */
+function Tools({ name, spec, value }: { name: string; spec: Spec; value: Value }) {
+  const { copy, save } = useAround();
+  const kind = fileKind(spec);
+  const text = spec.kind === 'json' || spec.syntax !== undefined;
+  if (!(text && copy) && !(kind && save)) return null;
+  return (
+    <div className="fx-acts">
+      {text && copy && (
+        <Action label="Copy" done="Copied" name={spec.label} run={() => copy(rawOf(spec, value))} />
+      )}
+      {kind && save && (
+        <Action
+          label={`Download ${FILE_TYPES[kind][0].toUpperCase()}`}
+          done="Downloaded"
+          name={spec.label}
+          run={() => save(name)}
+        />
+      )}
+    </div>
+  );
+}
+
+function Block({ spec, value }: { spec: Spec; value: Value }) {
+  if (spec.kind === 'table') return <Table columns={spec.columns!} rows={value as any} />;
+  if (spec.kind === 'grid') return <GridTable spec={spec} grid={value as Grid} />;
+  if (spec.kind === 'list') return <Items spec={spec} items={value as Value[]} />;
+  const text = rawOf(spec, value);
+  if (spec.syntax === 'svg')
+    return (
+      <>
+        <img
+          className="fx-svg"
+          alt={spec.label}
+          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`}
+        />
+        <details className="fx-more">
+          <summary>Show SVG source</summary>
+          <Code text={text} label={spec.label} />
+        </details>
+      </>
+    );
+  return <Code text={text} label={spec.label} />;
+}
 
 /** How many inputs and secondary results a compact widget shows. */
 const COMPACT = { inputs: 4, figures: 2 };
@@ -81,7 +126,7 @@ const COMPACT = { inputs: 4, figures: 2 };
 /** The leading result and a couple more, for a compact widget. */
 function Glance({ spec, outputs, inputs }: { spec: Shown; outputs: Values; inputs: Values }) {
   const { head, keys } = present(spec, outputs, inputs);
-  const single = keys.filter((k) => isScalar(spec.outputs[k]));
+  const single = keys.filter((k) => !isBlock(spec.outputs[k]));
   if (!single.length) return <Results spec={spec} outputs={outputs} inputs={inputs} />;
   const lead = head ?? single[0];
   return (
@@ -107,12 +152,15 @@ export function Results({
   outputs: Values;
   inputs?: Values;
 }) {
-  const around = useContext(RunInputs);
-  const { head, keys } = present(spec, outputs, inputs ?? around);
-  const single = keys.filter((k) => isScalar(spec.outputs[k]));
-  const many = keys.filter((k) => !isScalar(spec.outputs[k]));
-  const chart = spec.chart && keys.includes(spec.chart.table) ? spec.chart : undefined;
-  if (!keys.length) return <p className="fx-muted">No results.</p>;
+  const around = useAround().inputs;
+  const given = inputs ?? around;
+  const { head, keys } = present(spec, outputs, given);
+  const single = keys.filter((k) => !isBlock(spec.outputs[k]));
+  const many = keys.filter((k) => isBlock(spec.outputs[k]));
+  const t = spec.chart?.table;
+  const chart =
+    t && spec.outputs[t] && !empty(spec.outputs[t], outputs[t]) ? spec.chart : undefined;
+  if (!keys.length && !chart) return <p className="fx-muted">No results.</p>;
   return (
     <>
       {head && (
@@ -137,26 +185,28 @@ export function Results({
             chart={chart}
             columns={spec.outputs[chart.table].columns!}
             rows={outputs[chart.table] as any}
+            values={{ ...given, ...outputs }}
           />
         </Section>
       )}
       {many.map((k) => {
         const s = spec.outputs[k];
-        const body =
-          s.kind === 'table' ? (
-            <Table columns={s.columns!} rows={outputs[k] as any} />
-          ) : (
-            <Items spec={s} items={outputs[k] as Value[]} />
-          );
+        const body = <Block spec={s} value={outputs[k]} />;
+        const tools = <Tools name={k} spec={s} value={outputs[k]} />;
         return chart?.table === k ? (
           <details key={k} className="fx-more">
             <summary>Show {s.label.toLowerCase()}</summary>
             {body}
+            {tools}
           </details>
         ) : (
-          <Section key={k} title={s.label}>
+          <section key={k} className="fx-section" data-block={k}>
+            <div className="fx-head">
+              <h3>{s.label}</h3>
+              {tools}
+            </div>
             {body}
-          </Section>
+          </section>
         );
       })}
     </>
@@ -167,9 +217,19 @@ const asText = (specs: Record<string, Spec>, out: Values, keys: string[]) =>
   keys
     .map(
       (k) =>
-        `${specs[k].label}:${specs[k].kind === 'table' ? '\n' : ' '}${formatValue(specs[k], out[k])}`,
+        `${specs[k].label}:${isBlock(specs[k]) && specs[k].kind !== 'list' ? '\n' : ' '}${formatValue(specs[k], out[k])}`,
     )
     .join('\n');
+
+/** Checks the form. JSON that can't be read must not fall back to its default. */
+const check = (specs: Record<string, Spec>, values: Values) => {
+  const k = Object.keys(specs).find(
+    (k) => specs[k].kind === 'json' && values[k] === undefined && applies(specs[k], values),
+  );
+  return k
+    ? ({ ok: false, error: 'Enter valid JSON.', field: k } as const)
+    : prepare(specs, values);
+};
 
 export function FormulaWidget({
   spec,
@@ -214,10 +274,10 @@ export function FormulaWidget({
     };
   }, []);
 
-  const ready = prepare(spec.inputs, values);
+  const ready = check(spec.inputs, values);
   useEffect(() => {
     const q = queue.current;
-    const now = prepare(spec.inputs, values);
+    const now = check(spec.inputs, values);
     if (!now.ok) {
       q.next = null;
       return;
@@ -253,8 +313,14 @@ export function FormulaWidget({
   const errorOf = (k: string) => {
     const s = form[k];
     const v = values[k];
-    if (typeof v === 'number' && Number.isNaN(v)) return 'Enter a number.';
+    if (typeof v === 'number' && Number.isNaN(v))
+      return s.format === 'duration' ? 'Enter a duration such as 1 h 30 min.' : 'Enter a number.';
     if (s.kind === 'date' && v === '') return 'Enter a date.';
+    if (s.kind === 'time' && v === '') return 'Enter a time.';
+    if (s.kind === 'datetime' && v === '') return 'Enter a date and time.';
+    if (s.kind === 'json' && v === undefined) return 'Enter valid JSON.';
+    if (s.kind === 'grid' && (v as Grid)?.rows.some((r) => r.some((c) => Number.isNaN(c))))
+      return 'Enter a number in every cell.';
     const p = problem(s, v);
     if (p) return `${p[0].toUpperCase()}${p.slice(1)}.`;
     return result && !result.ok && result.field === k ? result.error : undefined;
@@ -267,6 +333,7 @@ export function FormulaWidget({
   const field = (k: string) => (
     <FieldInput
       key={k}
+      name={k}
       spec={compact ? { ...form[k], help: undefined } : form[k]}
       value={values[k]}
       onChange={(v) => set(k, v)}
@@ -276,10 +343,13 @@ export function FormulaWidget({
   );
   // Tables of three or more columns get the full width, with results below. Charts, views,
   // and broad results do too until the side column is roomy enough for them.
-  const cols = (s: Spec) => (s.kind === 'table' ? Object.keys(s.columns!).length : 0);
+  const cols = (s: Spec) =>
+    s.kind === 'table' ? Object.keys(s.columns!).length : s.kind === 'grid' ? 5 : 0;
   const wide = Object.values(spec.inputs).some((s) => cols(s) > 2)
     ? 'always'
-    : spec.chart || View || Object.values(spec.outputs).some((s) => cols(s) > 4)
+    : spec.chart ||
+        View ||
+        Object.values(spec.outputs).some((s) => !s.hidden && (cols(s) > 4 || s.syntax))
       ? 'narrow'
       : undefined;
   if (compact) {
@@ -296,43 +366,55 @@ export function FormulaWidget({
         : result.error
       : null;
   const extraOpen = open || extra.some((k) => errorOf(k));
+  const live = !!good && !compact;
+  const around: Around = {
+    inputs: good?.inputs ?? {},
+    outputs: good?.outputs ?? {},
+    copy: start.copy && live ? (text) => call('copy', { text }) : undefined,
+    save: start.files && live ? (field) => call('save', { field }) : undefined,
+    open: start.files ? (field) => call('open', { field }, { callMs: OPEN_MS }) : undefined,
+  };
 
   return (
-    <div className="fx" data-wide={compact ? undefined : wide} data-compact={compact || undefined}>
-      {start.titled && <h2 className="fx-title">{spec.title}</h2>}
-      <div className="fx-body">
-        <form className="fx-form" onSubmit={(e) => e.preventDefault()} noValidate>
-          {group && (
-            <p className="fx-help fx-group">
-              Fill in any {group.count} of {group.inputs.map((k) => form[k].label).join(', ')}. The
-              rest is worked out.
-            </p>
-          )}
-          <div className="fx-fields">{basic.map(field)}</div>
-          {extra.length > 0 && (
-            <details
-              className="fx-more"
-              open={extraOpen}
-              onToggle={(e) => setOpen(e.currentTarget.open)}
-            >
-              <summary>More options</summary>
-              <div className="fx-fields">{extra.map(field)}</div>
-            </details>
-          )}
-        </form>
-        <section className="fx-results" aria-label="Results" aria-live="polite">
-          {failed && (
-            <p className="fx-failed" role="alert">
-              {failed}
-            </p>
-          )}
-          {!good && !failed && <p className="fx-muted">Calculating…</p>}
-          {good && (
-            <div className="fx-out" data-stale={failed ? true : undefined}>
-              {compact ? (
-                <Glance spec={shown} {...good} />
-              ) : View ? (
-                <RunInputs.Provider value={good.inputs}>
+    <AroundContext.Provider value={around}>
+      <div
+        className="fx"
+        data-wide={compact ? undefined : wide}
+        data-compact={compact || undefined}
+      >
+        {start.titled && <h2 className="fx-title">{spec.title}</h2>}
+        <div className="fx-body">
+          <form className="fx-form" onSubmit={(e) => e.preventDefault()} noValidate>
+            {group && (
+              <p className="fx-help fx-group">
+                Fill in any {group.count} of {group.inputs.map((k) => form[k].label).join(', ')}.
+                The rest is worked out.
+              </p>
+            )}
+            <div className="fx-fields">{basic.map(field)}</div>
+            {extra.length > 0 && (
+              <details
+                className="fx-more"
+                open={extraOpen}
+                onToggle={(e) => setOpen(e.currentTarget.open)}
+              >
+                <summary>More options</summary>
+                <div className="fx-fields">{extra.map(field)}</div>
+              </details>
+            )}
+          </form>
+          <section className="fx-results" aria-label="Results" aria-live="polite">
+            {failed && (
+              <p className="fx-failed" role="alert">
+                {failed}
+              </p>
+            )}
+            {!good && !failed && <p className="fx-muted">Calculating…</p>}
+            {good && (
+              <div className="fx-out" data-stale={failed ? true : undefined}>
+                {compact ? (
+                  <Glance spec={shown} {...good} />
+                ) : View ? (
                   <View
                     inputs={good.inputs}
                     outputs={good.outputs}
@@ -340,39 +422,42 @@ export function FormulaWidget({
                     set={set}
                     standard={<Results spec={shown} {...good} />}
                   />
-                </RunInputs.Provider>
-              ) : (
-                <Results spec={shown} {...good} />
+                ) : (
+                  <Results spec={shown} {...good} />
+                )}
+              </div>
+            )}
+            {spec.caution && <Note>{spec.caution}</Note>}
+            {start.copy &&
+              good &&
+              !failed &&
+              present(shown, good.outputs, good.inputs).keys.length > 0 && (
+                <button
+                  type="button"
+                  className="fx-link fx-copy"
+                  onClick={() =>
+                    call('copy', {
+                      text: asText(
+                        shown.outputs,
+                        good.outputs,
+                        present(shown, good.outputs, good.inputs).keys,
+                      ).slice(0, 200_000),
+                    }).then(
+                      () => {
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 1500);
+                      },
+                      () => {},
+                    )
+                  }
+                >
+                  {copied ? 'Copied' : 'Copy results'}
+                </button>
               )}
-            </div>
-          )}
-          {spec.caution && <Note>{spec.caution}</Note>}
-          {start.copy && good && !failed && (
-            <button
-              type="button"
-              className="fx-link fx-copy"
-              onClick={() =>
-                call('copy', {
-                  text: asText(
-                    shown.outputs,
-                    good.outputs,
-                    present(shown, good.outputs, good.inputs).keys,
-                  ).slice(0, 50_000),
-                }).then(
-                  () => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  },
-                  () => {},
-                )
-              }
-            >
-              {copied ? 'Copied' : 'Copy results'}
-            </button>
-          )}
-        </section>
+          </section>
+        </div>
       </div>
-    </div>
+    </AroundContext.Provider>
   );
 }
 

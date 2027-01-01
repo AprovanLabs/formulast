@@ -11,6 +11,7 @@ import {
 } from 'formulast/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { run } from './engine';
+import { openFile, saveFile } from './files';
 
 /** The only place a formula's frame is mounted. */
 export function FormulaFrame(props: {
@@ -30,6 +31,7 @@ export function FormulaFrame(props: {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
   const copy = !embed && !compact && !!navigator.clipboard;
+  const files = !embed && !compact;
 
   const inputsNow = (): FrameInputs => ({
     spec: shownOf(formula),
@@ -37,6 +39,7 @@ export function FormulaFrame(props: {
     revision: now.current.revision ?? 0,
     titled: !!embed,
     copy,
+    files,
     compact: compact || undefined,
   });
 
@@ -56,6 +59,13 @@ export function FormulaFrame(props: {
         run: (inputs) => run(formula.program, inputs),
         changed: (inputs, r) => live && now.current.onChange?.(inputs, r),
         copy: copy ? (text) => navigator.clipboard.writeText(text) : undefined,
+        files: files
+          ? {
+              spec: formula,
+              save: (file) => saveFile(file, f.iframe),
+              open: (limit) => openFile(limit, f.iframe),
+            }
+          : undefined,
       }),
       onResize: (h) => {
         f.iframe.style.height = `${h}px`;
