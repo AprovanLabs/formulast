@@ -292,7 +292,7 @@ test.describe('with units that follow an input', () => {
     expect(s[1]).toBe('metric,30,km');
     expect(s[2]).toMatch(/^us,18\.6.*,mi$/);
 
-    await panel.getByLabel('Vary', { exact: true }).selectOption({ label: 'Walk' });
+    await panel.getByLabel('Vary', { exact: true }).selectOption({ label: 'Start' });
     await panel.getByLabel('And vary').selectOption({ label: 'Units' });
     await expect(panel.locator('.wi-heat')).toContainText('mi');
     expect((await csv(page, panel))[0]).toContain('There and back: unit');
@@ -307,6 +307,26 @@ test.describe('with units that follow an input', () => {
       'Units,Walk,Walk: unit,Detour,Detour: unit,There and back,There and back: unit',
     );
     expect(b[2]).toBe('metric,10,km,5,km,30,km');
+  });
+
+  test('offers no second input that changes the unit of the first', async ({ page }) => {
+    const panel = await open(page, 'rota', 'Vary inputs');
+    const vary = panel.getByLabel('Vary', { exact: true });
+    const also = panel.getByLabel('And vary');
+    const offered = () => also.locator('option').allTextContents();
+    await vary.selectOption('walk');
+    expect(await offered()).toEqual(['Nothing else', 'Detour', 'Start']);
+    await vary.selectOption('units');
+    expect(await offered()).toEqual(['Nothing else', 'Start']);
+
+    // Choosing a first input that the second would convert drops the second.
+    await vary.selectOption('start');
+    await also.selectOption('units');
+    await expect(panel.locator('.wi-heat')).toBeVisible();
+    await vary.selectOption('walk');
+    await expect(also).toHaveValue('');
+    await expect(panel.locator('.wi-heat')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: /^Load Walk/ }).first()).toBeVisible();
   });
 
   test('resets a range that no longer fits', async ({ page }) => {

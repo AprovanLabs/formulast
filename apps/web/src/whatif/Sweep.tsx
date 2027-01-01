@@ -14,6 +14,7 @@ import {
   carried,
   followable,
   inputScale,
+  pairable,
   rangeFor,
   type Stopped,
   shared,
@@ -245,7 +246,8 @@ export function Sweep({ f, now, outs, load, active }: Props) {
     now[can[0]] !== null
       ? draft(f, now, can[0], fresh.count)
       : fresh;
-  const two = twoSet && current(f, now, twoSet);
+  const pairs = (k: string) => !one || pairable(f, one.input, k, now, outs);
+  const two = twoSet && pairs(twoSet.input) ? current(f, now, twoSet) : null;
   // Loading a value from these results leaves the range where it is.
   const keep = (inputs: Values) => {
     const hold = (d: Draft | null) => d && { ...d, was: inputs[d.input] ?? null };
@@ -308,9 +310,11 @@ export function Sweep({ f, now, outs, load, active }: Props) {
             : draft(f, now, one.input, 10),
       );
   };
+  const others = can.filter(pairs);
   const first = (k: string) => {
-    if (two?.input === k) setTwo(null);
-    setOne(draft(f, now, k, two && two.input !== k ? 10 : 11));
+    const both = !!two && pairable(f, k, two.input, now, outs);
+    if (!both) setTwo(null);
+    setOne(draft(f, now, k, both ? 10 : 11));
   };
 
   return (
@@ -327,13 +331,13 @@ export function Sweep({ f, now, outs, load, active }: Props) {
           none={usable(one) ? undefined : 'Choose an input'}
           onPick={first}
         />
-        {can.length > 1 && (
+        {(others.length > 0 || two) && (
           <AxisForm
             f={f}
             now={now}
             d={two && usable(two) ? two : null}
             set={setTwo}
-            options={can.filter((k) => k !== one.input)}
+            options={others}
             label="And vary"
             none="Nothing else"
             most={most(one)}

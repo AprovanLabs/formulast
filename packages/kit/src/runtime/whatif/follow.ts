@@ -1,17 +1,24 @@
 // How inputs that depend on a varied one move with it, by the same rules as the form.
 import { problem, withDefaults } from '../../core/evaluate';
 import {
+  applies,
+  type Change,
+  type Conditions,
+  changesOf,
   dependsOn,
+  followed,
   inOrder,
   known,
   resolve,
+  type Scalar,
   type Spec,
+  setsOf,
   type Value,
   type Values,
 } from '../../core/fields';
-import { converts, moved, mover } from '../convert';
+import { converts, factorOf, moved, mover } from '../convert';
 import { edit, type Form } from '../follow';
-import type { Subject } from './scale';
+import { clamp, judged, type Subject, scaleOf } from './scale';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const has = (o: object, k: string) => Object.hasOwn(o, k);
@@ -88,3 +95,82 @@ export function carried(
   if (!m || !converts(f.inputs, a, b)) return null;
   return moved(v, m, is);
 }
+
+/** Whether a change can alter what a field measures. */
+const alters = (c: Change) =>
+  c.label !== undefined ||
+  c.unit !== undefined ||
+  c.format !== undefined ||
+  c.currency !== undefined ||
+  (c.convert !== undefined && c.convert !== false && c.convert !== 'difference');
+
+/** What a field measures in one state, in the terms the form uses to carry a value over. */
+function meaning(s: Spec, at: Values): string {
+  const r = resolve(s, at);
+  const format = r.format ?? 'plain';
+  const currency = r.currency ?? (format === 'money' ? 'USD' : '');
+  return JSON.stringify([r.label, r.unit ?? '', format, currency, factorOf(s, at)]);
+}
+
+/** Values of input `c` that reach each side of the conditions reading it. */
+function probes(f: Subject, c: string, at: Values): Scalar[] {
+  const s = resolve(f.inputs[c], at);
+  if (s.kind === 'choice') return Object.keys(s.options!);
+  if (s.kind === 'boolean') return [false, true];
+  const sc = scaleOf(s);
+  if (!sc) return [];
+  const out = new Set<number>();
+  const near = (v: unknown) => {
+    const x = sc.at(v as Value);
+    if (x === null) return;
+    const gap = sc.grain || Math.max(1, Math.abs(x)) * 1e-6;
+    for (const y of [x - gap, x, x + gap]) out.add(clamp(sc, y));
+  };
+  const read = (w: Conditions | undefined) => {
+    for (const set of setsOf(w)) {
+      const t: any = set[c];
+      if (t === undefined || t === null) continue;
+      const all = typeof t === 'object' && !Array.isArray(t) ? Object.values(t) : [t];
+      all.flat().forEach(near);
+    }
+  };
+  for (const k of Object.keys(f.inputs)) {
+    read(f.inputs[k].when);
+    const rules = f.inputs[k].follows;
+    if (Array.isArray(rules)) for (const r of rules) read(r.when);
+  }
+  return [...out].map((x) => sc.value(x));
+}
+
+/** Whether varying input `c` can change the unit or meaning of input `k`. */
+function reshapes(f: Subject, c: string, k: string, now: Values, outputs?: Partial<Values>) {
+  const s = f.inputs[k];
+  if (!s.follows || !changesOf(s).some(([, , ch]) => alters(ch))) return false;
+  const seen = new Set<string>();
+  const reaches = (d: string): boolean => {
+    if (d === c) return true;
+    if (seen.has(d) || !has(f.inputs, d)) return false;
+    seen.add(d);
+    return dependsOn(f.inputs[d]).some(reaches);
+  };
+  if (!followed(s).some(reaches)) return false;
+  const at = judged(f, now, outputs);
+  const states = [
+    at,
+    ...probes(f, c, at).map((v) => judged(f, overlay(f, now, { [c]: v }, outputs), outputs)),
+  ];
+  const found = new Set(states.filter((t) => applies(s, t)).map((t) => meaning(s, t)));
+  return found.size > 1;
+}
+
+/**
+ * Whether two inputs can be varied together on the page. Each axis shows one unit and one
+ * label, so neither may change the other's.
+ */
+export const pairable = (
+  f: Subject,
+  a: string,
+  b: string,
+  now: Values,
+  outputs?: Partial<Values>,
+): boolean => a !== b && !reshapes(f, a, b, now, outputs) && !reshapes(f, b, a, now, outputs);

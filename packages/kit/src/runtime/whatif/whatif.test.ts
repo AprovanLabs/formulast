@@ -19,7 +19,7 @@ import {
 } from '../../core';
 import { timeSeconds, writeTime } from '../../core/clock';
 import { RUN_LIMITS } from '../run';
-import { adjustable, carried, rangeFor, sweepable, whatIf } from './index';
+import { adjustable, carried, pairable, rangeFor, sweepable, whatIf } from './index';
 
 /** An executor that runs a definition directly and needs `needs` ticks. */
 function fake(formula: Formula, needs: (i: Values) => number = () => 1) {
@@ -859,6 +859,67 @@ describe('dependent fields', () => {
     // Without `follow`, shared inputs stay as given.
     const raw: any = await ask(plan, flat, { type: 'batch', rows: [{ units: 'us', area: 200 }] });
     expect(raw.used[0].area).toBe(200);
+  });
+
+  it('keeps an input off the same sweep as the one that sets its unit or meaning', async () => {
+    const both = (g: Formula, a: string, b: string, now: Values) => {
+      const r = pairable(g.spec, a, b, now);
+      expect(pairable(g.spec, b, a, now)).toBe(r);
+      return r;
+    };
+    expect(both(plan, 'area', 'units', flat)).toBe(false);
+    expect(both(plan, 'area', 'units', { ...flat, units: 'us', area: 500 })).toBe(false);
+    expect(both(plan, 'area', 'power', flat)).toBe(true);
+    // A new default alone leaves the meaning as it was.
+    expect(both(plan, 'price', 'fuel', flat)).toBe(true);
+    expect(both(plan, 'power', 'kind', house)).toBe(true);
+
+    const opts = { a: 'A', b: 'B' };
+    const g = defineFormula({
+      ...meta,
+      inputs: {
+        mode: f.choice({ label: 'Mode', options: opts, default: 'a' }),
+        sub: f.choice({
+          label: 'Sub',
+          options: opts,
+          default: 'a',
+          follows: { mode: { b: { default: 'b' } } },
+        }),
+        n: f.number({ label: 'N', min: 0, max: 100, default: 5 }),
+        named: f.number({ label: 'P', default: 1, follows: { mode: { b: { label: 'Q' } } } }),
+        share: f.number({
+          label: 'S',
+          default: 1,
+          follows: { mode: { b: { format: 'percent' } } },
+        }),
+        times: f.number({ label: 'T', default: 1, follows: { sub: { b: { convert: 10 } } } }),
+        far: f.number({
+          label: 'F',
+          unit: 'm',
+          default: 1,
+          follows: [{ when: { n: { above: 50 } }, unit: 'km' }],
+        }),
+        kept: f.number({
+          label: 'K',
+          unit: 'm',
+          default: 1,
+          follows: { mode: { b: { unit: 'm', max: 9, help: 'Help.' } } },
+        }),
+      },
+      outputs: { y: f.number({ label: 'Y' }) },
+      compute: ({ n }) => ({ y: n }),
+    });
+    const now = withDefaults(g.spec.inputs, {});
+    for (const k of ['named', 'share', 'times']) expect(both(g, k, 'mode', now)).toBe(false);
+    expect(both(g, 'far', 'n', now)).toBe(false);
+    expect(both(g, 'kept', 'mode', now)).toBe(true);
+
+    // Without `follow`, the same pair still runs.
+    const r = await ok(plan, flat, {
+      type: 'sweep',
+      vary: [{ input: 'area', values: [200, 300] }, { input: 'units' }],
+    });
+    expect(r.rows).toHaveLength(4);
   });
 
   it('judges conditions on outputs in every mode', async () => {
