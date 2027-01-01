@@ -2,8 +2,26 @@ import { check, defineFormula, f, sum } from 'formulast';
 import { AIR, M, measure, unitsInput, W_PER_BTUH } from '../_shared/measures';
 
 const U = measure('W/m²·K', 'BTU/h·ft²·°F', 5.678263);
-// Metric U-value, or US R-value. Converted in compute.
-const R = measure('W/m²·K', 'R', 1);
+const U_SI = (label: string, d: number, when: Record<string, string> = {}) =>
+  f.number({
+    label: `${label} U-value`,
+    unit: 'W/m²·K',
+    min: 0.05,
+    max: 6,
+    default: d,
+    when: { units: 'metric', ...when },
+    help: 'Whole assembly, including framing.',
+  });
+const R_US = (label: string, d: number, when: Record<string, string> = {}) =>
+  f.number({
+    label: `${label} R-value`,
+    unit: 'h·ft²·°F/BTU',
+    min: 1,
+    max: 120,
+    default: d,
+    when: { units: 'imperial', ...when },
+    help: 'Whole assembly, including framing.',
+  });
 const F = measure('W/m·K', 'BTU/h·ft·°F', 1.730735);
 const PER = measure('W/m²', 'BTU/h·ft²', 3.154591);
 
@@ -50,19 +68,14 @@ export default defineFormula({
       help: 'A typical coldest day for your area.',
     }),
     windows: M.area.def('Window and glass door area', 20, 200, 0, 50000),
-    wall: R.def('Wall U-value', 0.35, 15, 0.05, 6, {
-      usLabel: 'Wall R-value',
-      us: [1, 120],
-      help: 'Whole wall, including framing.',
-    }),
+    wallU: U_SI('Wall', 0.35),
+    wallR: R_US('Wall', 15),
     window: U.def('Window U-value', 1.6, 0.3, 0.3, 7, {
       usLabel: 'Window U-factor',
       us: [0.05, 1.3],
     }),
-    roof: R.def('Roof or ceiling U-value', 0.16, 38, 0.05, 6, {
-      usLabel: 'Roof or ceiling R-value',
-      us: [1, 120],
-    }),
+    roofU: U_SI('Roof or ceiling', 0.16),
+    roofR: R_US('Roof or ceiling', 38),
     floorType: f.choice({
       label: 'Floor',
       default: 'slab',
@@ -76,11 +89,8 @@ export default defineFormula({
       when: { floorType: 'slab' },
       us: [0.05, 2.5],
     }),
-    floor: R.def('Floor U-value', 0.25, 25, 0.05, 6, {
-      when: { floorType: 'exposed' },
-      usLabel: 'Floor R-value',
-      us: [1, 120],
-    }),
+    floorU: U_SI('Floor', 0.25, { floorType: 'exposed' }),
+    floorR: R_US('Floor', 25, { floorType: 'exposed' }),
     ach: f.number({
       label: 'Natural air changes per hour',
       unit: '1/h',
@@ -125,18 +135,18 @@ export default defineFormula({
     const gross = perimeter * h;
     const glass = M.area.si(i.windows, u);
     check(glass < gross, 'The window area must be smaller than the wall area.', 'windows');
-    const uv = (v: number) => (u === 'imperial' ? 5.678263 / v : v);
+    const uv = (si: number, r: number) => (u === 'imperial' ? 5.678263 / r : si);
     const floor = l * w;
     const ua: [string, number][] = [
-      ['Walls', uv(i.wall) * (gross - glass)],
+      ['Walls', uv(i.wallU, i.wallR) * (gross - glass)],
       ['Windows', U.si(i.window, u) * glass],
-      ['Roof', uv(i.roof) * floor],
+      ['Roof', uv(i.roofU, i.roofR) * floor],
       [
         'Floor',
         i.floorType === 'slab'
           ? F.si(i.slab, u) * perimeter
           : i.floorType === 'exposed'
-            ? uv(i.floor) * floor
+            ? uv(i.floorU, i.floorR) * floor
             : 0,
       ],
       ['Air leakage', AIR * floor * h * i.ach],
@@ -171,11 +181,11 @@ export default defineFormula({
         height: 8,
         outside: 10,
         windows: 160,
-        wall: 12,
+        wallR: 12,
         window: 0.35,
-        roof: 30,
+        roofR: 30,
         floorType: 'exposed',
-        floor: 20,
+        floorR: 20,
         ach: 0.5,
         stories: 1,
       },
@@ -191,9 +201,9 @@ export default defineFormula({
         height: 3,
         outside: 0,
         windows: 20,
-        wall: 0.5,
+        wallU: 0.5,
         window: 2,
-        roof: 0.2,
+        roofU: 0.2,
         floorType: 'none',
         ach: 0,
         stories: 1,

@@ -135,7 +135,7 @@ export default defineFormula({
         electric,
         price: s.price,
         rate: s.price / perUnit,
-        text: `${Math.round(used)} ${us ? uu : mu}`,
+        text: `${used < 20 ? Number(used.toFixed(1)) : Math.round(used)} ${us ? uu : mu}`,
       };
     });
     rows.sort((a, b) => a.rate - b.rate);

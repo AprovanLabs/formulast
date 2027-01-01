@@ -5,6 +5,7 @@ const PER = measure('L/m', 'gal/ft', 3.785411784 / 0.3048);
 const inch = (label: string, d: number) => [label, d * 25.4] as const;
 // Inside diameters in mm.
 const PIPES = {
+  auto: ['Typical for the units (22 mm or ¾ in copper)', 0],
   cuL12: inch('Copper L ½ in', 0.545),
   cuL34: inch('Copper L ¾ in', 0.785),
   cuL1: inch('Copper L 1 in', 1.025),
@@ -71,7 +72,7 @@ export default defineFormula({
   ],
   inputs: {
     units: unitsInput('m, L', 'ft, gal'),
-    pipe: f.choice({ label: 'Pipe or casing', default: 'cuL34', options: labels(PIPES) }),
+    pipe: f.choice({ label: 'Pipe or casing', default: 'auto', options: labels(PIPES) }),
     bore: M.mm.opt('Inside diameter', 1, 5000, { when: { pipe: 'custom' } }),
     length: M.m.need('Length or depth of water', 0.01, 100000),
     flow: M.flow.opt('Flow rate', 0.01, 100000, {
@@ -97,7 +98,9 @@ export default defineFormula({
   compute: (i) => {
     const u = i.units;
     const d =
-      i.pipe === 'custom' ? M.mm.si(must(i.bore, 'bore', 'inside diameter'), u) : PIPES[i.pipe][1];
+      i.pipe === 'custom'
+        ? M.mm.si(must(i.bore, 'bore', 'inside diameter'), u)
+        : PIPES[i.pipe === 'auto' ? (u === 'imperial' ? 'cuL34' : 'm22') : i.pipe][1];
     const per = (Math.PI / 4) * (d / 1000) ** 2 * 1000;
     const v = per * M.m.si(i.length, u);
     const total = v * i.volumes;

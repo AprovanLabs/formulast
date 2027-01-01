@@ -50,7 +50,7 @@ export default defineFormula({
     },
   ],
   caution:
-    'Electric tankless heaters can draw more current than a home’s service can spare. Have the gas supply or electrical circuit checked before buying.',
+    'Whole-house tankless heaters need a large gas line or electrical supply. Have the supply checked before buying.',
   inputs: {
     units: unitsInput('L, kW', 'gal, BTU'),
     type: f.choice({
@@ -95,7 +95,7 @@ export default defineFormula({
       label: 'Heater efficiency',
       min: 30,
       max: 100,
-      default: 95,
+      default: 80,
       when: tankless,
       help: 'About 80% for a standard gas unit, 95% for condensing gas, 98% for electric.',
     }),
@@ -107,20 +107,12 @@ export default defineFormula({
     energy: ENERGY.outOpt('Heat in that water', 1, { decimals: 0 }),
     output: POWER.outOpt('Heat delivered to the water', 1, { decimals: 0 }),
     input: POWER.outOpt('Heater input rating needed', 1, { decimals: 0 }),
-    amps: f.optional(
-      f.number({
-        label: 'Current if electric at 240 V',
-        unit: 'A',
-        decimals: 0,
-        help: 'Single-phase supply, at the efficiency entered.',
-      }),
-    ),
   },
   compute: (i) => {
     const u = i.units;
     const rise = M.temp.si(i.outlet, u) - M.temp.si(i.inlet, u);
     check(rise > 0, 'The hot water must be warmer than the incoming water.', 'outlet');
-    const none = { fhr: null, flow: null, energy: null, output: null, input: null, amps: null };
+    const none = { fhr: null, flow: null, energy: null, output: null, input: null };
     const base = { ...none, rise: M.delta.show(rise, u) };
     if (i.type === 'tank') {
       const gal =
@@ -145,7 +137,6 @@ export default defineFormula({
       flow: M.flow.show(flow, u),
       output: POWER.show(kw, u),
       input: POWER.show(input, u),
-      amps: (input * 1000) / 240,
     };
   },
   examples: [
@@ -176,7 +167,7 @@ export default defineFormula({
     {
       title: 'Electric tankless for one shower',
       inputs: { type: 'tankless', showersOn: 1, efficiency: 98 },
-      outputs: { flow: 9.5, output: 26.5113, input: 27.0524, amps: 112.7183 },
+      outputs: { flow: 9.5, output: 26.5113, input: 27.0524 },
       tolerance: 0.0001,
     },
   ],

@@ -22,10 +22,6 @@ export default defineFormula({
     'Voc cold = Voc × (1 + β × (T cold − 25 °C))\nmax panels = floor(max input voltage ÷ Voc cold)\nVmp hot = Vmp × (1 + γ × (T hot − 25 °C))\nmin panels = ceil(min MPPT voltage ÷ Vmp hot)\nwith a max MPPT voltage: max panels ≤ floor(max MPPT ÷ Vmp cold)\nstrings = floor(current limit ÷ (Isc × current factor))',
   sources: [
     {
-      title: 'Penn State AE 868, String sizing',
-      url: 'https://courses.ems.psu.edu/ae868/node/906',
-    },
-    {
       title: 'Avila Solar, String Sizing for Solar: 2 Worked Examples',
       url: 'https://avilasolar.com/string-sizing/',
     },

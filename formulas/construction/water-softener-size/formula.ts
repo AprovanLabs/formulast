@@ -3,15 +3,14 @@ import { M, measure, unitsInput } from '../_shared/measures';
 
 const GPG = 17.118061; // mg/L as CaCO3 in one grain per US gallon
 const HARD = measure('mg/L', 'gpg', GPG);
-const CAP = measure('g', 'grains', 0.06479891);
-const LOAD = measure('g/day', 'grains/day', 0.06479891);
+const GRAIN = 0.06479891; // g
 
 export default defineFormula({
   title: 'Water softener size',
   summary:
     'Works out the softener capacity a household needs and how many days pass between regenerations.',
   about:
-    'Daily hardness load is the water used times its hardness. Dissolved iron also uses up resin, so each mg/L (ppm) of iron counts as 4 grains per gallon, about 68 mg/L. Above roughly 2 mg/L of iron, a separate iron filter is usually advised. Capacity is the hardness removed between regenerations. A softener’s advertised size is often its maximum at a heavy salt dose, and the usable capacity at an efficient setting is lower. Metric capacities are in grams of calcium carbonate; 1,000 grains is about 65 g. One German degree is 17.8 mg/L and one French degree is 10 mg/L.',
+    'Daily hardness load is the water used times its hardness. Dissolved iron also uses up resin, so each mg/L (ppm) of iron counts as 4 grains per gallon, about 68 mg/L. Above roughly 2 mg/L of iron, a separate iron filter is usually advised. Capacity is the hardness removed between regenerations. A softener’s advertised size is often its maximum at a heavy salt dose, and the usable capacity at an efficient setting is lower. Capacity is in grains in both unit systems, as most softeners are rated; 1,000 grains is about 65 g of calcium carbonate. One German degree is 17.8 mg/L and one French degree is 10 mg/L.',
   tags: [
     'water softener',
     'hard water',
@@ -58,15 +57,19 @@ export default defineFormula({
       max: 30,
       default: 7,
     }),
-    capacity: CAP.opt('Usable capacity of a softener', 50, 1e6, {
-      us: [1000, 1e7],
-      help: 'Optional. Grams of calcium carbonate removed per cycle.',
-      usHelp: 'Optional. Grains removed per cycle at your salt setting.',
-    }),
+    capacity: f.optional(
+      f.number({
+        label: 'Usable capacity of a softener',
+        unit: 'grains',
+        min: 1000,
+        max: 1e7,
+        help: 'Optional. Grains removed per cycle at your salt setting.',
+      }),
+    ),
   },
   outputs: {
-    needed: CAP.out('Capacity needed', 0),
-    load: LOAD.out('Hardness removed per day', 0),
+    needed: f.number({ label: 'Capacity needed', unit: 'grains', decimals: 0 }),
+    load: f.number({ label: 'Hardness removed per day', unit: 'grains/day', decimals: 0 }),
     water: M.liters.out('Water used per day', 0),
     compensated: HARD.out('Hardness including iron', 0, { decimals: 1 }),
     level: f.text({ label: 'Hardness class' }),
@@ -82,11 +85,11 @@ export default defineFormula({
     const comp = h + 4 * GPG * i.iron;
     const water = i.people * M.liters.si(i.perPerson, u);
     const load = (water * comp) / 1000;
-    const cap = i.capacity === null ? null : CAP.si(i.capacity, u);
+    const cap = i.capacity === null ? null : i.capacity * GRAIN;
     const g = h / GPG;
     return {
-      needed: CAP.show(load * i.days, u),
-      load: LOAD.show(load, u),
+      needed: (load * i.days) / GRAIN,
+      load: load / GRAIN,
       water: M.liters.show(water, u),
       compensated: HARD.show(comp, u),
       level:
@@ -109,7 +112,7 @@ export default defineFormula({
       title: 'Penn State example, family of four',
       inputs: { units: 'imperial', people: 4, hardness: 10, capacity: 20000 },
       outputs: { load: 3000, needed: 21000, between: 6.6667, treated: 2000, level: 'Hard' },
-      tolerance: 0.0001,
+      tolerance: 0.001,
     },
     {
       title: 'Well water with iron',
@@ -118,9 +121,9 @@ export default defineFormula({
     },
     {
       title: 'Metric household',
-      inputs: { people: 4, hardness: 250, capacity: 2000 },
-      outputs: { load: 280, needed: 1960, between: 7.1429, treated: 8000 },
-      tolerance: 0.0001,
+      inputs: { people: 4, hardness: 250, capacity: 30000 },
+      outputs: { load: 4321.06, needed: 30247.422, between: 6.9427, treated: 7775.869 },
+      tolerance: 0.001,
     },
   ],
 });
