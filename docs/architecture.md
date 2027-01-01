@@ -29,20 +29,24 @@ Each widget is shown in an isolated frame built by `@aprovan/patchwork`. `formul
 
 Formulas without a custom view share a single frame, and `FormulaFrame` passes the definition in with the inputs. Browsers fetch that frame once and reuse it across formulas.
 
+## Browsing
+
+`SUBJECTS` in `runtime/categories.ts` groups categories. `runtime/curation.ts` holds the formulas featured on the home page and fills any gaps from the catalog itself. It also derives topic filters from the tags formulas in a category share, and the `preview` each index entry may carry: the leading result of the first example. The home page shows a widget in compact mode, which trims the inputs and results shown and uses the same frame.
+
 ## Server
 
 `apps/server` is a plain `node:http` process with no database and no accounts.
 
-| Route                                           | Serves                               |
-| ----------------------------------------------- | ------------------------------------ |
-| `/`, `/c/:category`, `/formulas/:id`, `/agents` | The site                             |
-| `/embed/:id`                                    | A widget alone, for other sites      |
-| `/api/catalog`                                  | The search index                     |
-| `/api/formulas/:id`                             | One formula's definition and program |
-| `/api/formulas/:id/widget`                      | The exported widget module           |
-| `/mcp`                                          | MCP over streamable HTTP             |
-| `/health`                                       | Liveness                             |
-| `/f/:hash`                                      | Frames, on the frame origin only     |
+| Route                                                        | Serves                               |
+| ------------------------------------------------------------ | ------------------------------------ |
+| `/`, `/formulas`, `/c/:category`, `/formulas/:id`, `/agents` | The site                             |
+| `/embed/:id`                                                 | A widget alone, for other sites      |
+| `/api/catalog`                                               | The search index                     |
+| `/api/formulas/:id`                                          | One formula's definition and program |
+| `/api/formulas/:id/widget`                                   | The exported widget module           |
+| `/mcp`                                                       | MCP over streamable HTTP             |
+| `/health`                                                    | Liveness                             |
+| `/f/:hash`                                                   | Frames, on the frame origin only     |
 
 Search runs over the index in memory, in the browser and on the server. Formulas load from disk on demand into a bounded cache.
 
