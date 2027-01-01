@@ -1,0 +1,92 @@
+import { check, defineFormula, f } from 'formulast';
+import { money, num, times } from '../_shared/fields';
+
+export default defineFormula({
+  title: 'Customer lifetime value',
+  summary: 'Estimates the gross profit one customer brings over the whole relationship.',
+  about:
+    'Customer lifetime value (LTV or CLV) multiplies the gross profit a customer generates each month by the expected number of months they stay. Churn is assumed constant. An optional annual discount rate values later months less, and an optional horizon cuts the estimate off, which keeps very low churn from producing unrealistic figures. Compare the result with acquisition cost; a ratio near 3 is a common rule of thumb for subscription businesses.',
+  tags: [
+    'ltv',
+    'clv',
+    'cltv',
+    'lifetime value',
+    'ltv/cac',
+    'unit economics',
+    'saas',
+    'churn',
+    'subscription',
+  ],
+  equation:
+    'LTV = monthly revenue × gross margin ÷ monthly churn\nwith monthly discount d: LTV = margin per month × (1 + d) ÷ (churn + d)\nover N months: Σ margin per month × (1 − churn)^(t−1) ÷ (1 + d)^(t−1)',
+  inputs: {
+    revenue: f.money({ label: 'Monthly revenue per customer', min: 0.01, max: 1e9 }),
+    margin: f.percent({ label: 'Gross margin', min: 0, max: 100, default: 80 }),
+    churn: f.percent({ label: 'Monthly churn', min: 0, max: 100, step: 0.5 }),
+    cac: f.optional(f.money({ label: 'Customer acquisition cost', min: 0.01, max: 1e9 })),
+    discount: f.percent({
+      label: 'Annual discount rate',
+      min: 0,
+      max: 100,
+      default: 0,
+      advanced: true,
+    }),
+    horizon: f.optional(
+      f.integer({ label: 'Cap lifetime at', unit: 'months', min: 1, max: 600, advanced: true }),
+    ),
+  },
+  outputs: {
+    ltv: money('Customer lifetime value'),
+    revenueLtv: money('Lifetime revenue'),
+    lifetime: f.optional(num('Average lifetime', 1, 'months')),
+    monthlyProfit: money('Gross profit per month'),
+    ratio: f.optional(times('LTV to CAC')),
+    net: f.optional(money('LTV after acquisition cost')),
+  },
+  compute: ({ revenue, margin, churn, cac, discount, horizon }) => {
+    const c = churn / 100;
+    const d = (1 + discount / 100) ** (1 / 12) - 1;
+    check(
+      c + d > 0 || horizon !== null,
+      'With no churn, set a discount rate or cap the lifetime under more options.',
+      'churn',
+    );
+    // Expected discounted months of revenue, with each month's revenue at its start.
+    const q = (1 - c) / (1 + d);
+    const months =
+      horizon === null ? 1 / (1 - q) : q === 1 ? horizon : (1 - q ** horizon) / (1 - q);
+    const monthlyProfit = (revenue * margin) / 100;
+    const ltv = monthlyProfit * months;
+    return {
+      ltv,
+      revenueLtv: revenue * months,
+      lifetime: c > 0 ? 1 / c : null,
+      monthlyProfit,
+      ratio: cac === null ? null : ltv / cac,
+      net: cac === null ? null : ltv - cac,
+    };
+  },
+  examples: [
+    {
+      title: 'B2B software',
+      inputs: { revenue: 200, margin: 80, churn: 2.5, cac: 1800 },
+      outputs: { ltv: 6400, revenueLtv: 8000, lifetime: 40, ratio: 3.555555556, net: 4600 },
+    },
+    {
+      title: 'Discounted and capped',
+      inputs: { revenue: 50, margin: 70, churn: 1, discount: 12, horizon: 60 },
+      outputs: { ltv: 1250.077407, revenueLtv: 1785.824867, lifetime: 100, ratio: null, net: null },
+    },
+    {
+      title: 'Discounted, uncapped',
+      inputs: { revenue: 100, margin: 100, churn: 4, discount: 10 },
+      outputs: { ltv: 2101.078063, revenueLtv: 2101.078063, lifetime: 25, ratio: null, net: null },
+    },
+    {
+      title: 'Fixed term, no churn',
+      inputs: { revenue: 30, margin: 50, churn: 0, horizon: 24 },
+      outputs: { ltv: 360 },
+    },
+  ],
+  refusals: [{ inputs: { revenue: 50, churn: 0 }, message: 'no churn' }],
+});
