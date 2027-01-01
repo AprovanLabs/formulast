@@ -318,3 +318,14 @@ test.describe('with units that follow an input', () => {
     await expect(panel.getByText(/Must be at most/)).toHaveCount(0);
   });
 });
+
+test('charts results that stay comparable', async ({ page }) => {
+  let panel = await open(page, 'trig-functions', 'Vary inputs');
+  await expect(panel.getByRole('img').first()).toBeVisible();
+  await expect(panel.getByText('aren’t charted together')).toHaveCount(0);
+  panel = await open(page, 'aquarium-volume', 'Vary inputs');
+  await panel.getByLabel('Vary', { exact: true }).selectOption('units');
+  await panel.getByLabel('Show').selectOption('liters');
+  await expect(panel.getByRole('table')).toContainText('(Water in liters)');
+  await expect(panel.getByRole('img').first()).toBeVisible();
+});

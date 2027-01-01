@@ -677,3 +677,123 @@ describe('seek over hard ranges', () => {
     expect(fine.status).not.toBe('jump');
   });
 });
+
+describe('seek edge cases', () => {
+  const pay = (r: number) => (300000 * (r / 1200)) / (1 - (1 + r / 1200) ** -360);
+
+  it('does not list the answer as another crossing', async () => {
+    const g = curve(pay, { min: 0.01, max: 100 });
+    for (const target of [1500, 1600, 1700, 2000, 2157, 2500, 3333])
+      for (const more of [{}, { from: 1, to: 20 }]) {
+        const r = await seek(g, 6, target, more);
+        expect(r.status).toBe('found');
+        expect(r.others).toBeUndefined();
+      }
+  });
+
+  it('accepts rounding noise at a target of zero', async () => {
+    // Differences of large sums carry noise.
+    const g = curve((x) => 3e9 + 1.0467 * (456347.0852 - x) - 3e9, { min: 1, max: 1e10 });
+    const r = await seek(g, 450000, 0);
+    expect(r.status, r.message).toBe('found');
+    expect(r.value).toBeCloseTo(456347.0852, 3);
+    const h = curve((x) => 5000 * (350.7 / (350.7 + x) - 0.5), { min: 0.1, max: 1e9 });
+    const w = await seek(h, 350, 0);
+    expect(w.status, w.message).toBe('found');
+    expect(w.value).toBeCloseTo(350.7, 6);
+  });
+
+  it('reaches answers near a distant limit of validity', async () => {
+    const g = curve(
+      (x) => {
+        check(x < 242.75, 'Too much.');
+        return 242.75 - x;
+      },
+      { min: 0, max: 1e9 },
+    );
+    for (const target of [100, 20, 1]) {
+      const r = await seek(g, 0.3, target);
+      expect(r.status, r.message).toBe('found');
+      expect(r.value).toBeCloseTo(242.75 - target, 4);
+    }
+  });
+
+  it('keeps searching past a pole', async () => {
+    const g = curve((x) => (10 * x) / (x - 10), { min: 0.01, max: 1e6 });
+    const r = await seek(g, 30, 11);
+    expect(r.status, r.message).toBe('found');
+    expect(r.value).toBeCloseTo(110, 4);
+    const none = await seek(g, 30, 5);
+    expect(none.status).toBe('jump');
+    expect(none.closest.result).toBeCloseTo(10, 2);
+    expect(none.message).toContain('The closest is 10');
+  });
+});
+
+describe('telling units from other text', () => {
+  const second = (formula: Formula, a: object, b: object) =>
+    ok(formula, a, { type: 'compare', scenarios: [{ arguments: {} }, { arguments: b }] }).then(
+      (r) => r.scenarios[1],
+    );
+
+  it('ignores text that only mentions units or scale', async () => {
+    for (const label of [
+      'In other units',
+      'Unit normal',
+      'Returns to scale',
+      'Rating (IIW scale)',
+    ]) {
+      const g = defineFormula({
+        ...meta,
+        inputs: { x: f.number({ label: 'X' }) },
+        outputs: { y: f.number({ label: 'Y' }), note: f.text({ label }) },
+        compute: ({ x }) => ({ y: x, note: `about ${x}` }),
+      });
+      expect((await second(g, { x: 1 }, { x: 2 })).change).toEqual({ y: 1 });
+    }
+  });
+
+  it('applies a named unit only to its own output', async () => {
+    const g = defineFormula({
+      ...meta,
+      inputs: { x: f.number({ label: 'X' }) },
+      outputs: {
+        left: f.number({ label: 'Left' }),
+        rate: f.number({ label: 'Rate constant k' }),
+        kUnit: f.text({ label: 'Unit of k' }),
+      },
+      compute: ({ x }) => ({ left: x, rate: x, kUnit: `u${x}` }),
+    });
+    const b = await second(g, { x: 1 }, { x: 2 });
+    expect(b.change).toEqual({ left: 1 });
+    expect(b.unlike).toEqual(['rate']);
+  });
+
+  it('trusts a declared unit that stays the same', async () => {
+    const kinds = { a: 'A', b: 'B' };
+    const g = defineFormula({
+      ...meta,
+      inputs: {
+        units: f.choice({ label: 'Units', options: kinds, default: 'a' }),
+        from: f.choice({ label: 'Kind in the recipe', options: kinds, default: 'a' }),
+        to: f.choice({ label: 'Kind you have', options: kinds, default: 'a' }),
+      },
+      outputs: {
+        water: f.number({
+          label: 'Water in the tank',
+          unit: 'L',
+          follows: { units: { b: { label: 'Water in liters' } } },
+        }),
+        packets: f.number({ label: 'In packets' }),
+        grade: f.number({
+          label: 'Grade',
+          follows: { to: { b: { label: 'Grade (combined density)' } } },
+        }),
+      },
+      compute: () => ({ water: 5, packets: 2, grade: 3 }),
+    });
+    const b = await second(g, {}, { units: 'b', to: 'b' });
+    expect(b.change).toEqual({ water: 0, packets: 0, grade: 0 });
+    expect(b.unlike).toBeUndefined();
+  });
+});

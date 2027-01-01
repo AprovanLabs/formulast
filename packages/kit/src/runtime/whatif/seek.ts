@@ -239,9 +239,17 @@ export async function seek(q: Search): Promise<Sought> {
     return (!l && against(after, r, b, after)) || (!r && against(before, l, before, a));
   };
 
+  /** The stretch that held the answer. */
+  let held: Pair | undefined;
   const found = (s: Sample): Sought => {
+    const [l, r] = [Math.min(s.x, held?.[0].x ?? s.x), Math.max(s.x, held?.[1].x ?? s.x)];
     const others = brackets().filter(
-      (p) => !isSpent(p) && (s.x < p[0].x || s.x > p[1].x) && !resets(p),
+      (p) =>
+        !isSpent(p) &&
+        (r < p[0].x || l > p[1].x) &&
+        !hit(p[0], slackUsed) &&
+        !hit(p[1], slackUsed) &&
+        !resets(p),
     );
     const more = others.slice(0, 5).map(([a, b]) => ({ from: xs.value(a.x), to: xs.value(b.x) }));
     return {
@@ -331,6 +339,11 @@ export async function seek(q: Search): Promise<Sought> {
 
   /** Narrows a stretch that crosses the target. */
   const narrow = async (left: Sample, right: Sample): Promise<End> => {
+    const end = await close(left, right);
+    held = 'hit' in end ? [left, right] : undefined;
+    return end;
+  };
+  const close = async (left: Sample, right: Sample): Promise<End> => {
     let [a, b] = [left, right];
     const width = b.x - a.x;
     const first = Math.abs(b.d - a.d);
@@ -380,8 +393,10 @@ export async function seek(q: Search): Promise<Sought> {
           break;
         }
         // Both ends running away from the target as they close in is a pole.
-        if (Math.abs(a.d) > 100 * Math.abs(left.d) && Math.abs(b.d) > 100 * Math.abs(right.d))
+        if (Math.abs(a.d) > 100 * Math.abs(left.d) && Math.abs(b.d) > 100 * Math.abs(right.d)) {
+          pole = true;
           return { jump: [a, b] };
+        }
         // A gap that holds while a narrow stretch shrinks further is a step.
         const local = Math.max(scale, least);
         if (w <= 1e-5 * local) {
@@ -477,6 +492,19 @@ export async function seek(q: Search): Promise<Sought> {
           return { hit: c };
         }
       }
+      if (q.tolerance === undefined && !ys.grain && target === 0) {
+        // Samples that began very close to zero can understate its rounding noise.
+        const scale = Math.max(Math.abs(a.x), Math.abs(b.x));
+        const reach = (numeric && scale > 1e-6 * typical ? scale : typical) / 10;
+        const beside = valid().filter((s) => Math.abs(s.x - c.x) <= 2 * reach);
+        const [u, v] = [beside[0], beside[beside.length - 1]];
+        const moved = v.x > u.x ? (Math.abs(v.y - u.y) / (v.x - u.x)) * reach : 0;
+        const noise = 1e-9 * moved;
+        if (Number.isFinite(noise) && gap <= 2 * noise && hit(c, noise)) {
+          slackUsed = Math.abs(c.d);
+          return { hit: c };
+        }
+      }
       if (!done) throw new Spent('work');
       if (!ys.grain && smooth && gap <= 1e-6 * Math.max(Math.abs(target), sizeNear()))
         return { fine: true };
@@ -504,6 +532,24 @@ export async function seek(q: Search): Promise<Sought> {
     for (let i = 0; i < 14; i++) {
       let x = toward(g.x, n.x);
       if (grid) x = toGrid(x, grid);
+      if (x === g.x || x === n.x) return;
+      const m = await at(x);
+      if (hit(m) || crosses(g, m)) return;
+      if (ok(m)) g = m;
+      else n = m;
+    }
+  };
+
+  /** The same by halving the gap, by ratio while it is long. */
+  const halve = async (good: Sample, bad: Sample) => {
+    let [g, n] = [good, bad];
+    for (let i = 0; i < 24; i++) {
+      const long = g.x * n.x > 0 && Math.max(g.x / n.x, n.x / g.x) > 4;
+      let x = long
+        ? Math.sign(g.x) * Math.sqrt(Math.abs(g.x)) * Math.sqrt(Math.abs(n.x))
+        : (g.x + n.x) / 2;
+      if (xs.grain) x = snap(xs, x);
+      else if (grid) x = toGrid(x, grid);
       if (x === g.x || x === n.x) return;
       const m = await at(x);
       if (hit(m) || crosses(g, m)) return;
@@ -634,14 +680,23 @@ export async function seek(q: Search): Promise<Sought> {
         slackUsed = 0;
         return exact;
       }
-      if (!near || narrowed >= 6) return exact;
+      if (!near || narrowed >= 6) {
+        if (exact) slackUsed = 0;
+        return exact;
+      }
       narrowed++;
       const end = await narrow(near[0], near[1]);
       if ('hit' in end) return rounded(end.hit, slackUsed);
       spent.push(near);
       if ('jump' in end) {
         jumped ??= end.jump;
-        if (!cycle) {
+        const [l, r] = end.jump;
+        // Where the output runs off to infinity there is no cycle to follow.
+        const flares =
+          !xs.grain &&
+          (pole ||
+            (Math.abs(l.d) > 4 * Math.abs(near[0].d) && Math.abs(r.d) > 4 * Math.abs(near[1].d)));
+        if (!cycle && !flares) {
           const slope = await follow(end.jump);
           if (slope) cycle = { at: end.jump, slope };
         }
@@ -744,7 +799,8 @@ export async function seek(q: Search): Promise<Sought> {
   };
 
   const jump = ([a, b]: Pair): Sought => {
-    const c = Math.abs(a.d) <= Math.abs(b.d) ? a : b;
+    const side = Math.abs(a.d) <= Math.abs(b.d) ? a : b;
+    const c = nearest() ?? side;
     const [xa, xb] = apart(inSpec, xs.value(a.x), xs.value(b.x));
     const [ya, yb] = apart(outSpec, ys.value(a.y), ys.value(b.y));
     const close = !xs.grain && showIn(a.x) === showIn(b.x);
@@ -754,7 +810,7 @@ export async function seek(q: Search): Promise<Sought> {
     return {
       ...head,
       status: 'jump',
-      message: `${outSpec.label} jumps from ${ya} to ${yb} ${where}, so no value gives exactly ${apart(outSpec, q.targetValue, ys.value(c.y))[0]}. The closest is ${c === a ? ya : yb} at ${close ? showIn(c.x) : c === a ? xa : xb}.`,
+      message: `${outSpec.label} jumps from ${ya} to ${yb} ${where}, so no value gives exactly ${apart(outSpec, q.targetValue, ys.value(c.y))[0]}. The closest is ${c === a || c === b ? `${c === a ? ya : yb} at ${close ? showIn(c.x) : c === a ? xa : xb}` : `${apart(outSpec, q.targetValue, ys.value(c.y))[1]} at ${showIn(c.x)}`}.`,
       jump: { before: point(a), after: point(b) },
       closest: point(c),
       range: range(),
@@ -822,6 +878,19 @@ export async function seek(q: Search): Promise<Sought> {
             got = await settle();
           }
         }
+      }
+    }
+    if (!got && !spent.length && numeric) {
+      // Small steps toward a distant refusal may have stopped short.
+      const c = nearest();
+      const all = sorted();
+      const i = c ? all.indexOf(c) : -1;
+      try {
+        for (const n of c ? [all[i - 1], all[i + 1]] : [])
+          if (n && !ok(n) && Math.abs(n.x - c!.x) > typical && !fresh()) await halve(c!, n);
+        if (fresh()) got = await settle();
+      } catch (e) {
+        if (!(e instanceof Spent)) throw e;
       }
     }
     if (got) return found(got);

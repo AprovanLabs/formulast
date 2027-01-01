@@ -404,7 +404,8 @@ function Swept({
   const xs = finer(inOf(x.input), x.values);
   const outOf = (i: number) => each[i]?.outputs[out] ?? specs.outputs[out];
   const { spec: ys, mixed: relabelled } = shared(specs.outputs[out], live.map(outOf));
-  const mixed = relabelled || differs.includes(out);
+  // A number whose label alone changes can still be charted.
+  const mixed = differs.includes(out) || (relabelled && ys.kind !== 'number');
   const named = live.some((i) => outOf(i).label !== outOf(live[0]).label);
   const cellText = (i: number, v: Value) => own(outOf(i), named, v);
   const unlike = mixed && (
@@ -610,7 +611,7 @@ function Swept({
                               aria-label={`${cellText(i * w + j, y)} at ${brief(xs, row.x)} and ${brief(zs, v)}. Load`}
                               onClick={() => open(c)}
                             >
-                              {mixed
+                              {named || mixed
                                 ? cellText(i * w + j, y)
                                 : brief({ ...ys, unit: undefined }, y)}
                             </button>
@@ -630,7 +631,7 @@ function Swept({
         )}
       </div>
       <div className="wi-acts">
-        {mixed ? (
+        {mixed || named ? (
           <Download
             f={f}
             name="sweep"
