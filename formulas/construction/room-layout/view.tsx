@@ -2,36 +2,46 @@ import { clamp } from 'formulast';
 import { overlap } from 'formulast/lib/layout';
 import { Canvas, Handle, PALETTE, type ViewProps } from 'formulast/ui';
 import { useState } from 'react';
-import { distinct, fit, num } from '../_shared/w3-spaces-plan';
-import { Bar, Below, Btn, clean, Key, Knob, Label, now } from '../_shared/w3-spaces-view';
 import {
+  corners,
+  distinct,
+  fit,
+  flat as isFlat,
+  num,
+  SIDES,
+  type Side,
+  tolerance,
+} from '../_shared/w3-spaces-plan';
+import { Bar, Below, Btn, clean, Dims, Key, Knob, Label, now } from '../_shared/w3-spaces-view';
+import {
+  bedside,
   DOORS,
   type Door,
   type DoorKind,
   doorName,
   FACING,
   type Facing,
+  headOf,
   type Item,
   inspect,
   MOST,
   MOST_DOORS,
+  clash as meet,
   needs,
   onWall,
   rectOf,
-  SIDES,
-  type Side,
   say,
   swingPath,
   swings,
   turned,
   wallLength,
   wallRect,
-  zone,
 } from './room';
 
 // Name, width, depth, clearance in meters, and the sides that need it.
 const PRESETS: [string, number, number, number, Facing][] = [
-  ['Bed', 1.6, 2, 0.6, 'notTop'],
+  ['Bed', 1.6, 2, 0.6, 'bedTop'],
+  ['Nightstand', 0.5, 0.4, 0, 'bottom'],
   ['Sofa', 2.1, 0.9, 0.45, 'bottom'],
   ['Table', 1.4, 0.9, 0.8, 'all'],
   ['Desk', 1.2, 0.6, 0.8, 'bottom'],
@@ -60,7 +70,8 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
     items.map((t) => t.name),
     'Item',
   );
-  const r = inspect(W, H, items, doors, i.walkway, i.approach);
+  const r = inspect(W, H, items, doors, i.walkway, i.approach, unit);
+  const tol = tolerance(unit);
   const hurt = new Set(r.issues.flatMap((q) => [q.item, q.kind === 'overlap' ? q.other : -1]));
   const hurtDoor = new Set(r.issues.map((q) => q.door));
 
@@ -89,30 +100,24 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
     while (names.some((q) => q.toLowerCase() === name.toLowerCase())) name = `${base} ${++n}`;
     const [width, depth] = [sized(w * k), sized(d * k)];
     const o = r.open;
-    save([
-      ...items,
-      inside({
-        name,
-        width,
-        depth,
-        x: snap(o.x + (o.w - width) / 2),
-        y: snap(o.y + (o.h - depth) / 2),
-        clearance: snap(c * k),
-        facing,
-      }),
-    ]);
+    const t: Item = {
+      name,
+      width,
+      depth,
+      x: snap(o.x + (o.w - width) / 2),
+      y: snap(o.y + (o.h - depth) / 2),
+      clearance: snap(c * k),
+      facing,
+    };
+    save([...items, inside(base === 'Nightstand' ? bedside(t, r.items, W, H) : t)]);
     choose([false, items.length]);
   };
 
   const clash = (wall: Side, at: number, width: number, skip: number) =>
-    doors.some(
-      (o, m) =>
-        m !== skip && o.wall === wall && at < o.at + o.width - 1e-9 && o.at < at + width - 1e-9,
-    );
-  /** A place with room for a door, trying walls in turn and preferring clear floor. */
+    doors.some((o, m) => m !== skip && meet(o, { wall, at, width, kind: 'open' }, tol));
   const spot = (from: number, width: number, skip = -1, want = 0) => {
     let any: { wall: Side; at: number } | null = null;
-    if (width > Math.min(W, H)) return any;
+    if (width > Math.min(W, H) + tol) return any;
     for (let n = 0; n < (skip < 0 ? 4 : 3); n++) {
       const wall = SIDES[(from + n) % 4];
       const len = wallLength(wall, W, H) - width;
@@ -122,7 +127,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
         if (clash(wall, at, width, skip)) continue;
         any ??= { wall, at };
         const q = wallRect(wall, W, H, at, at + width, 0, width);
-        if (!items.some((t) => overlap(q, rectOf(t)) > 0)) return { wall, at };
+        if (!r.items.some((t) => overlap(q, rectOf(t)) > tol * width)) return { wall, at };
       }
       if (any && skip >= 0) return any;
     }
@@ -141,7 +146,8 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
   const kindFits =
     door &&
     nextKind &&
-    (!swings({ ...door, kind: nextKind }) || door.width <= W + H - wallLength(door.wall, W, H));
+    (!swings({ ...door, kind: nextKind }) ||
+      door.width <= W + H - wallLength(door.wall, W, H) + tol);
 
   const range = (v: number, size: number, span: number): [number, number] => [
     Math.min(0, v),
@@ -175,16 +181,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
           {(c) => {
             const [L, T, R, B] = c.box;
             const frame = { x: L, y: T, width: R - L, height: B - T };
-            const box = (q: { x: number; y: number; w: number; h: number }) =>
-              c.path(
-                [
-                  [q.x, q.y],
-                  [q.x + q.w, q.y],
-                  [q.x + q.w, q.y + q.h],
-                  [q.x, q.y + q.h],
-                ],
-                true,
-              );
+            const box = (q: Parameters<typeof corners>[0]) => c.path(corners(q), true);
             const h2 = i.walkway / 2;
             return (
               <>
@@ -206,15 +203,15 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                       strokeWidth={0.6}
                     />
                   )}
-                  {items.map((t, k) =>
-                    needs(t).map((s) => {
+                  {r.zones.map((zs, k) =>
+                    zs.map(({ side: s, r: z }) => {
                       const short = r.issues.some(
                         (q) => q.kind === 'clearance' && q.item === k && q.side === s,
                       );
                       return (
                         <path
                           key={`${k}${s}`}
-                          d={box(zone(rectOf(t), s, t.clearance))}
+                          d={box(z)}
                           fill={short ? HURT : CLEAR}
                           fillOpacity={0.8}
                           stroke={short ? 'var(--bad)' : '#c99a00'}
@@ -223,7 +220,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                       );
                     }),
                   )}
-                  {doors.map((d, k) => {
+                  {r.doors.map((d, k) => {
                     if (d.kind === 'glazing') return null;
                     const ink = hurtDoor.has(k) ? 'var(--bad)' : 'var(--muted)';
                     if (!swings(d))
@@ -263,18 +260,11 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                   strokeWidth={4}
                   pointerEvents="none"
                 />
-                <Label x={(L + R) / 2} y={T - 16} bold>
-                  {`${num(W)} ${unit}`}
-                </Label>
-                <g transform={`rotate(-90 ${L - 16} ${(T + B) / 2})`}>
-                  <Label x={L - 16} y={(T + B) / 2} bold>
-                    {`${num(H)} ${unit}`}
-                  </Label>
-                </g>
+                <Dims box={c.box} w={W} h={H} unit={unit} />
                 {doors.map((d, k) => {
-                  const flat = d.wall === 'top' || d.wall === 'bottom';
+                  const flat = isFlat(d.wall);
                   const [x, y] = onWall(d.wall, W, H, d.at, 0);
-                  const len = d.width * c.sx;
+                  const len = r.doors[k].width * c.sx;
                   const on = onDoor && k === sel;
                   const glass = d.kind === 'glazing';
                   const ink = on
@@ -330,8 +320,9 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                     </Handle>
                   );
                 })}
-                {items.map((t, k) => {
+                {r.items.map((t, k) => {
                   const [w, h] = [t.width * c.sx, t.depth * c.sy];
+                  const head = headOf(t.facing);
                   const bad = hurt.has(k);
                   const on = !onDoor && k === sel;
                   const tall = h > w * 1.4 && w < 90;
@@ -364,7 +355,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                         stroke={bad ? 'var(--bad)' : 'var(--brand)'}
                         strokeWidth={on ? 3.5 : 1.5}
                       />
-                      {needs(t).map((s) => (
+                      {[...needs(t), ...(head ? [head] : [])].map((s) => (
                         <path
                           key={s}
                           d={
@@ -375,8 +366,8 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                               right: `M${w - 4} 4V${h - 4}`,
                             }[s]
                           }
-                          stroke="#c99a00"
-                          strokeWidth={3}
+                          stroke={s === head ? 'var(--ink)' : '#c99a00'}
+                          strokeWidth={s === head ? 6 : 3}
                         />
                       ))}
                       <g transform={tall ? `rotate(-90 ${w / 2} ${h / 2})` : undefined}>
@@ -399,14 +390,14 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                     const g = r.gaps[sel][s];
                     const t = num(g);
                     if (g * c.sx < 26) return null;
-                    const [cx, cy] = [cur.x + cur.width / 2, cur.y + cur.depth / 2];
                     const [dx, dy] = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] }[
                       s
                     ];
-                    const a: [number, number] = [
-                      cx + (dx * cur.width) / 2,
-                      cy + (dy * cur.depth) / 2,
-                    ];
+                    const z = r.zones[sel].find((q) => q.side === s)?.r;
+                    const b0 = rectOf(r.items[sel]);
+                    const cx = z && dy ? z.x + z.w / 2 : b0.x + b0.w / 2;
+                    const cy = z && dx ? z.y + z.h / 2 : b0.y + b0.h / 2;
+                    const a: [number, number] = [cx + (dx * b0.w) / 2, cy + (dy * b0.h) / 2];
                     const b: [number, number] = [a[0] + dx * g, a[1] + dy * g];
                     return (
                       <g key={s} pointerEvents="none">
@@ -504,13 +495,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
             </Btn>
             <select
               className="fx-input"
-              style={{
-                width: 'auto',
-                minHeight: 0,
-                padding: '2px 6px',
-                fontSize: 13,
-                borderRadius: 6,
-              }}
+              style={{ width: 'auto', minHeight: 0, padding: '2px 6px', fontSize: 13 }}
               aria-label={`Sides of ${names[sel]} that need clearance`}
               value={cur.facing}
               onChange={(e) => put(sel, { facing: e.target.value as Facing })}

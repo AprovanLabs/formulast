@@ -7,10 +7,12 @@ import {
   MOST_COLS,
   MOST_CUSTOM,
   MOST_ROWS,
+  moreFor,
+  rateText,
   spots,
-  squaresFor,
   tally,
   tidyName,
+  unplanted,
 } from './bed';
 
 const esc = (t: string) =>
@@ -24,8 +26,6 @@ const esc = (t: string) =>
 
 const num = (x: number, places = 1) => formatNumber(round(x, places));
 const volume = (label: string, help?: string) => measure(label, 'L', 'ft³', { decimals: 1, help });
-
-const say = (rate: number) => (rate >= 1 ? `${rate} per square` : `1 per ${num(1 / rate)} squares`);
 
 function draw(
   rows: (Crop | null)[][],
@@ -70,7 +70,7 @@ function draw(
   for (let i = 1; i < h; i++) lines += `M${m} ${m + i * s}h${w * s}`;
   if (lines) body += `<path d="${lines}" stroke="#ffffff" stroke-width="2"/>`;
   for (const q of wide)
-    body += `<circle cx="${Math.round(m + q.x * s)}" cy="${Math.round(m + q.y * s)}" r="${Math.round(s * 0.45)}" fill="${q.crop.color}"/>`;
+    body += `<circle cx="${Math.round(m + q.x * s)}" cy="${Math.round(m + q.y * s)}" r="${Math.round(s * Math.min(0.45, q.r))}" fill="${q.crop.color}"/>`;
   body += `<rect x="${m}" y="${m}" width="${w * s}" height="${h * s}" fill="none" stroke="#7d5a4f" stroke-width="6"/>`;
   body += `<g font-size="10" font-weight="bold" fill="#141a33" stroke="#ffffff" stroke-width="3" paint-order="stroke">${labels}</g>`;
   body += `<g font-size="13" fill="#141a33">${text(m, top - 12, size, 'font-weight="bold"')}`;
@@ -106,7 +106,7 @@ export default defineFormula({
   title: 'Garden bed plan',
   summary: 'Plans a square-foot garden bed on a grid and counts the plants of each crop.',
   about:
-    'Each cell of the grid is one square foot, about 30 cm on a side, planted with one crop. Common vegetables, herbs, and flowers are recognized by name. Add your own crops, or change a built-in one, in the crop list. From a seed packet spacing, plants per square is 12 inches divided by the spacing, rounded down and squared, so 3 inches gives 16. Guides differ for some crops; this plan uses 9 onions and 4 parsley per square. Cucumbers and tomatoes assume staked or trellised plants. Squash and melons need two squares per plant, and crops that span several squares are counted only within squares joined edge to edge. Soil mix is the whole bed area times the depth, and compost is a third of it, as in the classic mix. Beds wider than 4 feet are hard to reach from the sides.',
+    'Each cell of the grid is one square foot, about 30 cm on a side, planted with one crop. Common vegetables, herbs, and flowers are recognized by name. Add your own crops, or change a built-in one, in the crop list. From a seed packet spacing, plants per square is 12 inches divided by the spacing, rounded down and squared, so 3 inches gives 16. Guides differ for some crops; this plan uses 9 onions and 4 parsley per square. Cucumbers and tomatoes assume staked or trellised plants. Squash and melons need two squares per plant, and crops with a fractional rate are counted only within squares joined edge to edge. A typed rate such as 0.33 or 0.67 is read as the simple fraction it rounds. Soil mix is the whole bed area times the depth, and compost is a third of it, as in the classic mix. Beds wider than 4 feet are hard to reach from the sides.',
   tags: [
     'square foot gardening',
     'garden planner',
@@ -153,7 +153,7 @@ export default defineFormula({
             label: 'Plants per square',
             min: 0.1,
             max: 64,
-            help: 'Use 0.5 for one plant per two squares. Takes priority over spacing.',
+            help: 'Use 0.5 for one plant per two squares, 0.33 for one per three, or 1.5 for three per two. Takes priority over spacing.',
           }),
         ),
         spacing: f.optional(
@@ -240,19 +240,12 @@ export default defineFormula({
     const { tallies, by } = counted;
     const all = [
       ...tallies,
-      ...book.list
-        .filter((c) => c.target !== null && !by.has(c.key))
-        .map((crop) => ({ crop, squares: 0, plants: 0, idle: 0 })),
+      ...book.list.filter((c) => c.target !== null && !by.has(c.key)).map(unplanted),
     ];
     const planted = tallies.reduce((t, x) => t + x.squares, 0);
     const plan = all.map((t) => {
       const { rate, target } = t.crop;
-      const more =
-        target === null
-          ? null
-          : t.plants < target
-            ? squaresFor(target - t.plants, rate)
-            : Math.max(0, t.squares - squaresFor(target, rate)) * -1 || 0;
+      const more = moreFor(t);
       return {
         crop: t.crop.name,
         squares: t.squares,
@@ -268,7 +261,7 @@ export default defineFormula({
     for (const t of tallies)
       if (t.idle > 0)
         notes.push(
-          `${t.crop.name} needs ${say(t.crop.rate)}, so ${plural(t.idle, 'square')} ${t.idle === 1 ? 'is' : 'are'} too few on ${t.idle === 1 ? 'its' : 'their'} own. Join more squares to ${t.idle === 1 ? 'it' : 'them'}.`,
+          `${t.crop.name} needs ${rateText(t.crop.rate)}, so ${plural(t.idle, 'square')} ${t.idle === 1 ? 'is' : 'are'} too few on ${t.idle === 1 ? 'its' : 'their'} own. Join more squares to ${t.idle === 1 ? 'it' : 'them'}.`,
         );
     const short = plan.reduce((t, p) => t + Math.max(0, p.more ?? 0), 0);
     if (short > cells - planted)

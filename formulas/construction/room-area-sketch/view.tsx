@@ -1,20 +1,19 @@
 import { clamp } from 'formulast';
 import { Canvas, Handle, PALETTE, type ViewProps } from 'formulast/ui';
 import { useState } from 'react';
-import { distinct, fit, num } from '../_shared/w3-spaces-plan';
+import { corners, distinct, fit, num } from '../_shared/w3-spaces-plan';
 import { Bar, Below, Btn, clean, Key, Knob, Label, now, useHeld } from '../_shared/w3-spaces-view';
 import {
   anchor,
   type Corner,
   type Kind,
   keyOf,
+  plan as lay,
   MOST,
   type Notch,
   notchRect,
   outline,
-  parts,
   type Shape,
-  sketch,
   wallLength,
 } from './sketch';
 
@@ -39,17 +38,25 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
   );
   const notchAt = names.map((n) => notches.findIndex((q) => keyOf(q.shape) === keyOf(n)));
   const notchOf = (k: number): Notch | undefined => notches[notchAt[k]];
-  const plan = sketch(shapes.map((s, k) => ({ kind: s.kind, rects: parts(s, notchOf(k)) })));
+  const {
+    shapes: laid,
+    notches: cuts,
+    sketch: plan,
+  } = lay(
+    shapes,
+    shapes.map((_, k) => notchOf(k)),
+    unit,
+  );
 
   const [picked, choose] = useState(0);
   const sel = Math.min(picked, shapes.length - 1);
   const cur = shapes[sel];
   const cut = notchOf(sel);
 
-  const x0 = Math.min(...shapes.map((s) => s.x));
-  const y0 = Math.min(...shapes.map((s) => s.y));
-  const x1 = Math.max(...shapes.map((s) => s.x + s.width));
-  const y1 = Math.max(...shapes.map((s) => s.y + s.depth));
+  const x0 = Math.min(...laid.map((s) => s.x));
+  const y0 = Math.min(...laid.map((s) => s.y));
+  const x1 = Math.max(...laid.map((s) => s.x + s.width));
+  const y1 = Math.max(...laid.map((s) => s.y + s.depth));
   const room = Math.max(x1 - x0, y1 - y0) * 0.08;
   const [box, hold] = useHeld([x0 - room, y0 - room, x1 + room, y1 + room]);
 
@@ -153,21 +160,9 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
           grid={us ? 2 : 1}
         >
           {(c) => {
-            const floor = plan.cells
-              .map((r) =>
-                c.path(
-                  [
-                    [r.x, r.y],
-                    [r.x + r.w, r.y],
-                    [r.x + r.w, r.y + r.h],
-                    [r.x, r.y + r.h],
-                  ],
-                  true,
-                ),
-              )
-              .join('');
-            const least = (k: number) => (notchOf(k) ? 2 * lo : lo);
-            const n = cut && notchRect(cur, cut);
+            const floor = plan.cells.map((r) => c.path(corners(r), true)).join('');
+            const least = (k: number) => (cuts[k] ? 2 * lo : lo);
+            const n = cut && cuts[sel] && notchRect(cur, cut);
             const right = cut && (cut.corner === 'topRight' || cut.corner === 'bottomRight');
             const low = cut && (cut.corner === 'bottomRight' || cut.corner === 'bottomLeft');
             return (
@@ -175,14 +170,14 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                 <path d={floor} fill={FLOOR} stroke={FLOOR} strokeWidth={0.6} />
                 {order.map((k) => {
                   const s = shapes[k];
-                  const q = notchOf(k);
-                  const pts = outline(s, q)
+                  const q = cuts[k];
+                  const pts = outline(laid[k], q)
                     .map(
                       ([x, y]) =>
                         `${((x - s.x) * c.sx).toFixed(1)},${((y - s.y) * c.sy).toFixed(1)}`,
                     )
                     .join(' ');
-                  const a = anchor(s, q);
+                  const a = anchor(laid[k], q);
                   const [w, h] = [a.w * c.sx, a.h * c.sy];
                   const [cx, cy] = [(a.x - s.x + a.w / 2) * c.sx, (a.y - s.y + a.h / 2) * c.sy];
                   const label = fit(names[k], w - 6, 12.5);

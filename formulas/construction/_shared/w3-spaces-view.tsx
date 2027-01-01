@@ -2,6 +2,7 @@
 import { prepare, type Spec, type Values } from 'formulast';
 import { Results, type ViewProps } from 'formulast/ui';
 import { type ReactNode, useState } from 'react';
+import { num } from './w3-spaces-plan';
 
 type Shown = ViewProps['spec'];
 
@@ -123,5 +124,31 @@ export function Below({ spec, inputs, outputs }: { spec: Shown; inputs: Values; 
     </>
   );
 }
+
+/** Overall width and depth written outside a frame. */
+export const Dims = ({
+  box: [L, T, R, B],
+  w,
+  h,
+  unit,
+  off = 16,
+}: {
+  box: readonly number[];
+  w: number;
+  h: number;
+  unit: string;
+  off?: number;
+}) => (
+  <>
+    <Label x={(L + R) / 2} y={T - off} bold>
+      {`${num(w)} ${unit}`}
+    </Label>
+    <g transform={`rotate(-90 ${L - off} ${(T + B) / 2})`}>
+      <Label x={L - off} y={(T + B) / 2} bold>
+        {`${num(h)} ${unit}`}
+      </Label>
+    </g>
+  </>
+);
 
 export const clean = (v: number) => Number(v.toPrecision(10)) + 0;

@@ -1,7 +1,8 @@
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
+import { shaken, switched } from '../_shared/w3-spaces-testing';
 import formula from './formula';
-import { best, fewestCuts, phases } from './tiles';
+import { axis, best, fewestCuts, phases, settle } from './tiles';
 
 /** Every piece of one row, found by clipping a long run of tiles. */
 function row(span: number, tile: number, joint: number, o: number): number[] {
@@ -140,6 +141,66 @@ describe('tile search', () => {
     });
     expect(o.pieces.length).toBeLessThanOrEqual(1000);
     expect(o.svg.length).toBeLessThan(50000);
+  });
+
+  const KEYS = ['width', 'height', 'tileWidth', 'tileHeight', 'joint', 'gap', 'offsetX', 'offsetY'];
+  const counts = (i: any) => {
+    const o = run(formula, i);
+    return [o.tiles, o.whole, o.cut, o.slivers, o.balanced, o.boxes, o.cuts.length];
+  };
+  const turn = (i: any, digits: number) => switched(i, KEYS, 2.54, digits, { joint: [0.3, 0.125] });
+
+  it('keeps counts through unit round trips and small errors', () => {
+    const cases = [
+      ...formula.spec.examples.map((e) => e.inputs as any),
+      { width: 302.7, height: 302.7, tileWidth: 30, tileHeight: 30, mode: 'corner', spare: 0 },
+      { width: 1211.7, height: 60.3, tileWidth: 30, tileHeight: 30 },
+      { width: 225, height: 90, tileWidth: 30, tileHeight: 15, joint: 0, pattern: 'half' },
+      { ...base, width: 230, height: 160, mode: 'manual', offsetX: 40, offsetY: 0 },
+    ];
+    for (const c of cases) {
+      const want = counts(c);
+      for (const digits of [6, 5]) {
+        const there = turn(c, digits);
+        expect(counts(there)).toEqual(want);
+        expect(counts(turn(there, digits))).toEqual(want);
+      }
+      const by = c.units === 'us' ? 0.004 : 0.01;
+      for (const seed of [1, 2, 3, 4])
+        expect(
+          counts(shaken(c, ['width', 'height', 'gap', 'offsetX', 'offsetY'], by, seed)),
+        ).toEqual(want);
+    }
+    expect(counts(turn(formula.spec.examples[5].inputs, 6)).slice(0, 3)).toEqual([25, 20, 5]);
+  });
+
+  it('absorbs lengths rounded by hand to 0.1 in', () => {
+    // 250 cm of 50 cm tiles is 98.4252 in of 19.685 in tiles.
+    const wall = { units: 'us', width: 98.4, height: 19.7, tileWidth: 19.685, tileHeight: 19.685 };
+    for (const mode of ['corner', 'avoid', 'fewest'])
+      expect(run(formula, { ...wall, joint: 0, mode }).cut).toBe(0);
+    expect(run(formula, { ...wall, width: 98.0, joint: 0, mode: 'corner' }).cut).toBe(1);
+    // A hand-set offset a hair off a whole tile.
+    const o = run(formula, { ...base, height: 160, mode: 'manual', offsetX: 0.1, offsetY: 39.9 });
+    expect([o.cut, o.startX, o.startY]).toEqual([0, 0, 0]);
+    // Two strips of half a tile still share one.
+    const u = run(formula, {
+      ...base,
+      width: 100.06,
+      height: 80,
+      mode: 'corner',
+      share: true,
+      spare: 0,
+    });
+    expect(u.tiles).toBe(5);
+  });
+
+  it('gives the drawing the same snapped axis', () => {
+    const a = axis(200.1, 40, 0, 1, 'cm');
+    expect(a.span).toBe(200);
+    expect(settle(a, phases(a, 1, 1), 0.1)).toBe(0);
+    // Small tiles keep the 0.5 mm floor.
+    expect(axis(100, 2, 0, 1, 'cm').tol).toBeCloseTo(0.05);
   });
 
   it('refuses impossible layouts', () => {

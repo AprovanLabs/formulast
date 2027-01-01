@@ -1,5 +1,6 @@
 // Union and difference of rectangles on a compressed grid.
 import type { Rect } from 'formulast/lib/layout';
+import { moved, type Side, snappers, tolerance } from '../_shared/w3-spaces-plan';
 
 export const MOST = 16;
 export const KINDS = { add: 'Add', subtract: 'Subtract', floor: 'Floor only' } as const;
@@ -29,7 +30,8 @@ export interface Notch {
 
 export const keyOf = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
-export const notchFits = (s: Shape, n: Notch) => n.width < s.width && n.depth < s.depth;
+export const notchFits = (s: Shape, n: Notch, tol = 0) =>
+  s.width - n.width > tol && s.depth - n.depth > tol;
 
 /** The rectangle cut from a corner. */
 export function notchRect(s: Shape, n: Notch): Rect {
@@ -47,9 +49,14 @@ export function notchRect(s: Shape, n: Notch): Rect {
 export function parts(s: Shape, n?: Notch): Rect[] {
   if (!n || !notchFits(s, n)) return [{ x: s.x, y: s.y, w: s.width, h: s.depth }];
   const c = notchRect(s, n);
-  const band = { x: s.x, y: c.y === s.y ? s.y + n.depth : s.y, w: s.width, h: s.depth - n.depth };
+  const band = {
+    x: s.x,
+    y: n.corner.startsWith('top') ? s.y + n.depth : s.y,
+    w: s.width,
+    h: s.depth - n.depth,
+  };
   const leg = {
-    x: c.x === s.x ? s.x + n.width : s.x,
+    x: n.corner.endsWith('Left') ? s.x + n.width : s.x,
     y: c.y,
     w: s.width - n.width,
     h: n.depth,
@@ -114,7 +121,7 @@ export interface Wall {
   x2: number;
   y2: number;
   /** Which side of the floor the wall stands on. */
-  side: 'top' | 'right' | 'bottom' | 'left';
+  side: Side;
 }
 
 export interface Sketch {
@@ -130,12 +137,34 @@ export interface Sketch {
   box: Rect;
 }
 
-/** Sorted coordinates with near-equal ones merged. */
-function axis(vs: number[], e: number): number[] {
+/** Shapes and notches with nearly equal edges moved together. */
+export function settle(
+  shapes: Shape[],
+  notches: (Notch | undefined)[],
+  tol: number,
+): { shapes: Shape[]; notches: (Notch | undefined)[] } {
+  const cuts = shapes.map((s, i) => {
+    const n = notches[i];
+    return n && notchFits(s, n, tol) ? n : undefined;
+  });
+  const all = shapes.flatMap((s, i) => parts(s, cuts[i]));
+  const [X, Y] = snappers(all, tol);
+  return {
+    shapes: shapes.map((s) => {
+      const r = moved({ x: s.x, y: s.y, w: s.width, h: s.depth }, X, Y);
+      return { ...s, x: r.x, y: r.y, width: r.w, depth: r.h };
+    }),
+    notches: cuts.map((n, i) => {
+      if (!n) return n;
+      const r = moved(notchRect(shapes[i], n), X, Y);
+      return { ...n, width: r.w, depth: r.h };
+    }),
+  };
+}
+
+function axis(vs: number[]): number[] {
   const s = vs.slice().sort((a, b) => a - b);
-  const out: number[] = [];
-  for (const v of s) if (!out.length || v - out[out.length - 1] > e) out.push(v);
-  return out;
+  return s.filter((v, i) => i === 0 || v - s[i - 1] > 1e-9);
 }
 function find(xs: number[], v: number): number {
   let [lo, hi] = [0, xs.length - 1];
@@ -147,13 +176,17 @@ function find(xs: number[], v: number): number {
   return lo + 1 < xs.length && xs[lo + 1] - v < v - xs[lo] ? lo + 1 : lo;
 }
 
-export function sketch(shapes: { kind: Kind; rects: Rect[] }[]): Sketch {
+/** The whole sketch, shared by the calculation and the drawing. */
+export function plan(raw: Shape[], cuts: (Notch | undefined)[], unit: string) {
+  const { shapes, notches } = settle(raw, cuts, tolerance(unit));
+  const built = shapes.map((s, i) => ({ kind: s.kind, rects: parts(s, notches[i]) }));
+  return { shapes, notches, built, sketch: sketch(built) };
+}
+
+function sketch(shapes: { kind: Kind; rects: Rect[] }[]): Sketch {
   const all = shapes.flatMap((s) => s.rects);
-  const rawX = all.flatMap((r) => [r.x, r.x + r.w]);
-  const rawY = all.flatMap((r) => [r.y, r.y + r.h]);
-  const e = 1e-7 * Math.max(1, ...rawX.map(Math.abs), ...rawY.map(Math.abs));
-  const xs = axis(rawX, e);
-  const ys = axis(rawY, e);
+  const xs = axis(all.flatMap((r) => [r.x, r.x + r.w]));
+  const ys = axis(all.flatMap((r) => [r.y, r.y + r.h]));
   const [nx, ny] = [xs.length - 1, ys.length - 1];
   const N = nx * ny;
   const area = (c: number) => {

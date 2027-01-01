@@ -9,14 +9,15 @@ import {
   px,
   SOFT,
   size,
+  svgDims,
   svgDoc,
-  svgText,
   tidy,
   unitIn,
   unitsInput,
 } from '../_shared/w3-spaces-plan';
 import {
   type Axis,
+  axis,
   best,
   CYCLE,
   candidates,
@@ -31,6 +32,9 @@ import {
   pitch,
   rowsIn,
   score,
+  settle,
+  slack,
+  strips,
   type Tile,
   wrap,
 } from './tiles';
@@ -60,10 +64,26 @@ function draw(
     if (paths[c])
       body += `<path d="${paths[c]}" fill="${FILL[c]}" stroke="${c === 'sliver' ? BAD : SOFT}" stroke-width="0.6"/>`;
   body += `<rect x="${m}" y="${m}" width="${px(W)}" height="${px(H)}" fill="none" stroke="${INK}" stroke-width="2"/>`;
-  body += svgText(m + W / 2, m - 12, `${num(w)} ${unit}`);
-  body += `<g transform="rotate(-90 22 ${px(m + H / 2)})">${svgText(22, m + H / 2, `${num(h)} ${unit}`)}</g>`;
+  body += svgDims(m, W, H, w, h, unit);
   return svgDoc(Math.max(W + 2 * m, 160), H + 2 * m, 'Tile layout', body);
 }
+
+const axes = (i: {
+  units: 'metric' | 'us';
+  width: number;
+  height: number;
+  tileWidth: number;
+  tileHeight: number;
+  joint: number;
+  gap: number;
+  pattern: keyof typeof CYCLE;
+}): [Axis, Axis] => {
+  const unit = unitIn(i.units, L);
+  return [
+    axis(i.width - 2 * i.gap, i.tileWidth, i.joint, CYCLE[i.pattern], unit),
+    axis(i.height - 2 * i.gap, i.tileHeight, i.joint, 1, unit),
+  ];
+};
 
 /** Samples of the smallest piece over one pitch, keeping the sharp turns. */
 function sweep(a: Axis, ph: Phases, chosen: number): number[] {
@@ -77,7 +97,7 @@ export default defineFormula({
   title: 'Tile layout',
   summary: 'Finds where to start a tile layout to avoid thin cuts, draws it, and lists every cut.',
   about:
-    'Plans a rectangular floor or wall in a straight grid or a staggered bond. "Avoid slivers" picks the offset that makes the smallest edge piece as large as possible, preferring a mirrored layout and then fewer cuts when tied. "Fewest cuts" picks the layout with the fewest cut pieces that keeps every piece above the sliver limit, searching both directions together, and falls back to avoiding slivers when none does. Avoiding slivers searches every offset exactly, one direction at a time: down the surface first, then across it for that number of rows. An offset is the distance from the left or top edge of the tiled area to the start of a tile in the first row. Each cut piece takes a whole tile unless you share tiles between identical strips. Up to 1,000 pieces; diagonal and herringbone patterns are not covered.',
+    'Plans a rectangular floor or wall in a straight grid or a staggered bond. "Avoid slivers" picks the offset that makes the smallest edge piece as large as possible, preferring a mirrored layout and then fewer cuts when tied. "Fewest cuts" picks the layout with the fewest cut pieces that keeps every piece above the sliver limit, searching both directions together, and falls back to avoiding slivers when none does. Avoiding slivers searches every offset exactly, one direction at a time: down the surface first, then across it for that number of rows. An offset is the distance from the left or top edge of the tiled area to the start of a tile in the first row. Each cut piece takes a whole tile unless you share tiles between identical strips. Differences under about 1 mm count as exact fits. Up to 1,000 pieces; diagonal and herringbone patterns are not covered.',
   tags: [
     'tile',
     'tiling',
@@ -216,11 +236,14 @@ export default defineFormula({
     svg: f.code({ label: 'Drawing', syntax: 'svg', maxLength: 50000 }),
   },
   compute: (i) => {
-    const ax: Axis = { span: i.width - 2 * i.gap, tile: i.tileWidth, joint: i.joint };
-    const ay: Axis = { span: i.height - 2 * i.gap, tile: i.tileHeight, joint: i.joint };
-    check(ax.span > 0 && ay.span > 0, 'The edge gaps leave no room for tiles.', 'gap');
+    const [ax, ay] = axes(i);
     check(
-      i.joint <= Math.min(i.tileWidth, i.tileHeight) / 2,
+      ax.span > slack(ax) && ay.span > slack(ay),
+      'The edge gaps leave no room for tiles.',
+      'gap',
+    );
+    check(
+      i.joint <= Math.min(i.tileWidth, i.tileHeight) / 2 + slack(ax),
       'The grout joint can be at most half the shorter tile side.',
       'joint',
     );
@@ -241,7 +264,7 @@ export default defineFormula({
       : auto
         ? best(ay, py, goal, share * ay.tile).offset
         : i.mode === 'manual'
-          ? wrap(i.offsetY, ay)
+          ? settle(ay, py, i.offsetY)
           : 0;
     const ph = phases(ax, cycle, rowsIn(ay, oy));
     const ox = joint
@@ -249,14 +272,14 @@ export default defineFormula({
       : auto
         ? best(ax, ph, goal, share * ax.tile).offset
         : i.mode === 'manual'
-          ? wrap(i.offsetX, ax)
+          ? settle(ax, ph, i.offsetX)
           : 0;
     const [sx, sy] = [score(ax, ph, ox), score(ay, py, oy)];
 
     const tiles = lay(ax, ay, cycle, ox, oy);
     const kind = (t: Tile): keyof typeof FILL =>
       isSliver(t, ax, ay, share) ? 'sliver' : t.cutX || t.cutY ? 'cut' : 'whole';
-    const groups = new Map<string, { t: Tile; count: number }>();
+    const groups: { t: Tile; count: number }[] = [];
     let [whole, slivers] = [0, 0];
     for (const t of tiles) {
       const k = kind(t);
@@ -265,19 +288,21 @@ export default defineFormula({
         continue;
       }
       if (k === 'sliver') slivers++;
-      const key = `${t.w.toFixed(5)}x${t.h.toFixed(5)}`;
-      const g = groups.get(key);
+      const g = groups.find(
+        (q) =>
+          q.t.cutX === t.cutX &&
+          q.t.cutY === t.cutY &&
+          Math.abs(q.t.w - t.w) <= slack(ax) &&
+          Math.abs(q.t.h - t.h) <= slack(ay),
+      );
       if (g) g.count++;
-      else groups.set(key, { t, count: 1 });
+      else groups.push({ t, count: 1 });
     }
-    const list = [...groups.values()].sort(
-      (a, b) => b.t.w * b.t.h - a.t.w * a.t.h || b.t.w - a.t.w,
-    );
+    const list = groups.sort((a, b) => b.t.w * b.t.h - a.t.w * a.t.h || b.t.w - a.t.w);
     let used = whole;
     for (const { t, count } of list) {
       let per = 1;
-      if (i.share && t.cutX !== t.cutY)
-        per = Math.max(1, Math.floor((t.cutX ? ax.tile / t.w : ay.tile / t.h) + 1e-7));
+      if (i.share && t.cutX !== t.cutY) per = t.cutX ? strips(ax, t.w) : strips(ay, t.h);
       used += Math.ceil(count / per);
     }
     const buy = up(used * (1 + i.spare / 100));
@@ -339,25 +364,28 @@ export default defineFormula({
   checks: {
     'Counts add up': (o) =>
       o.whole + o.cut === o.pieces.length && o.cuts.reduce((t, c) => t + c.count, 0) === o.cut,
-    'Pieces stay on the surface': (o, i) =>
-      o.pieces.every(
+    'Pieces stay on the surface': (o, i) => {
+      const [ax, ay] = axes(i);
+      return o.pieces.every(
         (p) =>
           p.x >= i.gap - 1e-6 &&
           p.y >= i.gap - 1e-6 &&
-          p.x + p.width <= i.width - i.gap + 1e-6 &&
-          p.y + p.height <= i.height - i.gap + 1e-6,
-      ),
+          p.x + p.width <= i.gap + ax.span + 1e-6 &&
+          p.y + p.height <= i.gap + ay.span + 1e-6,
+      );
+    },
     'No sampled offset gives a wider smallest cut': (o, i) => {
       if (i.mode !== 'avoid') return true;
-      const ax = { span: i.width - 2 * i.gap, tile: i.tileWidth, joint: i.joint };
-      const ay = { span: i.height - 2 * i.gap, tile: i.tileHeight, joint: i.joint };
+      const [ax, ay] = axes(i);
       const ph = phases(ax, CYCLE[i.pattern], rowsIn(ay, o.startY));
       const x = (score(ax, ph, o.startX).least / ax.tile) * 100;
       const py = phases(ay, 1, 1);
       const y = score(ay, py, o.startY).least;
       for (let n = 0; n < 40; n++)
-        if (score(ay, py, wrap((n * pitch(ay)) / 40, ay)).least > y + 1e-4 * ay.tile) return false;
-      return o.sweep.every((r) => r.across <= x + 1e-3);
+        if (score(ay, py, wrap((n * pitch(ay)) / 40, ay)).least > y + slack(ay) + 1e-4 * ay.tile)
+          return false;
+      const e = (slack(ax) / ax.tile) * 100 + 1e-3;
+      return o.sweep.every((r) => r.across <= x + e);
     },
     'Enough tiles': (o, i) => i.share || o.tiles >= o.pieces.length,
   },

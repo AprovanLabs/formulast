@@ -1,5 +1,6 @@
 // Helpers shared by the tile layout, room area sketch, and room layout widgets.
 import { type Change, type Conditions, type Field, f, formatNumber, round } from 'formulast';
+import type { Rect } from 'formulast/lib/layout';
 import { FOOT, INCH, measure } from 'formulast/lib/units';
 
 export { FOOT, INCH };
@@ -38,6 +39,71 @@ export const out = (label: string, [m, u]: Pair, decimals = 2, help?: string) =>
   measure(label, m, u, { decimals, help });
 
 export const unitIn = (s: System, [m, u]: Pair) => (s === 'us' ? u : m);
+
+const MM: Record<string, number> = { cm: 10, m: 1000, in: INCH * 1000, ft: FOOT * 1000 };
+
+/**
+ * How far apart, in `unit`, two edges may be and still count as one. It is at least 0.5 mm
+ * and widens to absorb lengths rounded by hand: to 5 mm for rooms, where three lengths each
+ * rounded to 0.01 ft can miss by 0.015 ft, and to 1.5 mm for tiles, where a length rounded
+ * to 0.1 in misses by up to 0.05 in. The widening stays within 1% of `scale` when given.
+ */
+export function tolerance(unit: string, scale = Infinity): number {
+  const mm = MM[unit];
+  const hand = mm > 100 ? 5 : 1.5;
+  return Math.max(0.5, Math.min(hand, scale * mm * 0.01)) / mm;
+}
+
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+/** Sides clockwise from the top. */
+export const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
+export const SIDE_NAMES = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' } as const;
+export const flat = (s: Side) => s === 'top' || s === 'bottom';
+
+export const corners = (r: Rect): [number, number][] => [
+  [r.x, r.y],
+  [r.x + r.w, r.y],
+  [r.x + r.w, r.y + r.h],
+  [r.x, r.y + r.h],
+];
+
+/** A rectangle with its edges moved by `X` and `Y`. */
+export function moved(r: Rect, X: (v: number) => number, Y: (v: number) => number): Rect {
+  const [x, y] = [X(r.x), Y(r.y)];
+  return { x, y, w: X(r.x + r.w) - x, h: Y(r.y + r.h) - y };
+}
+
+/** Snappers for the x and y edges of some rectangles. */
+export const snappers = (rs: Rect[], tol: number, W?: number, H?: number) =>
+  [
+    snapper(
+      rs.flatMap((r) => [r.x, r.x + r.w]),
+      tol,
+      W === undefined ? [] : [0, W],
+    ),
+    snapper(
+      rs.flatMap((r) => [r.y, r.y + r.h]),
+      tol,
+      H === undefined ? [] : [0, H],
+    ),
+  ] as const;
+
+/** Moves each coordinate onto one shared by all those within `tol` of it. Fixed ones win. */
+export function snapper(vs: number[], tol: number, fixed: number[] = []): (v: number) => number {
+  const to = new Map<number, number>();
+  let at = -Infinity;
+  for (const v of vs.slice().sort((a, b) => a - b)) {
+    const pin = fixed.find((p) => Math.abs(v - p) <= tol);
+    if (pin !== undefined) {
+      to.set(v, pin);
+      at = pin;
+      continue;
+    }
+    if (v - at > tol) at = v;
+    to.set(v, at);
+  }
+  return (v) => to.get(v) ?? v;
+}
 
 /** Drops floating-point dust. */
 export const tidy = (x: number) => (Math.abs(x) < 1e-9 ? 0 : Number(x.toPrecision(12)));
@@ -92,3 +158,7 @@ export function fit(t: string, width: number, size = 13): string {
   if (t.length <= n) return t;
   return n < 4 ? '' : `${t.slice(0, n - 1).trimEnd()}…`;
 }
+
+/** Overall width and depth written outside a frame at (m, m). */
+export const svgDims = (m: number, W: number, H: number, w: number, h: number, unit: string) =>
+  `${svgText(m + W / 2, m - 13, `${num(w)} ${unit}`)}<g transform="rotate(-90 21 ${px(m + H / 2)})">${svgText(21, m + H / 2, `${num(h)} ${unit}`)}</g>`;

@@ -1,4 +1,5 @@
 // Tile rows along one axis and the exact search for the best offset.
+import { tolerance } from '../_shared/w3-spaces-plan';
 
 export const MOST = 1000;
 
@@ -17,6 +18,8 @@ export interface Axis {
   /** Tile size along this axis. */
   tile: number;
   joint: number;
+  /** Differences this small are rounding. */
+  tol?: number;
 }
 
 export interface Piece {
@@ -28,6 +31,28 @@ export interface Piece {
 export const pitch = (a: Axis) => a.tile + a.joint;
 /** Pieces thinner than this are rounding, and pieces this close to whole are whole. */
 export const dust = (a: Axis) => pitch(a) * 1e-7;
+/** How far apart two lengths may be and still tie. */
+export const slack = (a: Axis) => a.tol ?? dust(a) * 10;
+
+/** An axis whose span moves onto an exact fit of whole or staggered tiles when nearly there. */
+export function axis(span: number, tile: number, joint: number, cycle: number, unit: string): Axis {
+  const tol = tolerance(unit, tile);
+  const p = tile + joint;
+  let [fit, off] = [span, tol];
+  // Whole tiles first, then the shifts of staggered rows.
+  for (const step of cycle > 1 ? [p, p / cycle] : [p]) {
+    for (const end of joint > 0 ? [joint, 0] : [0]) {
+      const n = Math.round((span + end) / step);
+      const v = n * step - end;
+      if (v > tol && Math.abs(v - span) <= off) {
+        fit = v;
+        off = Math.abs(v - span);
+      }
+    }
+    if (fit !== span || off < tol) break;
+  }
+  return { span: fit, tile, joint, tol };
+}
 
 export function wrap(v: number, a: Axis): number {
   const p = pitch(a);
@@ -106,7 +131,7 @@ export function phases(a: Axis, cycle: number, rows: number): Phases {
 const near = (a: Axis, u: number, v: number) => {
   const p = pitch(a);
   const d = Math.abs(u - v) % p;
-  return Math.min(d, p - d) <= dust(a) * 10;
+  return Math.min(d, p - d) <= slack(a);
 };
 
 export function score(a: Axis, ph: Phases, offset: number): Score {
@@ -175,7 +200,7 @@ export type Goal = 'avoid' | 'fewest';
 
 /** Whether `u` beats `v`. */
 export function better(a: Axis, goal: Goal, least: number, u: Score, v: Score): boolean {
-  const e = dust(a) * 10;
+  const e = slack(a);
   const wider = Math.abs(u.least - v.least) > e ? u.least > v.least : null;
   const fewer = u.cuts !== v.cuts ? u.cuts < v.cuts : null;
   const even = u.balanced !== v.balanced ? u.balanced : null;
@@ -206,7 +231,7 @@ export function fewestCuts(
   cycle: number,
   share: number,
 ): { ox: number; oy: number } | null {
-  const fits = (a: Axis, s: Score) => s.least >= share * a.tile - dust(a) * 10;
+  const fits = (a: Axis, s: Score) => s.least >= share * a.tile - slack(a);
   const py = phases(ay, 1, 1);
   const y0 = best(ay, py, 'fewest', share * ay.tile);
   if (!fits(ay, y0)) return null;
@@ -285,7 +310,24 @@ export function lay(ax: Axis, ay: Axis, cycle: number, ox: number, oy: number): 
 }
 
 export const isSliver = (t: Tile, ax: Axis, ay: Axis, share: number) =>
-  (t.cutX && t.w < share * ax.tile - dust(ax) * 10) ||
-  (t.cutY && t.h < share * ay.tile - dust(ay) * 10);
+  (t.cutX && t.w < share * ax.tile - slack(ax)) || (t.cutY && t.h < share * ay.tile - slack(ay));
+
+/** An offset set by hand, moved onto a nearby offset where a piece turns whole or the layout
+ * mirrors itself. */
+export function settle(a: Axis, ph: Phases, v: number): number {
+  const o = wrap(v, a);
+  const p = pitch(a);
+  let [fit, off] = [o, a.tol ?? 0];
+  for (const c of candidates(a, ph)) {
+    const d = Math.abs(c - o);
+    const gap = Math.min(d, p - d);
+    if (gap <= off) [fit, off] = [c, gap];
+  }
+  return fit;
+}
+
+/** Identical strips one tile yields. */
+export const strips = (a: Axis, len: number) =>
+  Math.max(1, Math.floor((a.tile + (a.tol ?? a.tile * 1e-7)) / len));
 
 export const FILL = { whole: '#dfe5fb', cut: '#f6cf7a', sliver: '#e58a80' };

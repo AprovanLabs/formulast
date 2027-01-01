@@ -1,12 +1,9 @@
 // Geometry and checks for furniture in a rectangular room. y grows downward.
 import { overlap, type Rect, unionArea } from 'formulast/lib/layout';
-import { num } from '../_shared/w3-spaces-plan';
+import { flat, moved, num, SIDES, type Side, snappers, tolerance } from '../_shared/w3-spaces-plan';
 
 export const MOST = 20;
 export const MOST_DOORS = 8;
-
-export type Side = 'top' | 'right' | 'bottom' | 'left';
-export const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
 
 export const FACING = {
   bottom: 'Bottom',
@@ -20,24 +17,28 @@ export const FACING = {
   notBottom: 'All but bottom',
   notLeft: 'All but left',
   notRight: 'All but right',
+  bedTop: 'Bed, head at top',
+  bedRight: 'Bed, head at right',
+  bedBottom: 'Bed, head at bottom',
+  bedLeft: 'Bed, head at left',
 } as const;
 export type Facing = keyof typeof FACING;
+export const headOf = (k: Facing) =>
+  k.startsWith('bed') ? (k.slice(3).toLowerCase() as Side) : undefined;
 
-export const NEEDS: Record<Facing, Side[]> = {
-  bottom: ['bottom'],
-  top: ['top'],
-  left: ['left'],
-  right: ['right'],
-  all: SIDES,
-  across: ['left', 'right'],
-  along: ['top', 'bottom'],
-  notTop: ['right', 'bottom', 'left'],
-  notBottom: ['top', 'right', 'left'],
-  notLeft: ['top', 'right', 'bottom'],
-  notRight: ['top', 'bottom', 'left'],
-};
+export const NEEDS = Object.fromEntries(
+  (Object.keys(FACING) as Facing[]).map((k) => {
+    const off = k.replace(/^(not|bed)/, '').toLowerCase();
+    const on = (s: Side, i: number) =>
+      k === 'all' ||
+      k === s ||
+      (k === 'across' && i % 2 === 1) ||
+      (k === 'along' && i % 2 === 0) ||
+      (off !== k && s !== off);
+    return [k, SIDES.filter(on)];
+  }),
+) as Record<Facing, Side[]>;
 
-export const WALLS = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' } as const;
 export const DOORS = {
   hingeStart: 'Door, hinge at start',
   hingeEnd: 'Door, hinge at end',
@@ -65,23 +66,14 @@ export interface Door {
 export const rectOf = (t: Item): Rect => ({ x: t.x, y: t.y, w: t.width, h: t.depth });
 export const needs = (t: Item): Side[] => (t.clearance > 0 ? NEEDS[t.facing] : []);
 
-export function zone(r: Rect, s: Side, d: number): Rect {
-  if (s === 'top') return { x: r.x, y: r.y - d, w: r.w, h: d };
-  if (s === 'bottom') return { x: r.x, y: r.y + r.h, w: r.w, h: d };
-  if (s === 'left') return { x: r.x - d, y: r.y, w: d, h: r.h };
-  return { x: r.x + r.w, y: r.y, w: d, h: r.h };
-}
+const zone = (r: Rect, s: Side, d: number): Rect =>
+  flat(s)
+    ? { x: r.x, y: s === 'top' ? r.y - d : r.y + r.h, w: r.w, h: d }
+    : { x: s === 'left' ? r.x - d : r.x + r.w, y: r.y, w: d, h: r.h };
 
-export const wallLength = (w: Side, W: number, H: number) =>
-  w === 'top' || w === 'bottom' ? W : H;
-
-/** A point `u` along a wall and `v` into the room. */
-export function onWall(w: Side, W: number, H: number, u: number, v: number): [number, number] {
-  if (w === 'top') return [u, v];
-  if (w === 'bottom') return [u, H - v];
-  if (w === 'left') return [v, u];
-  return [W - v, u];
-}
+export const wallLength = (w: Side, W: number, H: number) => (flat(w) ? W : H);
+export const onWall = (w: Side, W: number, H: number, u: number, v: number): [number, number] =>
+  flat(w) ? [u, w === 'top' ? v : H - v] : [w === 'left' ? v : W - v, u];
 
 export function wallRect(
   w: Side,
@@ -98,42 +90,18 @@ export function wallRect(
 }
 
 export const swings = (d: Door) => d.kind === 'hingeStart' || d.kind === 'hingeEnd';
-export const hingeAt = (d: Door) => (d.kind === 'hingeEnd' ? d.at + d.width : d.at);
-
-/** The hinge, the tip of the open leaf, and the far jamb. */
-export function swing(d: Door, W: number, H: number) {
-  const h = hingeAt(d);
-  const far = d.kind === 'hingeEnd' ? d.at : d.at + d.width;
-  return {
-    hinge: onWall(d.wall, W, H, h, 0),
-    leaf: onWall(d.wall, W, H, h, d.width),
-    jamb: onWall(d.wall, W, H, far, 0),
-  };
-}
-
-/** Whether a rectangle enters the quarter circle a door sweeps. */
 export function inSwing(d: Door, W: number, H: number, r: Rect, e: number): boolean {
   const q = wallRect(d.wall, W, H, d.at, d.at + d.width, 0, d.width);
   const [x0, y0] = [Math.max(q.x, r.x), Math.max(q.y, r.y)];
   const [x1, y1] = [Math.min(q.x + q.w, r.x + r.w), Math.min(q.y + q.h, r.y + r.h)];
   if (x1 - x0 <= e || y1 - y0 <= e) return false;
-  const [hx, hy] = onWall(d.wall, W, H, hingeAt(d), 0);
+  const [hx, hy] = onWall(d.wall, W, H, d.kind === 'hingeEnd' ? d.at + d.width : d.at, 0);
   const dx = Math.max(x0 - hx, 0, hx - x1);
   const dy = Math.max(y0 - hy, 0, hy - y1);
   return Math.hypot(dx, dy) < d.width - e;
 }
-
-/** Clear distance from one side of `r` to the nearest wall or item facing it. */
-export function gapFrom(
-  r: Rect,
-  s: Side,
-  others: Rect[],
-  skip: number,
-  W: number,
-  H: number,
-  e: number,
-) {
-  const across = s === 'left' || s === 'right';
+function gapFrom(r: Rect, s: Side, others: Rect[], skip: number, W: number, H: number) {
+  const across = !flat(s);
   const back = s === 'left' || s === 'top';
   const edge = across ? (back ? r.x : r.x + r.w) : back ? r.y : r.y + r.h;
   let gap = Math.max(0, back ? edge : (across ? W : H) - edge);
@@ -143,17 +111,54 @@ export function gapFrom(
     const side = across
       ? Math.min(r.y + r.h, o.y + o.h) - Math.max(r.y, o.y)
       : Math.min(r.x + r.w, o.x + o.w) - Math.max(r.x, o.x);
-    if (side <= e) return;
+    if (side <= E) return;
     const [a, b] = across ? [o.x, o.x + o.w] : [o.y, o.y + o.h];
-    // Items wholly behind this edge don't block the way out.
-    if (back ? a >= edge - e : b <= edge + e) return;
+    if (back ? a >= edge - E : b <= edge + E) return;
     const d = Math.max(0, back ? edge - b : a - edge);
-    if (d < gap - e) {
+    if (d < gap - E) {
       gap = d;
       by = k;
     }
   });
   return { gap, by };
+}
+
+const E = 1e-9;
+const hit = (a: Rect, b: Rect, e = E) =>
+  Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > e &&
+  Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > e;
+export const clash = (a: Door, b: Door, e = E) =>
+  a.wall === b.wall && Math.min(a.at + a.width, b.at + b.width) - Math.max(a.at, b.at) > e;
+function settle(W: number, H: number, items: Item[], doors: Door[], tol: number) {
+  const edge = (d: Door) => wallRect(d.wall, W, H, d.at, d.at + d.width, 0, 0);
+  const [X, Y] = snappers([...items.map(rectOf), ...doors.map(edge)], tol, W, H);
+  return {
+    items: items.map((t) => {
+      const r = moved(rectOf(t), X, Y);
+      return { ...t, x: r.x, y: r.y, width: r.w, depth: r.h };
+    }),
+    doors: doors.map((d) => {
+      const U = flat(d.wall) ? X : Y;
+      return { ...d, at: U(d.at), width: U(d.at + d.width) - U(d.at) };
+    }),
+  };
+}
+
+/** The part of a piece that needs clearance on side `s`. Beside a bed's head, furniture
+ * within the first third of its length may stand there. */
+function flank(t: Item, r: Rect, s: Side, rects: Rect[], e: number): Rect {
+  const head = headOf(t.facing);
+  if (!head || (SIDES.indexOf(head) + SIDES.indexOf(s)) % 2 === 0) return r;
+  const [p, n] = flat(head) ? (['y', 'h'] as const) : (['x', 'w'] as const);
+  const low = head === 'top' || head === 'left';
+  const z = zone(r, s, t.clearance);
+  let cut = 0;
+  for (const o of rects) {
+    if (o === r || !hit(o, z)) continue;
+    const end = low ? o[p] + o[n] - r[p] : r[p] + r[n] - o[p];
+    if (end <= r[n] / 3 + e) cut = Math.max(cut, end);
+  }
+  return { ...r, [p]: low ? r[p] + cut : r[p], [n]: r[n] - cut };
 }
 
 export type IssueKind = 'outside' | 'overlap' | 'clearance' | 'door' | 'unreachable';
@@ -167,23 +172,24 @@ export interface Issue {
   have?: number;
 }
 
-export interface Report {
-  issues: Issue[];
-  gaps: Record<Side, number>[];
-  used: number;
-  open: Rect;
-  /** Whether each item can be reached, or null when not checked. */
-  reach: boolean[] | null;
-  /** Floor a person can stand on, as the area their center can reach. */
-  walk: Rect[];
-}
+export type Report = ReturnType<typeof inspect>;
 
-function axis(vs: number[], lo: number, hi: number): number[] {
-  const s = [lo, hi, ...vs.filter((v) => v > lo && v < hi)].sort((a, b) => a - b);
-  return s.filter((v, i) => i === 0 || v - s[i - 1] > 1e-9);
-}
-
-/** Cells of a compressed grid that no rectangle covers. */
+const axis = (vs: number[], lo: number, hi: number) =>
+  [lo, hi, ...vs.filter((v) => v > lo && v < hi)]
+    .sort((a, b) => a - b)
+    .filter((v, i, s) => i === 0 || v - s[i - 1] > 1e-9);
+const axes = (bs: Rect[], g: number, W: number, H: number) => [
+  axis(
+    bs.flatMap((b) => [b.x, b.x + b.w]),
+    g,
+    W - g,
+  ),
+  axis(
+    bs.flatMap((b) => [b.y, b.y + b.h]),
+    g,
+    H - g,
+  ),
+];
 function grid(xs: number[], ys: number[], blocks: Rect[], e: number): Uint8Array {
   const [nx, ny] = [xs.length - 1, ys.length - 1];
   const free = new Uint8Array(Math.max(0, nx * ny)).fill(1);
@@ -197,19 +203,8 @@ function grid(xs: number[], ys: number[], blocks: Rect[], e: number): Uint8Array
   }
   return free;
 }
-
-/** The largest empty rectangle, by the histogram method over the compressed grid. */
-export function largestOpen(W: number, H: number, blocks: Rect[], e: number): Rect {
-  const xs = axis(
-    blocks.flatMap((b) => [b.x, b.x + b.w]),
-    0,
-    W,
-  );
-  const ys = axis(
-    blocks.flatMap((b) => [b.y, b.y + b.h]),
-    0,
-    H,
-  );
+export function largestOpen(W: number, H: number, blocks: Rect[], e = E): Rect {
+  const [xs, ys] = axes(blocks, 0, W, H);
   const [nx, ny] = [xs.length - 1, ys.length - 1];
   const free = grid(xs, ys, blocks, e);
   const top = new Int32Array(nx);
@@ -217,7 +212,6 @@ export function largestOpen(W: number, H: number, blocks: Rect[], e: number): Re
   let most = 0;
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) if (!free[j * nx + i]) top[i] = j + 1;
-    // Runs as pairs of the column they start at and the row they reach up to.
     const stack: number[] = [];
     for (let i = 0; i <= nx; i++) {
       const t = i < nx ? top[i] : j + 1;
@@ -236,48 +230,30 @@ export function largestOpen(W: number, H: number, blocks: Rect[], e: number): Re
   }
   return best;
 }
-
-/**
- * Where the center of a square of side `walk` can go from the first doorway. Growing every
- * obstacle by half the walkway on each axis is exact for straight passages and slightly
- * cautious around corners.
- */
 function reachable(
   W: number,
   H: number,
-  items: Item[],
   rects: Rect[],
+  flanks: [Side, Rect][][],
   doors: Door[],
   ways: number[],
   walk: number,
-  e: number,
+  tol: number,
 ) {
-  const r = walk / 2;
-  // A hair of slack keeps a passage of exactly the walkway width open.
-  const g = r - Math.max(e * 10, walk * 1e-4);
-  const none = { items: items.map(() => false), doors: ways.map(() => false), cells: [] as Rect[] };
+  const g = Math.max(walk / 4, (walk - tol) / 2 - 1e-6);
+  const none = { items: rects.map(() => false), doors: ways.map(() => false), cells: [] as Rect[] };
   if (W < 2 * g || H < 2 * g) return none;
   const blocks = rects.map((b) => ({ x: b.x - g, y: b.y - g, w: b.w + 2 * g, h: b.h + 2 * g }));
-  const xs = axis(
-    blocks.flatMap((b) => [b.x, b.x + b.w]),
-    g,
-    W - g,
-  );
-  const ys = axis(
-    blocks.flatMap((b) => [b.y, b.y + b.h]),
-    g,
-    H - g,
-  );
+  const [xs, ys] = axes(blocks, g, W, H);
   const [nx, ny] = [xs.length - 1, ys.length - 1];
-  const free = grid(xs, ys, blocks, e);
+  const free = grid(xs, ys, blocks, E);
   const cell = (c: number): Rect => {
     const [i, j] = [c % nx, Math.floor(c / nx)];
     return { x: xs[i], y: ys[j], w: xs[i + 1] - xs[i], h: ys[j + 1] - ys[j] };
   };
-  const touch = (a: Rect, b: Rect) =>
-    Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > e &&
-    Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > e;
-  const band = Math.max(walk * 0.02, e * 100);
+  const e = Math.min(E * 100, g / 10);
+  const touch = (a: Rect, b: Rect) => hit(a, b, e);
+  const band = walk * 0.02;
   const entry = ways.map((k) => {
     const d = doors[k];
     const inset = Math.min(g, d.width / 2 - band);
@@ -304,15 +280,12 @@ function reachable(
   const near = (b: Rect) => got.some((c) => touch(c, b));
   return {
     doors: entry.map(near),
-    items: items.map((t, k) => {
-      const want = needs(t);
-      // Stand beside a side, within reach of it.
-      return (want.length ? want : SIDES).some((s) => {
-        const b = rects[k];
-        const along =
-          s === 'top' || s === 'bottom'
-            ? { ...b, x: b.x - g / 2, w: b.w + g }
-            : { ...b, y: b.y - g / 2, h: b.h + g };
+    items: rects.map((r, k) => {
+      const want: [Side, Rect][] = flanks[k].length ? flanks[k] : SIDES.map((s) => [s, r]);
+      return want.some(([s, b]) => {
+        const along = flat(s)
+          ? { ...b, x: b.x - g / 2, w: b.w + g }
+          : { ...b, y: b.y - g / 2, h: b.h + g };
         return near(zone(along, s, g + band));
       });
     }),
@@ -323,36 +296,39 @@ function reachable(
 export function inspect(
   W: number,
   H: number,
-  items: Item[],
-  doors: Door[],
+  rawItems: Item[],
+  rawDoors: Door[],
   walk: number,
   approach: number,
-): Report {
-  const e = 1e-7 * Math.max(W, H);
+  unit = 'm',
+) {
+  const e = tolerance(unit);
+  const { items, doors } = settle(W, H, rawItems, rawDoors, e);
   const rects = items.map(rectOf);
   const room = { x: 0, y: 0, w: W, h: H };
   const issues: Issue[] = [];
   const add = (kind: IssueKind, item: number, more: Partial<Issue> = {}) =>
     issues.push({ kind, item, other: -1, door: -1, ...more });
-  const hit = (a: Rect, b: Rect) =>
-    Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > e &&
-    Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > e;
 
   rects.forEach((r, i) => {
-    if (r.x < -e || r.y < -e || r.x + r.w > W + e || r.y + r.h > H + e) add('outside', i);
+    if (r.x < -E || r.y < -E || r.x + r.w > W + E || r.y + r.h > H + E) add('outside', i);
   });
   for (let i = 0; i < rects.length; i++)
     for (let j = i + 1; j < rects.length; j++)
       if (hit(rects[i], rects[j])) add('overlap', i, { other: j });
 
+  const flanks = rects.map((r, i) =>
+    needs(items[i]).map((s): [Side, Rect] => [s, flank(items[i], r, s, rects, e)]),
+  );
   const gaps = rects.map((r, i) => {
     const out = {} as Record<Side, number>;
-    const want = needs(items[i]);
+    const need = items[i].clearance;
     for (const s of SIDES) {
-      const { gap, by } = gapFrom(r, s, rects, i, W, H, e);
+      const f = flanks[i].find((q) => q[0] === s);
+      const { gap, by } = gapFrom(f ? f[1] : r, s, rects, i, W, H);
       out[s] = gap;
-      if (want.includes(s) && gap < items[i].clearance - e && !(by >= 0 && hit(r, rects[by])))
-        add('clearance', i, { other: by, side: s, need: items[i].clearance, have: gap });
+      if (f && gap < need - e && !(by >= 0 && hit(r, rects[by])))
+        add('clearance', i, { other: by, side: s, need, have: gap });
     }
     return out;
   });
@@ -361,7 +337,7 @@ export function inspect(
     if (d.kind === 'glazing') return;
     const front = wallRect(d.wall, W, H, d.at, d.at + d.width, 0, approach);
     rects.forEach((r, i) => {
-      if ((swings(d) && inSwing(d, W, H, r, e)) || (approach > 0 && hit(front, r)))
+      if ((swings(d) && inSwing(d, W, H, r, e)) || (approach > 0 && hit(front, r, e)))
         add('door', i, { door: k });
     });
   });
@@ -370,7 +346,7 @@ export function inspect(
   let reach: boolean[] | null = null;
   let cells: Rect[] = [];
   if (walk > 0 && ways.length) {
-    const got = reachable(W, H, items, rects, doors, ways, walk, e);
+    const got = reachable(W, H, rects, flanks, doors, ways, walk, e);
     reach = got.items;
     cells = got.cells;
     got.doors.forEach((ok, n) => {
@@ -378,7 +354,6 @@ export function inspect(
     });
     if (got.doors[0])
       got.items.forEach((ok, i) => {
-        // A piece already short of clearance has its problem listed.
         if (!ok && !issues.some((q) => q.item === i && q.kind === 'clearance'))
           add('unreachable', i, { need: walk });
       });
@@ -394,18 +369,25 @@ export function inspect(
     issues,
     gaps,
     used: Math.min(W * H, unionArea(inside)),
-    open: largestOpen(W, H, inside, e),
+    open: largestOpen(W, H, inside),
     reach,
     walk: cells,
+    items,
+    doors,
+    zones: flanks.map((f, i) =>
+      f.map(([side, r]) => ({ side, r: zone(r, side, items[i].clearance) })),
+    ),
   };
 }
-
-/** Turns an item a quarter turn clockwise about its center. */
 export function turned(t: Item): Item {
   const turn = (s: Side) => SIDES[(SIDES.indexOf(s) + 1) % 4];
   const want = NEEDS[t.facing].map(turn);
+  const bed = !!headOf(t.facing);
   const facing = (Object.keys(NEEDS) as Facing[]).find(
-    (k) => NEEDS[k].length === want.length && want.every((s) => NEEDS[k].includes(s)),
+    (k) =>
+      !!headOf(k) === bed &&
+      NEEDS[k].length === want.length &&
+      want.every((s) => NEEDS[k].includes(s)),
   )!;
   return {
     ...t,
@@ -416,8 +398,6 @@ export function turned(t: Item): Item {
     facing,
   };
 }
-
-/** An SVG path for the quarter circle a door sweeps, mapped through `X` and `Y`. */
 export function swingPath(
   d: Door,
   W: number,
@@ -426,15 +406,18 @@ export function swingPath(
   Y: (v: number) => number,
   k: number,
 ) {
-  const { hinge: h, leaf: l, jamb: j } = swing(d, W, H);
+  const [u, v] = d.kind === 'hingeEnd' ? [d.at + d.width, d.at] : [d.at, d.at + d.width];
+  const [h, l, j] = [
+    onWall(d.wall, W, H, u, 0),
+    onWall(d.wall, W, H, u, d.width),
+    onWall(d.wall, W, H, v, 0),
+  ];
   const cross = (l[0] - h[0]) * (j[1] - h[1]) - (l[1] - h[1]) * (j[0] - h[0]);
   const p = (q: [number, number]) => `${X(q[0]).toFixed(1)} ${Y(q[1]).toFixed(1)}`;
   const r = (d.width * k).toFixed(1);
-  return {
-    leaf: `M${p(h)}L${p(l)}`,
-    arc: `M${p(l)}A${r} ${r} 0 0 ${cross > 0 ? 1 : 0} ${p(j)}`,
-    area: `M${p(h)}L${p(l)}A${r} ${r} 0 0 ${cross > 0 ? 1 : 0} ${p(j)}Z`,
-  };
+  const arc = `A${r} ${r} 0 0 ${cross > 0 ? 1 : 0} ${p(j)}`;
+  const leaf = `M${p(h)}L${p(l)}`;
+  return { leaf, arc: `M${p(l)}${arc}`, area: `${leaf}${arc}Z` };
 }
 
 export const doorName = (d: Door, k: number) =>
@@ -459,4 +442,24 @@ export function say(q: Issue, names: string[], doors: Door[], unit: string): str
         ? `No ${d(q.need!)} path ${q.door === doors.findIndex((x) => x.kind !== 'glazing') ? 'leads in from' : 'reaches'} ${doorName(doors[q.door], q.door)}.`
         : `No ${d(q.need!)} path reaches ${a}.`;
   }
+}
+export function bedside(t: Item, items: Item[], W: number, H: number): Item {
+  for (const b of items) {
+    const head = headOf(b.facing);
+    if (!head) continue;
+    const [w, d] = flat(head) ? [t.width, t.depth] : [t.depth, t.width];
+    const x = head === 'right' ? b.x + b.width - w : b.x;
+    const y = head === 'bottom' ? b.y + b.depth - d : b.y;
+    for (const far of [false, true]) {
+      const r = flat(head)
+        ? { x: far ? x + b.width : x - w, y, w, h: d }
+        : { x, y: far ? y + b.depth : y - d, w, h: d };
+      if (
+        overlap(r, { x: 0, y: 0, w: W, h: H }) > w * d - 1e-6 &&
+        !items.some((o) => hit(r, rectOf(o)))
+      )
+        return { ...t, width: w, depth: d, x: Math.max(0, r.x), y: Math.max(0, r.y) };
+    }
+  }
+  return t;
 }

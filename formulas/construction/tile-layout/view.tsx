@@ -1,8 +1,23 @@
 import { Canvas, Handle, type ViewProps } from 'formulast/ui';
 import { useState } from 'react';
 import { num } from '../_shared/w3-spaces-plan';
-import { Bar, Below, Btn, clean, Key, Label, now } from '../_shared/w3-spaces-view';
-import { type Axis, CYCLE, FILL, isSliver, lay, MOST, type Pattern, pitch, wrap } from './tiles';
+import { Bar, Below, Btn, clean, Dims, Key, Label, now } from '../_shared/w3-spaces-view';
+import {
+  type Axis,
+  axis,
+  CYCLE,
+  FILL,
+  isSliver,
+  lay,
+  MOST,
+  type Pattern,
+  phases,
+  pitch,
+  rowsIn,
+  settle,
+  slack,
+  wrap,
+} from './tiles';
 
 const MODES = [
   ['avoid', 'Avoid slivers'],
@@ -15,17 +30,26 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
   const i = now(spec, live, inputs);
   const unit = i.units === 'us' ? 'in' : 'cm';
   const step = i.units === 'us' ? 0.125 : 0.5;
-  const ax: Axis = { span: i.width - 2 * i.gap, tile: i.tileWidth, joint: i.joint };
-  const ay: Axis = { span: i.height - 2 * i.gap, tile: i.tileHeight, joint: i.joint };
+  const cycle = CYCLE[i.pattern as Pattern];
+  const ax = axis(i.width - 2 * i.gap, i.tileWidth, i.joint, cycle, unit);
+  const ay = axis(i.height - 2 * i.gap, i.tileHeight, i.joint, 1, unit);
   const same = i.units === inputs.units;
   const hand = i.mode === 'manual';
-  const ox = wrap(hand ? i.offsetX : same ? outputs.startX : 0, ax);
-  const oy = wrap(hand ? i.offsetY : same ? outputs.startY : 0, ay);
   const fits =
-    ax.span > 0 &&
-    ay.span > 0 &&
+    ax.span > slack(ax) &&
+    ay.span > slack(ay) &&
     (Math.ceil(ax.span / pitch(ax)) + 1) * (Math.ceil(ay.span / pitch(ay)) + 1) <= MOST;
-  const tiles = fits ? lay(ax, ay, CYCLE[i.pattern as Pattern], ox, oy) : [];
+  const oy = !fits
+    ? 0
+    : hand
+      ? settle(ay, phases(ay, 1, 1), i.offsetY)
+      : wrap(same ? outputs.startY : 0, ay);
+  const ox = !fits
+    ? 0
+    : hand
+      ? settle(ax, phases(ax, cycle, rowsIn(ay, oy)), i.offsetX)
+      : wrap(same ? outputs.startX : 0, ax);
+  const tiles = fits ? lay(ax, ay, cycle, ox, oy) : [];
   const share = i.limit / 100;
 
   // The handle rides on a tile corner near the middle and follows the pointer during a drag.
@@ -105,14 +129,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                     {l.t}
                   </Label>
                 ))}
-                <Label x={(L + R) / 2} y={T - 12} bold>
-                  {`${num(i.width)} ${unit}`}
-                </Label>
-                <g transform={`rotate(-90 ${L - 12} ${(T + B) / 2})`}>
-                  <Label x={L - 12} y={(T + B) / 2} bold>
-                    {`${num(i.height)} ${unit}`}
-                  </Label>
-                </g>
+                <Dims box={c.box} w={i.width} h={i.height} unit={unit} off={12} />
                 {fits && (
                   <Handle
                     x={hx}

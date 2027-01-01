@@ -8,9 +8,12 @@ import {
   catalog,
   MOST_COLS,
   MOST_ROWS,
+  moreFor,
+  rateMark,
+  rateText,
   spots,
-  squaresFor,
   tally,
+  unplanted,
 } from './bed';
 
 type Rows = (string | null)[][];
@@ -50,8 +53,6 @@ const Bar = ({ children, label }: { children: ReactNode; label: string }) => (
     {children}
   </div>
 );
-const rateText = (r: number) =>
-  r >= 1 ? `${r} per square` : `1 per ${+(1 / r).toFixed(1)} squares`;
 
 export default function View({ live, inputs, outputs, spec, update }: ViewProps) {
   const got = prepare(spec.inputs, live);
@@ -109,9 +110,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
   const total = tallies.reduce((t, x) => t + x.plants, 0);
   const listed = [
     ...tallies,
-    ...book.list
-      .filter((c) => c.target !== null && !by.has(c.key))
-      .map((crop) => ({ crop, squares: 0, plants: 0, idle: 0 })),
+    ...book.list.filter((c) => c.target !== null && !by.has(c.key)).map(unplanted),
   ];
 
   const stepper = (name: string, v: number, most: number, to: (v: number) => void) => (
@@ -154,7 +153,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
               cells={cells.flat().map((c) => c?.key ?? null)}
               brushes={brushes.map((c) => ({
                 value: c.key,
-                label: `${c.name} (${c.rate >= 1 ? c.rate : `1/${+(1 / c.rate).toFixed(1)}`})`,
+                label: `${c.name} (${rateMark(c.rate)})`,
                 color: c.color,
                 mark: c.mark,
               }))}
@@ -280,7 +279,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
                         key={n}
                         cx={c.x(q.x)}
                         cy={c.y(q.y)}
-                        r={c.sx * 0.5}
+                        r={c.sx * q.r * 0.92}
                         fill={q.crop.color}
                       />
                     ))}
@@ -310,8 +309,7 @@ export default function View({ live, inputs, outputs, spec, update }: ViewProps)
             >
               {listed.map((t) => {
                 const want = t.crop.target;
-                const short =
-                  want !== null && t.plants < want ? squaresFor(want - t.plants, t.crop.rate) : 0;
+                const short = Math.max(0, moreFor(t) ?? 0);
                 return (
                   <li
                     key={t.crop.key}

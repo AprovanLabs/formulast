@@ -7,11 +7,13 @@ import {
   out,
   type Pair,
   px,
+  SIDE_NAMES,
   SOFT,
   size,
   svgDoc,
   svgText,
   tidy,
+  tolerance,
   unitIn,
   unitsInput,
 } from '../_shared/w3-spaces-plan';
@@ -21,12 +23,10 @@ import {
   KINDS,
   keyOf,
   MOST,
-  type Notch,
   notchFits,
   outline,
-  parts,
+  plan,
   type Sketch,
-  sketch,
   wallLength,
 } from './sketch';
 
@@ -35,7 +35,6 @@ const A: Pair = ['m²', 'ft²'];
 const V: Pair = ['m³', 'ft³'];
 const len = (label: string) => out(label, L);
 const area = (label: string, help?: string) => out(label, A, 2, help);
-const SIDES = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' } as const;
 
 function draw(
   s: Sketch,
@@ -75,7 +74,7 @@ export default defineFormula({
   summary:
     'Measures floor area, wall area, and perimeter of a room built from rectangles and L-shapes.',
   about:
-    'Build an irregular room from rectangles, and turn any of them into an L-shape by cutting a notch from one corner. Added shapes merge, so overlaps count once. Subtracted shapes, such as a chimney breast or a closet, are then removed wherever they fall, and their edges become walls. "Floor only" shapes, such as a kitchen island or a bathtub, reduce the floor area but leave walls and ceiling alone. The perimeter includes edges around enclosed cutouts. Wall area is the perimeter times one ceiling height, less doors and windows. Positions are measured right and down from any fixed point. Angled and curved walls are not covered.',
+    'Build an irregular room from rectangles, and turn any of them into an L-shape by cutting a notch from one corner. Added shapes merge, so overlaps count once. Subtracted shapes, such as a chimney breast or a closet, are then removed wherever they fall, and their edges become walls. "Floor only" shapes, such as a kitchen island or a bathtub, reduce the floor area but leave walls and ceiling alone. The perimeter includes edges around enclosed cutouts. Wall area is the perimeter times one ceiling height, less doors and windows. Positions are measured right and down from any fixed point, and edges within 5 mm count as one. Angled and curved walls are not covered.',
   tags: [
     'room area',
     'square footage',
@@ -169,7 +168,7 @@ export default defineFormula({
       label: 'Walls',
       max: 1000,
       columns: {
-        side: f.choice({ label: 'Side of floor', options: SIDES }),
+        side: f.choice({ label: 'Side of floor', options: SIDE_NAMES }),
         length: len('Length'),
         x1: len('From x'),
         y1: len('From y'),
@@ -185,7 +184,9 @@ export default defineFormula({
       'Shape',
     );
     const index = new Map(names.map((n, i) => [keyOf(n), i]));
-    const cut = new Map<number, Notch>();
+    const unit = unitIn(units, L);
+    const tol = tolerance(unit);
+    const cut = new Map<number, (typeof notches)[number]>();
     for (const n of notches) {
       const i = index.get(keyOf(n.shape));
       if (i === undefined)
@@ -195,7 +196,7 @@ export default defineFormula({
         );
       check(!cut.has(i), `${names[i]} has two notches. Keep one per shape.`, 'notches');
       check(
-        notchFits(shapes[i], n),
+        notchFits(shapes[i], n, tol),
         `The notch in ${names[i]} must be narrower and shallower than the shape.`,
         'notches',
       );
@@ -206,8 +207,16 @@ export default defineFormula({
       'Add at least one shape that adds floor.',
       'shapes',
     );
-    const built = shapes.map((s, i) => ({ kind: s.kind, rects: parts(s, cut.get(i)) }));
-    const s = sketch(built);
+    const {
+      shapes: laid,
+      notches: cuts,
+      built,
+      sketch: s,
+    } = plan(
+      shapes,
+      shapes.map((_, i) => cut.get(i)),
+      unit,
+    );
     check(s.ceiling > 0, 'The subtracted shapes remove the whole room.', 'shapes');
 
     let [open, doors] = [0, 0];
@@ -216,14 +225,17 @@ export default defineFormula({
       if (o.door) doors += o.width * o.count;
     }
     const gross = s.perimeter * height;
-    check(open < gross, 'The doors and windows cover more than the walls.', 'openings');
-    const unit = unitIn(units, L);
+    check(
+      open < gross - tol * height,
+      'The doors and windows cover more than the walls.',
+      'openings',
+    );
     return {
       floor: tidy(s.floor),
       walls: tidy(gross - open),
       perimeter: tidy(s.perimeter),
       ceiling: tidy(s.ceiling),
-      baseboard: tidy(Math.max(0, s.perimeter - doors)),
+      baseboard: s.perimeter - doors > tol ? tidy(s.perimeter - doors) : 0,
       volume: tidy(s.ceiling * height),
       extent: `${num(s.box.w)} × ${num(s.box.h)} ${unit}`,
       regions: s.regions,
@@ -243,9 +255,9 @@ export default defineFormula({
       })),
       svg: draw(
         s,
-        shapes.flatMap((sh, i) => (sh.kind === 'floor' ? [outline(sh, cut.get(i))] : [])),
-        shapes.flatMap((sh, i) =>
-          sh.kind === 'subtract' ? [] : [{ t: names[i], r: anchor(sh, cut.get(i)) }],
+        laid.flatMap((sh, i) => (sh.kind === 'floor' ? [outline(sh, cuts[i])] : [])),
+        laid.flatMap((sh, i) =>
+          sh.kind === 'subtract' ? [] : [{ t: names[i], r: anchor(sh, cuts[i]) }],
         ),
         unit,
       ),

@@ -1,7 +1,9 @@
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
+import { FOOT } from '../_shared/w3-spaces-plan';
+import { shaken, switched } from '../_shared/w3-spaces-testing';
 import formula from './formula';
-import { type Corner, type Kind, outline, parts } from './sketch';
+import { type Corner, type Kind, outline, parts, plan, type Shape } from './sketch';
 
 let seed = 11;
 const int = (lo: number, hi: number) => {
@@ -110,6 +112,77 @@ describe('room sketch', () => {
     });
     expect(o.regions).toBe(1);
     expect(o.perimeter).toBeCloseTo(4.6);
+  });
+
+  const KEYS = ['width', 'depth', 'x', 'y', 'height'];
+  const counts = (i: any) => {
+    const o = run(formula, i);
+    return [o.regions, o.edges.length, o.breakdown.map((b: any) => b.change !== 0)];
+  };
+  const chain = {
+    shapes: [
+      { name: 'A', width: 2.7, depth: 4 },
+      { name: 'B', width: 4.9, depth: 4, x: 2.7 },
+      { name: 'C', width: 2.4, depth: 4, x: 7.6 },
+    ],
+  };
+  const notched = {
+    shapes: [
+      { name: 'A', width: 4.3, depth: 3.7 },
+      { name: 'B', width: 1.9, depth: 1.3, x: 2.4 },
+      { name: 'C', kind: 'subtract', width: 0.7, depth: 1.1, x: 3.6, y: 2.6 },
+    ],
+    notches: [{ shape: 'A', corner: 'topRight', width: 1.9, depth: 1.3 }],
+  };
+
+  it('keeps edges joined through unit round trips and small errors', () => {
+    const o = run(formula, switched(chain, KEYS, FOOT, 6));
+    expect(o.regions).toBe(1);
+    expect(o.perimeter).toBeCloseTo(91.86, 1);
+    const cases = [chain, notched, ...formula.spec.examples.map((e) => e.inputs as any)];
+    for (const c of cases) {
+      const want = counts(c);
+      for (const digits of [6, 5]) {
+        const there = switched(c, KEYS, FOOT, digits);
+        expect(counts(there)).toEqual(want);
+        expect(counts(switched(there, KEYS, FOOT, digits))).toEqual(want);
+      }
+      const by = c.units === 'us' ? 0.004 : 0.0012;
+      for (const seed of [1, 2, 3, 4]) expect(counts(shaken(c, KEYS, by, seed))).toEqual(want);
+    }
+  });
+
+  it('joins lengths rounded by hand to 0.01 ft', () => {
+    // 1.235 m, 2.345 m, and 3.58 m, each rounded on its own.
+    const ft = (m: number) => Math.round((m / FOOT) * 100) / 100;
+    for (let n = 0; n < 40; n++) {
+      const [a, b] = [1.2 + n * 0.0371, 2 + n * 0.0213];
+      const o = run(formula, {
+        units: 'us',
+        shapes: [
+          { width: ft(a), depth: 10 },
+          { width: ft(b), depth: 10, x: ft(a) },
+          { width: 5, depth: 10, x: ft(a + b) },
+        ],
+      });
+      expect([o.regions, o.edges.length]).toEqual([1, 4]);
+    }
+    // A real gap stays a gap.
+    expect(run(formula, { shapes: [sq, { ...sq, x: 4.02 }] }).regions).toBe(2);
+  });
+
+  it('snaps notches in the drawing too', () => {
+    const shapes: Shape[] = [
+      { name: 'A', kind: 'add', width: 4, depth: 4, x: 0, y: 0 },
+      { name: 'B', kind: 'add', width: 2, depth: 1, x: 2.003, y: 0 },
+    ];
+    const got = plan(shapes, [{ shape: 'A', corner: 'topRight', width: 2, depth: 1 }], 'm');
+    expect(got.sketch.regions).toBe(1);
+    expect(got.sketch.walls).toHaveLength(4);
+    expect(got.shapes[1].x).toBe(2);
+    expect(
+      refusal(formula, { shapes: [sq], notches: [{ shape: 'Shape 1', width: 3.998, depth: 1 }] }),
+    ).toContain('narrower');
   });
 
   it('allows a fully covered floor and ignores cutouts outside', () => {
