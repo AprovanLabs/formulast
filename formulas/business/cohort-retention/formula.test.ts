@@ -139,11 +139,11 @@ describe('cohort retention', () => {
       [
         [
           ['event_id', 0],
-          ['device_id', 3],
+          ['device_type', 3],
           ['CustomerID', 1],
           ['ts', 2],
         ],
-        'User “CustomerID”, date “ts”',
+        'User “CustomerID”, date “ts”, event “event_id”',
       ],
       [
         [
@@ -160,12 +160,12 @@ describe('cohort retention', () => {
           ['shopper', 1],
           ['ordered_at', 2],
         ],
-        'User “shopper”, date “ordered_at”',
+        'User “shopper”, date “ordered_at”, event “order_id”',
       ],
       [
         [
-          ['alpha', 0],
           ['beta', 1],
+          ['alpha', 0],
           ['when', 2],
         ],
         'User “beta”, date “when”, event “alpha”',
@@ -188,6 +188,58 @@ describe('cohort retention', () => {
     expect(run(formula, { events: '2027-01-01,a\n2027-02-01,a' }).columnsUsed).toBe(
       'User column 2, date column 1',
     );
+  });
+
+  it('keeps the leftmost user and date columns beside secondary ones', () => {
+    const log = (h: string, extra: string[]) =>
+      [h, ...['a,2027-01-10', 'b,2027-01-12', 'a,2027-02-10'].map((r, i) => `${r},${extra[i]}`)].join('\n');
+    const check = (events: string, used: string) => {
+      const o = run(formula, { events });
+      expect(o.columnsUsed).toContain(used);
+      expect([o.users, o.retention]).toEqual([2, 50]);
+    };
+    for (const [u, other] of [
+      ['email', 'subject'],
+      ['user_id', 'subject'],
+      ['customer_id', 'employee_id'],
+      ['user_id', 'driver_id'],
+      ['account_id', 'merchant'],
+      ['account_id', 'user_id'],
+      ['id', 'promo_code'],
+      ['id', 'zip_code'],
+      ['id', 'store_id'],
+      ['billing_email', 'store'],
+      ['hashed_email', 'lead'],
+      ['alpha', 'contact'],
+    ])
+      check(log(`${u},date,${other}`, ['x', 'x', 'x']), `User “${u}”, date “date”`);
+    check(
+      'id,billing_email,date\n1,a,2027-01-10\n2,b,2027-01-12\n3,a,2027-02-10',
+      'User “billing_email”',
+    );
+    check('uuid,distinct_id,date\n1,a,2027-01-10\n2,b,2027-01-12\n3,a,2027-02-10', 'User “distinct_id”');
+    for (const [d, other] of [
+      ['created_at', 'shipped_at'],
+      ['created_at', 'completed_at'],
+      ['created_at', 'order_date'],
+      ['created_at', 'loaded_at'],
+      ['created_at', 'next_billing_date'],
+      ['date', 'previous_order_date'],
+      ['date', 'next_order_date'],
+    ]) {
+      check(log(`customer_id,${d},${other}`, ['2027-01-12', '2027-01-14', '']), `date “${d}”`);
+      check(log(`customer_id,${d},${other}`, ['2027-03-01', '2027-03-01', '2027-03-01']), `date “${d}”`);
+    }
+    // A date column with gaps gives way to a complete one.
+    check(
+      'user,shipped_at,created_at\na,2027-01-12,2027-01-10\nb,2027-01-14,2027-01-12\na,,2027-02-10',
+      'date “created_at”',
+    );
+    const named = run(formula, {
+      events: 'user_id,date,feature_name,country\na,2027-01-10,signup,US\na,2027-02-10,login,US',
+      startEvent: 'signup',
+    });
+    expect(named.retention).toBe(100);
   });
 
   it('counts a month-only date as the whole month', () => {

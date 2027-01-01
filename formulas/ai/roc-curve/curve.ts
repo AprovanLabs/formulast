@@ -10,12 +10,19 @@ const clip = (t: string) => (t.length > 30 ? `${t.slice(0, 29)}…` : t);
 
 const YES = new Set(['1', 'true', 't', 'yes', 'y', 'pos', 'positive', '+']);
 const NO = new Set(['0', '-1', 'false', 'f', 'no', 'n', 'neg', 'negative', '-']);
-/** Header words: "yTrue" and "y-true" both read "y true". */
+/** Names that settle the order of two columns when their values could go either way. */
+const LABEL_NAMES =
+  /^(y|y_?true|actual|truth|target|class|outcome|observed|real|is_.*|.*label.*|.*actual.*|.*outcome.*)$/;
+const SCORE_NAMES = /(score|prob|pred|risk|p_?hat|y_?score|rating|logit|confidence)/;
+
+/** Header words: "yTrue" and "y-true" both read "y true", and "prob1" reads "prob 1". */
 const words = (h: string) =>
   h
     .trim()
     .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^Y(?=[A-Z][a-z])/, 'y ')
     .toLowerCase()
+    .replace(/([a-z])(\d)/g, '$1 $2')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
@@ -96,7 +103,7 @@ function labelRank(w: string): number {
 function scoreRank(w: string): number {
   if (SCORE_EXACT.has(w)) return 0;
   if (LABEL_EXACT.has(w) || LABEL_PLAIN.has(w)) return 9;
-  if (SCORE_WORD.test(w)) return TRUE_WORD.test(w) ? 3 : 1;
+  if (SCORE_WORD.test(w)) return TRUE_WORD.test(w.replace(/ true$/, '')) ? 3 : 1;
   if (TRUE_WORD.test(w)) return 9;
   if (PRED_WORD.test(w)) return LABEL_WORD.test(w) ? 4 : 2;
   if (/(^| )(risk|rating|margin|decision|decision function|model)( |$)/.test(w)) return 3;
@@ -148,9 +155,13 @@ export function readCases(text: string, wanted: string | null): Cases {
   const lr = ws.map(labelRank);
   const sr = ws.map(scoreRank);
   const numeric = (r: string[], i: number) => !Number.isNaN(num((r[i] ?? '').trim()));
+  const s0 = head.findIndex((c) => named(c) && SCORE_NAMES.test(c));
+  const l0 = head.findIndex((c, i) => i !== s0 && named(c) && LABEL_NAMES.test(c));
   const header =
-    (head.some((c, i) => named(c) && (lr[i] <= 3 || sr[i] < 9)) &&
-      !(head.length === 2 && head.some((c) => !Number.isNaN(num(c))))) ||
+    s0 >= 0 ||
+    l0 >= 0 ||
+    head.some((c, i) => named(c) && (lr[i] <= 3 || sr[i] < 9)) ||
+    (head.length === 2 && head.some((c, i) => c === 'y' && named(head[1 - i]))) ||
     (head.some((c, i) => named(c) && lr[i] < 9) && !head.some(known)) ||
     (rows.length > 1 && !head.some(known) && rows[1].some((_, i) => numeric(rows[1], i)));
   const body = header ? rows.slice(1) : rows;
@@ -169,11 +180,21 @@ export function readCases(text: string, wanted: string | null): Cases {
   let li = -1;
   let si = -1;
   if (head.length === 2) {
-    // The assignment whose names fit best; names that fit neither way leave it to the values.
-    const fit = (l: number, s: number) => (header ? lr[l] + sr[s] : 0);
-    if (fit(0, 1) !== fit(1, 0)) [li, si] = fit(0, 1) < fit(1, 0) ? [0, 1] : [1, 0];
+    // The values decide when only one order works. Names settle the rest.
+    const [a, b] = [allNum(0), allNum(1)];
+    const pair = (i: number) => {
+      const vals = new Set<string>();
+      for (const r of body) {
+        vals.add(norm(r[i] ?? ''));
+        if (vals.size > 2) return false;
+      }
+      return vals.size === 2 && !vals.has('');
+    };
+    const works = [b && pair(0), a && pair(1)];
+    if (works[0] !== works[1]) [li, si] = works[0] ? [0, 1] : [1, 0];
+    else if (l0 >= 0) [li, si] = [l0, 1 - l0];
+    else if (s0 >= 0) [li, si] = [1 - s0, s0];
     else {
-      const [a, b] = [allNum(0), allNum(1)];
       const swap =
         a && !b
           ? !body.every((r) => YES.has(norm(r[0])) || NO.has(norm(r[0])))
@@ -226,6 +247,8 @@ export function readCases(text: string, wanted: string | null): Cases {
       if (!cands.length) return -1;
       const best = Math.min(...cands.map((c) => c[1]));
       const top = cands.filter((c) => c[1] === best).map((c) => c[0]);
+      const exact = top.find((i) => ws[i] === role);
+      if (exact !== undefined) return exact;
       check(
         top.length === 1,
         `Several columns could be the ${role}: ${top.slice(0, 5).map(title).join(', ')}. Rename the one to use “${role}”.`,

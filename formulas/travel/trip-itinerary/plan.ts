@@ -149,8 +149,7 @@ export const finish = (pieces: readonly Piece[], start: number, resume: number) 
 
 /**
  * When to leave to arrive by `target`. Without nights this lands exactly on it. With nights,
- * it is the latest resume time that arrives in time, or the latest minute that does when
- * leaving at a resume time would cost another day.
+ * it is the latest resume time that arrives in time.
  */
 export function departureFor(pieces: readonly Piece[], target: number, resume: number): number {
   const nights = pieces.filter((p) => p.kind === 'night');
@@ -165,6 +164,5 @@ export function departureFor(pieces: readonly Piece[], target: number, resume: n
     if (finish(pieces, mid, resume) <= target) lo = mid;
     else hi = mid;
   }
-  const morning = wake(lo - PER_DAY + 1, 0, resume);
-  return finish(pieces, morning, resume) === finish(pieces, lo, resume) ? morning : lo;
+  return wake(lo - PER_DAY + 1, 0, resume);
 }

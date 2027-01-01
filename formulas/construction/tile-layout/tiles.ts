@@ -39,9 +39,9 @@ export function axis(span: number, tile: number, joint: number, cycle: number, u
   const tol = tolerance(unit, tile);
   const p = tile + joint;
   let [fit, off] = [span, tol];
-  // Whole tiles first, then the shifts of staggered rows.
+  // Whole tiles first, with n − 1, n, or n + 1 joints, then the shifts of staggered rows.
   for (const step of cycle > 1 ? [p, p / cycle] : [p]) {
-    for (const end of joint > 0 ? [joint, 0] : [0]) {
+    for (const end of joint > 0 ? [joint, 0, -joint] : [0]) {
       const n = Math.round((span + end) / step);
       const v = n * step - end;
       if (v > tol && Math.abs(v - span) <= off) {

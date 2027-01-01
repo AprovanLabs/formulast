@@ -31,7 +31,7 @@ describe('trip itinerary', () => {
     expect(trip(stops, { plan: 'arrive', time: there.arrival }).departure).toBe(there.departure);
   });
 
-  it('finds a departure over nights that no later minute beats by a day', () => {
+  it('leaves at the latest morning start that arrives in time over nights', () => {
     const legs = [
       { drive: 480, stay: 1500, night: false },
       { drive: 500, stay: 0, night: true },
@@ -40,14 +40,28 @@ describe('trip itinerary', () => {
     const pieces = layout(legs, { ...rules, perDay: 480 });
     for (let target = 100000; target < 101440; target += 97) {
       const d = departureFor(pieces, target, 480);
-      const end = finish(pieces, d, 480);
-      expect(end).toBeLessThanOrEqual(target);
-      let best = end;
-      for (let x = d; x <= target; x += 5) {
-        const e = finish(pieces, x, 480);
-        if (e <= target) best = Math.max(best, e);
+      expect(d % 1440).toBe(480);
+      expect(finish(pieces, d, 480)).toBeLessThanOrEqual(target);
+      expect(finish(pieces, d + 1440, 480)).toBeGreaterThan(target);
+    }
+  });
+
+  it('keeps backward plans with long overnight stays off the night', () => {
+    const back = (stay: number, more = {}, overnight = true) =>
+      trip(
+        [
+          { place: 'Hotel', drive: 18000, stay, overnight },
+          { place: 'Venue', drive: 10800 },
+        ],
+        { plan: 'arrive', time: '2027-06-10T14:00', ...more },
+      );
+    const o = back(28800);
+    expect([o.departure, o.arrival]).toEqual(['2027-06-09T08:00', '2027-06-10T11:15']);
+    for (const hours of [7, 8, 12, 16, 20, 24, 40]) {
+      for (const t of [back(hours * 3600), back(hours * 3600, { perDay: 18000 }, false)]) {
+        expect(t.departure).toMatch(/T08:00$/);
+        expect(t.arrival <= '2027-06-10T14:00').toBe(true);
       }
-      expect(end).toBe(best);
     }
   });
 

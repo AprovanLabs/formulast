@@ -124,71 +124,32 @@ function kruskal(groups: Float64Array[]): number | null {
   return N > 1 && ties < N * N * N - N ? Math.max(0, h / fix) : null;
 }
 
+/** A header that names a way of grouping, such as “year” or “batch_id”, but not “Week 1”. */
 const GROUPING =
-  /(^|[^a-z])(group|grp|year|yr|class|category|cat|cohort|batch|lot|treatment|arm|cluster|segment|site|team|quarter|month|week|season|decade|grade|level|stage|phase|region|zone|store|shift|ward|trial|condition|variant|version|type|code|bin|bucket|tier|band|block|plot|dose|dosage|school|dept|department|machine|line|wave|round)s?($|[^a-z])/i;
+  /^(group|grp|year|yr|class|category|cohort|batch|lot|cluster|segment|site|quarter|month|week|decade|grade|level|stage|phase|region|zone|shift|condition|variant|version|type|code|bin|bucket|tier|band|block|dose|dosage|arm)s?([ _-]?(id|code|no|num|number))?$/i;
 
-/** How a numeric column's values repeat. */
-function repeats(c: Column) {
-  const seen = new Map<number, number>();
-  let n = 0;
-  let runs = 0;
-  let whole = true;
-  let lo = Infinity;
-  let hi = -Infinity;
-  let prev: number | null = null;
-  for (const v of c.numbers) {
-    if (v === null) continue;
-    n++;
-    seen.set(v, (seen.get(v) ?? 0) + 1);
-    if (v !== prev) runs++;
-    prev = v;
-    if (!Number.isInteger(v)) whole = false;
-    lo = Math.min(lo, v);
-    hi = Math.max(hi, v);
-  }
-  const k = seen.size;
-  return {
-    k,
-    n,
-    lo,
-    hi,
-    whole,
-    coded: k >= 2 && k <= GROUPS && n >= 2 * k,
-    strict: whole && k >= 2 && k <= GROUPS && n >= 3 * k && [...seen.values()].every((m) => m > 1),
-    runs: runs === k,
-    full: n === c.numbers.length,
-  };
-}
-
-/** Which of two columns names the groups (-1 for neither), and any column that might. */
+/** Which of two columns names the groups (-1 for neither), and any column that might. Two
+ * numeric columns are always compared unless the layout says otherwise. */
 function groupColumn(cols: Column[], layout: string): { at: number; hint: number } {
-  const none = { at: -1, hint: -1 };
-  if (layout === 'wide' || cols.length !== 2) return layout === 'long' ? { at: 0, hint: -1 } : none;
+  const none = { at: layout === 'long' ? 0 : -1, hint: -1 };
+  if (layout === 'wide' || cols.length !== 2) return none;
   const words = (c: Column) => c.kind === 'text' && c.stray < 0;
   for (const i of [0, 1])
     if (words(cols[i]) && cols[1 - i].kind === 'number') return { at: i, hint: -1 };
-  if (cols.some((c) => c.kind !== 'number')) return layout === 'long' ? { at: 0, hint: -1 } : none;
+  if (layout === 'long' || cols.some((c) => c.kind !== 'number')) return none;
 
-  const r = cols.map(repeats);
-  const named = [0, 1].filter((i) => GROUPING.test(cols[i].name) && r[i].coded);
-  if (named.length === 1) return { at: named[0], hint: -1 };
-  if (layout === 'long') return { at: 0, hint: -1 };
-  if (named.length === 2 && r[0].k !== r[1].k) return { at: r[0].k < r[1].k ? 0 : 1, hint: -1 };
-
-  const [a, b] = r;
-  const apart = a.hi < b.lo || b.hi < a.lo;
-  if (
-    a.strict &&
-    a.full &&
-    b.full &&
-    !b.strict &&
-    b.k > a.k &&
-    (apart || (a.runs && b.k >= 2 * a.k))
-  )
-    return { at: 0, hint: -1 };
-  const hint = [0, 1].find(
-    (i) => r[i].coded && r[i].whole && r[i].k < r[1 - i].k && !r[1 - i].coded,
-  );
+  const r = cols.map((c) => {
+    const vs = c.numbers.filter((v): v is number => v !== null);
+    const k = new Set(vs).size;
+    return {
+      k,
+      coded: k >= 2 && k <= GROUPS && vs.length >= 2 * k,
+      whole: vs.every(Number.isInteger),
+    };
+  });
+  const named = [0, 1].filter((i) => r[i].coded && GROUPING.test(cols[i].name.trim()));
+  if (named.length === 1) return { at: -1, hint: named[0] };
+  const hint = [0, 1].find((i) => r[i].coded && r[i].whole && !r[1 - i].coded);
   return { at: -1, hint: hint ?? -1 };
 }
 
@@ -216,7 +177,7 @@ export default defineFormula({
   title: 'Box plot comparison',
   summary: 'Compares the spread of several groups side by side and flags unusual values.',
   about:
-    'Each box spans the middle half of a group, from the first to the third quartile, with a line at the median. Whiskers reach the furthest values within 1.5 interquartile ranges of the box, and values beyond are outliers. Quartiles differ between tools. The default interpolates at position (n − 1)p + 1, the inclusive method of spreadsheets and R’s type 7. The exclusive method uses (n + 1)p, R’s type 6. Tukey’s hinges take the median of each half, sharing the middle value when n is odd. The Kruskal–Wallis test, corrected for ties, asks whether the groups come from the same distribution and assumes independent observations; it is rough below five values per group. Paste one column per group, or two columns of group and value in either order. Repeated numeric codes count as groups when the header suggests it (year, group, batch) or they stand apart from the values. Blanks and NA are skipped.',
+    'Each box spans the middle half of a group, from the first to the third quartile, with a line at the median. Whiskers reach the furthest values within 1.5 interquartile ranges of the box, and values beyond are outliers. Quartiles differ between tools. The default interpolates at position (n − 1)p + 1, the inclusive method of spreadsheets and R’s type 7. The exclusive method uses (n + 1)p, R’s type 6. Tukey’s hinges take the median of each half, sharing the middle value when n is odd. The Kruskal–Wallis test, corrected for ties, asks whether the groups come from the same distribution and assumes independent observations; it is rough below five values per group. Paste one column per group, or two columns of group names and values in either order. Two numeric columns are compared with each other; to group by numeric codes such as years, put them first and set the layout. Blanks and NA are skipped.',
   tags: [
     'box and whisker plot',
     'boxplot',
@@ -248,7 +209,7 @@ export default defineFormula({
   inputs: {
     data: f.grid({
       label: 'Data',
-      help: 'One column per group, or two columns holding each value’s group and the value, in either order. Set the layout below if numeric group codes are misread.',
+      help: 'One column per group, or two columns holding each value’s group and the value, in either order. For numeric group codes, put them first and set the layout below.',
       min: 1,
       max: ROWS,
       maxColumns: GROUPS,
@@ -272,12 +233,12 @@ export default defineFormula({
     ),
     layout: f.choice({
       label: 'Layout of the data',
-      help: 'With two numeric columns, the group column comes first unless only the second is named like one.',
+      help: 'Automatic detection compares two numeric columns. Choose the group layout when the first holds numeric codes.',
       default: 'auto',
       options: {
         auto: 'Detect automatically',
         wide: 'One column per group',
-        long: 'Group and value columns',
+        long: 'Group column, then value column',
       },
     }),
     method: f.choice({
@@ -366,10 +327,6 @@ export default defineFormula({
     const cols = readColumns(data, 'data');
     const { at, hint } = groupColumn(cols, layout);
     if (at >= 0) {
-      if (layout === 'auto' && cols[at].kind === 'number')
-        notes.push(
-          `Grouped by the codes in “${clip(cols[at].name)}”. To compare the two columns, set the layout to one column per group.`,
-        );
       const vname = data.columns[1 - at].trim() || 'Value';
       let skipped = 0;
       data.rows.forEach((r, i) => {
@@ -396,7 +353,7 @@ export default defineFormula({
     } else {
       if (hint >= 0)
         notes.push(
-          `Compared the two columns. If “${clip(cols[hint].name)}” holds group codes, set the layout to group and value columns${hint ? ' and put that column first' : ''}.`,
+          `Compared the two columns. If “${clip(cols[hint].name)}” holds group codes, set the layout to group column, then value column${hint ? ' and put that column first' : ''}.`,
         );
       const left: string[] = [];
       for (const c of cols) {

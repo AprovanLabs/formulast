@@ -22,97 +22,21 @@ const words = (h: string) =>
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .replace(/^(.+?)(id|name|type|uuid)$/, (all, a: string, b: string) =>
-      WHO.some((r) => r.test(a)) ||
-      /^(event|action|activity|order|session|row|record|transaction)$/.test(a)
-        ? `${a} ${b}`
-        : all,
-    );
+    .trim();
 
-const WHO = [
-  /^(user|customer|cust|person|people|usr|distinct|contact|lead|patient|student|employee|subject|participant|shopper|buyer|guest|rider|driver|learner|reader|listener|viewer|attendee|donor)s?$/,
-  /^(member|subscriber|player|account|acct|client|visitor|profile|household|merchant|seller|tenant)s?$/,
-  /^(device|anonymous|anon|install|installation|cookie|browser|org|organization|organisation|company|team|workspace|store|business)s?$/,
-];
-const ID_WORD = /^(id|ids|uuid|guid|key|code|no|num|number|nr|identifier|hash|ref|pk|sk)$/;
-const ROW_WORD =
-  /^(event|order|session|row|record|transaction|txn|invoice|purchase|payment|visit|log|message|activity|action|item|product|sku|booking|ticket|request|hit|pageview|page|click|trip|ride|line|entry|index|idx|unnamed)$/;
+const USER =
+  /(user|customer|client|account|member|subscriber|player|visitor|device|person|email|^id$|^uid$)/;
+const WHEN = /(date|time|day|when|created|month|week|period|_at$| at$|timestamp)/;
+const WHAT = /(event|action|activity)/;
+/** Headers that name a person or account outright. */
+const WHO =
+  /^((distinct|anonymous|anon|pseudo|external|unique) )?((user|customer|cust|client|account|acct|member|subscriber|player|visitor|device|person|distinct|anonymous)s?|(patient|student|employee|participant|shopper|buyer|learner|viewer|donor|household|profile)s?)( ?(id|uuid|guid|key|identifier|hash|name|e ?mail|email address))?$|^(uid|e ?mail|email address|.* e ?mail|email hash)$/;
+/** Headers that describe a user or device instead of naming one. */
 const TRAIT =
-  /(^| )(type|agent|status|segment|tier|plan|country|region|city|state|category|group|os|platform|model|brand|version|source|channel|amount|price|total|revenue|value|count|age|gender|role|language|currency|quantity|qty|is|has)( |$)/;
-
-/** How strongly a header names the user; lower is stronger. */
-function userRank(w: string): number {
-  if (/^(uid|userid|cuid|msisdn)$/.test(w)) return 0;
-  if (/^(e ?mail|email address|mail|username|user name|login|handle)$/.test(w)) return 1;
-  if (/^(id|uuid|guid|key)$/.test(w)) return 7;
-  if (/^(who|actor|entity|name|identity|cohort member)$/.test(w)) return 4;
-  const t = w.split(' ');
-  const trait = TRAIT.test(w);
-  for (let g = 0; g < WHO.length; g++) {
-    const at = t.findIndex((x) => WHO[g].test(x));
-    if (at < 0 || trait) continue;
-    const base = g === 0 ? 0 : g === 1 ? 2 : 3;
-    const rest = t.filter((_, k) => k !== at);
-    if (
-      rest.every(
-        (x) => ID_WORD.test(x) || /^(pseudo|external|internal|app|unique|primary)$/.test(x),
-      )
-    )
-      return base;
-    if (rest.some((x) => x === 'email' || x === 'mail')) return base + 1;
-    if (rest.some((x) => ID_WORD.test(x))) return base + 0.5;
-    if (rest.every((x) => /^(name|first|last|full|display)$/.test(x))) return base + 1.5;
-    return 5;
-  }
-  if (trait) return 10;
-  if (t.some((x) => ROW_WORD.test(x))) return 9;
-  if (t.some((x) => ID_WORD.test(x))) return 6;
-  return 8;
-}
-
-const WHAT = /(^| )(event|events|action|actions|activity|activities|evt)( |$)/;
-
-/** How strongly a header names the event; lower is stronger. */
-function kindRank(w: string): number {
-  if (/^(event|events|action|activity|evt)( (name|type|kind|code|key|label|category))?$/.test(w))
-    return 0;
-  if (WHAT.test(w) && !/(^| )(id|uuid|count|value|properties|props)$/.test(w)) return 1;
-  if (
-    /^(type|kind|name|verb|what|interaction|engagement|touchpoint|stage|step|milestone|status)$/.test(
-      w,
-    )
-  )
-    return 2;
-  if (/(^| )(type|kind)$/.test(w) && !WHO.some((r) => w.split(' ').some((x) => r.test(x))))
-    return 3;
-  return 9;
-}
-
-/** How strongly a header names when the event happened; lower is stronger. */
-function whenRank(w: string): number {
-  if (
-    /(birth|dob|updated|modified|deleted|expir|cancel|churn|(^| )(due|end|ended|last)( |$))/.test(w)
-  )
-    return 6;
-  if (
-    /(signup|sign up|signed up|registered|registration|joined|join|first|cohort|install|acquired|onboard)/.test(
-      w,
-    )
-  )
-    return 5;
-  if (
-    /(event|activity|action|order|purchase|visit|session|occurred|happened|transaction|login|active|activity|seen|played|used)/.test(
-      w,
-    )
-  )
-    return 0;
-  if (/^(date|day|time|timestamp|ts|datetime|date time|when|at|month|week|period|ds|dt)$/.test(w))
-    return 1;
-  if (/(date|time|day|when|month|week|period|(^| )(at|on|ts)$)/.test(w))
-    return /creat/.test(w) ? 3 : 2;
-  return 4;
-}
+  /(^| )(type|agent|status|segment|tier|plan|country|region|city|state|category|group|os|platform|model|brand|version|source|channel|count|age|gender|role|language|is|has)( |$)/;
+/** Dates that belong to the user or the record rather than to the event. */
+const ASIDE =
+  /(birth|dob|updated|modified|deleted|expir|cancel|signup|sign up|signed up|registered|registration|joined|cohort|install|acquired|onboard|(^| )(due|end|ended|first|last|next|prev|previous)( |$))/;
 
 export interface Events {
   /** Index of each event's user, below `users`. */
@@ -158,38 +82,39 @@ export function readEvents(text: string): Events {
       `No dates found in row ${header ? 2 : 1}. Write dates as YYYY-MM-DD, such as 2027-03-09.`,
       'events',
     );
+  const low = head.map((c) => c.toLowerCase());
   const ws = header ? head.map(words) : [];
-  const best = (list: number[], rank: (i: number) => number) =>
-    list.reduce((m, i) => (m < 0 || rank(i) < rank(m) ? i : m), -1);
-  const di = header ? best(dated, (i) => whenRank(ws[i])) : dated[0];
+  // The leftmost fitting column wins, passing over side dates and columns with gaps.
+  let di = dated[0];
+  if (header && dated.length > 1) {
+    const full = dated.filter((i) => body.every((r) => isDate(r, i)));
+    const pool = full.length ? full : dated;
+    const named = pool.filter((i) => WHEN.test(low[i]));
+    const list = named.length ? named : pool;
+    di = list.find((i) => !ASIDE.test(ws[i])) ?? list[0];
+  }
   const rest = cols.filter((i) => i !== di);
   let ui = rest[0];
   let ki = rest.length > 1 ? rest[1] : -1;
   if (header && rest.length > 1) {
     const open = rest.filter((i) => !dated.includes(i));
-    const pool = open.length ? open : rest;
-    const k = best(pool, (i) => kindRank(ws[i]));
-    const kr = kindRank(ws[k]);
-    // Among equally named columns, users repeat; row numbers don't.
-    const repeats = (i: number) => {
-      const vals = body.slice(0, 500).map((r) => (r[i] ?? '').trim());
-      return 1 - new Set(vals).size / vals.length;
-    };
-    const cands = pool.filter((i) => i !== k || kr > 1 || pool.length === 1);
-    const ranks = new Map(cands.map((i) => [i, userRank(ws[i])]));
-    const top = Math.min(...ranks.values());
-    const tied = cands.filter((i) => ranks.get(i) === top);
-    ui = tied.length > 1 ? best(tied, (i) => -repeats(i)) : tied[0];
-    const left = pool.filter((i) => i !== ui);
-    const e = best(left, (i) => kindRank(ws[i]));
-    if (e >= 0 && kindRank(ws[e]) < 9) ki = e;
-    else if (
-      rest.length === 2 &&
-      left.length === 1 &&
-      !ws[left[0]].split(' ').some((x) => ID_WORD.test(x) || /^(index|idx|unnamed)$/.test(x))
-    )
-      ki = left[0];
-    else ki = -1;
+    let u = rest.find((i) => USER.test(low[i]));
+    // A bare id or a trait such as device_type gives way to a column naming the user.
+    if (u === undefined || low[u] === 'id' || TRAIT.test(ws[u])) {
+      const who = open.find((i) => WHO.test(ws[i]));
+      if (who !== undefined) u = who;
+      else if (u !== undefined && TRAIT.test(ws[u]))
+        u = open.find((i) => USER.test(low[i]) && !TRAIT.test(ws[i])) ?? u;
+    }
+    const k =
+      rest.find((i) => i !== u && WHAT.test(low[i]) && !/(id|uuid)$/.test(ws[i])) ??
+      rest.find((i) => i !== u && WHAT.test(low[i])) ??
+      rest.find((i) => i !== u && /(type|name|kind)/.test(low[i]));
+    ui = u ?? rest.find((i) => i !== k)!;
+    ki = k ?? (rest.length === 2 ? rest.find((i) => i !== ui)! : -1);
+    // A leftover row id or date isn't an event name.
+    if (k === undefined && ki >= 0 && (dated.includes(ki) || /^(id|uuid|guid)$/.test(ws[ki])))
+      ki = -1;
   } else if (rest.length > 2) ki = -1;
   const title = (i: number) => (header && head[i] ? `“${clip(head[i])}”` : `column ${i + 1}`);
 

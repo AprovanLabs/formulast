@@ -117,28 +117,44 @@ it('refuses unusable data', () => {
   );
 });
 
-it('detects numeric group codes and either column order', () => {
+const names = (o: any) => o.groups.map((g: any) => g.group);
+
+it('points to the layout for numeric group codes', () => {
   const years = [...Array(5).fill(2023), ...Array(5).fill(2024)];
   const sales = [10, 12, 11, 13, 9, 20, 22, 21, 25, 19];
-  const names = (o: any) => o.groups.map((g: any) => g.group);
-  const o = run(formula, { data: { ...wide(years, sales), columns: ['year', 'sales'] } });
+  const data = { ...wide(years, sales), columns: ['year', 'sales'] };
+  const auto = run(formula, { data });
+  expect(names(auto)).toEqual(['year', 'sales']);
+  expect(auto.notes).toContain('“year” holds group codes');
+  const o = run(formula, { data, layout: 'long' });
   expect(names(o)).toEqual(['2023', '2024']);
   expect(o.medianGap).toBe(10);
   near(o.kruskalP, 0.009023438818080334);
-  expect(o.notes).toContain('Grouped by');
-  expect(names(run(formula, { data: wide(years, sales) }))).toEqual(['2023', '2024']);
   const swapped = { ...wide(sales, years), columns: ['sales', 'year'] };
-  expect(names(run(formula, { data: swapped }))).toEqual(['2023', '2024']);
-  expect(names(run(formula, { data: swapped, layout: 'long' }))).toEqual(['2023', '2024']);
-  expect(names(run(formula, { data: swapped, layout: 'wide' }))).toEqual(['sales', 'year']);
+  expect(run(formula, { data: swapped }).notes).toContain('put that column first');
 
   const text = wide([1, 3, 5], ['a', 'a', 'b']);
   for (const layout of ['auto', 'long'])
     expect(names(run(formula, { data: text, layout }))).toEqual(['a', 'b']);
+});
 
-  const unclear = run(formula, { data: wide([1, 2, 1, 2, 1, 2], [1, 2, 3, 4, 5, 6]) });
-  expect(names(unclear)).toEqual(['g1', 'g2']);
-  expect(unclear.notes).toContain('layout');
-  const ratings = run(formula, { data: wide([1, 2, 3, 1, 2, 3], [2, 3, 1, 3, 1, 2]) });
-  expect(names(ratings)).toEqual(['g1', 'g2']);
+it('compares two numeric columns whatever their headers', () => {
+  const rows = [[2, 3], [3, 4], [2, 4], [3, 5], [2, 3], [3, 4], [1, 5], [2, 4]];
+  const o = run(formula, { data: { columns: ['Control', 'Treatment'], rows } });
+  expect(names(o)).toEqual(['Control', 'Treatment']);
+  expect(o.medianGap).toBe(2);
+  expect(o.kruskalP).toBeCloseTo(0.0017, 3);
+  for (const columns of [['Week 1', 'Week 2'], ['Group A', 'Group B'], ['before', 'after'], ['class', 'year']]) {
+    const r = run(formula, { data: { columns, rows } });
+    expect(names(r)).toEqual(columns);
+    expect(r.notes ?? '').not.toContain('group codes');
+  }
+  const apart = { columns: ['Placebo', 'Drug'], rows: [[1, 5], [1, 6], [2, 7], [2, 8], [1, 9], [2, 10]] };
+  expect(names(run(formula, { data: apart }))).toEqual(['Placebo', 'Drug']);
+});
+
+it('groups by the first of two numeric columns in the group layout', () => {
+  const rows = [[20, 1], [30, 1], [20, 2], [30, 3], [40, 2], [40, 3]];
+  const o = run(formula, { data: { columns: ['age', 'grade'], rows }, layout: 'long' });
+  expect(names(o)).toEqual(['20', '30', '40']);
 });

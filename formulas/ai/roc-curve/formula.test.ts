@@ -148,6 +148,38 @@ describe('roc curve', () => {
     );
   });
 
+  it('lets the values of two columns outrank their names', () => {
+    const rows = [[0, 0.1], [0, 0.4], [1, 0.3], [1, 0.8], [1, 0.9]];
+    const heads = ['retained,p_churn', 'output,chol', 'decision,gpa', 'died,expected', 'status,response', 'repaid,p_default', 'signup,conversion_rate', 'cancer,malignant', 'score,label', 'label,1', 'y,age', 'is_fraud,yes'];
+    for (const h of heads) {
+      const [l, sc] = h.split(',');
+      const o = run(formula, { data: [h, ...rows.map((r) => r.join(','))].join('\n') });
+      expect(o.auc).toBeCloseTo(5 / 6);
+      const back = run(formula, {
+        data: [`${sc},${l}`, ...rows.map((r) => `${r[1]},${r[0]}`)].join('\n'),
+      });
+      expect(back.auc).toBeCloseTo(5 / 6);
+      expect(back.columnsUsed).toContain(`Label “${l}”`);
+    }
+    // When both orders work, the names decide.
+    const hard = run(formula, { data: 'pred,actual\n0,0\n1,0\n1,1\n1,1' });
+    expect(hard.columnsUsed).toContain('Label “actual”');
+  });
+
+  it('recognizes numbered scores and prefers the exact name on a tie', () => {
+    const rows = [[0, 0.1, 0], [0, 0.4, 1], [1, 0.3, 0], [1, 0.8, 1], [1, 0.9, 1]];
+    const table = (h: string, f: (r: number[]) => number[]) =>
+      [h, ...rows.map((r) => f(r).join(','))].join('\n');
+    for (const n of ['prob1', 'proba1', 'score1'])
+      expect(run(formula, { data: table(`y_true,${n},y_pred`, (r) => r) }).auc).toBeCloseTo(5 / 6);
+    const sides = table('label,prob_true,prob_false', ([y, p]) => [y, p, 1 - p]);
+    expect(run(formula, { data: sides }).auc).toBeCloseTo(5 / 6);
+    const tie = table('label,probability,score', ([y, p]) => [y, 1 - p, p]);
+    expect(run(formula, { data: tie }).auc).toBeCloseTo(5 / 6);
+    const two = table('actual,label,score', ([y, p]) => [1 - y, y, p]);
+    expect(run(formula, { data: two }).auc).toBeCloseTo(5 / 6);
+  });
+
   it('covers thresholds at the edges', () => {
     const data = '0,0.9\n1,0.8\n0,0.5\n1,0.4';
     const none = run(formula, { data, rule: 'fpr', maxFpr: 10 });

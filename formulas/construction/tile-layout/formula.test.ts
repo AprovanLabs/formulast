@@ -174,6 +174,27 @@ describe('tile search', () => {
     expect(counts(turn(formula.spec.examples[5].inputs, 6)).slice(0, 3)).toEqual([25, 20, 5]);
   });
 
+  it('keeps a fit with a joint at both ends through a unit switch', () => {
+    const wall = { width: 334, height: 214, tileWidth: 30, tileHeight: 30, joint: 0.5 };
+    expect(counts(turn(wall, 6))).toEqual(counts(wall));
+    const square = { width: 95, height: 95, tileWidth: 10, tileHeight: 10, joint: 0.5, spare: 0 };
+    expect(counts(turn(square, 6)).slice(0, 3)).toEqual([81, 81, 0]);
+    for (const [tile, joint] of [
+      [10, 0.5],
+      [20, 0.3],
+      [30, 0.5],
+      [60, 1],
+    ])
+      for (const n of [3, 7, 11]) {
+        const span = n * tile + (n + 1) * joint;
+        const c = { width: span, height: span - joint, tileWidth: tile, tileHeight: tile, joint };
+        for (const pattern of ['straight', 'half']) {
+          const want = counts({ ...c, pattern });
+          expect(counts(turn({ ...c, pattern }, 6))).toEqual(want);
+        }
+      }
+  });
+
   it('absorbs lengths rounded by hand to 0.1 in', () => {
     // 250 cm of 50 cm tiles is 98.4252 in of 19.685 in tiles.
     const wall = { units: 'us', width: 98.4, height: 19.7, tileWidth: 19.685, tileHeight: 19.685 };
