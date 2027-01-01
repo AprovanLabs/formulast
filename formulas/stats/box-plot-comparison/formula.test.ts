@@ -139,22 +139,53 @@ it('points to the layout for numeric group codes', () => {
 });
 
 it('compares two numeric columns whatever their headers', () => {
-  const rows = [[2, 3], [3, 4], [2, 4], [3, 5], [2, 3], [3, 4], [1, 5], [2, 4]];
+  const rows = [
+    [2, 3],
+    [3, 4],
+    [2, 4],
+    [3, 5],
+    [2, 3],
+    [3, 4],
+    [1, 5],
+    [2, 4],
+  ];
   const o = run(formula, { data: { columns: ['Control', 'Treatment'], rows } });
   expect(names(o)).toEqual(['Control', 'Treatment']);
   expect(o.medianGap).toBe(2);
   expect(o.kruskalP).toBeCloseTo(0.0017, 3);
-  for (const columns of [['Week 1', 'Week 2'], ['Group A', 'Group B'], ['before', 'after'], ['class', 'year']]) {
+  for (const columns of [
+    ['Week 1', 'Week 2'],
+    ['Group A', 'Group B'],
+    ['before', 'after'],
+    ['class', 'year'],
+  ]) {
     const r = run(formula, { data: { columns, rows } });
     expect(names(r)).toEqual(columns);
     expect(r.notes ?? '').not.toContain('group codes');
   }
-  const apart = { columns: ['Placebo', 'Drug'], rows: [[1, 5], [1, 6], [2, 7], [2, 8], [1, 9], [2, 10]] };
+  const apart = {
+    columns: ['Placebo', 'Drug'],
+    rows: [
+      [1, 5],
+      [1, 6],
+      [2, 7],
+      [2, 8],
+      [1, 9],
+      [2, 10],
+    ],
+  };
   expect(names(run(formula, { data: apart }))).toEqual(['Placebo', 'Drug']);
 });
 
 it('groups by the first of two numeric columns in the group layout', () => {
-  const rows = [[20, 1], [30, 1], [20, 2], [30, 3], [40, 2], [40, 3]];
+  const rows = [
+    [20, 1],
+    [30, 1],
+    [20, 2],
+    [30, 3],
+    [40, 2],
+    [40, 3],
+  ];
   const o = run(formula, { data: { columns: ['age', 'grade'], rows }, layout: 'long' });
   expect(names(o)).toEqual(['20', '30', '40']);
 });

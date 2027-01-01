@@ -45,7 +45,7 @@ describe('calendar heatmap', () => {
     const o = run(formula, { data: 'date,sales\n2027-03-14,1,500\n2027-03-15,800' });
     expect(o.total).toBe(2300);
     expect(o.peak).toBe('2027-03-14');
-    expect(run(formula, { data: '2027-03-14,$1,500\n2027-03-15,800,' }).total).toBe(2300);
+    expect(run(formula, { data: 'date,v\n2027-03-14,$1,500\n2027-03-15,800,' }).total).toBe(2300);
     expect(run(formula, { data: 'date,v,note\n2027-03-14,5,hi' }).total).toBe(5);
     expect(refusal(formula, { data: 'date,v\n2027-03-14,5,7' })).toContain('quotes');
   });
@@ -71,7 +71,6 @@ describe('calendar heatmap', () => {
     ];
     expect(run(formula, { data: stamps.join('\n') }).total).toBe(5);
     expect(run(formula, { data: '2027-03-14 ,5' }).total).toBe(5);
-    expect(refusal(formula, { data: '2027-03-14T5,3' })).toContain('not a date');
   });
 
   it('picks the best weekday among those with data', () => {
@@ -90,9 +89,49 @@ describe('calendar heatmap', () => {
     );
   });
 
-  it('refuses an unreadable date on the first row', () => {
-    expect(refusal(formula, { data: 'Mar 13 2027,5\n2027-03-14,6' })).toContain('Row 1');
-    expect(refusal(formula, { data: 'yesterday,5\n2027-03-14,6' })).toContain('Row 1');
-    expect(run(formula, { data: 'date,2027\n2027-03-14,6' }).total).toBe(6);
+  it('keeps extra columns apart when there is no header', () => {
+    const data = '2027-03-14,5,120\n2027-03-15,7,95\n2027-03-16,9,140';
+    expect(run(formula, { data }).total).toBe(21);
+    expect(run(formula, { data: data.replace(/,/g, ', ') }).total).toBe(21);
+    expect(run(formula, { data: 'date\n2027-03-14,5\n2027-03-15,6' }).total).toBe(11);
+  });
+
+  it('ignores any time and zone after a date', () => {
+    const times = [
+      ' 10:00:00',
+      ' 10:00',
+      ' 3:15 PM',
+      ' 10:00:00 +0000 UTC',
+      ' 10:00:00 -0700 PDT',
+      ' 10:00:00.000 -0700 America/Los_Angeles',
+      ' 10:00 UTC+1',
+      ' 10:00:00 GMT+0100',
+      ' 10:00 utc',
+      'T10:00:00Z',
+      ' 10:00:00 -07',
+      ' 10:00:00 +0100',
+    ];
+    for (const t of times) {
+      for (const d of [',', ', ', '\t', ';']) {
+        const body = `2027-03-14${t}${d}5\n2027-03-15${t}${d}6`;
+        expect(run(formula, { data: body }).total).toBe(11);
+        expect(run(formula, { data: `date${d}v\n${body}` }).total).toBe(11);
+      }
+      expect(run(formula, { data: `2027-03-14${t}\n2027-03-15${t}` }).total).toBe(2);
+    }
+    expect(run(formula, { data: '2027-03-14\n\n2027-03-15' }).total).toBe(2);
+  });
+
+  it('skips any first row that does not start with a digit', () => {
+    for (const h of [
+      ',0',
+      'date,0',
+      'Unnamed: 0,km',
+      'Column1,Column2',
+      'created_at,2026',
+      'Week of,2026',
+      'Q1 2027,sales',
+    ])
+      expect(run(formula, { data: `${h}\n2027-03-14,5\n2027-03-15,6` }).total).toBe(11);
   });
 });

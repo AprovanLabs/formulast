@@ -149,8 +149,27 @@ describe('roc curve', () => {
   });
 
   it('lets the values of two columns outrank their names', () => {
-    const rows = [[0, 0.1], [0, 0.4], [1, 0.3], [1, 0.8], [1, 0.9]];
-    const heads = ['retained,p_churn', 'output,chol', 'decision,gpa', 'died,expected', 'status,response', 'repaid,p_default', 'signup,conversion_rate', 'cancer,malignant', 'score,label', 'label,1', 'y,age', 'is_fraud,yes'];
+    const rows = [
+      [0, 0.1],
+      [0, 0.4],
+      [1, 0.3],
+      [1, 0.8],
+      [1, 0.9],
+    ];
+    const heads = [
+      'retained,p_churn',
+      'output,chol',
+      'decision,gpa',
+      'died,expected',
+      'status,response',
+      'repaid,p_default',
+      'signup,conversion_rate',
+      'cancer,malignant',
+      'score,label',
+      'label,1',
+      'y,age',
+      'is_fraud,yes',
+    ];
     for (const h of heads) {
       const [l, sc] = h.split(',');
       const o = run(formula, { data: [h, ...rows.map((r) => r.join(','))].join('\n') });
@@ -167,7 +186,13 @@ describe('roc curve', () => {
   });
 
   it('recognizes numbered scores and prefers the exact name on a tie', () => {
-    const rows = [[0, 0.1, 0], [0, 0.4, 1], [1, 0.3, 0], [1, 0.8, 1], [1, 0.9, 1]];
+    const rows = [
+      [0, 0.1, 0],
+      [0, 0.4, 1],
+      [1, 0.3, 0],
+      [1, 0.8, 1],
+      [1, 0.9, 1],
+    ];
     const table = (h: string, f: (r: number[]) => number[]) =>
       [h, ...rows.map((r) => f(r).join(','))].join('\n');
     for (const n of ['prob1', 'proba1', 'score1'])

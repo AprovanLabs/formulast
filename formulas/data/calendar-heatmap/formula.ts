@@ -33,7 +33,6 @@ import {
   text,
   tipped,
   titleInput,
-  trimmed,
 } from '../_shared/w3-charts-svg';
 import example from './example.txt';
 
@@ -41,71 +40,70 @@ const SHADES = ['#dfe5fb', '#b3c0f3', '#8fa2ee', '#3d57d0', '#1c329f'];
 const EMPTY = '#efeee8';
 const dow = (d: number) => (((d + 3) % 7) + 7) % 7;
 
-const DATE = String.raw`(\d{4})[-/](\d{1,2})[-/](\d{1,2})`;
-const TIME = String.raw`(?:[Tt ]\s*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s?[AaPp]\.?[Mm]\.?)?(?:\s?(?:[Zz]|[-+]\d{2}(?::?\d{2})?|(?!NAN|NIL|INF)[A-Z]{3,5}))?(?:\s?\[[^\]]*\]|\s?\([^)]*\))?)`;
-const STAMP = new RegExp(`^${DATE}${TIME}?$`);
-const SPACED = new RegExp(`^(${DATE.replace(/\(/g, '(?:')}${TIME}?)\\s+(\\S.*)$`);
+const DATE = String.raw`\d{4}[-/]\d{1,2}[-/]\d{1,2}`;
+const CLOCK = String.raw`[Tt ]\s*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[-+]\d{2}(?::?\d{2})?)?`;
+/** A date, perhaps with a time, and then one more word after a space. */
+const SPACED = new RegExp(String.raw`^(${DATE}(?:${CLOCK})?)\s+(\S+)$`);
+const BARE = new RegExp(`^${DATE}(?:${CLOCK})?$`);
 
 /** A day number from YYYY-MM-DD, YYYY/M/D, or the date part of a timestamp. */
 function dayOf(t: string): number | null {
-  const m = STAMP.exec(t);
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T ])/.exec(t);
   if (!m) return null;
   const iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   return readDay(iso) ? dayNumber(iso) : null;
 }
 
-/** Whether a first row names the columns. */
-function isHeader(r: string[], comma: boolean): boolean {
-  const [a, b] = [r[0].trim(), (r[1] ?? '').trim()];
-  if (/^\d/.test(a)) return false;
-  if (/\d/.test(a) && !/date|day|time|when|datum|fecha/i.test(a)) return false;
-  if (readNumber(b, comma) === null) return true;
-  // A year can head the values, as in "date,2026".
-  return /^(?:19|20)\d\d$/.test(b) && /date|day|time|when|datum|fecha/i.test(a);
+const skips = (rows: string[][]) => (!/^\d/.test(rows[0][0].trim()) && rows.length > 1 ? 1 : 0);
+
+/** Rows written as a date, a space, and a value, or null when the text isn't in that form. */
+function spacedRows(src: string): string[][] | null {
+  if (/[\t;|"]/.test(src)) return null;
+  const lines = src
+    .split(/\r\n?|\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const rows: string[][] = [];
+  let any = false;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i];
+    if (i === 0 && !/^\d/.test(t)) {
+      if (t.includes(',')) return null;
+      const parts = t.split(/\s+/);
+      rows.push(parts.length > 1 ? [parts[0], parts.slice(1).join(' ')] : parts);
+      continue;
+    }
+    if (BARE.test(t)) {
+      rows.push([t]);
+      continue;
+    }
+    const m = SPACED.exec(t);
+    if (!m) return null;
+    const v = m[2];
+    // A signed number after a time is more likely a zone offset.
+    if (m[1].includes(':') && /^[-+]\d{2}(?:\d{2})?$/.test(v)) return null;
+    if (!blank(v) && readNumber(v) === null) return null;
+    rows.push([m[1], v]);
+    any = true;
+  }
+  return any ? rows : null;
 }
 
 /** Rows of cells, with dates and values split at commas, tabs, semicolons, or spaces. */
 function readRows(src: string): { rows: string[][]; skip: number; comma: boolean } {
-  const lines = src.split(/\r\n?|\n/).filter((l) => l.trim());
-  const isSpaced = (l: string) => {
-    const t = l.trim();
-    if (/[\t;|]/.test(t) || STAMP.test(t)) return false;
-    const m = SPACED.exec(t);
-    return m !== null && m[2][0] !== ',';
-  };
-  const lead = lines.slice(0, 2).find((l) => /^\s*\d{4}[-/]/.test(l));
-  if (lead && (isSpaced(lead) || (STAMP.test(lead.trim()) && lines.some(isSpaced)))) {
-    const rows = lines.map((l, i) => {
-      const t = l.trim();
-      const m = STAMP.test(t) ? null : SPACED.exec(t);
-      if (m) return [m[1], m[2]];
-      if (i === 0 && !/^\d/.test(t)) {
-        const parts = t.split(/\s+/);
-        return parts.length > 1 ? [parts[0], parts.slice(1).join(' ')] : parts;
-      }
-      return [t];
-    });
-    const comma = decimalComma(rows, ' ');
-    return { rows, skip: rows.length > 1 && isHeader(rows[0], comma) ? 1 : 0, comma };
-  }
+  const spaced = spacedRows(src);
+  if (spaced) return { rows: spaced, skip: skips(spaced), comma: false };
   const delimiter = delimiterOf(src);
-  let rows = parseCsv(src, delimiter, 'data');
+  let rows = parseCsv(src, delimiter, 'data').filter((r) => r.length > 1 || r[0].trim() !== '');
   check(rows.length, 'Enter at least one date.', 'data');
-  const comma = decimalComma(rows, delimiter);
-  const skip = rows.length > 1 && isHeader(rows[0], comma) ? 1 : 0;
-  if (delimiter === ',') {
-    if (skip)
-      rows = [rows[0], ...fitRows(rows.slice(1), rows[0].length, { at: 2, strict: true }).rows];
-    else
-      rows = rows.map((r) => {
-        if (r.length <= 2) return r;
-        const t = trimmed(r);
-        if (t.length <= 2) return t;
-        // Without a header, extra cells are one number only when all of them join up.
-        const whole = t.slice(1).join(',');
-        return /^[^,]+(?:,\d{3})+/.test(whole) && readNumber(whole) !== null ? [t[0], whole] : r;
-      });
-  }
+  const comma = decimalComma(
+    rows.map((r) => [r[1] ?? '']),
+    delimiter,
+  );
+  const skip = skips(rows);
+  // Only a header that names one value column shows that extra cells are split numbers.
+  if (delimiter === ',' && skip && rows[0].length === 2)
+    rows = [rows[0], ...fitRows(rows.slice(1), 2, 2).rows];
   return { rows, skip, comma };
 }
 

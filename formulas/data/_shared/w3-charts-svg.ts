@@ -277,9 +277,17 @@ export function delimiterOf(src: string): string {
 export function decimalComma(rows: string[][], delimiter: string): boolean {
   if (delimiter === ',') return false;
   let [comma, point, either] = [0, 0, 0];
+  // Columns that mix in text say nothing about how numbers are written.
+  const mixed = new Set<number>();
+  for (let i = 1; i < rows.length; i++)
+    rows[i].forEach((c, j) => {
+      if (!mixed.has(j) && !blank(c) && readNumber(c) === null && readNumber(c, true) === null)
+        mixed.add(j);
+    });
   for (const r of rows)
-    for (const c of r) {
-      if (c.length > 60 || !(c.includes(',') || c.includes('.'))) continue;
+    for (let j = 0; j < r.length; j++) {
+      const c = r[j];
+      if (c.length > 60 || !(c.includes(',') || c.includes('.')) || mixed.has(j)) continue;
       const s = bare(c)[1];
       if (COMMA_DECIMAL.test(s)) {
         if (COMMA_GROUPS.test(s)) either++;
@@ -333,7 +341,7 @@ export function trimmed(r: string[]): string[] {
   return r.slice(0, k).map((c) => c.trim());
 }
 
-/** Rejoins numbers that begin with a currency sign, which can't be separate cells. */
+/** Rejoins numbers that begin with a currency sign, to settle which cells belong together. */
 function rejoinMoney(r: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < r.length; i++) {
@@ -351,14 +359,14 @@ function rejoinMoney(r: string[]): string[] {
 const QUOTE_HINT = 'Put numbers with thousands commas in quotes, like "1,500".';
 
 /**
- * Brings rows of comma-separated cells down to `width`, rejoining numbers split at
- * unquoted thousands commas when only one reading fits. `at` numbers the first row in
- * messages. With `strict`, `width` comes from a header and rows that don't fit are refused.
+ * Brings rows of comma-separated cells down to the `width` of their header, rejoining
+ * numbers split at unquoted thousands commas when only one reading fits. `at` numbers the
+ * first row in messages. Rows that don't fit are refused.
  */
 export function fitRows(
   rows: string[][],
   width: number,
-  o: { at: number; strict: boolean },
+  at: number,
 ): { rows: string[][]; fixed: number } {
   let fixed = 0;
   const out = rows.map((row, i) => {
@@ -373,28 +381,15 @@ export function fitRows(
       fixed++;
       return ways[0];
     }
-    if (!o.strict) return row;
     if (ways.length > 1)
       return refuse(
-        `Row ${i + o.at} has ${r.length} cells but the header has ${width}, and its commas can be read more than one way. ${QUOTE_HINT}`,
+        `Row ${i + at} has ${r.length} cells but the header has ${width}, and its commas can be read more than one way. ${QUOTE_HINT}`,
         'data',
       );
     return refuse(
-      `Row ${i + o.at} has ${r.length} cells but the header has ${width}. Put cells that contain commas in quotes, like "1,500".`,
+      `Row ${i + at} has ${r.length} cells but the header has ${width}. Put cells that contain commas in quotes, like "1,500".`,
       'data',
     );
-  });
-  return { rows: out, fixed };
-}
-
-/** Rejoins currency amounts split at unquoted commas, whatever the row widths. */
-export function joinMoney(rows: string[][]): { rows: string[][]; fixed: number } {
-  let fixed = 0;
-  const out = rows.map((row) => {
-    const r = row.map((c) => c.trim());
-    const j = rejoinMoney(r);
-    if (j.length < r.length) fixed++;
-    return j;
   });
   return { rows: out, fixed };
 }

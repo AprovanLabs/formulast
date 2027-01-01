@@ -182,16 +182,28 @@ export function readCases(text: string, wanted: string | null): Cases {
   if (head.length === 2) {
     // The values decide when only one order works. Names settle the rest.
     const [a, b] = [allNum(0), allNum(1)];
-    const pair = (i: number) => {
+    /** Up to three distinct values of a column. */
+    const some = (i: number) => {
       const vals = new Set<string>();
       for (const r of body) {
         vals.add(norm(r[i] ?? ''));
-        if (vals.size > 2) return false;
+        if (vals.size > 2) break;
       }
-      return vals.size === 2 && !vals.has('');
+      return [...vals];
     };
-    const works = [b && pair(0), a && pair(1)];
-    if (works[0] !== works[1]) [li, si] = works[0] ? [0, 1] : [1, 0];
+    const vs = [some(0), some(1)];
+    const works = (l: number) => (l ? a : b) && vs[l].length === 2 && !vs[l].includes('');
+    const clear = (l: number) => {
+      const [p, q] = vs[l];
+      return (
+        vs[1 - l].length > 2 ||
+        (want !== null && vs[l].includes(want)) ||
+        (YES.has(p) && NO.has(q)) ||
+        (YES.has(q) && NO.has(p))
+      );
+    };
+    if (works(0) && !works(1) && clear(0)) [li, si] = [0, 1];
+    else if (works(1) && !works(0) && clear(1)) [li, si] = [1, 0];
     else if (l0 >= 0) [li, si] = [l0, 1 - l0];
     else if (s0 >= 0) [li, si] = [1 - s0, s0];
     else {

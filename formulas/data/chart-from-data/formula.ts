@@ -7,7 +7,6 @@ import {
   delimiterOf,
   fitRows,
   inRange,
-  joinMoney,
   near,
   readNumber,
   svgOk,
@@ -28,25 +27,29 @@ const isMonth = (t: string) => /^\d{4}-\d{2}$/.test(t) && isDay(`${t}-01`);
 const isYear = (v: unknown) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1000 && v < 3000;
 
-/** A code written in digits, such as a ZIP code or a long ID. */
+/** A code written in digits, such as a ZIP code or a long ID. Two digits such as 08 are
+ * usually hours or months. */
 const longId = (t: string) => /^\d{16,}$/.test(t);
-const isCode = (t: string) => /^0\d+$/.test(t) || longId(t);
+const isCode = (t: string) => /^0\d{2,}$/.test(t) || longId(t);
 
 const HEADINGS =
   /^(?:|x|id|name|label|item|month|quarter|week|day|date|period|time|season|term|category|group|type|segment|region|country|state|province|city|town|county|area|market|location|store|branch|office|team|department|dept|division|unit|product|brand|channel|source|company|customer|client|account|metric|measure|indicator|project|program|school|subject|class|grade|player|person|employee|sector|industry|line item)$/i;
 
 const headingYear = (t: string) => (/^(?:19|20)\d\d$/.test(t) ? Number(t) : null);
 
+const ONE_YEAR = /^(month|quarter|week|day|date|period|category|region|name)$/i;
+
 /**
  * Whether the first row names the columns: 'text' when a word heads a column of numbers or
- * dates, 'years' when the headings are themselves years, as in "Month,2026,2027".
+ * dates, 'years' when the headings are themselves years, as in "Month,2026,2027", and
+ * 'maybe' when they could be years but are read as data.
  */
 function headerOf(
   rows: string[][],
   w: number,
   comma: boolean,
   hw: number,
-): 'text' | 'years' | null {
+): 'text' | 'years' | 'maybe' | null {
   if (rows.length < 2) return null;
   const head = rows[0];
   const num = (t: string) => readNumber(t, comma);
@@ -65,23 +68,50 @@ function headerOf(
   const years: number[] = [];
   for (let j = 1; j < hw; j++) {
     const y = headingYear(head[j] ?? '');
-    if (y === null) return null;
+    if (y === null) {
+      const all = head.slice(1, hw);
+      return all.length > 1 &&
+        new Set(all).size === all.length &&
+        all.every((t) => /^[12]\d{3}$/.test(t))
+        ? 'maybe'
+        : null;
+    }
     years.push(y);
   }
   const known = HEADINGS.test(lead);
-  const below = years.flatMap((_, j) => under(j + 1).map(num));
-  if (!below.length || below.some((v) => v === null)) return null;
+  const cells = years.flatMap((_, j) => under(j + 1));
+  const below = cells.map(num).filter((v): v is number => v !== null);
+  if (!below.length || below.length * 2 < cells.length) return null;
   // Data that itself sits among the years gives no reason to read the first row as headings.
-  const apart = below.every((v) => v! < 1900 || v! > 2099);
-  if (years.length > 1) {
-    const step = years[1] - years[0];
-    const even = years.every((y, j) => !j || y - years[j - 1] === step);
-    if (!even || !step) return null;
-    return Math.abs(step) === 1 || (Math.abs(step) <= 10 && (known || apart)) ? 'years' : null;
+  const apart = below.every((v) => v < 1900 || v > 2099);
+  if (years.length === 1) {
+    if (ONE_YEAR.test(lead) || (known && apart)) return 'years';
+    return known ? 'maybe' : null;
   }
+  const step = years[1] - years[0];
+  const ordered = step !== 0 && years.every((y, j) => !j || (y - years[j - 1]) * step > 0);
+  if (!ordered) return new Set(years).size === years.length ? 'maybe' : null;
   if (known) return 'years';
-  const y = years[0];
-  return apart && y >= 1990 && y <= 2040 && y % 10 !== 0 ? 'years' : null;
+  const even = years.every((y, j) => !j || y - years[j - 1] === step);
+  return even && (Math.abs(step) === 1 || (Math.abs(step) <= 10 && apart)) ? 'years' : 'maybe';
+}
+
+/**
+ * Whether every row has one cell more than the header because rows carry unnamed labels,
+ * as R writes them: `"mpg","cyl"` over `"Mazda",21,6`.
+ */
+function rowNamed(src: string, rows: string[][]): boolean {
+  const w = rows[0].length;
+  if (rows.length < 2 || !rows.slice(1).every((r) => r.length === w + 1)) return false;
+  const body = rows.slice(1);
+  if (!rows[0].every((c) => c !== '') || !body.every((r) => r[0] !== '' && r[w] !== ''))
+    return false;
+  const words = body.every((r) => readNumber(r[0]) === null);
+  // R quotes the header and every row name, even a number.
+  const lines = src.split(/\r\n?|\n/).filter((l) => l.trim());
+  if (lines.length === rows.length && lines.every((l) => l[0] === '"')) return true;
+  // Otherwise text labels count only when the extra cells can't be split numbers.
+  return words && body.some((r) => !r.slice(2).some((c) => /^\d{3}(?:\.\d+)?$/.test(c)));
 }
 
 function find(cols: string[], want: string, field: string): number {
@@ -223,7 +253,6 @@ export default defineFormula({
       label: 'First row',
       options: { auto: 'Detect', names: 'Column names', values: 'Data' },
       default: 'auto',
-      advanced: true,
     }),
     title: titleInput(),
   },
@@ -282,35 +311,23 @@ export default defineFormula({
     const widest = (rows: string[][]) => rows.reduce((m, r) => Math.max(m, r.length), 0);
     check(widest(raw) <= 60, 'Use at most 60 columns.', 'data');
     const comma = decimalComma(raw, delimiter);
+    if (inp.header !== 'values' && rowNamed(src, raw)) raw = [['', ...raw[0]], ...raw.slice(1)];
     const guess =
       inp.header === 'auto' ? headerOf(raw, widest(raw), comma, trimmed(raw[0]).length) : null;
-    const named = inp.header === 'names' || guess !== null;
+    const named = inp.header === 'names' || guess === 'text' || guess === 'years';
     const said: string[] = [];
     if (guess === 'years')
       said.push('Read the first row as year headings (change "First row" to plot it)');
-    if (delimiter === ',') {
-      let fixed = 0;
-      if (named) {
-        const got = fitRows(raw.slice(1), raw[0].length, { at: 2, strict: true });
-        raw = [raw[0], ...got.rows];
-        fixed = got.fixed;
-      } else {
-        const got = joinMoney(raw);
-        raw = got.rows;
-        fixed = got.fixed;
-        const sizes = raw.map((r) => trimmed(r).length);
-        const least = sizes.reduce((m, k) => Math.min(m, k), 60);
-        // Only under a leading label, and only when every row then has the same width.
-        if (least > 1 && widest(raw) > least && raw.every((r) => readNumber(r[0]) === null)) {
-          const fit = fitRows(raw, least, { at: 1, strict: false });
-          if (fit.fixed && fit.rows.every((r) => trimmed(r).length === least)) {
-            raw = fit.rows;
-            fixed += fit.fixed;
-          }
-        }
-      }
-      if (fixed)
-        said.push(`Read unquoted thousands commas in ${fixed} ${fixed === 1 ? 'row' : 'rows'}`);
+    if (guess === 'maybe')
+      said.push('Plotted the first row as data (change "First row" if it holds year headings)');
+    // Only a header shows how many cells a row should have.
+    if (delimiter === ',' && named) {
+      const got = fitRows(raw.slice(1), raw[0].length, 2);
+      raw = [raw[0], ...got.rows];
+      if (got.fixed)
+        said.push(
+          `Read unquoted thousands commas in ${got.fixed} ${got.fixed === 1 ? 'row' : 'rows'}`,
+        );
     }
     const w = widest(raw);
     const cells = raw.map((r) => Array.from({ length: w }, (_, j) => r[j] ?? ''));

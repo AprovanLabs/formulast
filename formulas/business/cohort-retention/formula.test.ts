@@ -192,7 +192,10 @@ describe('cohort retention', () => {
 
   it('keeps the leftmost user and date columns beside secondary ones', () => {
     const log = (h: string, extra: string[]) =>
-      [h, ...['a,2027-01-10', 'b,2027-01-12', 'a,2027-02-10'].map((r, i) => `${r},${extra[i]}`)].join('\n');
+      [
+        h,
+        ...['a,2027-01-10', 'b,2027-01-12', 'a,2027-02-10'].map((r, i) => `${r},${extra[i]}`),
+      ].join('\n');
     const check = (events: string, used: string) => {
       const o = run(formula, { events });
       expect(o.columnsUsed).toContain(used);
@@ -217,7 +220,10 @@ describe('cohort retention', () => {
       'id,billing_email,date\n1,a,2027-01-10\n2,b,2027-01-12\n3,a,2027-02-10',
       'User “billing_email”',
     );
-    check('uuid,distinct_id,date\n1,a,2027-01-10\n2,b,2027-01-12\n3,a,2027-02-10', 'User “distinct_id”');
+    check(
+      'uuid,distinct_id,date\n1,a,2027-01-10\n2,b,2027-01-12\n3,a,2027-02-10',
+      'User “distinct_id”',
+    );
     for (const [d, other] of [
       ['created_at', 'shipped_at'],
       ['created_at', 'completed_at'],
@@ -228,7 +234,10 @@ describe('cohort retention', () => {
       ['date', 'next_order_date'],
     ]) {
       check(log(`customer_id,${d},${other}`, ['2027-01-12', '2027-01-14', '']), `date “${d}”`);
-      check(log(`customer_id,${d},${other}`, ['2027-03-01', '2027-03-01', '2027-03-01']), `date “${d}”`);
+      check(
+        log(`customer_id,${d},${other}`, ['2027-03-01', '2027-03-01', '2027-03-01']),
+        `date “${d}”`,
+      );
     }
     // A date column with gaps gives way to a complete one.
     check(

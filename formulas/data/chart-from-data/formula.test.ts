@@ -73,15 +73,17 @@ describe('chart from data', () => {
   it('takes only plausible years as headings', () => {
     const data = run(formula, { data: 'Rent,1500,1600\nFood,600,700\nFun,300,200' });
     expect(data.total).toBe(4900);
-    expect(data.notes).toBeNull();
-    expect(run(formula, { data: 'Rent,2000,2400\nFood,600,700' }).total).toBe(5700);
+    expect(data.notes).toContain('First row');
+    const far = run(formula, { data: 'Rent,2000,2040\nFood,600,700' });
+    expect(far.total).toBe(5340);
+    expect(far.notes).toContain('First row');
     expect(run(formula, { data: 'Rent,2000\nFood,600' }).total).toBe(2600);
     const one = run(formula, { data: 'Country,2026\nUS,300\nUK,60' });
     expect(one.total).toBe(360);
     expect(one.series[0].name).toBe('2026');
     expect(one.notes).toContain('year headings');
     expect(run(formula, { data: 'Widget,2025,2026\nA,3,4\nB,5,6' }).total).toBe(18);
-    expect(run(formula, { data: 'Widget,2026\nA,3\nB,5' }).total).toBe(8);
+    expect(run(formula, { data: 'Rent,1999\nFood,600' }).total).toBe(2599);
     expect(run(formula, { data: 'Country,2026\nUS,300', header: 'values' }).total).toBe(2326);
   });
 
@@ -92,13 +94,45 @@ describe('chart from data', () => {
     expect(o.highestAt).toBe('Ops');
     expect(o.notes).toContain('2 rows');
     expect(run(formula, { data: 'Team,Spend\nA,1,200,000\nB,5,' }).total).toBe(1200005);
-    expect(run(formula, { data: 'A,$1,200\nB,$3,400' }).total).toBe(4600);
-    expect(run(formula, { data: 'A,1,200\nB,300' }).total).toBe(1500);
     expect(refusal(formula, { data: 'k,a,b\nx,1,200,300\ny,1,2' })).toContain('quotes');
     expect(refusal(formula, { data: 'k,a\nx,1,2\ny,3' })).toContain('header has 2');
   });
 
+  it('reads uneven and widely spaced year headings', () => {
+    const o = run(formula, { data: 'Country,2019,2022,2023\nUS,300,320,330\nUK,60,65,66' });
+    expect(o.total).toBe(1141);
+    expect(o.plotted.columns).toEqual(['Country', '2019', '2022', '2023']);
+    expect(run(formula, { data: 'Country,2000,2020\nUS,300,320\nUK,60,65' }).total).toBe(745);
+    expect(run(formula, { data: 'Country,2025,2010,1990\nUS,1,2,3' }).total).toBe(6);
+    const stray = run(formula, { data: 'Country,2024,2025\nUS,300,320\nUK,TBD,65\nFR,1,2' });
+    expect(stray.total).toBe(387);
+    expect(stray.series[0].name).toBe('2025');
+    const unclear = 'Nation,2019,2022,2023\nUS,300,320,330\nUK,60,65,66';
+    expect(run(formula, { data: unclear }).notes).toContain('First row');
+    expect(run(formula, { data: unclear, header: 'names' }).total).toBe(1141);
+  });
+
+  it('keeps separate columns apart when there is no header', () => {
+    for (const header of ['auto', 'values']) {
+      const total = (data: string) => run(formula, { data, header }).total;
+      expect(total('Apples,$5,120\nPears,$3,80')).toBe(208);
+      expect(total('Apples,"$5",120\nPears,"$3",80')).toBe(208);
+      expect(total('Jan,50,120\nFeb,60,130\nMar,70,')).toBe(430);
+      expect(total('Jan,50,120\nFeb,60,130\nMar,70')).toBe(430);
+    }
+  });
+
+  it('reads tables whose row names have no heading', () => {
+    const o = run(formula, { data: '"height","weight"\n"1",170,65\n"2",180,80' });
+    expect(o.total).toBe(495);
+    expect(o.series.map((s: any) => s.name)).toEqual(['height', 'weight']);
+    expect(run(formula, { data: 'mpg,cyl\nMazda,21,6\nDatsun,22,4' }).total).toBe(53);
+  });
+
   it('reads decimal commas in semicolon files', () => {
+    expect(run(formula, { data: 'Item\tPrice\tTags\nA\t1,250\t10,20\nB\t3,500\tx' }).total).toBe(
+      4750,
+    );
     expect(run(formula, { data: 'Item;Weight\nA;1,250\nB;0,750' }).total).toBeCloseTo(2);
     expect(run(formula, { data: 'Item;Weight\nA;1,250\nB;2,500' }).total).toBeCloseTo(3.75);
     expect(run(formula, { data: '1,5;2,5\n2;4' }).total).toBeCloseTo(6.5);
@@ -143,5 +177,9 @@ describe('chart from data', () => {
       expect(run(formula, { data: ids, kind }).lowestAt).toBe('1234567890123456789');
     const s = run(formula, { data: 'id,x,y\n007,1,2\n008,2,4', kind: 'scatter' });
     expect(s.highestAt).toBe('008');
+    const hours = 'Hour,V,W\n08,5,1\n09,7,3\n10,9,2';
+    expect(run(formula, { data: hours, kind: 'scatter' }).series[0].name).toBe('V');
+    expect(run(formula, { data: hours, kind: 'line' }).plotted.rows[0][0]).toBe(8);
+    expect(run(formula, { data: hours }).plotted.rows[0][0]).toBe('08');
   });
 });
