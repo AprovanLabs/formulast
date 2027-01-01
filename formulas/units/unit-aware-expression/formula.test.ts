@@ -547,7 +547,7 @@ describe('compound and inverse rotation', () => {
   ])('%s counts turns', (e, want) => {
     const o = ev(e);
     expect([o.result, o.dimension]).toEqual([want, 'Angle']);
-    expect(o.alternatives.map((a) => a.unit)).not.toContain('%');
+    expect(o.alternatives.map((a: { unit: string }) => a.unit)).not.toContain('%');
   });
 });
 
