@@ -1,40 +1,7 @@
 :root {
-  --hue: var(--brand);
-  --tint: var(--brand-wash);
-  --fill: #c9d3fb;
   --night: #1a2fa8;
   --radius: 14px;
   --lift: 0 1px 2px rgb(20 26 51 / 6%), 0 6px 20px rgb(20 26 51 / 6%);
-}
-[data-subject="daily"] {
-  --hue: #9a3d06;
-  --tint: #fdeedd;
-  --fill: #fbcf9f;
-}
-[data-subject="money"] {
-  --hue: #0b6446;
-  --tint: #e1f3e8;
-  --fill: #a9dfc0;
-}
-[data-subject="living"] {
-  --hue: #a3244a;
-  --tint: #fce8ec;
-  --fill: #f6bcc9;
-}
-[data-subject="numbers"] {
-  --hue: #5a2fb0;
-  --tint: #eee8fb;
-  --fill: #d2c2f6;
-}
-[data-subject="science"] {
-  --hue: #0b5a80;
-  --tint: #e0f0f8;
-  --fill: #a8d8ef;
-}
-[data-subject="digital"] {
-  --hue: #5f5300;
-  --tint: #f7f1d2;
-  --fill: #ecdc86;
 }
 
 *,
@@ -303,8 +270,8 @@ code {
   place-items: center;
   flex: none;
   border-radius: 26%;
-  background: var(--fill);
-  color: var(--hue);
+  background: var(--sun);
+  color: var(--ink);
 }
 
 /* Header */
@@ -690,7 +657,7 @@ code {
   width: 12px;
   height: 12px;
   border-radius: 4px;
-  background: var(--fill);
+  background: var(--sun);
 }
 .jump a:hover {
   text-decoration: underline;
@@ -758,7 +725,7 @@ code {
 }
 .asks a:hover {
   transform: translateY(-3px);
-  border-color: var(--hue);
+  border-color: var(--brand);
   box-shadow: var(--lift);
 }
 .ask-cat {
@@ -767,7 +734,7 @@ code {
   gap: 10px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--hue);
+  color: var(--brand);
 }
 .ask-q {
   flex: 1;
@@ -782,7 +749,7 @@ code {
   margin: 0 -6px -6px;
   padding: 10px 12px;
   border-radius: 9px;
-  background: var(--tint);
+  background: var(--sun-wash);
   font-size: 13.5px;
   line-height: 1.35;
   color: var(--soft);
@@ -815,7 +782,7 @@ code {
   flex-direction: column;
   gap: 6px;
   padding: 22px 24px;
-  background: var(--fill);
+  background: var(--sun);
 }
 .group h3 {
   font-size: 25px;
@@ -849,13 +816,13 @@ code {
   text-decoration: none;
 }
 .group a .tile {
-  background: var(--tint);
+  background: var(--sun-wash);
 }
 .group a:hover {
-  background: var(--tint);
+  background: var(--sun-wash);
 }
 .group a:hover .tile {
-  background: var(--fill);
+  background: var(--sun);
 }
 .group-text {
   flex: 1;
@@ -972,7 +939,7 @@ code {
   border-bottom: 1px solid var(--line);
 }
 .band.tinted {
-  background: var(--tint);
+  background: var(--sun-wash);
   border-bottom-color: transparent;
 }
 .band-in {
@@ -1011,7 +978,7 @@ code {
   color: var(--soft);
 }
 .crumbs a {
-  color: var(--hue);
+  color: var(--brand);
   text-decoration: none;
 }
 .crumbs a:hover {
@@ -1057,7 +1024,7 @@ code {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--hue);
+  color: var(--brand);
 }
 .side a {
   display: flex;
@@ -1071,7 +1038,7 @@ code {
   text-decoration: none;
 }
 .side a .icon {
-  color: var(--hue);
+  color: var(--brand);
 }
 .side a .count {
   margin-left: auto;
@@ -1150,7 +1117,7 @@ select {
     box-shadow 0.12s;
 }
 .rows a:hover {
-  border-color: var(--hue);
+  border-color: var(--brand);
   box-shadow: var(--lift);
 }
 .row-text {
@@ -1180,7 +1147,7 @@ select {
   margin-top: 8px;
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--hue);
+  color: var(--brand);
 }
 .row-foot {
   display: block;
@@ -1196,7 +1163,7 @@ select {
   gap: 12px;
   padding: 6px 10px;
   border-radius: 7px;
-  background: var(--tint);
+  background: var(--sun-wash);
   font-size: 13.5px;
   color: var(--soft);
 }
@@ -1215,7 +1182,7 @@ select {
   font-variant-numeric: tabular-nums;
 }
 .row-go {
-  color: var(--hue);
+  color: var(--brand);
 }
 .rows li[data-lead] {
   grid-column: 1 / -1;
@@ -1226,7 +1193,7 @@ select {
   padding: 24px;
   border: 2px solid var(--ink);
   border-radius: var(--radius);
-  box-shadow: 6px 6px 0 var(--fill);
+  box-shadow: 6px 6px 0 var(--sun);
 }
 .rows li[data-lead] .row-text {
   align-self: center;
@@ -1361,8 +1328,7 @@ select {
   width: 9px;
   height: 9px;
   border-radius: 3px;
-  background: var(--hue);
-  opacity: 0.7;
+  background: var(--sun);
 }
 .az a:hover {
   color: var(--brand);
@@ -1440,7 +1406,7 @@ select {
   background: #fff;
   border: 2px solid var(--ink);
   border-radius: 16px;
-  box-shadow: 8px 8px 0 var(--fill);
+  box-shadow: 8px 8px 0 var(--sun);
 }
 .stage .wait {
   min-height: 340px;
@@ -2012,7 +1978,7 @@ select {
   }
   .stage {
     margin: 0 -12px;
-    box-shadow: 3px 3px 0 var(--fill);
+    box-shadow: 3px 3px 0 var(--sun);
     border-radius: 14px;
   }
   .stage-bar {

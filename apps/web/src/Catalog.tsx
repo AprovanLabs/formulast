@@ -130,7 +130,7 @@ function Side({
           const shown = categories.filter((c) => count(c.id) || c.id === current);
           if (!shown.length) return null;
           return (
-            <div key={subject.id} data-subject={subject.id}>
+            <div key={subject.id}>
               <h2>{subject.title}</h2>
               <ul>
                 {shown.map((c) => (
@@ -273,7 +273,7 @@ export function IndexPage({ site, query }: { site: Site; query: string }) {
                   <h2>{l}</h2>
                   <ul>
                     {items.map((e) => (
-                      <li key={e.id} data-subject={subjectOf(e.category).id}>
+                      <li key={e.id}>
                         <Link href={`/formulas/${e.id}`} title={categoryOf(e.category)?.title}>
                           {e.title}
                         </Link>
@@ -328,7 +328,7 @@ export function CategoryPage({
 
   return (
     <>
-      <header className="band tinted" data-subject={subject.id}>
+      <header className="band tinted">
         <div className="wrap band-in">
           <div className="band-head">
             <Tile category={category} size={64} />

@@ -10,7 +10,7 @@ import {
   type Values,
   withDefaults,
 } from 'formulast';
-import { categoryOf, changedQuery, type Loaded, linkInputs, subjectOf } from 'formulast/runtime';
+import { categoryOf, changedQuery, type Loaded, linkInputs } from 'formulast/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { indexOf, loadFormula, type Site, useLoad } from './data';
 import { warm } from './engine';
@@ -25,7 +25,7 @@ export function FormulaPage({ site, id }: { site: Site; id: string }) {
   useTitle(entry.title);
   useEffect(warm, []);
   return (
-    <article className="formula" data-subject={subjectOf(entry.category).id}>
+    <article className="formula">
       <header className="band tinted slim">
         <div className="wrap">
           <nav className="crumbs" aria-label="Breadcrumb">
