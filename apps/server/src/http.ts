@@ -143,7 +143,8 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
     return html;
   };
   const catalog = asset(JSON.stringify({ ...store.catalog, frames: config.frameOrigin }));
-  const etag = `"${store.catalog.version}"`;
+  // The frame origin can change while the catalog stays the same, as when moving hosts.
+  const etag = `"${store.catalog.version}-${Buffer.from(config.frameOrigin).toString('base64url')}"`;
 
   const client = (req: IncomingMessage) => {
     const header = config.clientHeader ?? (config.trustProxy ? 'x-forwarded-for' : '');

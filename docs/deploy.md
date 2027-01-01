@@ -6,19 +6,31 @@
 docker build -f deploy/Dockerfile -t formulast .
 ```
 
-The server keeps nothing on disk and needs no secrets. It listens on two ports: one for the site and MCP, and one for frames.
+The server keeps nothing on disk and needs no secrets. Every host runs this same image. What differs between hosts is configuration and, for Vercel, a small adapter in `deploy/vercel/`.
+
+By default the server listens on two ports: one for the site and MCP, and one for frames. Set `FRAME_PORT` equal to `PORT` to serve both on one port. Requests for the hostname in `FRAME_ORIGIN` then reach only frames, and all others reach only the site.
 
 | Setting           | Default                              | Meaning                                                            |
 | ----------------- | ------------------------------------ | ------------------------------------------------------------------ |
 | `HOST`            | `127.0.0.1` (`0.0.0.0` in the image) | Address to bind                                                    |
 | `PORT`            | `3800`                               | Site and MCP port                                                  |
-| `FRAME_PORT`      | `PORT + 1`                           | Frame port                                                         |
+| `FRAME_PORT`      | `PORT + 1`                           | Frame port. Equal to `PORT` to share one port.                     |
 | `PUBLIC_ORIGIN`   | `http://127.0.0.1:PORT`              | Public origin of the site                                          |
 | `FRAME_ORIGIN`    | `http://localhost:FRAME_PORT`        | Public origin of frames. Must differ from `PUBLIC_ORIGIN`.         |
 | `EXTRA_ORIGINS`   | none                                 | Comma-separated further origins that may show frames               |
 | `TRUST_PROXY`     | off                                  | `1` reads the client address from the last `X-Forwarded-For` entry |
 | `RATE_PER_MINUTE` | `120`                                | MCP requests per client per minute                                 |
 | `CATALOG`         | `dist/catalog`                       | Folder of the built catalog to serve                               |
+
+A separate registrable domain for frames gives the strongest isolation. Keep the response headers the server sends, especially `Content-Security-Policy`. Both ports answer `/health`.
+
+## Check a deployment
+
+```sh
+node deploy/smoke.mjs https://www.example.com https://frames.example.net
+```
+
+This loads a page, a formula, its frame, and an embed, confirms frames stay off the site's origin, and calls MCP. `deploy/smoke.sh <image>` starts a local image both ways below and runs the same check. CI runs it on every change.
 
 ## Behind a proxy
 
@@ -28,6 +40,64 @@ Route one hostname to `PORT` and another to `FRAME_PORT`, and set both origins:
 PUBLIC_ORIGIN=https://example.com FRAME_ORIGIN=https://frames.example.net TRUST_PROXY=1
 ```
 
-A separate registrable domain for frames gives the strongest isolation. Keep the response headers the server sends, especially `Content-Security-Policy`. Both ports answer `/health`.
+Set `TRUST_PROXY=1` only when every request passes through a proxy that appends to `X-Forwarded-For`. One long-running process counts each client's MCP requests in memory.
 
-Set `TRUST_PROXY=1` only when every request passes through a proxy that appends to `X-Forwarded-For`.
+### On a container host
+
+`deploy/compose.yml` runs one capped, read-only container on a Docker network it shares with a reverse proxy, and publishes no port. `deploy/formulast.caddy` is an example proxy for it.
+
+```sh
+tag=formulast:$(git rev-parse --short=12 HEAD)
+docker build --platform linux/amd64 -f deploy/Dockerfile -t "$tag" .
+docker save "$tag" | gzip | ssh host 'gunzip | sudo docker load'
+```
+
+On the host, in a folder with `compose.yml`:
+
+```sh
+echo "FORMULAST_IMAGE=formulast:<commit>" > .env
+cp formulast.env.example formulast.env    # then set both origins
+docker network create formulast           # once, unless the host provides it
+docker compose up -d --wait
+```
+
+Attach the proxy to the same network. It forwards the site to `formulast:3800` and frames to `formulast:3801`. The container is capped at 384 MB and, by default, half a CPU. `FORMULAST_CPUS` and `FORMULAST_NETWORK` in `.env` change the CPU cap and the network.
+
+## On Vercel
+
+`vercel.json` builds `deploy/Dockerfile` and starts it with `/app/vercel.mjs`. `deploy/vercel/adapter.ts` turns the project's settings into the server's: one port for both origins, and the client address Vercel's proxy supplies.
+
+1. Import the repository as a Vercel project with `main` as its production branch.
+2. Add two domains to the project, one for the site and one for frames. A second `*.vercel.app` domain works for frames and is a separate site.
+3. Set these environment variables for Production: `PORT=3800`, `PUBLIC_ORIGIN`, `FRAME_ORIGIN`, and optionally `EXTRA_ORIGINS`. Vercel sends traffic to port 80 unless `PORT` is set in the project.
+4. Add the firewall rule in `deploy/vercel/firewall.json`, with `PATCH /v1/security/firewall/config` or in the dashboard: path equals `/mcp` and method is not `OPTIONS`, 120 requests per 60 seconds per IP, fixed window, answer 429.
+5. Optionally require the GitHub check `Lint, types, tests, and build` under Deployment Checks, so a release waits for CI.
+6. Deploy and run `deploy/smoke.mjs`.
+
+Every push to `main` deploys. Other branches don't, because a preview has no frame origin of its own and each build takes several minutes.
+
+Vercel runs several instances and stops idle ones. The firewall rule counts requests across all of them in each region, and each instance keeps its own limit as well. The firewall's 429 has no JSON body or CORS headers. The server accepts `/mcp` only in that exact spelling, so no other path slips past the rule. `RATE_PER_MINUTE` changes only the limit inside each instance; change the rule to match.
+
+Changed settings take effect with the next deployment.
+
+## Switch hosts
+
+Nothing is stored, so moving needs no migration. Both hosts can run side by side while you move.
+
+### From Vercel to a container host
+
+1. Choose a frame hostname you control. A `*.vercel.app` name can't leave Vercel. Frames are loaded only by the site, so changing theirs breaks no links or embeds.
+2. Start the container with the same `PUBLIC_ORIGIN` and the new `FRAME_ORIGIN`. To test before DNS moves, add a temporary hostname to `EXTRA_ORIGINS`.
+3. Point the site's DNS at the new host and run `deploy/smoke.mjs`.
+4. Stop automatic deploys to Vercel: disconnect the repository in the project's Git settings. To drop Vercel for good, delete `vercel.json`, `deploy/vercel/`, its entry in `scripts/build.ts`, and its half of `deploy/smoke.sh`.
+
+### From a container host to Vercel
+
+1. Set up the project as above, with the site's final origin in `PUBLIC_ORIGIN` and a `*.vercel.app` domain in `EXTRA_ORIGINS`.
+2. Check the deployment on that domain.
+3. Add the site's domain to the project and point DNS at Vercel. The same deployment serves both.
+4. Stop the old container once traffic has moved.
+
+### Another host
+
+Most hosts need only the settings above. If a host routes one port to the container, set `FRAME_PORT` equal to `PORT` and make sure its proxy passes the `Host` header through. If several instances run, limit `/mcp` in front of them. When a host needs more than settings, add an adapter beside `deploy/vercel/` that builds a `Config` and calls `serve`, and keep the host's details out of `apps/server`.

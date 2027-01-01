@@ -39,7 +39,7 @@ Formulas without a custom view share a single frame, and `FormulaFrame` passes t
 
 ## Server
 
-`apps/server` is a plain `node:http` process with no database and no accounts.
+`apps/server` is a plain `node:http` process with no database and no accounts. It knows no host: settings in `config.ts` cover each one, and host adapters live in `deploy/`. See [deploying](deploy.md).
 
 | Route                                                        | Serves                               |
 | ------------------------------------------------------------ | ------------------------------------ |

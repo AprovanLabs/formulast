@@ -293,6 +293,15 @@ describe('hosts', () => {
     });
   });
 
+  it('sends the catalog again when only the frame origin changes', async () => {
+    const before = (await raw(site, '/api/catalog')).headers.etag!;
+    await using({ ...config, frameOrigin: 'https://moved.example' }, async (_, at) => {
+      const r = await raw(at, '/api/catalog', { 'if-none-match': before });
+      expect(r.status).toBe(200);
+      expect(JSON.parse(r.body).frames).toBe('https://moved.example');
+    });
+  });
+
   it('refuses one port for origins that share a hostname', () => {
     const one = { PORT: '4000', FRAME_PORT: '4000' };
     expect(() =>
