@@ -351,10 +351,11 @@ export function marksOf(vs: number[], s: Spec): string[] {
   const places = Math.max(0, 1 - Math.floor(Math.log10(step)));
   if (size < 1e15 && places <= 12) {
     const full = { ...s, unit: undefined, integer: false, si: false };
-    for (const decimals of places ? [places - 1, places] : [0]) {
-      const long = vs.map((t) => formatValue({ ...full, decimals }, t));
-      if (apart(long)) return long;
-    }
+    // One place fewer will do when it loses nothing.
+    const grain = 10 ** (1 - places);
+    const exact = places > 0 && vs.every((t) => Math.abs(t / grain - Math.round(t / grain)) < 1e-6);
+    const long = vs.map((t) => formatValue({ ...full, decimals: exact ? places - 1 : places }, t));
+    if (apart(long)) return long;
   }
   if (s.format === 'duration' && size < 1e15) {
     const secs = vs.map((t) => `${formatNumber(t, { decimals: places + 2 })}s`);

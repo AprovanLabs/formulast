@@ -52,6 +52,12 @@ describe('charts', () => {
     ] as [number[], Spec][])
       expect(new Set(marksOf(vs, s)).size).toBe(vs.length);
     expect(marksOf([0, 20000, 40000], num('X'))).toEqual(['0', '20k', '40k']);
+    expect(marksOf([50000, 50025], num('X'))).toEqual(['50,000', '50,025']);
+    expect(marksOf([0, 0.25, 0.5], num('X', { grouping: false, decimals: 0 }))).toEqual([
+      '0.00',
+      '0.25',
+      '0.50',
+    ]);
     expect(marksOf([5, 5], num('X'))).toEqual(['5', '5']);
   });
 
