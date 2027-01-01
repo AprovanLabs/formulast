@@ -66,8 +66,20 @@ function unitsOf(outputs: Record<string, Spec>) {
 export function descriptor(f: Loaded, origin: string) {
   const [namespace, operation] = f.tool.split('.');
   const inputSchema = objectSchema(f.inputs, true);
-  const solve = f.solve && `Give exactly ${f.solve.count} of: ${f.solve.inputs.join(', ')}.`;
-  if (solve) inputSchema.description = solve;
+  const count = f.solve?.count;
+  const solve =
+    f.solve &&
+    (typeof count === 'object'
+      ? `Of ${f.solve.inputs.join(', ')}, give exactly ${Object.entries(count)
+          .flatMap(([k, m]) =>
+            Object.entries(m).flatMap(([v, n]) => (n ? [`${n} when ${k} is ${v}`] : [])),
+          )
+          .join(', ')}.`
+      : `Give exactly ${count} of: ${f.solve.inputs.join(', ')}.`);
+  const stages =
+    f.steps &&
+    `Inputs in order: ${f.steps.map((st) => `${st.title} (${st.inputs.join(', ')})`).join('; ')}.`;
+  if (solve || stages) inputSchema.description = [solve, stages].filter(Boolean).join(' ');
   const description = [
     `${f.title}. ${f.summary}`,
     f.about,
@@ -237,7 +249,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
         if (!r.ok) throw new ToolError(CODES[r.kind], r.error, r.field ? { field: r.field } : {});
         const q = runQuery(f, args);
         const inputs = withDefaults(f.inputs, args as Values);
-        const units = unitsOf(resolved(f, inputs).outputs);
+        const units = unitsOf(resolved(f, inputs, r.outputs).outputs);
         const headline = f.headline && leadOf(f, inputs, r.outputs);
         return {
           data: r.outputs,

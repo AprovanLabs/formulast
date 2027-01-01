@@ -92,6 +92,66 @@ export function formatNumber(x: number, s?: Partial<Spec>): string {
   return `${neg ? '-' : ''}${bare ? whole : group(whole)}${frac ? `.${frac}` : ''}`;
 }
 
+const SI = ['f', 'p', 'n', 'µ', 'm', '', 'k', 'M', 'G', 'T', 'P'];
+const SI_UNITS = [
+  'm',
+  'g',
+  's',
+  'A',
+  'K',
+  'mol',
+  'L',
+  'N',
+  'Pa',
+  'J',
+  'W',
+  'Wh',
+  'eV',
+  'Hz',
+  'V',
+  'Ω',
+  'C',
+  'F',
+  'H',
+  'T',
+  'VA',
+  'var',
+  'Wb',
+  'S',
+  'lm',
+  'lx',
+  'bit',
+  'B',
+  'Bq',
+  'Gy',
+  'Sv',
+  'bar',
+];
+
+/** Splits a unit such as `kΩ` or `W/m²` into its power of ten, base, and tail. */
+export function siParts(unit: string): { exp: number; base: string; tail: string } | null {
+  const m = /^([^/·* ]+)(.*)$/.exec(unit);
+  if (!m) return null;
+  const [, head, tail] = m;
+  if (SI_UNITS.includes(head)) return { exp: 0, base: head, tail };
+  const i = SI.indexOf(head[0] === 'u' || head[0] === 'μ' ? 'µ' : head[0]);
+  if (i >= 0 && SI_UNITS.includes(head.slice(1)))
+    return { exp: (i - 5) * 3, base: head.slice(1), tail };
+  return null;
+}
+
+/** A value rescaled to the SI prefix that suits it. */
+export function siScale(x: number, unit: string): { value: number; unit: string } {
+  const p = siParts(unit);
+  if (!p || x === 0 || !Number.isFinite(x)) return { value: x, unit };
+  const whole = Number((Math.abs(x) * 10 ** p.exp).toPrecision(5));
+  let e = Math.floor(Math.log10(whole) / 3 + 1e-12) * 3;
+  // Larger masses, lengths, and times usually go by other names.
+  const top = p.base === 's' ? 0 : p.base === 'g' || p.base === 'm' ? 3 : 15;
+  e = Math.max(-15, Math.min(top, e));
+  return { value: x * 10 ** (p.exp - e), unit: SI[e / 3 + 5] + p.base + p.tail };
+}
+
 /** One cell of a grid as people read it. */
 export function cellText(s: Spec, c: Value): string {
   if (s.of) return formatValue(s.of, c);
@@ -105,10 +165,16 @@ export function formatValue(s: Spec, v: Value | undefined): string {
   if (v === null || v === undefined) return '—';
   switch (s.kind) {
     case 'number': {
+      if (s.si && s.unit) {
+        const t = siScale(v as number, s.unit);
+        return `${formatNumber(t.value, s)} ${t.unit}`;
+      }
       const n = formatNumber(v as number, s);
       if (s.format === 'percent') return `${n}%`;
-      if (s.format === 'money')
-        return n.startsWith('-') ? `-${currencySign(s)}${n.slice(1)}` : currencySign(s) + n;
+      if (s.format === 'money') {
+        const m = n.startsWith('-') ? `-${currencySign(s)}${n.slice(1)}` : currencySign(s) + n;
+        return !s.unit ? m : s.unit[0] === '/' ? m + s.unit : `${m} ${s.unit}`;
+      }
       if (s.format === 'duration') return n;
       if (!s.unit) return n;
       return ['°', '×', '′', '″'].includes(s.unit) ? n + s.unit : `${n} ${s.unit}`;

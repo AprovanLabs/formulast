@@ -1,7 +1,10 @@
 // Everything a formula may import.
 export * from './clock';
+export { borrow, borrowOutput, compose, type Landing } from './compose';
 export * from './dates';
 export {
+  chartsOf,
+  countOf,
   evaluate,
   initialInputs,
   leadOf,

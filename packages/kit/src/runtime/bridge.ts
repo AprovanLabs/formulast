@@ -14,7 +14,7 @@ export type Shown = Omit<Specs, 'about' | 'refusals' | 'sources' | 'checks' | 'p
 
 export function shownOf(s: Specs): Shown {
   const { title, summary, tags, equation, caution, chart, headline, solve } = s;
-  const { inputs, outputs, examples } = s;
+  const { inputs, outputs, examples, moreCharts, steps, layout } = s;
   return {
     title,
     summary,
@@ -27,6 +27,9 @@ export function shownOf(s: Specs): Shown {
     inputs,
     outputs,
     examples,
+    ...(moreCharts ? { moreCharts } : {}),
+    ...(steps ? { steps } : {}),
+    ...(layout ? { layout } : {}),
   };
 }
 

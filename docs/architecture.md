@@ -9,7 +9,7 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 `pnpm build` runs `packages/kit/src/build` over every formula:
 
 1. **Discover** each folder. There is no index file to edit.
-2. **Bundle** the formula with the parts of `formulast` it uses into one program. Imports outside the folder, its category's `_shared/`, and the shared libraries in `packages/kit/src/lib` are refused, and code that can't run deterministically is rejected.
+2. **Bundle** the formula with the parts of `formulast` it uses into one program. Imports outside the folder, its category's `_shared/`, the shared libraries in `packages/kit/src/lib`, and other formulas' `formula.ts` are refused, and code that can't run deterministically is rejected. A formula that composes another carries a copy of it without its description, examples, and checks.
 3. **Describe** it by reading its definition inside the sandbox.
 4. **Export** a standalone widget module (`export const widget`, `export function compute`).
 5. **Compile** frame code for formulas with `view.tsx`. All others share one frame.
@@ -22,6 +22,8 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 
 - In the browser, the sandbox runs in a Web Worker, so using a calculator costs the server nothing.
 - On the server, a small pool of supervised workers answers MCP calls.
+
+`runtime/follow.ts` decides how dependent inputs move when one they depend on changes, including unit conversion in `runtime/convert.ts`, which converts every field a switch touches or none. `build/trials.ts` tries those conversions on the examples and marks inputs whose results would change. The form and links (`linkInputs` in `runtime/query.ts`) share it. `compute` and MCP calls take inputs as given.
 
 ## Frames
 
@@ -54,10 +56,10 @@ Search runs over the index in memory, in the browser and on the server. Formulas
 
 ## Limits
 
-| Where                                   | Holds                                                          |
-| --------------------------------------- | -------------------------------------------------------------- |
-| `LIMITS` in `core/fields.ts`            | Counts of fields, items, and examples, and work in expressions |
-| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run                                |
-| `SIZE` in `build/compile.ts`            | Source and data per formula                                    |
-| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host                                |
-| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates                       |
+| Where                                   | Holds                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------- |
+| `LIMITS` in `core/fields.ts`            | Counts of fields, items, examples, views, and composed calls, and work in expressions |
+| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run                                                       |
+| `SIZE` in `build/compile.ts`            | Source and data per formula                                                           |
+| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host                                                       |
+| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates                                              |

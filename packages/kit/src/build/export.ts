@@ -1,6 +1,14 @@
 import { filled, withDefaults } from '../core/evaluate';
 
-import { isRequired, isScalar, resolve, type Spec, type Values, widest } from '../core/fields';
+import {
+  isRequired,
+  isScalar,
+  isSometimes,
+  resolve,
+  type Spec,
+  type Values,
+  widest,
+} from '../core/fields';
 
 import type { AnyChart, Specs } from '../core/formula';
 import { describe } from '../runtime/schema';
@@ -53,7 +61,7 @@ function port(given: Spec, input: boolean) {
     if (input && s.max !== undefined) p.maximum = s.max;
   }
   if (input) {
-    if (isRequired(given)) p.required = true;
+    if (isRequired(given) && !isSometimes(given)) p.required = true;
     if (s.default !== undefined) p.default = filled(s, s.default);
     if (isScalar(s) && !s.optional) p.editable = true;
   }
@@ -73,14 +81,15 @@ export function exampleInputs(s: Specs, given: Partial<Values>) {
 /** The nearest block the widget standard has for a chart. */
 function fallback(c: AnyChart, s: Specs) {
   const title = c.title ?? s.outputs[c.table]?.label ?? s.title;
-  const y =
-    c.type === 'line' || c.type === 'bar'
+  if (s.outputs[c.table]?.kind === 'grid') return undefined;
+  const y = !('x' in c)
+    ? []
+    : c.type === 'line' || c.type === 'bar' || c.type === 'area'
       ? c.y
       : c.type === 'band'
         ? [...c.y, ...(c.bands ?? []).flat()].slice(0, 4)
         : [];
-  if (!y.length || c.type === 'timeline' || c.type === 'calendar')
-    return { name: 'Table', props: { data: `$${c.table}` } };
+  if (!y.length || !('x' in c)) return { name: 'Table', props: { data: `$${c.table}` } };
   return {
     name: 'Chart',
     props: {
@@ -104,7 +113,7 @@ export function widgetDef(s: Specs) {
     description: text.length <= 400 ? text : s.summary,
     inputs: map(s.inputs, true),
     outputs: map(s.outputs, false),
-    ...(s.chart ? { fallback: fallback(s.chart, s) } : {}),
+    ...(s.chart && fallback(s.chart, s) ? { fallback: fallback(s.chart, s) } : {}),
     examples: s.examples.map((e) => exampleInputs(s, e.inputs)),
   };
 }
