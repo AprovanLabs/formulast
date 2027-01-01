@@ -25,6 +25,7 @@ beforeAll(async () => {
   const config = readConfig({
     PUBLIC_ORIGIN: 'https://f.example',
     FRAME_ORIGIN: 'https://frames.example',
+    RATE_PER_MINUTE: '10000',
   });
   servers = createServers(config, store, await openSandbox(), tmp);
   await new Promise<void>((done) => servers.site.listen(0, '127.0.0.1', done));

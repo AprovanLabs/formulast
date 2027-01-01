@@ -18,6 +18,7 @@ it('serves both origins on one port behind the proxy', () => {
 });
 
 const json = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
+const budget = readConfig(parseEnv(readFileSync('deploy/vercel/settings.env', 'utf8')));
 
 it('runs the shared image and deploys only main', () => {
   const v = json('vercel.json');
@@ -28,7 +29,15 @@ it('runs the shared image and deploys only main', () => {
   expect(v.rewrites).toEqual([{ source: '/(.*)', destination: { service: 'app' } }]);
 });
 
-it('limits MCP at the edge to the rate one server allows', () => {
+it('keeps MCP within a small share of a metered host', () => {
+  expect(budget.totalPerMinute).toBeLessThan(BUDGET.totalPerMinute);
+  // One client alone can't use up the shared budget.
+  expect(budget.perMinute).toBeLessThanOrEqual(budget.totalPerMinute / 2);
+  // At most 3 seconds of work a minute.
+  expect(budget.totalPerMinute * BUDGET.unitMs).toBeLessThanOrEqual(3000);
+});
+
+it('limits each MCP client at the edge below the rate one server allows', () => {
   const rule = json('deploy/vercel/firewall.json').value;
   expect(rule.active).toBe(true);
   expect(rule.conditionGroup[0].conditions).toContainEqual({
@@ -36,11 +45,10 @@ it('limits MCP at the edge to the rate one server allows', () => {
     op: 'eq',
     value: '/mcp',
   });
-  expect(rule.action.mitigate.rateLimit).toEqual({
-    algo: 'fixed_window',
-    window: 60,
-    limit: BUDGET.perMinute,
-    keys: ['ip'],
-    action: 'rate_limit',
-  });
+  const { window, limit, ...rest } = rule.action.mitigate.rateLimit;
+  expect(rest).toEqual({ algo: 'fixed_window', keys: ['ip'], action: 'rate_limit' });
+  // The longest window every plan offers.
+  expect(window).toBe(600);
+  expect(limit).toBeGreaterThanOrEqual(BUDGET.burst);
+  expect(limit / (window / 60)).toBeLessThanOrEqual(budget.perMinute);
 });

@@ -10,13 +10,14 @@ import { buildFormulas, openSandbox, writeCatalog } from 'formulast/build';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BUDGET, type Config, readConfig } from './config';
 import { createServers } from './http';
-import { createLimiter } from './limit';
+import { costOf, createBudget, createLimiter, type Ticket } from './limit';
 import { Lru, openStore, type Store } from './store';
 
 const tmp = mkdtempSync(join(tmpdir(), 'formulast-server-'));
 const config = readConfig({
   PUBLIC_ORIGIN: 'https://f.example',
   FRAME_ORIGIN: 'https://frames.example',
+  RATE_PER_MINUTE: '10000',
 });
 let store: Store;
 let servers: ReturnType<typeof createServers>;
@@ -355,7 +356,12 @@ describe('hosts', () => {
 
 it('limits and evicts', () => {
   let t = 0;
-  const take = createLimiter(60, 2, 10, () => t);
+  const lim = createLimiter(60, 2, 10, () => t);
+  const take = (k: string) => {
+    const ms = lim.wait(k);
+    if (!ms) lim.spend(k);
+    return ms;
+  };
   expect([take('a'), take('a'), take('a')]).toEqual([0, 0, 1000]);
   t = 1000;
   expect(take('a')).toBe(0);
@@ -367,4 +373,109 @@ it('limits and evicts', () => {
   expect(l.get('a', () => 9)).toBe(1);
   expect(l.get('b', () => 9)).toBe(9);
   expect(() => readConfig({ PUBLIC_ORIGIN: 'https://a.b', FRAME_ORIGIN: 'https://a.b' })).toThrow();
+});
+
+const rpc = (name: string, args: object = {}, id = 1) => ({
+  jsonrpc: '2.0',
+  id,
+  method: 'tools/call',
+  params: { name, arguments: args },
+});
+const post = (at: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(`${at}/mcp`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      ...headers,
+    },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+const whatIf = rpc('call_tool', {
+  tool_name: 'math.half',
+  arguments: { value: 8 },
+  what_if: { type: 'batch', rows: [{ value: 2 }, { value: 4 }] },
+});
+
+describe('mcp budget', () => {
+  it('refuses batches however they are written', async () => {
+    const batch = JSON.stringify([rpc('list_tools'), rpc('list_tools', {}, 2)]);
+    for (const body of [batch, ` \n\t${batch}`, `\uFEFF${batch}`, '[]']) {
+      const r = await post(site, body);
+      expect(r.status).toBe(400);
+      expect((await r.json()).error.code).toBe(-32600);
+    }
+    const old = await post(site, batch, { 'mcp-protocol-version': '2025-03-26' });
+    expect(old.status).toBe(400);
+    expect((await post(site, '[')).status).toBe(400);
+    expect((await post(site, rpc('list_tools'))).status).toBe(200);
+  });
+
+  it('compresses answers for clients that accept it', async () => {
+    const r = await post(site, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    expect(r.headers.get('content-encoding')).toBe('gzip');
+    expect(await r.text()).toContain('search_tools');
+    const plain = await post(
+      site,
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      { 'accept-encoding': 'identity' },
+    );
+    expect(plain.headers.get('content-encoding')).toBeNull();
+    expect(await plain.text()).toContain('search_tools');
+  });
+
+  it('charges what-if requests more', () =>
+    using({ ...config, perMinute: BUDGET.whatIfCost }, async (_, at) => {
+      const r = await post(at, whatIf);
+      expect(r.status).toBe(200);
+      expect(await r.text()).toContain('structuredContent');
+      expect((await post(at, rpc('list_tools'))).status).toBe(429);
+    }));
+
+  it('charges for size', () =>
+    using({ ...config, perMinute: 3 }, async (_, at) => {
+      const padded = `${' '.repeat(BUDGET.unitBytes * 4)}${JSON.stringify(rpc('list_tools'))}`;
+      expect((await post(at, padded)).status).toBe(200);
+      expect((await post(at, rpc('list_tools'))).status).toBe(429);
+    }));
+
+  it('bounds all clients together', () =>
+    using({ ...config, trustProxy: true, perMinute: 1, totalPerMinute: 1 }, async (_, at) => {
+      const from = (ip: string) => post(at, rpc('list_tools'), { 'x-forwarded-for': ip });
+      for (let i = 0; i < BUDGET.totalBurstMinutes; i++) await from(`192.0.2.${i}`);
+      const r = await from('198.51.100.1');
+      expect(r.status).toBe(429);
+      expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect((await r.json()).error).toMatchObject({ code: 'rate_limited' });
+      expect((await fetch(`${at}/health`)).status).toBe(200);
+    }));
+
+  it('counts time and size, and makes debt wait', () => {
+    expect(costOf(1, 0, 0)).toBe(1);
+    expect(costOf(1, BUDGET.unitMs * 10, 0)).toBe(10);
+    expect(costOf(1, 0, BUDGET.unitBytes * 3)).toBe(3);
+    expect(costOf(5, 0, 0)).toBe(5);
+
+    let t = 0;
+    const admit = createBudget(60, 60, () => t);
+    const a = admit('a') as Ticket;
+    expect(a.reserve(5)).toBeUndefined();
+    a.settle(BUDGET.unitMs * 70, 0);
+    expect(admit('a')).toEqual({ wait: 11_000, shared: false });
+    // 50 of 120 are left for everyone else.
+    (admit('b') as Ticket).settle(BUDGET.unitMs * 50, 0);
+    expect(admit('c')).toEqual({ wait: 1000, shared: true });
+    t = 1000;
+    const c = admit('c') as Ticket;
+    expect(c.reserve(5)).toEqual({ wait: 4000, shared: true });
+  });
+
+  it('reads both rates', () => {
+    expect(readConfig({})).toMatchObject({
+      perMinute: BUDGET.perMinute,
+      totalPerMinute: BUDGET.totalPerMinute,
+    });
+    expect(readConfig({ RATE_PER_MINUTE: '5000' }).totalPerMinute).toBe(5000);
+    expect(readConfig({ TOTAL_PER_MINUTE: '30' }).totalPerMinute).toBe(30);
+  });
 });

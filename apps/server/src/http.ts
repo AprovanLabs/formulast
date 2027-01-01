@@ -1,13 +1,12 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { Readable } from 'node:stream';
 import { gzipSync } from 'node:zlib';
 import { frameHeaders } from '@aprovan/patchwork/frame';
 import type { Executor } from '@aprovan/rules-sandbox/host';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { BUDGET, type Config, hostOf } from './config';
-import { createLimiter } from './limit';
+import { createBudget, type Refusal } from './limit';
 import { mcpFactory, ToolError } from './mcp';
 import { Lru, type Store } from './store';
 
@@ -30,10 +29,11 @@ interface Asset {
   body: Buffer;
   gz?: Buffer;
 }
-const asset = (body: Buffer | string, zip = true): Asset => {
+const asset = (body: Buffer | string, zip = true, level?: number): Asset => {
   const b = typeof body === 'string' ? Buffer.from(body) : body;
-  return zip && b.length > 1024 ? { body: b, gz: gzipSync(b) } : { body: b };
+  return zip && b.length > 1024 ? { body: b, gz: gzipSync(b, { level }) } : { body: b };
 };
+const accepts = (req: IncomingMessage) => /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
 
 function send(
   req: IncomingMessage,
@@ -43,7 +43,7 @@ function send(
   headers: Record<string, string>,
 ) {
   const { body, gz } = typeof a === 'string' ? asset(a, false) : a;
-  const zip = gz && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+  const zip = gz && accepts(req);
   const out = zip ? gz : body;
   res.writeHead(status, {
     'x-content-type-options': 'nosniff',
@@ -53,6 +53,7 @@ function send(
     'content-length': out.length,
   });
   res.end(req.method === 'HEAD' ? undefined : out);
+  return out.length;
 }
 const json = (
   req: IncomingMessage,
@@ -90,6 +91,34 @@ function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
   });
 }
 
+const utf8 = new TextDecoder();
+/** The JSON in a body, or undefined. */
+function parse(b: Buffer): any {
+  try {
+    return JSON.parse(utf8.decode(b));
+  } catch {
+    return undefined;
+  }
+}
+const isWhatIf = (m: any) =>
+  m?.method === 'tools/call' &&
+  m.params?.name === 'call_tool' &&
+  m.params.arguments?.what_if !== undefined;
+
+const refuse = (req: IncomingMessage, res: ServerResponse, { wait, shared }: Refusal) =>
+  fail(
+    req,
+    res,
+    new ToolError(
+      'rate_limited',
+      shared
+        ? 'The server has used its budget for now. Try again later.'
+        : 'Too many requests. Slow down.',
+      { retryAfterMs: wait },
+    ),
+    { ...CORS, 'retry-after': String(Math.ceil(wait / 1000)) },
+  );
+
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'POST, GET, DELETE, OPTIONS',
@@ -103,11 +132,7 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
     maxRequestBodySize: BUDGET.bodyBytes,
     maxSubscriptions: 16,
   });
-  const limit = createLimiter(
-    config.perMinute,
-    Math.min(BUDGET.burst, config.perMinute),
-    BUDGET.clients,
-  );
+  const admit = createBudget(config.perMinute, config.totalPerMinute);
   const files = new Lru<Asset>(64);
   const frames = new Lru<Asset>(BUDGET.cachedFrames);
   const indexFile = join(web, 'index.html');
@@ -161,18 +186,11 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
       res.writeHead(204, { ...CORS, 'access-control-max-age': '86400' });
       return res.end();
     }
-    const wait = limit(client(req));
-    if (wait)
-      return fail(
-        req,
-        res,
-        new ToolError('rate_limited', 'Too many requests. Slow down.', { retryAfterMs: wait }),
-        {
-          ...CORS,
-          'retry-after': String(Math.ceil(wait / 1000)),
-        },
-      );
+    const ticket = admit(client(req));
+    if ('wait' in ticket) return refuse(req, res, ticket);
     let body: Buffer | undefined;
+    let received = 0;
+    let message: unknown;
     if (req.method === 'POST') {
       const b = await readBody(req, BUDGET.bodyBytes);
       if (!b)
@@ -185,25 +203,51 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
           },
           { ...CORS, connection: 'close' },
         );
-      body = b;
+      received = b.length;
+      message = parse(b);
+      // Each message is one request, so each is counted.
+      if (Array.isArray(message)) {
+        ticket.settle(0, b.length);
+        return json(
+          req,
+          res,
+          400,
+          {
+            jsonrpc: '2.0',
+            id: null,
+            error: {
+              code: -32600,
+              message:
+                'Batches are not supported. Send one message per request, or use what_if on call_tool.',
+            },
+          },
+          CORS,
+        );
+      }
+      if (isWhatIf(message)) {
+        const no = ticket.reserve(BUDGET.whatIfCost);
+        if (no) return refuse(req, res, no);
+      }
+      // The handler sees only what was read here.
+      body = message === undefined ? Buffer.alloc(0) : b;
     }
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
-    const gone = new AbortController();
-    res.on('close', () => gone.abort());
-    const r = await mcp.fetch(
-      new Request(`${config.origin}/mcp`, {
-        method: req.method,
-        headers,
-        body: body as any,
-        signal: gone.signal,
-      }),
-    );
-    res.writeHead(r.status, { ...Object.fromEntries(r.headers), ...CORS });
-    if (!r.body) return res.end();
-    Readable.fromWeb(r.body as any)
-      .on('error', () => res.destroy())
-      .pipe(res);
+    headers.delete('content-length');
+    const start = performance.now();
+    let sent = 0;
+    try {
+      // Work goes on when the client leaves, so it is always charged.
+      const r = await mcp.fetch(
+        new Request(`${config.origin}/mcp`, { method: req.method, headers, body: body as any }),
+        message === undefined ? undefined : { parsedBody: message },
+      );
+      // No answer stays open, so each can be read whole and compressed.
+      const out = asset(Buffer.from(await r.arrayBuffer()), accepts(req), 5);
+      sent = send(req, res, r.status, out, { ...Object.fromEntries(r.headers), ...CORS });
+    } finally {
+      ticket.settle(performance.now() - start, received + sent);
+    }
   }
 
   function serveFile(req: IncomingMessage, res: ServerResponse, path: string) {

@@ -93,5 +93,11 @@ await get(`${frames}/api/catalog`, 404);
 const info = await tool('tool_info', { tool_name: f.tool });
 assert.equal(info.name, f.tool);
 await tool('call_tool', { tool_name: f.tool, arguments: f.examples[0].inputs });
+const batch = await ask(`${site}/mcp`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+  body: JSON.stringify([1, 2].map((id) => ({ jsonrpc: '2.0', id, method: 'tools/list' }))),
+});
+assert.equal(batch.status, 400, `/mcp answered a batch with ${batch.status}`);
 
 console.log(`OK: ${catalog.formulas.length} formulas at ${site}, frames at ${frames}`);

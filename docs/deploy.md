@@ -6,21 +6,22 @@
 docker build -f deploy/Dockerfile -t formulast .
 ```
 
-The server keeps nothing on disk and needs no secrets. Every host runs this same image, and only its settings differ.
+Building the image runs `pnpm check`. The server keeps nothing on disk and needs no secrets. Every host runs this same image, and only its settings differ.
 
 By default the server listens on two ports: one for the site and MCP, and one for frames. Set `FRAME_PORT` equal to `PORT` to serve both on one port. Requests for the hostname in `FRAME_ORIGIN` then reach only frames, and all others reach only the site.
 
-| Setting           | Default                              | Meaning                                                            |
-| ----------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| `HOST`            | `127.0.0.1` (`0.0.0.0` in the image) | Address to bind                                                    |
-| `PORT`            | `3800`                               | Site and MCP port                                                  |
-| `FRAME_PORT`      | `PORT + 1`                           | Frame port. Equal to `PORT` to share one port.                     |
-| `PUBLIC_ORIGIN`   | `http://127.0.0.1:PORT`              | Public origin of the site                                          |
-| `FRAME_ORIGIN`    | `http://localhost:FRAME_PORT`        | Public origin of frames. Must differ from `PUBLIC_ORIGIN`.         |
-| `EXTRA_ORIGINS`   | none                                 | Comma-separated further origins that may show frames               |
-| `TRUST_PROXY`     | off                                  | `1` reads the client address from the last `X-Forwarded-For` entry |
-| `RATE_PER_MINUTE` | `120`                                | MCP requests per client per minute                                 |
-| `CATALOG`         | `dist/catalog`                       | Folder of the built catalog to serve                               |
+| Setting            | Default                               | Meaning                                                            |
+| ------------------ | ------------------------------------- | ------------------------------------------------------------------ |
+| `HOST`             | `127.0.0.1` (`0.0.0.0` in the image)  | Address to bind                                                    |
+| `PORT`             | `3800`                                | Site and MCP port                                                  |
+| `FRAME_PORT`       | `PORT + 1`                            | Frame port. Equal to `PORT` to share one port.                     |
+| `PUBLIC_ORIGIN`    | `http://127.0.0.1:PORT`               | Public origin of the site                                          |
+| `FRAME_ORIGIN`     | `http://localhost:FRAME_PORT`         | Public origin of frames. Must differ from `PUBLIC_ORIGIN`.         |
+| `EXTRA_ORIGINS`    | none                                  | Comma-separated further origins that may show frames               |
+| `TRUST_PROXY`      | off                                   | `1` reads the client address from the last `X-Forwarded-For` entry |
+| `RATE_PER_MINUTE`  | `120`                                 | Units of MCP work per client per minute                            |
+| `TOTAL_PER_MINUTE` | `600`, or `RATE_PER_MINUTE` if higher | Units of MCP work per minute for all clients together              |
+| `CATALOG`          | `dist/catalog`                        | Folder of the built catalog to serve                               |
 
 A separate registrable domain for frames gives the strongest isolation. Keep the response headers the server sends, especially `Content-Security-Policy`. Both ports answer `/health`.
 
@@ -40,7 +41,13 @@ Route one hostname to `PORT` and another to `FRAME_PORT`, and set both origins:
 PUBLIC_ORIGIN=https://example.com FRAME_ORIGIN=https://frames.example.net TRUST_PROXY=1
 ```
 
-Set `TRUST_PROXY=1` only when every request passes through a proxy that appends to `X-Forwarded-For`. One long-running process counts each client's MCP requests in memory.
+Set `TRUST_PROXY=1` only when every request passes through a proxy that appends to `X-Forwarded-For`. One long-running process counts MCP work in memory.
+
+## MCP budget
+
+`/mcp` is public, so the server meters it. A unit is 25 ms of work or 16 KiB transferred, and [the MCP limits](mcp.md#limits) explain the rest. `RATE_PER_MINUTE` bounds one client and `TOTAL_PER_MINUTE` bounds all of them. When the total runs out, every client gets 429 until it refills, and the site keeps working.
+
+Both counts live in the memory of one process. Each instance has its own, and a restart clears them. Where several instances run, also limit `/mcp` in front of them.
 
 ### On a container host
 
@@ -65,18 +72,20 @@ Attach the proxy to the same network. It forwards the site to `formulast:3800` a
 
 ## On Vercel
 
-`vercel.json` builds `deploy/Dockerfile` and runs it unchanged. Vercel sends every hostname to one port, passes the `Host` header through, and sets `X-Forwarded-For` itself. The settings and the firewall rule are kept in `deploy/vercel/`.
+`vercel.json` builds `deploy/Dockerfile` and runs it unchanged. The build runs `pnpm check`, so a commit that fails lint, types, unit tests, or formula checks is never released. Vercel sends every hostname to one port, passes the `Host` header through, and sets `X-Forwarded-For` itself. The settings and the firewall rule are kept in `deploy/vercel/`.
 
 1. Import the repository as a Vercel project with `main` as its production branch.
 2. Add two domains to the project, one for the site and one for frames. A second `*.vercel.app` domain works for frames and is a separate site.
-3. Set these environment variables for Production: `PORT=3800`, `FRAME_PORT=3800`, and `TRUST_PROXY=1` from `deploy/vercel/settings.env`, then `PUBLIC_ORIGIN`, `FRAME_ORIGIN`, and optionally `EXTRA_ORIGINS`. Vercel sends traffic to port 80 unless `PORT` is set in the project.
-4. Add the firewall rule in `deploy/vercel/firewall.json`, with `PATCH /v1/security/firewall/config` or in the dashboard: path equals `/mcp` and method is not `OPTIONS`, 120 requests per 60 seconds per IP, fixed window, answer 429.
-5. Optionally require the GitHub check `Lint, types, tests, and build` under Deployment Checks, so a release waits for CI.
+3. Set these environment variables for Production: `PORT=3800`, `FRAME_PORT=3800`, `TRUST_PROXY=1`, `RATE_PER_MINUTE=60`, and `TOTAL_PER_MINUTE=120` from `deploy/vercel/settings.env`, then `PUBLIC_ORIGIN`, `FRAME_ORIGIN`, and optionally `EXTRA_ORIGINS`. Vercel sends traffic to port 80 unless `PORT` is set in the project.
+4. Add the firewall rule in `deploy/vercel/firewall.json`, with `PATCH /v1/security/firewall/config` or in the dashboard: path equals `/mcp` and method is not `OPTIONS`, 300 requests per 600 seconds per IP, fixed window, answer 429.
+5. To hold releases for the browser tests too, require the GitHub check `Lint, types, tests, and build` under Deployment Checks in the project's settings. `vercel.json` has no setting for this.
 6. Deploy and run `deploy/smoke.mjs`.
 
 Every push to `main` deploys. Other branches don't, because a preview has no frame origin of its own and each build takes several minutes.
 
-Vercel runs several instances and stops idle ones. The firewall rule counts requests across all of them in each region, and each instance keeps its own limit as well. The firewall's 429 has a body of its own and neither `Retry-After` nor CORS headers. The server accepts `/mcp` only in that exact spelling, so no other path slips past the rule. `RATE_PER_MINUTE` changes only the limit inside each instance; change the rule to match.
+Vercel runs several instances and stops idle ones. The firewall rule counts each client's requests across all of them in each region, and turns away the excess before it costs anything. The firewall's 429 has a body of its own and neither `Retry-After` nor CORS headers. The server accepts `/mcp` only in that exact spelling, so no other path slips past the rule.
+
+Inside each instance, the server charges by cost and holds all clients to `TOTAL_PER_MINUTE`. At 120 units a minute that is at most about 3 seconds of work or 2 MB a minute per instance. More instances allow more, and nothing here keeps a monthly total. On a plan with a fixed allowance, watch usage, or lower both rates and the firewall limit together.
 
 Changed settings take effect with the next deployment.
 

@@ -60,6 +60,8 @@ Formulas without a custom view share a single frame, and `FormulaFrame` passes t
 | `/health`                                                    | Liveness                             |
 | `/f/:hash`                                                   | Frames, on the frame origin only     |
 
+`limit.ts` charges each MCP request by the time it took and the bytes it moved, against a limit per client and one budget for all clients. `http.ts` refuses batched messages and reads each answer whole, so the cost is known and the answer can be compressed.
+
 Search runs over the index in memory, in the browser and on the server. Formulas load from disk on demand into a bounded cache.
 
 ## Limits
