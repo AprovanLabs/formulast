@@ -4,6 +4,19 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { num, panels } from './draw';
 
 const SHOWN = 6;
+const SIZES = ['at', 'remainder', 'x', 'y', 'length', 'width'];
+
+/** Fewest decimal places that show every size in a column, so 47.9375 in stays exact. */
+function placesFor(values: unknown[], loose: number): number {
+  let most = 0;
+  for (const v of values) {
+    if (typeof v !== 'number') continue;
+    let d = 0;
+    while (d <= 6 && Math.abs(v - Number(v.toFixed(d))) > 1e-7) d++;
+    most = Math.max(most, d > 6 ? loose : d);
+  }
+  return most;
+}
 
 export default function View({ inputs: i, outputs: o, spec }: ViewProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -25,9 +38,24 @@ export default function View({ inputs: i, outputs: o, spec }: ViewProps) {
   const each = Math.min(720, Math.floor((width - 20 * (cols - 1)) / cols) - 2);
   const all = panels(o.placements, L, W, i.units, each);
   const flow = { display: 'flex', flexWrap: 'wrap' as const, columnGap: 20 };
+  const sized = (k: string) => {
+    const t = spec.outputs[k];
+    if (!t.columns) return t;
+    const columns = { ...t.columns };
+    for (const c of SIZES)
+      if (columns[c])
+        columns[c] = {
+          ...columns[c],
+          decimals: placesFor(
+            o[k].map((r: Record<string, unknown>) => r[c]),
+            i.units === 'in' ? 4 : 2,
+          ),
+        };
+    return { ...t, columns };
+  };
   const only = (keys: string[]) => ({
     ...spec,
-    outputs: Object.fromEntries(keys.map((k) => [k, spec.outputs[k]])),
+    outputs: Object.fromEntries(keys.map((k) => [k, sized(k)])),
   });
   const draw = (p: (typeof all)[number], n: number) => (
     <figure key={n} style={{ margin: '0 0 18px', maxWidth: '100%' }}>

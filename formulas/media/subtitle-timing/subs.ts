@@ -1,4 +1,5 @@
 import { check, refuse } from 'formulast';
+import { C1, entity } from './entities';
 
 export type Format = 'srt' | 'vtt';
 export interface Cue {
@@ -44,6 +45,13 @@ export function parse(src: string): Doc {
   const vtt = i < lines.length && /^WEBVTT(?:[ \t]|$)/.test(lines[i]);
   const doc: Doc = { format: vtt ? 'vtt' : 'srt', head: 'WEBVTT', cues: [], after: [] };
   const blank = (k: number) => !lines[k].trim();
+  const aside = (l: string) => vtt && /^(NOTE|STYLE|REGION)(?:[ \t]|$)/.test(l);
+  /** Whether a new block plainly begins at line k. */
+  const opens = (k: number) =>
+    k < lines.length &&
+    (aside(lines[k]) ||
+      lines[k].includes('-->') ||
+      (!blank(k) && k + 1 < lines.length && lines[k + 1].includes('-->')));
   if (vtt) {
     const head = [lines[i++].trimEnd()];
     while (i < lines.length && !blank(i) && !lines[i].includes('-->')) head.push(lines[i++]);
@@ -54,6 +62,25 @@ export function parse(src: string): Doc {
     }
     doc.head = head.join('\n');
   }
+  /** Where the block starting at line k ends. */
+  const endOf = (k: number) => {
+    let e = k;
+    while (e < lines.length) {
+      if (!blank(e)) {
+        e++;
+        continue;
+      }
+      // WebVTT ends a block only at an empty line, so a line of spaces belongs to the cue.
+      // Hand-edited files also use such lines between cues, which is honored when a cue follows.
+      let n = e;
+      while (n < lines.length && lines[n] !== '' && blank(n)) n++;
+      const ended = n === lines.length || lines[n] === '';
+      if (ended) return vtt ? n : e;
+      if (opens(n)) return e;
+      e = n;
+    }
+    return e;
+  };
   let pending: string[] = [];
   while (i < lines.length) {
     if (blank(i)) {
@@ -61,14 +88,10 @@ export function parse(src: string): Doc {
       continue;
     }
     const at = i;
-    const block: string[] = [];
-    while (i < lines.length && !blank(i)) block.push(lines[i++]);
-    if (
-      vtt &&
-      /^(NOTE|STYLE|REGION)(?:[ \t]|$)/.test(block[0]) &&
-      !block.some((l) => l.includes('-->'))
-    ) {
-      pending.push(block.join('\n'));
+    i = endOf(at);
+    const block = lines.slice(at, i);
+    if (aside(block[0]) && !block.some((l) => l.includes('-->'))) {
+      pending.push(block.join('\n').trimEnd());
       continue;
     }
     let k = 0;
@@ -84,9 +107,9 @@ export function parse(src: string): Doc {
           'subtitles',
         );
       let e = t + 1;
-      // Some SRT files leave out the blank line between cues.
+      // A timing line ends the cue before it, in WebVTT by rule and in SRT by habit.
       while (e < block.length) {
-        if (!vtt && TIMING.test(block[e])) break;
+        if (TIMING.test(block[e])) break;
         if (
           !vtt &&
           /^\s*\d+\s*$/.test(block[e]) &&
@@ -96,15 +119,16 @@ export function parse(src: string): Doc {
           break;
         e++;
       }
+      const body = block.slice(t + 1, e);
       doc.cues.push({
         name: t > k ? block[k].trim() : '',
         start,
         end,
         extra: (m[3] ?? '').trim(),
-        text: block
-          .slice(t + 1, e)
-          .map((l) => l.trimEnd())
-          .join('\n'),
+        text: (vtt
+          ? body.map((l) => l.trimEnd() || l)
+          : body.filter((l) => l.trim()).map((l) => l.trimEnd())
+        ).join('\n'),
         before: pending,
       });
       pending = [];
@@ -116,22 +140,14 @@ export function parse(src: string): Doc {
   return doc;
 }
 
-const ENTITIES = new Map([
-  ['amp', '&'],
-  ['lt', '<'],
-  ['gt', '>'],
-  ['nbsp', '\u00a0'],
-  ['lrm', '\u200e'],
-  ['rlm', '\u200f'],
-  ['quot', '"'],
-  ['apos', "'"],
-]);
 export const decode = (s: string) =>
   s.includes('&')
-    ? s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/gi, (all, e: string) => {
-        if (e[0] !== '#') return ENTITIES.get(e.toLowerCase()) ?? all;
-        const n = /x/i.test(e[1]) ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1));
-        return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+    ? s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]{1,31});/gi, (all, e: string) => {
+        if (e[0] !== '#') return entity(e) ?? all;
+        let n = /x/i.test(e[1]) ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1));
+        if (!(n > 0 && n <= 0x10ffff) || (n >= 0xd800 && n <= 0xdfff)) return '\ufffd';
+        if (n >= 128 && n < 160) n = C1[n - 128];
+        return n < 32 && n !== 9 && n !== 10 && n !== 13 ? all : String.fromCodePoint(n);
       })
     : s;
 const encode = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -164,8 +180,8 @@ export function convert(text: string, from: Format, to: Format): string {
 /** The characters a viewer reads, line by line. */
 export function visible(text: string, from: Format): string[] {
   let s = text.includes('<') ? text.replace(TAG, '') : text;
-  if (from === 'srt') s = s.includes('{\\') ? s.replace(ASS, '') : s;
-  else s = decode(s);
+  if (from === 'srt' && s.includes('{\\')) s = s.replace(ASS, '');
+  s = decode(s);
   return s
     .split('\n')
     .map((l) => l.trim())

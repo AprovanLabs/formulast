@@ -169,6 +169,100 @@ describe('cut list layout', () => {
     expect(o.diagram).not.toContain('<B>');
   });
 
+  it('keeps exact fits in fractional inches', () => {
+    const half = run(formula, {
+      stock: 'boards',
+      units: 'in',
+      boardLength: 96,
+      kerf: 0.125,
+      parts: [{ name: 'Half', length: 47.9375, quantity: 2 }],
+    });
+    expect(half.needed).toBe(1);
+    expect(half.cuts[0]).toMatchObject({ piece: '96', at: 47.9375, remainder: 47.9375 });
+    expect(half.placements[1]).toMatchObject({ x: 48.0625, length: 47.9375 });
+    expect(half.plan[0].contents).toBe('2 × Half (47.9375)');
+    const sheet = run(formula, {
+      units: 'in',
+      parts: [{ length: 96, width: 23.9375, quantity: 2 }],
+    });
+    expect(sheet.needed).toBe(1);
+    expect(sheet.cuts[0].at).toBe(23.9375);
+  });
+
+  it('fits equal divisions at any precision and rejects a real excess', () => {
+    for (const [units, L, kerf] of [
+      ['in', 96, 0.125],
+      ['in', 95.5, 0.09375],
+      ['in', 48, 1 / 64],
+      ['in', 100, 0.1],
+      ['mm', 2440, 3.175],
+      ['mm', 2400.5, 3.2],
+      ['mm', 20000, 0.001],
+    ] as const)
+      for (const n of [2, 3, 4, 5, 6, 7, 9, 11]) {
+        const length = (L - kerf * (n - 1)) / n;
+        const job = { stock: 'boards', units, boardLength: L, kerf };
+        const o = run(formula, { ...job, parts: [{ length, quantity: n }] });
+        expect(o.needed, `${L} / ${n}`).toBe(1);
+        expect(o.placements[0].length).toBeCloseTo(length, 5);
+        const over = run(formula, { ...job, parts: [{ length: length + 0.001, quantity: n }] });
+        expect(over.needed, `${L} / ${n} over`).toBe(2);
+      }
+  });
+
+  it('fits fine divisions of sheets', () => {
+    const o = run(formula, {
+      units: 'in',
+      kerf: 0.125,
+      trim: 1 / 32,
+      rotation: 'locked',
+      parts: [{ length: (95.9375 - 0.25) / 3, width: (47.9375 - 0.125) / 2, quantity: 6 }],
+    });
+    expect(o.needed).toBe(1);
+    const big = run(formula, {
+      sheetLength: 20000,
+      sheetWidth: 19999.99999,
+      kerf: 0,
+      rotation: 'locked',
+      parts: [{ length: 10000, width: 19999.99999, quantity: 4 }],
+    });
+    expect(big.needed).toBe(2);
+    expect(big.lowerBound).toBe(2);
+    expect(
+      run(formula, {
+        stock: 'boards',
+        boardLength: 100,
+        kerf: 0,
+        parts: [{ length: 0.1 + 0.2 + 49.7, quantity: 2 }],
+      }).needed,
+    ).toBe(1);
+  });
+
+  it('rips along the length when asked for long strips first', () => {
+    const o = run(formula, {
+      pattern: 'strips',
+      rotation: 'locked',
+      parts: [
+        { name: 'A', length: 300, width: 200 },
+        { name: 'B', length: 300, width: 300 },
+      ],
+    });
+    expect(o.cuts[0]).toMatchObject({ direction: 'Rip', at: 300 });
+    const r = random(21);
+    for (let n = 0; n < 30; n++) {
+      const res = run(formula, {
+        pattern: 'strips',
+        rotation: n % 2 ? 'free' : 'locked',
+        parts: Array.from({ length: 5 }, () => ({
+          length: r.int(200, 1100),
+          width: r.int(100, 700),
+          quantity: r.int(1, 3),
+        })),
+      });
+      for (const c of res.cuts) if (c.step === 1) expect(c.direction).toBe('Rip');
+    }
+  });
+
   it('refuses impossible jobs', () => {
     expect(
       refusal(formula, { sheetWidth: 100, trim: 50, parts: [{ length: 10, width: 10 }] }),

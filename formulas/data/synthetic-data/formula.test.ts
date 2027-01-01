@@ -66,6 +66,79 @@ describe('synthetic data', () => {
     expect(run(formula, { columns: 'v: int null 100%', rows: 2 }).data).toBe('v\n""\n""');
   });
 
+  const summary = (columns: string) => run(formula, { columns, rows: 20 }).schema[0];
+  const rule = (spec: string) => summary(`v: ${spec}`).rule;
+
+  it('keeps clock times and ratios in a choice list', () => {
+    const o = run(formula, { columns: 'slot: choice 09:00 | 10:30 | 12:00', rows: 3 });
+    expect(o.schema[0].rule).toBe('09:00, 10:30, 12:00');
+    const seen = new Set(gen('slot: choice 09:00 | 10:30 | 12:00').map((r) => r.slot));
+    expect(seen).toEqual(new Set(['09:00', '10:30', '12:00']));
+    for (const v of [
+      '16:9',
+      '1:2.5',
+      '9:30',
+      '09:30:15',
+      '09:30:15.5',
+      '2*4',
+      'Mon 9:30',
+      '9:00-10:30',
+      '2027-03-01T09:30',
+      'UTC+05:30',
+      '9:30 AM',
+    ]) {
+      expect(rule(`choice ${v} | other`)).toBe(`${v}, other`);
+      expect(rule(`choice(${v}, other)`)).toBe(`${v}, other`);
+    }
+  });
+
+  it('still reads weights next to numbers', () => {
+    expect(rule('choice "09:00":3 | \'10:30\':1')).toBe('09:00 75%, 10:30 25%');
+    expect(rule('choice 09:00:3 | 16:9:1')).toBe('09:00 75%, 16:9 25%');
+    expect(rule('choice 1=3 | 2=1')).toBe('1 75%, 2 25%');
+    expect(rule('choice 1:75% | 2:25%')).toBe('1 75%, 2 25%');
+    expect(rule('choice tier1:30 | tier2:10')).toBe('tier1 75%, tier2 25%');
+    expect(rule('choice tier1:3 | Tier 2:1')).toBe('tier1 75%, Tier 2 25%');
+    expect(rule('choice a : 3 | b*1')).toBe('a 75%, b 25%');
+    expect(refusal(formula, { columns: 'v: choice a:3 | 2:1' })).toContain('"2":1');
+  });
+
+  it('strips only brackets that enclose the settings', () => {
+    const o = run(formula, { columns: 'size: choice (none) | small | (other)', rows: 3 });
+    expect(o.schema[0].rule).toBe('(none), small, (other)');
+    expect(rule('choice ((none) | small | (other))')).toBe('(none), small, (other)');
+    expect(rule('choice(a (x), b)')).toBe('a (x), b');
+    expect(rule('choice ["a", "b"]')).toBe('a, b');
+    expect(rule('choice {a|b}')).toBe('a, b');
+    expect(rule('choice (":)" | b)')).toBe(':), b');
+    expect(rule('choice (a | b')).toBe('(a, b');
+    expect(rule('const (a) or (b)')).toBe('Always (a) or (b)');
+    expect(rule('int(1, 5)')).toBe('1 to 5');
+    expect(rule('int [1, 5]')).toBe('1 to 5');
+  });
+
+  it('honors quotes and null shares around options', () => {
+    expect(new Set(gen('v: choice "a, b", c').map((r) => r.v))).toEqual(new Set(['a, b', 'c']));
+    expect(rule("choice 'don't' | 'it''s'")).toBe("don't, it's");
+    expect(rule("choice '90s | '00s")).toBe("'90s, '00s");
+    expect(rule('choice "a" or "b" | c')).toBe('"a" or "b", c');
+    expect(rule('const "say ""hi"""')).toBe('Always say "hi"');
+    expect(summary('v: choice (a | b null 50%)')).toMatchObject({ rule: 'a, b', nulls: 10 });
+    expect(summary('v: choice (a | b) null 50%')).toMatchObject({ rule: 'a, b', nulls: 10 });
+    expect(summary('v: choice a, b, null 50%')).toMatchObject({ rule: 'a, b', nulls: 10 });
+    expect(summary('v: choice a:1 | null:3')).toMatchObject({ rule: 'a 25%, null 75%', nulls: 0 });
+  });
+
+  it('round-trips generated times', () => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    for (let h = 0; h < 24; h += 3) {
+      const t = [0, 5, 30, 59].map((m) => `${pad(h)}:${pad(m)}`);
+      expect(rule(`choice ${t.join(' | ')}`)).toBe(t.join(', '));
+      expect(rule(`choice (${t.join(',')})`)).toBe(t.join(', '));
+      expect(rule(`choice ${t.map((x) => `"${x}":2`).join('|')}`)).toBe(t.join(', '));
+    }
+  });
+
   it('refuses bad specs', () => {
     const no = (columns: string, rows = 5) => refusal(formula, { columns, rows });
     expect(no('')).toContain('at least one column');

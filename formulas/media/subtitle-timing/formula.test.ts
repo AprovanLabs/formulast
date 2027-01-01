@@ -1,7 +1,7 @@
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
 import formula from './formula';
-import { readStamp, stamp } from './subs';
+import { decode, parse, readStamp, stamp } from './subs';
 
 const two =
   '1\r\n00:00:01,000 --> 00:00:03,000\r\nHello\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,000\r\nBye\r\n';
@@ -83,6 +83,146 @@ describe('subtitle timing', () => {
       subtitles: `${two.replace('\r\n\r\n', '\r\n')}\n3\n00:00:07,000 --> 00:00:07,000\nGone`,
     });
     expect([o.cueCount, o.dropped]).toEqual([2, 1]);
+  });
+
+  const vtt = (body: string) => `WEBVTT\n\n${body}`;
+  const texts = (src: string) => parse(src).cues.map((c) => c.text);
+
+  it('keeps lines of spaces inside WebVTT cues', () => {
+    const subtitles = 'WEBVTT\n\n00:01.000 --> 00:03.000\n \nhello\n';
+    const o = run(formula, { subtitles });
+    expect(o.cues).toMatchObject([{ start: 1, end: 3, chars: 5 }]);
+    expect(o.vtt).toBe('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n \nhello\n');
+    expect(run(formula, { subtitles, output: 'srt' }).srt).toBe(
+      '1\n00:00:01,000 --> 00:00:03,000\nhello\n',
+    );
+  });
+
+  it('round-trips rolling auto-captions', () => {
+    const subtitles =
+      'WEBVTT\nKind: captions\nLanguage: en\n\n' +
+      '00:00:14.330 --> 00:00:17.890 align:start position:0%\n \non<00:00:15.290><c> the</c><00:00:15.470><c> left</c>\n\n' +
+      '00:00:17.890 --> 00:00:17.900 align:start position:0%\non the left\n \n\n' +
+      '00:00:17.900 --> 00:00:21.040 align:start position:0%\non the left\nwe<00:00:18.080><c> see</c>\n';
+    expect(run(formula, { subtitles, mode: 'keep' }).vtt).toBe(subtitles);
+    expect(run(formula, { subtitles, offset: 2 }).vtt).toContain('on<00:00:17.290><c> the</c>');
+    const s = run(formula, { subtitles, mode: 'keep', output: 'srt' });
+    expect(texts(s.srt)).toEqual(['on the left', 'on the left', 'on the left\nwe see']);
+  });
+
+  it('reads cues across many arrangements of blank lines', () => {
+    for (const gap of [' ', '   ', '\t'])
+      for (const eol of ['\n', '\r\n'])
+        for (const sep of ['', gap])
+          for (const named of [false, true]) {
+            const bodies = [
+              [gap, 'one'],
+              ['two', gap, 'three'],
+              ['four', gap, gap, 'five'],
+              ['six'],
+            ];
+            const src = ['WEBVTT', 'Kind: captions', sep, 'NOTE a', gap, 'b', '']
+              .concat(
+                bodies.flatMap((b, k) => [
+                  ...(named ? [`c${k}`] : []),
+                  `00:0${k}.000 --> 00:0${k}.500`,
+                  ...b,
+                  sep,
+                ]),
+              )
+              .concat('NOTE end')
+              .join(eol);
+            const doc = parse(src);
+            expect(doc.cues.map((c) => c.text)).toEqual(bodies.map((b) => b.join('\n')));
+            expect(doc.cues.map((c) => c.name)).toEqual(
+              named ? ['c0', 'c1', 'c2', 'c3'] : ['', '', '', ''],
+            );
+            expect(doc.cues[0].before).toEqual([`NOTE a\n${gap}\nb`]);
+            const back = run(formula, { subtitles: src, mode: 'keep' }).vtt;
+            expect(texts(back)).toEqual(bodies.map((b) => b.join('\n')));
+          }
+    expect(texts(vtt('00:01.000 --> 00:02.000\na\n00:03.000 --> 00:04.000\nb'))).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(texts(vtt('00:01.000 --> 00:02.000\na\n \nNOTE end'))).toEqual(['a']);
+    expect(
+      texts('1\n00:00:01,000 --> 00:00:02,000\na\n \nb\n \n2\n00:00:03,000 --> 00:00:04,000\nc'),
+    ).toEqual(['a\nb', 'c']);
+  });
+
+  it('decodes common named character references', () => {
+    const o = run(formula, {
+      subtitles: 'WEBVTT\n\n00:01.000 --> 00:03.000\nWait&hellip;\n',
+      mode: 'keep',
+      output: 'srt',
+    });
+    expect(o.srt).toBe('1\n00:00:01,000 --> 00:00:03,000\nWait…\n');
+    expect(o.cues[0].chars).toBe(5);
+    // Expected characters from Python's html.unescape.
+    const want: Record<string, string> = {
+      mdash: '—',
+      ndash: '–',
+      rsquo: '’',
+      ldquo: '“',
+      bdquo: '„',
+      laquo: '«',
+      bull: '•',
+      nbsp: '\u00a0',
+      eacute: 'é',
+      Eacute: 'É',
+      szlig: 'ß',
+      yuml: 'ÿ',
+      frac12: '½',
+      sup2: '²',
+      copy: '©',
+      COPY: '©',
+      deg: '°',
+      euro: '€',
+      pound: '£',
+      yen: '¥',
+      cent: '¢',
+      dollar: '$',
+      alpha: 'α',
+      Omega: 'Ω',
+      sigmaf: 'ς',
+      infin: '∞',
+      le: '≤',
+      ne: '≠',
+      minus: '−',
+      sum: '∑',
+      rarr: '→',
+      larr: '←',
+      hArr: '⇔',
+      trade: '™',
+      hearts: '♥',
+      amp: '&',
+      lt: '<',
+      apos: "'",
+      lrm: '\u200e',
+      rlm: '\u200f',
+      scaron: 'š',
+    };
+    for (const [k, v] of Object.entries(want)) expect(decode(`&${k};`), k).toBe(v);
+    expect(decode('&#8212;&#x2014;&#X2014;&#00008212;&#151;&#x1F600;')).toBe('—————😀');
+    expect(decode('&#0;&#xD800;&#99999999;')).toBe('\ufffd\ufffd\ufffd');
+    expect(decode('&bogus; &constructor; &toString; AT&T &amp;mdash;')).toBe(
+      '&bogus; &constructor; &toString; AT&T &mdash;',
+    );
+  });
+
+  it('carries references between formats', () => {
+    const o = run(formula, {
+      subtitles: '1\n00:00:01,000 --> 00:00:03,000\nA&nbsp;&mdash;&nbsp;B &amp; C',
+      output: 'vtt',
+    });
+    expect(o.vtt).toContain('A\u00a0—\u00a0B &amp; C');
+    expect(o.cues[0].chars).toBe(9);
+    const s = run(formula, {
+      subtitles: vtt('00:01.000 --> 00:03.000\na&#10;&#10;b'),
+      output: 'srt',
+    });
+    expect(texts(s.srt)).toEqual(['a\nb']);
   });
 
   it('refuses bad input', () => {

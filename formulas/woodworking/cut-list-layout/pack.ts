@@ -355,6 +355,8 @@ function strips(items: Item[], W: number, H: number, lean: number, meter: { n: n
 export function bound2d(items: Item[], W: number, H: number): number {
   const total = items.reduce((t, i) => t + area(i), 0);
   let b = Math.ceil(total / (W * H));
+  // Past the safe integers, areas are approximate, so the bound must err low.
+  if (Math.max(total, W * H) > 2 ** 50) b = Math.max(1, Math.ceil((total / (W * H)) * (1 - 1e-12)));
   // Parts wider and taller than half the stock can't share.
   const half = (w: number, h: number) => w * 2 > W && h * 2 > H;
   const big = items.filter((i) => half(i.w, i.h) && (!i.turn || half(i.h, i.w))).length;
@@ -416,11 +418,12 @@ export function pack2d(
   const offer = (b: Bin[]) => {
     if (better(b, best)) best = b;
   };
-  // Strips both ways, with either side of each part along the strip.
+  // Either side of each part along the strip. Strips run across the sheet only when the
+  // pattern is free, since "long strips first" promises rips along the length.
   const flip = items.map((i) => ({ ...i, w: i.h, h: i.w }));
-  for (const lean of leanings) {
+  for (const lean of stripsOnly && turns ? [1, 2, 0, 3] : leanings) {
     if (lean !== 1) offer(strips(items, W, H, lean, meter));
-    offer(strips(flip, H, W, lean, meter).map(mirror));
+    if (!stripsOnly) offer(strips(flip, H, W, lean, meter).map(mirror));
   }
   if (!stripsOnly) {
     const sorted = keys.map(([k, k2]) =>

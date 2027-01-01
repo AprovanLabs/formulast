@@ -1,11 +1,31 @@
 import { check, defineFormula, f, plural, refuse } from 'formulast';
 import { num, panels, svg } from './draw';
+import { gridFor } from './grid';
 import { type Item, pack1d, pack2d } from './pack';
 
 const MAX_PARTS = 150;
 const MAX_ROWS = 60;
-/** Whole steps per unit: hundredths of a millimeter, thousandths of an inch. */
-const scaleOf = (u: string) => (u === 'in' ? 1000 : 100);
+interface Sizes {
+  stock: string;
+  sheetLength: number;
+  sheetWidth: number;
+  boardLength: number;
+  kerf: number;
+  trim: number;
+  parts: { length: number; width: number | null }[];
+}
+const gridOf = (i: Sizes) =>
+  gridFor(
+    i.stock === 'sheets'
+      ? [
+          i.sheetLength,
+          i.sheetWidth,
+          i.kerf,
+          i.trim,
+          ...i.parts.flatMap((p) => [p.length, p.width ?? 0]),
+        ]
+      : [i.boardLength, i.kerf, i.trim, ...i.parts.map((p) => p.length)],
+  );
 
 const inch = (more: { min?: number; max?: number; default?: number } = {}) => ({
   units: { in: { unit: 'in', ...more } },
@@ -122,7 +142,7 @@ export default defineFormula({
       default: 'any',
       advanced: true,
       when: { stock: 'sheets' },
-      help: 'Long strips first rips the sheet into strips and then crosscuts each one.',
+      help: 'Long strips first rips the sheet into strips along its length and then crosscuts each one.',
     }),
   },
   outputs: {
@@ -186,11 +206,9 @@ export default defineFormula({
   },
   compute: (i) => {
     const flat = i.stock === 'sheets';
-    const S = scaleOf(i.units);
-    const q = (v: number) => Math.round(v * S);
-    const u = (v: number) => v / S;
-    const L = q(flat ? i.sheetLength : i.boardLength);
-    const W = flat ? q(i.sheetWidth) : 1;
+    const { down: q, up, back: u } = gridOf(i);
+    const L = up(flat ? i.sheetLength : i.boardLength);
+    const W = flat ? up(i.sheetWidth) : 1;
     const K = q(i.kerf);
     const T = q(i.trim);
     const [UL, UW] = [L - 2 * T, flat ? W - 2 * T : 1];
@@ -327,8 +345,7 @@ export default defineFormula({
   },
   checks: {
     'Every part is placed once at its size': (o, i) => {
-      const S = scaleOf(i.units);
-      const q = (v: number) => Math.round(v * S);
+      const q = gridOf(i).down;
       const flat = i.stock === 'sheets';
       const want = new Map<string, number>();
       i.parts.forEach((p, r) => {
@@ -345,12 +362,12 @@ export default defineFormula({
       return [...want.values()].every((v) => v === 0);
     },
     'Parts stay inside the trim and a kerf apart': (o, i) => {
-      const S = scaleOf(i.units);
-      const q = (v: number | null) => Math.round((v ?? 0) * S);
+      const { down, up } = gridOf(i);
+      const q = (v: number | null) => down(v ?? 0);
       const flat = i.stock === 'sheets';
       const [L, W, K, T] = [
-        q(flat ? i.sheetLength : i.boardLength),
-        q(i.sheetWidth),
+        up(flat ? i.sheetLength : i.boardLength),
+        up(i.sheetWidth),
         q(i.kerf),
         q(i.trim),
       ];

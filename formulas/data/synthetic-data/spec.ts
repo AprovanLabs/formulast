@@ -1,5 +1,6 @@
 import { check, dayNumber, fromDayNumber, refuse, round, writeDateTime } from 'formulast';
 import { type Random, random } from 'formulast/lib/random';
+import { readOptions, splitOptions, unquote, unwrap } from './choices';
 import { CITIES, FIRST, LAST, WORDS } from './words';
 
 export type Cell = string | number | boolean | null;
@@ -54,10 +55,7 @@ const SEP = '\\s*(?:\\.\\.|to|,|-)\\s*';
 const RANGE = new RegExp(`^${NUM}${SEP}${NUM}$`, 'i');
 const DATES = /^(\d{4}-\d{2}-\d{2})\s*(?:\.\.|to|,)\s*(\d{4}-\d{2}-\d{2})$/i;
 
-const unquote = (s: string) => {
-  const t = s.trim();
-  return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t.endsWith(t[0]) ? t.slice(1, -1) : t;
-};
+const NULLS = /(?:^|[\s,])(?:nulls?|missing|blank)\s*([:=]?)\s*(\d+(?:\.\d+)?)\s*(%?)$/i;
 const placesIn = (s: string) => Math.min(8, (s.split('.')[1] ?? '').length);
 
 function hash(s: string, seed: number) {
@@ -80,13 +78,29 @@ function column(line: string, at: number, rows: number): Column {
 
   let arg = m[3].trim();
   let nulls = 0;
-  const nul = /(?:^|[\s,])(?:nulls?|missing|blank)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?$/i.exec(arg);
-  if (nul) {
-    nulls = Number(nul[1]);
+  const takeNulls = () => {
+    const nul = NULLS.exec(arg);
+    if (!nul) return false;
+    const rest = arg.slice(0, nul.index).trim();
+    // "a | null:3" weighs an option called null.
+    const listed = nul[0][0] === ',' || rest.endsWith(',') || rest.endsWith('|');
+    if (kind === 'choice' && listed && nul[1] && !nul[3]) return false;
+    nulls = Number(nul[2]);
     if (nulls > 100) fail('the share of nulls is at most 100%.');
-    arg = arg.slice(0, nul.index).trim();
+    arg = rest.replace(/,$/, '').trim();
+    return true;
+  };
+  const had = takeNulls();
+  const text = kind === 'choice' || kind === 'const' || kind === 'id';
+  let inside = unwrap(arg, text ? '(' : '([{');
+  if (inside === null && kind === 'choice') {
+    const list = unwrap(arg, '[{');
+    if (list !== null && splitOptions(list).length > 1) inside = list;
   }
-  if (arg.startsWith('(') && arg.endsWith(')')) arg = arg.slice(1, -1).trim();
+  if (inside !== null) {
+    arg = inside;
+    if (!had) takeNulls();
+  }
 
   const col = (rule: string, make: Make, more: Partial<Column> = {}): Column => ({
     name,
@@ -206,15 +220,12 @@ function column(line: string, at: number, rows: number): Column {
       });
     }
     case 'choice': {
-      const parts = arg.split(arg.includes('|') ? '|' : ',').map((s) => s.trim());
+      const parts = splitOptions(arg);
       if (!arg || parts.some((s) => !s)) fail('list options such as "choice free | pro | team".');
       if (parts.length > 100) fail('use at most 100 options.');
-      const opts = parts.map((s) => {
-        const g = /^(.+?)\s*[:=*]\s*(\d+(?:\.\d+)?)\s*%?$/.exec(s);
-        const label = unquote(g ? g[1] : s);
-        if (label.length > 100) fail('keep each option to 100 characters.');
-        return { label, w: g ? Number(g[2]) : 1 };
-      });
+      const read = readOptions(parts);
+      const opts = typeof read === 'string' ? fail(read) : read;
+      if (opts.some((o) => o.label.length > 100)) fail('keep each option to 100 characters.');
       const weights = opts.map((o) => o.w);
       const total = weights.reduce((a, b) => a + b, 0);
       if (!(total > 0 && total < 1e100)) fail('give at least one option a positive weight.');

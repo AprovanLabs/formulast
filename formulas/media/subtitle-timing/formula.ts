@@ -360,6 +360,14 @@ export default defineFormula({
   },
   probes: [
     {
+      subtitles: `WEBVTT\n\n${Array.from(
+        { length: 400 },
+        (_, k) =>
+          `${stamp(k * 2000)} --> ${stamp(k * 2000 + 900)}\n \n&ldquo;Caf&eacute;&rdquo; &mdash; &frac12; &euro;5 &#8217;s &hellip;`,
+      ).join('\n\n')}`,
+      output: 'srt',
+    },
+    {
       subtitles: Array.from(
         { length: 560 },
         (_, k) =>

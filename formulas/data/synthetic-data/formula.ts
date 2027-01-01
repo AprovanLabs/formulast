@@ -20,7 +20,7 @@ export default defineFormula({
   summary:
     'Generates repeatable rows of made-up test data as CSV or JSON from a short column spec.',
   about:
-    'Describe one column per line as "name: type settings". Types are id (id 100 or id ORD-####), uuid, name, first_name, last_name, email, username, city, int 1..100, decimal 0.0..9.5, normal 170 ± 10, date or datetime 2027-01-01..2027-06-30, choice a | b | c (weight options as a:3 | b:1), bool 70%, words 3..8, and const value. End a line with "null 10%" to blank exactly that share. Names, emails, and usernames in a row belong to one made-up person, and emails always use the reserved domain example.com. The same seed repeats the same rows, and changing one column leaves the others alone. Columns are otherwise independent. Output stops at 50,000 characters.',
+    'Describe one column per line as "name: type settings". Types are id (id 100 or id ORD-####), uuid, name, first_name, last_name, email, username, city, int 1..100, decimal 0.0..9.5, normal 170 ± 10, date or datetime 2027-01-01..2027-06-30, choice a | b | c (weight options as a:3 | b:1; times and ratios such as 9:30 or 16:9 stay as written, so quote numbers to weight them, as in "9:30":3), bool 70%, words 3..8, and const value. End a line with "null 10%" to blank exactly that share. Names, emails, and usernames in a row belong to one made-up person, and emails always use the reserved domain example.com. The same seed repeats the same rows, and changing one column leaves the others alone. Columns are otherwise independent. Output stops at 50,000 characters.',
   tags: [
     'fake data generator',
     'mock data',
@@ -151,6 +151,14 @@ export default defineFormula({
       rows: 350,
     },
     { columns: 'a: id\nb: int 0..9\nc: choice x|y', rows: 1000, format: 'json' },
+    {
+      columns: Array.from(
+        { length: 20 },
+        (_, i) =>
+          `c${i}: choice (${Array.from({ length: 24 }, (_, j) => (j % 2 ? `"q${j}"` : `${j}:30`)).join('|')})`,
+      ).join('\n'),
+      rows: 200,
+    },
   ],
   examples: [
     {

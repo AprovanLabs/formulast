@@ -44,7 +44,11 @@ const FILLS = [
   '#e3edcf',
 ];
 
-export const num = (v: number) => String(Math.round(v * 1000) / 1000);
+/** Shows a size in full when it has a short decimal form, and to thousandths otherwise. */
+export const num = (v: number) => {
+  const full = Math.round(v * 1e6) / 1e6;
+  return String(Math.abs(full - v) < 1e-7 ? full : Math.round(v * 1000) / 1000);
+};
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const fitText = (s: string, room: number, size: number) => {
   const n = Math.floor(room / (size * 0.58));
