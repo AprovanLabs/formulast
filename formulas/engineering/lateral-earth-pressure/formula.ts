@@ -29,15 +29,25 @@ export default defineFormula({
   inputs: {
     state: f.choice({
       label: 'Condition',
-      options: { active: 'Active (wall yields)', passive: 'Passive (wall pushes in)', rest: 'At rest (rigid wall)' },
+      options: {
+        active: 'Active (wall yields)',
+        passive: 'Passive (wall pushes in)',
+        rest: 'At rest (rigid wall)',
+      },
       default: 'active',
     }),
     height: num('Retained height', 'm', 0.1, 100),
     weight: num('Soil unit weight', 'kN/m³', 5, 30, { default: 18 }),
     phi: num('Friction angle φ', '°', 0, 50, { default: 30 }),
     surcharge: num('Uniform surcharge', 'kPa', 0, 1000, { default: 0 }),
-    cohesion: num('Cohesion c', 'kPa', 0, 500, { default: 0, when: { state: ['active', 'passive'] } }),
-    slope: num('Backfill slope β', '°', 0, 45, { default: 0, when: { state: ['active', 'passive'] } }),
+    cohesion: num('Cohesion c', 'kPa', 0, 500, {
+      default: 0,
+      when: { state: ['active', 'passive'] },
+    }),
+    slope: num('Backfill slope β', '°', 0, 45, {
+      default: 0,
+      when: { state: ['active', 'passive'] },
+    }),
     water: opt('Depth to water table', 'm', 0, 100, {
       advanced: true,
       help: 'Below the top of the soil. Leave blank for drained backfill.',
@@ -55,12 +65,34 @@ export default defineFormula({
     waterThrust: maybe('Thrust from water', 'kN/m', { decimals: 2 }),
     crack: maybe('Depth of tension crack', 'm', { decimals: 2 }),
   },
-  compute: ({ state, height: H, weight, phi, surcharge: q, cohesion: c, slope, water, saturated }) => {
+  compute: ({
+    state,
+    height: H,
+    weight,
+    phi,
+    surcharge: q,
+    cohesion: c,
+    slope,
+    water,
+    saturated,
+  }) => {
     const [p, b] = [radians(phi), radians(slope)];
-    check(slope === 0 || c === 0, 'Rankine theory for sloping backfill covers cohesionless soil only. Set cohesion or slope to 0.', 'slope');
-    check(slope === 0 || slope <= phi, 'The backfill can’t be steeper than the friction angle.', 'slope');
+    check(
+      slope === 0 || c === 0,
+      'Rankine theory for sloping backfill covers cohesionless soil only. Set cohesion or slope to 0.',
+      'slope',
+    );
+    check(
+      slope === 0 || slope <= phi,
+      'The backfill can’t be steeper than the friction angle.',
+      'slope',
+    );
     const wet = water !== null && water < H;
-    check(!(wet && slope > 0), 'Water pressure is modeled for level backfill only. Clear the water table or the slope.', 'water');
+    check(
+      !(wet && slope > 0),
+      'Water pressure is modeled for level backfill only. Clear the water table or the slope.',
+      'water',
+    );
     let k: number;
     if (state === 'rest') k = 1 - Math.sin(p);
     else if (slope > 0) {
@@ -71,10 +103,12 @@ export default defineFormula({
       const ka = (1 - Math.sin(p)) / (1 + Math.sin(p));
       k = state === 'active' ? ka : 1 / ka;
     }
-    const shift = state === 'active' ? -2 * c * Math.sqrt(k) : state === 'passive' ? 2 * c * Math.sqrt(k) : 0;
+    const shift =
+      state === 'active' ? -2 * c * Math.sqrt(k) : state === 'passive' ? 2 * c * Math.sqrt(k) : 0;
     const gw = G;
     const zw = wet ? water! : H;
-    const soil = (z: number) => k * (q + weight * Math.min(z, zw) + (saturated - gw) * Math.max(0, z - zw)) + shift;
+    const soil = (z: number) =>
+      k * (q + weight * Math.min(z, zw) + (saturated - gw) * Math.max(0, z - zw)) + shift;
     let P = 0;
     let M = 0;
     const add = (z0: number, z1: number, s0: number, s1: number) => {
@@ -123,7 +157,7 @@ export default defineFormula({
     {
       title: 'Passive resistance of 1.5 m embedment',
       inputs: { state: 'passive', height: 1.5, weight: 18, phi: 32 },
-      outputs: { k: 3.25458830, thrust: 65.9054131, arm: 0.5 },
+      outputs: { k: 3.2545883, thrust: 65.9054131, arm: 0.5 },
     },
     {
       title: 'Rigid basement wall',

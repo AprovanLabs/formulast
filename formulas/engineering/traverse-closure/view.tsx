@@ -12,8 +12,18 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
   const every = Math.ceil(pts.length / 24);
   return (
     <Layout spec={spec} inputs={inputs} outputs={o}>
-      <Sketch label="Plan of the adjusted traverse, north up" height={H} caption={<span>Adjusted traverse, north up</span>}>
-        <polygon points={line(pts)} fill={WASH} stroke={ACCENT} strokeWidth={2} strokeLinejoin="round" />
+      <Sketch
+        label="Plan of the adjusted traverse, north up"
+        height={H}
+        caption={<span>Adjusted traverse, north up</span>}
+      >
+        <polygon
+          points={line(pts)}
+          fill={WASH}
+          stroke={ACCENT}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
         {pts.map((p, i) => {
           const dx = p[0] - cx;
           const dy = p[1] - cy;

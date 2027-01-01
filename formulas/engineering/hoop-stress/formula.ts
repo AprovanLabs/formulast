@@ -25,7 +25,11 @@ export default defineFormula({
   inputs: {
     shape: f.choice({
       label: 'Shape',
-      options: { cylinder: 'Cylinder or pipe, closed ends', open: 'Pipe with no axial load', sphere: 'Sphere' },
+      options: {
+        cylinder: 'Cylinder or pipe, closed ends',
+        open: 'Pipe with no axial load',
+        sphere: 'Sphere',
+      },
       default: 'cylinder',
     }),
     pressure: num('Internal gauge pressure', 'MPa', 0.0001, 1000, { help: '1 MPa = 10 bar.' }),
@@ -38,7 +42,9 @@ export default defineFormula({
     corrosion: num('Corrosion allowance', 'mm', 0, 100, { default: 0, advanced: true }),
   },
   outputs: {
-    hoop: out('Hoop stress', 'MPa', { follows: { shape: { sphere: { label: 'Membrane stress' } } } }),
+    hoop: out('Hoop stress', 'MPa', {
+      follows: { shape: { sphere: { label: 'Membrane stress' } } },
+    }),
     axial: maybe('Axial stress', 'MPa'),
     vonMises: out('Von Mises stress', 'MPa'),
     barlow: maybe('Barlow stress (outside diameter)', 'MPa'),
@@ -48,7 +54,11 @@ export default defineFormula({
     warning: f.optional(f.text({ label: 'Note' })),
   },
   compute: ({ shape, pressure, diameter, wall, allowable, joint, corrosion }) => {
-    check(corrosion < wall, 'The corrosion allowance must be less than the wall thickness.', 'corrosion');
+    check(
+      corrosion < wall,
+      'The corrosion allowance must be less than the wall thickness.',
+      'corrosion',
+    );
     const r = diameter / 2;
     const k = shape === 'sphere' ? 2 : 1;
     const hoop = (pressure * r) / (k * wall);
@@ -73,7 +83,13 @@ export default defineFormula({
     {
       title: 'Air receiver at 1 MPa',
       inputs: { pressure: 1, diameter: 1000, wall: 8, allowable: 138, joint: 0.85, corrosion: 1.5 },
-      outputs: { hoop: 62.5, axial: 31.25, vonMises: 54.1265877, required: 5.7625746, limit: 1.5249 },
+      outputs: {
+        hoop: 62.5,
+        axial: 31.25,
+        vonMises: 54.1265877,
+        required: 5.7625746,
+        limit: 1.5249,
+      },
     },
     {
       title: 'Spherical tank',

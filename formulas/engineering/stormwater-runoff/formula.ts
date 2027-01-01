@@ -21,11 +21,15 @@ export default defineFormula({
     'C = Σ(Cᵢ × Aᵢ) ÷ ΣAᵢ\nQ (m³/s) = C × i (mm/h) × A (ha) ÷ 360\nQ (ft³/s) = 1.008 × C × i (in/h) × A (acres)',
   sources: [
     { title: 'FHWA, Urban Drainage Design Manual, HEC-22, section on the rational method' },
-    { title: 'ASCE and WEF, Design and Construction of Urban Stormwater Management Systems (1992)' },
+    {
+      title: 'ASCE and WEF, Design and Construction of Urban Stormwater Management Systems (1992)',
+    },
   ],
   inputs: {
     units,
-    intensity: num('Rainfall intensity', 'mm/h', 0.1, 1000, { follows: us('in/h', { min: 0.01, max: 40 }) }),
+    intensity: num('Rainfall intensity', 'mm/h', 0.1, 1000, {
+      follows: us('in/h', { min: 0.01, max: 40 }),
+    }),
     parts: f.table({
       label: 'Catchment surfaces',
       min: 1,

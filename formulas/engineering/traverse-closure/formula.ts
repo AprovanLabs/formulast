@@ -1,12 +1,21 @@
 import { check, defineFormula, degrees, f, radians, sum } from 'formulast';
 import { out } from '../_shared/fields';
-import { dms, inFeet, lengthUnit, quadrant, readDirection, SURVEY_CAUTION, wrap } from '../_shared/survey';
+import {
+  dms,
+  inFeet,
+  lengthUnit,
+  quadrant,
+  readDirection,
+  SURVEY_CAUTION,
+  wrap,
+} from '../_shared/survey';
 
 const res = (label: string, decimals = 3) => out(label, 'm', { decimals, follows: inFeet });
 
 export default defineFormula({
   title: 'Traverse closure',
-  summary: 'Computes coordinates, misclosure, and a compass-rule adjustment for a closed loop traverse.',
+  summary:
+    'Computes coordinates, misclosure, and a compass-rule adjustment for a closed loop traverse.',
   about:
     'Enter each course of a loop in order, ending back at the starting point, with directions already balanced for angular error. The gap between the computed end and the start is the linear misclosure, and relative precision divides it by the perimeter. The compass (Bowditch) rule spreads the gap over the courses in proportion to their length, which suits work where angles and distances have similar precision. Area comes from the adjusted coordinates. A least-squares adjustment is the better choice for control networks.',
   tags: [
@@ -40,8 +49,22 @@ export default defineFormula({
         distance: f.number({ label: 'Distance', unit: 'm', min: 0.001, max: 1e6, follows: inFeet }),
       },
     }),
-    n0: f.number({ label: 'Start northing', unit: 'm', min: -1e8, max: 1e8, default: 1000, follows: inFeet }),
-    e0: f.number({ label: 'Start easting', unit: 'm', min: -1e8, max: 1e8, default: 1000, follows: inFeet }),
+    n0: f.number({
+      label: 'Start northing',
+      unit: 'm',
+      min: -1e8,
+      max: 1e8,
+      default: 1000,
+      follows: inFeet,
+    }),
+    e0: f.number({
+      label: 'Start easting',
+      unit: 'm',
+      min: -1e8,
+      max: 1e8,
+      default: 1000,
+      follows: inFeet,
+    }),
   },
   outputs: {
     precision: f.text({ label: 'Relative precision' }),
@@ -72,7 +95,12 @@ export default defineFormula({
   compute: ({ unit, courses, n0, e0 }) => {
     const raw = courses.map((c) => {
       const az = readDirection(c.direction, 'courses');
-      return { az, l: c.distance, lat: c.distance * Math.cos(radians(az)), dep: c.distance * Math.sin(radians(az)) };
+      return {
+        az,
+        l: c.distance,
+        lat: c.distance * Math.cos(radians(az)),
+        dep: c.distance * Math.sin(radians(az)),
+      };
     });
     const perimeter = sum(raw.map((r) => r.l));
     const clean = (v: number) => (Math.abs(v) < 1e-12 * perimeter ? 0 : v);
@@ -101,7 +129,11 @@ export default defineFormula({
         east: e0 + e,
       };
     });
-    check(misclosure < 0.5 * perimeter, 'These courses don’t come back toward the start. Check the directions.', 'courses');
+    check(
+      misclosure < 0.5 * perimeter,
+      'These courses don’t come back toward the start. Check the directions.',
+      'courses',
+    );
     const area = Math.abs(twice) / 2;
     return {
       precision: misclosure === 0 ? 'Exact closure' : `1 : ${Math.round(perimeter / misclosure)}`,
@@ -124,7 +156,7 @@ export default defineFormula({
           { to: 'C', direction: 'S 75 25 00 E', distance: 182.6 },
           { to: 'D', direction: 'S 15 30 00 W', distance: 120.45 },
           { to: 'E', direction: 'N 82 05 00 W', distance: 140.2 },
-          { to: 'A', direction: "N 33 23 46 W", distance: 78.77 },
+          { to: 'A', direction: 'N 33 23 46 W', distance: 78.77 },
         ],
       },
       outputs: { misclosure: 0.28829877, area: 23785.868243, perimeter: 607.99 },
@@ -151,10 +183,18 @@ export default defineFormula({
         courses: [
           { direction: 'E', distance: 40 },
           { direction: 'N', distance: 30 },
-          { direction: "233.13010235415598", distance: 50 },
+          { direction: '233.13010235415598', distance: 50 },
         ],
       },
-      outputs: { area: 600, precision: 'Exact closure', points: [{ east: 40, north: 0 }, { east: 40, north: 30 }, { east: 0, north: 0 }] },
+      outputs: {
+        area: 600,
+        precision: 'Exact closure',
+        points: [
+          { east: 40, north: 0 },
+          { east: 40, north: 30 },
+          { east: 0, north: 0 },
+        ],
+      },
       tolerance: 1e-6,
     },
   ],

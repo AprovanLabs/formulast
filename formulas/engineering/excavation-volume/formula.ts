@@ -22,9 +22,13 @@ export default defineFormula({
     'pit: V = (D/6) × (A bottom + 4 A middle + A top)\ntrench: V = L × D × (W + z D)\ntop size = bottom size + 2 z D\nloose = bank × (1 + swell)\nloads = ⌈loose ÷ truck capacity⌉',
   sources: [
     { title: 'Caterpillar Performance Handbook, material swell factors' },
-    { title: 'OSHA 29 CFR 1926 Subpart P, Appendix B, sloping and benching', url: 'https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926SubpartPAppB' },
+    {
+      title: 'OSHA 29 CFR 1926 Subpart P, Appendix B, sloping and benching',
+      url: 'https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926SubpartPAppB',
+    },
   ],
-  caution: 'Trenches and pits can collapse without warning. Follow excavation safety rules for sloping, shoring, and access.',
+  caution:
+    'Trenches and pits can collapse without warning. Follow excavation safety rules for sloping, shoring, and access.',
   inputs: {
     units,
     kind: f.choice({
@@ -41,7 +45,10 @@ export default defineFormula({
       help: '0 for vertical sides, 1.5 for 1½ across per 1 down.',
     }),
     swell: f.percent({ label: 'Swell', min: 0, max: 100, default: 25 }),
-    truck: num('Truck capacity, loose', 'm³', 0.1, 1000, { default: 10, follows: us('yd³', { default: 12 }) }),
+    truck: num('Truck capacity, loose', 'm³', 0.1, 1000, {
+      default: 10,
+      follows: us('yd³', { default: 12 }),
+    }),
   },
   outputs: {
     bank: vol('Volume in place (bank)'),
@@ -55,7 +62,7 @@ export default defineFormula({
     const k = u === 'us' ? 1 / 27 : 1;
     const zl = kind === 'pit' ? slope : 0;
     const area = (h: number) => (length + 2 * zl * h) * (width + 2 * slope * h);
-    const bank = ((depth / 6) * (area(0) + 4 * area(depth / 2) + area(depth))) * k;
+    const bank = (depth / 6) * (area(0) + 4 * area(depth / 2) + area(depth)) * k;
     const loose = bank * (1 + swell / 100);
     return {
       bank,
@@ -74,7 +81,15 @@ export default defineFormula({
     },
     {
       title: 'Utility trench in feet',
-      inputs: { units: 'us', kind: 'trench', length: 270, width: 3, depth: 6, slope: 1.5, swell: 30 },
+      inputs: {
+        units: 'us',
+        kind: 'trench',
+        length: 270,
+        width: 3,
+        depth: 6,
+        slope: 1.5,
+        swell: 30,
+      },
       outputs: { bank: 720, loose: 936, loads: 78, topWidth: 21 },
     },
     {

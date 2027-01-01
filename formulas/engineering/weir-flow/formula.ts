@@ -25,7 +25,10 @@ export default defineFormula({
   equation:
     'rectangular (ft, ft³/s): Q = 3.33 (L − 0.1 n H) H^1.5, n = contracted ends\nCipolletti (ft, ft³/s): Q = 3.367 L H^1.5\nV-notch: Q = (8/15) Cd √(2g) tan(θ/2) H^2.5',
   sources: [
-    { title: 'US Bureau of Reclamation, Water Measurement Manual, chapter 7', url: 'https://www.usbr.gov/tsc/techreferences/mands/wmm/' },
+    {
+      title: 'US Bureau of Reclamation, Water Measurement Manual, chapter 7',
+      url: 'https://www.usbr.gov/tsc/techreferences/mands/wmm/',
+    },
     { title: 'Francis, Lowell Hydraulic Experiments (1855)' },
   ],
   inputs: {
@@ -41,10 +44,20 @@ export default defineFormula({
       },
       default: 'contracted',
     }),
-    head: num('Head over crest', 'm', 0.005, 10, { step: 0.01, follows: us('ft', { min: 0.02, max: 30 }) }),
-    length: only({ kind: ['contracted', 'one', 'suppressed', 'cipolletti'] }, 'Crest length', 'm', 0.05, 1000, {
-      follows: us('ft', { min: 0.2, max: 3000 }),
+    head: num('Head over crest', 'm', 0.005, 10, {
+      step: 0.01,
+      follows: us('ft', { min: 0.02, max: 30 }),
     }),
+    length: only(
+      { kind: ['contracted', 'one', 'suppressed', 'cipolletti'] },
+      'Crest length',
+      'm',
+      0.05,
+      1000,
+      {
+        follows: us('ft', { min: 0.2, max: 3000 }),
+      },
+    ),
     angle: num('Notch angle', '°', 20, 120, { default: 90, when: { kind: 'notch' } }),
     coefficient: num('Discharge coefficient Cd', '', 0.4, 0.8, {
       default: 0.58,
@@ -75,15 +88,21 @@ export default defineFormula({
       const t = Math.tan(radians(angle) / 2);
       q = (8 / 15) * coefficient * Math.sqrt(2 * G) * t * h ** 2.5;
       w = 2 * h * t;
-      if (h < 0.05 || h > 0.4) notes.push('Standard V-notch ratings cover heads of roughly 5 to 38 cm (0.2 to 1.25 ft).');
+      if (h < 0.05 || h > 0.4)
+        notes.push('Standard V-notch ratings cover heads of roughly 5 to 38 cm (0.2 to 1.25 ft).');
     } else {
       const l = need(length, 'length', 'the crest length') * (imp ? FT : 1);
       const ends = kind === 'contracted' ? 2 : kind === 'one' ? 1 : 0;
       w = l - 0.1 * ends * h;
-      check(w > 0, 'The head is too large for so short a crest. Lengthen the crest or lower the head.', 'length');
+      check(
+        w > 0,
+        'The head is too large for so short a crest. Lengthen the crest or lower the head.',
+        'length',
+      );
       const c = kind === 'cipolletti' ? CIPOLLETTI : FRANCIS;
       q = c * (w / FT) * (h / FT) ** 1.5 * FT ** 3;
-      if (l < 3 * h) notes.push('The crest is shorter than three times the head, outside the usual range.');
+      if (l < 3 * h)
+        notes.push('The crest is shorter than three times the head, outside the usual range.');
       if (h < 0.06) notes.push('Below about 6 cm (0.2 ft) the water may cling to the crest.');
     }
     return {

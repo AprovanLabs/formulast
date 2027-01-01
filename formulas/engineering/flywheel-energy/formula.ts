@@ -19,7 +19,9 @@ export default defineFormula({
   ],
   equation:
     'I = m r² (thin rim), ½ m r² (solid disc), ½ m (r² + ri²) (thick ring)\nE = ½ I ω²\nΔE = ½ I (ω max² − ω min²) = I Cs ω²\nCs = (ω max − ω min) ÷ ω\nrim stress σ = ρ v²',
-  sources: [{ title: 'Budynas and Nisbett, Shigley’s Mechanical Engineering Design, section 16-12' }],
+  sources: [
+    { title: 'Budynas and Nisbett, Shigley’s Mechanical Engineering Design, section 16-12' },
+  ],
   caution: STRUCTURAL_CAUTION,
   inputs: {
     goal: f.choice({
@@ -32,7 +34,9 @@ export default defineFormula({
       options: { disc: 'Solid disc', rim: 'Thin rim', ring: 'Thick ring' },
       default: 'disc',
     }),
-    speed: num('Running speed', 'rpm', 0.1, 1e6, { follows: { goal: { size: { label: 'Mean speed' } } } }),
+    speed: num('Running speed', 'rpm', 0.1, 1e6, {
+      follows: { goal: { size: { label: 'Mean speed' } } },
+    }),
     diameter: num('Outside diameter', 'mm', 1, 1e5),
     inner: only({ shape: 'ring' }, 'Inside diameter', 'mm', 0, 1e5),
     mass: only({ goal: 'stored' }, 'Mass', 'kg', 0.001, 1e7),
@@ -77,17 +81,34 @@ export default defineFormula({
     const top = size ? i.speed * (1 + cs / 2) : i.speed;
     const v = w(top) * r;
     const base = {
-      energy: null, needed: null, neededMass: null, wh: null, inertia: null, usable: null, fastest: null, slowest: null,
+      energy: null,
+      needed: null,
+      neededMass: null,
+      wh: null,
+      inertia: null,
+      usable: null,
+      fastest: null,
+      slowest: null,
       rimSpeed: v,
       rimStress: (i.density * v * v) / 1e6,
     };
     if (size) {
       const I = (need(i.swing, 'swing', 'the energy per cycle') * 1000) / (cs * w(i.speed) ** 2);
-      return { ...base, needed: I, neededMass: I / k2, fastest: top, slowest: i.speed * (1 - cs / 2) };
+      return {
+        ...base,
+        needed: I,
+        neededMass: I / k2,
+        fastest: top,
+        slowest: i.speed * (1 - cs / 2),
+      };
     }
     const I = need(i.mass, 'mass', 'the mass') * k2;
     const e = 0.5 * I * w(i.speed) ** 2;
-    check(i.low === null || i.low < i.speed, 'The slowest speed must be below the running speed.', 'low');
+    check(
+      i.low === null || i.low < i.speed,
+      'The slowest speed must be below the running speed.',
+      'low',
+    );
     return {
       ...base,
       energy: e / 1000,

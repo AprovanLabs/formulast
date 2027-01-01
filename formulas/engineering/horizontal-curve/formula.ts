@@ -24,7 +24,10 @@ export default defineFormula({
   equation:
     'T = R tan(Δ/2)\nL = R Δ (Δ in radians)\nLC = 2R sin(Δ/2)\nE = R (1/cos(Δ/2) − 1)\nM = R (1 − cos(Δ/2))\nD = 100 × 180 ÷ (πR)\nPC = PI − T, PT = PC + L',
   sources: [
-    { title: 'TxDOT Roadway Design Manual, horizontal alignment', url: 'https://www.txdot.gov/manuals/des/rdw/index.html' },
+    {
+      title: 'TxDOT Roadway Design Manual, horizontal alignment',
+      url: 'https://www.txdot.gov/manuals/des/rdw/index.html',
+    },
     { title: 'Ghilani and Wolf, Elementary Surveying, chapter on horizontal curves' },
   ],
   caution: ROAD_CAUTION,
@@ -34,8 +37,17 @@ export default defineFormula({
     radius: opt('Radius', 'm', 1, 1e6, { follows: inFeet }),
     tangent: opt('Tangent length', 'm', 0.01, 1e7, { follows: inFeet }),
     arc: opt('Curve length', 'm', 0.01, 1e7, { follows: inFeet }),
-    pi: num('PI station', 'm', 0, 1e7, { default: 1000, follows: inFeet, help: 'As a plain distance: 1250 for 1+250 or 12+50.' }),
-    turn: f.choice({ label: 'Turn', options: { right: 'Right', left: 'Left' }, default: 'right', advanced: true }),
+    pi: num('PI station', 'm', 0, 1e7, {
+      default: 1000,
+      follows: inFeet,
+      help: 'As a plain distance: 1250 for 1+250 or 12+50.',
+    }),
+    turn: f.choice({
+      label: 'Turn',
+      options: { right: 'Right', left: 'Left' },
+      default: 'right',
+      advanced: true,
+    }),
   },
   solve: { inputs: ['radius', 'tangent', 'arc'], count: 1 },
   headline: 'solved',
@@ -54,7 +66,11 @@ export default defineFormula({
     solved,
   },
   compute: ({ unit, delta, radius, tangent, arc, pi }) => {
-    exactly(1, [radius, tangent, arc], 'Enter exactly one of radius, tangent length, and curve length.');
+    exactly(
+      1,
+      [radius, tangent, arc],
+      'Enter exactly one of radius, tangent length, and curve length.',
+    );
     const d = radians(delta);
     const r = radius ?? (tangent !== null ? tangent / Math.tan(d / 2) : arc! / d);
     const t = r * Math.tan(d / 2);
@@ -79,12 +95,20 @@ export default defineFormula({
     {
       title: '300 m radius, 40° deflection',
       inputs: { delta: 40, radius: 300, pi: 2500 },
-      outputs: { t: 109.19107, l: 209.43951, chord: 205.212086, external: 19.2533317, ordinate: 18.0922138, pc: "2+390.81", pt: "2+600.25" },
+      outputs: {
+        t: 109.19107,
+        l: 209.43951,
+        chord: 205.212086,
+        external: 19.2533317,
+        ordinate: 18.0922138,
+        pc: '2+390.81',
+        pt: '2+600.25',
+      },
     },
     {
       title: 'Radius from a tangent in feet',
       inputs: { unit: 'ft', delta: 60, tangent: 400, pi: 4250 },
-      outputs: { r: 692.820323, degree: 8.26993343, pc: '38+50.00', pt: "45+75.52" },
+      outputs: { r: 692.820323, degree: 8.26993343, pc: '38+50.00', pt: '45+75.52' },
     },
     {
       title: 'Quarter circle from its length',

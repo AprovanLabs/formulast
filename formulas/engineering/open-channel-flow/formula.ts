@@ -51,15 +51,31 @@ export default defineFormula({
     width: only({ shape: ['trapezoid', 'rectangle'] }, 'Bottom width', 'm', 0.01, 1e4, {
       follows: us('ft'),
     }),
-    side: only({ shape: ['trapezoid', 'triangle'] }, 'Side slope, horizontal per vertical', '', 0.01, 50, {
-      help: 'Enter 2 for a slope that runs 2 across for each 1 up.',
-    }),
+    side: only(
+      { shape: ['trapezoid', 'triangle'] },
+      'Side slope, horizontal per vertical',
+      '',
+      0.01,
+      50,
+      {
+        help: 'Enter 2 for a slope that runs 2 across for each 1 up.',
+      },
+    ),
     diameter: only({ shape: 'circle' }, 'Inside diameter', 'm', 0.01, 100, { follows: us('ft') }),
-    slope: f.percent({ label: 'Bed slope', min: 0.001, max: 100, step: 0.1, help: '1% falls 1 in 100.' }),
+    slope: f.percent({
+      label: 'Bed slope',
+      min: 0.001,
+      max: 100,
+      step: 0.1,
+      help: '1% falls 1 in 100.',
+    }),
     lining: f.choice({
       label: 'Lining (Manning n)',
       default: 'concrete',
-      options: Object.fromEntries(Object.entries(N).map(([k, v]) => [k, v[0]])) as Record<Lining, string>,
+      options: Object.fromEntries(Object.entries(N).map(([k, v]) => [k, v[0]])) as Record<
+        Lining,
+        string
+      >,
     }),
     roughness: only({ lining: 'custom' }, 'Manning n', '', 0.008, 0.2, { step: 0.001 }),
     goal: f.choice({
@@ -90,13 +106,23 @@ export default defineFormula({
     const n = i.lining === 'custom' ? need(i.roughness, 'roughness', 'Manning n') : N[i.lining][1];
     const s = Math.sqrt(i.slope / 100);
     const round = i.shape === 'circle';
-    const b = i.shape === 'trapezoid' || i.shape === 'rectangle' ? need(i.width, 'width', 'the bottom width') * k : 0;
-    const z = i.shape === 'trapezoid' || i.shape === 'triangle' ? need(i.side, 'side', 'the side slope') : 0;
+    const b =
+      i.shape === 'trapezoid' || i.shape === 'rectangle'
+        ? need(i.width, 'width', 'the bottom width') * k
+        : 0;
+    const z =
+      i.shape === 'trapezoid' || i.shape === 'triangle'
+        ? need(i.side, 'side', 'the side slope')
+        : 0;
     const d = round ? need(i.diameter, 'diameter', 'the inside diameter') * k : 0;
     const at = (y: number): Section => {
       if (round) {
         const th = 2 * Math.acos(Math.max(-1, Math.min(1, 1 - (2 * y) / d)));
-        return { area: (d * d * (th - Math.sin(th))) / 8, wet: (d * th) / 2, top: y >= d ? 0 : d * Math.sin(th / 2) };
+        return {
+          area: (d * d * (th - Math.sin(th))) / 8,
+          wet: (d * th) / 2,
+          top: y >= d ? 0 : d * Math.sin(th / 2),
+        };
       }
       return { area: (b + z * y) * y, wet: b + 2 * y * Math.hypot(1, z), top: b + 2 * z * y };
     };
@@ -115,7 +141,13 @@ export default defineFormula({
       let hi = round ? (d * (1 - Math.cos(5.2781 / 2))) / 2 : 1;
       if (!round) for (let j = 0; j < 60 && q(hi) < want; j++) hi *= 2;
       const found = solve((h) => q(h) - want, hi * 1e-9, hi);
-      check(found !== null, round ? 'This pipe can’t carry that flow by gravity alone. Use a larger pipe or a steeper slope.' : 'No normal depth fits these values.', 'flow');
+      check(
+        found !== null,
+        round
+          ? 'This pipe can’t carry that flow by gravity alone. Use a larger pipe or a steeper slope.'
+          : 'No normal depth fits these values.',
+        'flow',
+      );
       y = found;
     }
     const c = at(y);
@@ -138,7 +170,14 @@ export default defineFormula({
       radius: c.area / c.wet / k,
       top: c.top / k,
       froude: fr,
-      regime: fr === null ? null : Math.abs(fr - 1) < 0.005 ? 'Critical' : fr < 1 ? 'Subcritical (tranquil)' : 'Supercritical (rapid)',
+      regime:
+        fr === null
+          ? null
+          : Math.abs(fr - 1) < 0.005
+            ? 'Critical'
+            : fr < 1
+              ? 'Subcritical (tranquil)'
+              : 'Supercritical (rapid)',
       fullness: round ? (100 * y) / d : null,
       capacity: round ? q(d) / k ** 3 : null,
       critical: yc === null ? null : yc / k,
@@ -153,7 +192,12 @@ export default defineFormula({
     {
       title: 'Half-full 600 mm sewer',
       inputs: { shape: 'circle', diameter: 0.6, slope: 0.5, depth: 0.3 },
-      outputs: { discharge: 0.217085863, radius: 0.15, capacity: 0.434171726, critical: 0.30159689 },
+      outputs: {
+        discharge: 0.217085863,
+        radius: 0.15,
+        capacity: 0.434171726,
+        critical: 0.30159689,
+      },
     },
     {
       title: 'Depth in a pipe carrying 0.2 m³/s',
@@ -162,7 +206,16 @@ export default defineFormula({
     },
     {
       title: 'Rectangular flume in US units',
-      inputs: { units: 'us', shape: 'rectangle', width: 10, slope: 0.16, lining: 'custom', roughness: 0.015, goal: 'flow', flow: 200 },
+      inputs: {
+        units: 'us',
+        shape: 'rectangle',
+        width: 10,
+        slope: 0.16,
+        lining: 'custom',
+        roughness: 0.015,
+        goal: 'flow',
+        flow: 200,
+      },
       outputs: { normal: 3.22303133, critical: 2.316602 },
     },
     {
@@ -172,6 +225,9 @@ export default defineFormula({
     },
   ],
   refusals: [
-    { inputs: { shape: 'circle', diameter: 0.3, slope: 0.1, goal: 'flow', flow: 5 }, message: 'can’t carry' },
+    {
+      inputs: { shape: 'circle', diameter: 0.3, slope: 0.1, goal: 'flow', flow: 5 },
+      message: 'can’t carry',
+    },
   ],
 });

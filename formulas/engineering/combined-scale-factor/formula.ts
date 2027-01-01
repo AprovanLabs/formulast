@@ -21,7 +21,10 @@ export default defineFormula({
   equation:
     'elevation factor = R ÷ (R + h), h = H + N\ncombined factor = elevation factor × grid scale factor\ngrid = ground × combined factor\nground = grid ÷ combined factor',
   sources: [
-    { title: 'Stem, NOAA Manual NOS NGS 5: State Plane Coordinate System of 1983', url: 'https://www.ngs.noaa.gov/PUBS_LIB/ManualNOSNGS5.pdf' },
+    {
+      title: 'Stem, NOAA Manual NOS NGS 5: State Plane Coordinate System of 1983',
+      url: 'https://www.ngs.noaa.gov/PUBS_LIB/ManualNOSNGS5.pdf',
+    },
   ],
   caution: SURVEY_CAUTION,
   inputs: {
@@ -78,12 +81,19 @@ export default defineFormula({
     {
       title: 'Ground to grid at 1,600 m',
       inputs: { distance: 500, height: 1600, geoid: -17, scale: 0.99996 },
-      outputs: { combined: 0.999711602030, grid: 499.855801015, ppm: -288.39796987 },
+      outputs: { combined: 0.99971160203, grid: 499.855801015, ppm: -288.39796987 },
       tolerance: 1e-7,
     },
     {
       title: 'Grid to ground in feet',
-      inputs: { unit: 'ft', direction: 'toGround', distance: 1000, height: 800, geoid: -100, scale: 1.0001 },
+      inputs: {
+        unit: 'ft',
+        direction: 'toGround',
+        distance: 1000,
+        height: 800,
+        geoid: -100,
+        scale: 1.0001,
+      },
       outputs: { combined: 1.000066514562, ground: 999.933489862 },
       tolerance: 1e-7,
     },

@@ -1,5 +1,17 @@
 import type { ViewProps } from 'formulast/ui';
-import { ACCENT, brief, EDGE, fit, INK, Layout, MUTED, type Pt, Sketch, W, WARM } from '../_shared/sketch';
+import {
+  ACCENT,
+  brief,
+  EDGE,
+  fit,
+  INK,
+  Layout,
+  MUTED,
+  type Pt,
+  Sketch,
+  W,
+  WARM,
+} from '../_shared/sketch';
 
 export default function View({ spec, inputs, outputs: o }: ViewProps) {
   const c = o.average as number;
@@ -69,7 +81,17 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
         {r > 0 && (
           <>
             <line x1={X[0]} y1={X[1]} x2={Y[0]} y2={Y[1]} stroke={INK} strokeWidth={1.5} />
-            {R && <line x1={cx} y1={cy} x2={R[0]} y2={R[1]} stroke={WARM} strokeWidth={1.5} strokeDasharray="4 3" />}
+            {R && (
+              <line
+                x1={cx}
+                y1={cy}
+                x2={R[0]}
+                y2={R[1]}
+                stroke={WARM}
+                strokeWidth={1.5}
+                strokeDasharray="4 3"
+              />
+            )}
             {R && <circle cx={R[0]} cy={R[1]} r={4} fill={WARM} />}
             <circle cx={X[0]} cy={X[1]} r={4} fill={INK} />
             <circle cx={Y[0]} cy={Y[1]} r={4} fill={INK} />

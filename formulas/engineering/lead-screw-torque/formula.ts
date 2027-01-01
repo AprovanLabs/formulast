@@ -37,18 +37,32 @@ export default defineFormula({
       options: { efficiency: 'Catalog efficiency', friction: 'Thread friction' },
       default: 'efficiency',
     }),
-    efficiency: f.percent({ label: 'Screw efficiency', min: 1, max: 100, default: 90, when: { model: 'efficiency' } }),
+    efficiency: f.percent({
+      label: 'Screw efficiency',
+      min: 1,
+      max: 100,
+      default: 90,
+      when: { model: 'efficiency' },
+    }),
     mean: only({ model: 'friction' }, 'Mean thread diameter', 'mm', 0.5, 1000, {
       help: 'About the outside diameter less half a pitch.',
     }),
-    friction: num('Thread friction coefficient', '', 0.001, 1, { default: 0.15, step: 0.01, when: { model: 'friction' } }),
+    friction: num('Thread friction coefficient', '', 0.001, 1, {
+      default: 0.15,
+      step: 0.01,
+      when: { model: 'friction' },
+    }),
     flank: num('Thread flank angle', '°', 0, 45, {
       default: 15,
       step: 0.5,
       when: { model: 'friction' },
       help: 'Half the included angle: 15° for trapezoidal, 14.5° for Acme, 0° for square.',
     }),
-    collar: num('Thrust collar mean diameter', 'mm', 0, 2000, { default: 0, when: { model: 'friction' }, advanced: true }),
+    collar: num('Thrust collar mean diameter', 'mm', 0, 2000, {
+      default: 0,
+      when: { model: 'friction' },
+      advanced: true,
+    }),
     collarFriction: num('Thrust collar friction coefficient', '', 0, 1, {
       default: 0.01,
       step: 0.01,
@@ -62,12 +76,17 @@ export default defineFormula({
     power: out('Drive power', 'W'),
     axial: out('Axial force', 'N'),
     eff: pct('Efficiency'),
-    lower: maybe('Torque to lower', 'N·m', { help: 'Negative means the load drives the screw and must be held back.' }),
+    lower: maybe('Torque to lower', 'N·m', {
+      help: 'Negative means the load drives the screw and must be held back.',
+    }),
     leadAngle: maybe('Lead angle', '°', { decimals: 2 }),
     holding: f.text({ label: 'Back-driving' }),
   },
   compute: (i) => {
-    const F = i.loadAs === 'mass' ? need(i.mass, 'mass', 'the mass') * G : need(i.force, 'force', 'the axial force');
+    const F =
+      i.loadAs === 'mass'
+        ? need(i.mass, 'mass', 'the mass') * G
+        : need(i.force, 'force', 'the axial force');
     const l = i.lead / 1000;
     const ideal = (F * l) / (2 * Math.PI);
     let torque: number;
@@ -76,12 +95,21 @@ export default defineFormula({
     let holding: string;
     if (i.model === 'efficiency') {
       torque = ideal / (i.efficiency / 100);
-      holding = i.efficiency > 50 ? 'Likely to back-drive; hold the load with a brake' : i.efficiency < 35 ? 'Usually self-locking' : 'Uncertain; may creep back under vibration';
+      holding =
+        i.efficiency > 50
+          ? 'Likely to back-drive; hold the load with a brake'
+          : i.efficiency < 35
+            ? 'Usually self-locking'
+            : 'Uncertain; may creep back under vibration';
     } else {
       const dm = need(i.mean, 'mean', 'the mean thread diameter') / 1000;
       const mu = i.friction / Math.cos(radians(i.flank));
       const c = Math.PI * dm;
-      check(c > mu * l * 1.05, 'This lead and friction jam the thread. Reduce the lead or the friction.', 'lead');
+      check(
+        c > mu * l * 1.05,
+        'This lead and friction jam the thread. Reduce the lead or the friction.',
+        'lead',
+      );
       const tc = (F * i.collarFriction * i.collar) / 2000;
       torque = ((F * dm) / 2) * ((l + mu * c) / (c - mu * l)) + tc;
       lower = ((F * dm) / 2) * ((mu * c - l) / (c + mu * l)) + tc;
@@ -108,7 +136,17 @@ export default defineFormula({
     },
     {
       title: 'Shigley example 8-1: square thread',
-      inputs: { loadAs: 'force', force: 6400, lead: 8, model: 'friction', mean: 30, friction: 0.08, flank: 0, collar: 40, collarFriction: 0.08 },
+      inputs: {
+        loadAs: 'force',
+        force: 6400,
+        lead: 8,
+        model: 'friction',
+        mean: 30,
+        friction: 0.08,
+        flank: 0,
+        collar: 40,
+        collarFriction: 0.08,
+      },
       outputs: { torque: 26.18, lower: 9.77, eff: 31.1 },
       tolerance: 0.05,
     },

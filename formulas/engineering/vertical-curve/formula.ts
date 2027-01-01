@@ -24,7 +24,10 @@ export default defineFormula({
   equation:
     'A = g₂ − g₁, r = A ÷ L\ny(x) = y BVC + g₁ x + r x² ÷ 2\nturning point x = −g₁ ÷ r\nmiddle offset e = A L ÷ 8\nK = L ÷ |A| (A in percent)',
   sources: [
-    { title: 'TxDOT Roadway Design Manual, vertical alignment', url: 'https://www.txdot.gov/manuals/des/rdw/index.html' },
+    {
+      title: 'TxDOT Roadway Design Manual, vertical alignment',
+      url: 'https://www.txdot.gov/manuals/des/rdw/index.html',
+    },
     { title: 'Ghilani and Wolf, Elementary Surveying, chapter on vertical curves' },
   ],
   caution: ROAD_CAUTION,
@@ -33,10 +36,19 @@ export default defineFormula({
     g1: f.percent({ label: 'Entering grade g₁', min: -30, max: 30, step: 0.1 }),
     g2: f.percent({ label: 'Leaving grade g₂', min: -30, max: 30, step: 0.1 }),
     length: num('Curve length', 'm', 1, 1e4, { follows: inFeet }),
-    pvi: num('PVI station', 'm', 0, 1e7, { follows: inFeet, help: 'As a plain distance: 1250 for 1+250 or 12+50.' }),
+    pvi: num('PVI station', 'm', 0, 1e7, {
+      follows: inFeet,
+      help: 'As a plain distance: 1250 for 1+250 or 12+50.',
+    }),
     elevation: num('PVI elevation', 'm', -1e4, 1e5, { follows: inFeet }),
-    every: num('Station interval', 'm', 0.1, 1e4, { default: 20, follows: { unit: { ft: { unit: 'ft', default: 50 } } } }),
-    query: opt('Elevation at station', 'm', 0, 1e7, { follows: inFeet, help: 'Optional station on the curve.' }),
+    every: num('Station interval', 'm', 0.1, 1e4, {
+      default: 20,
+      follows: { unit: { ft: { unit: 'ft', default: 50 } } },
+    }),
+    query: opt('Elevation at station', 'm', 0, 1e7, {
+      follows: inFeet,
+      help: 'Optional station on the curve.',
+    }),
   },
   outputs: {
     turnElev: opt3('Elevation of high or low point'),
@@ -61,7 +73,14 @@ export default defineFormula({
       },
     }),
   },
-  chart: { type: 'line', table: 'profile', x: 'at', y: ['elev', 'grade'], title: 'Profile', scale: 'fit' },
+  chart: {
+    type: 'line',
+    table: 'profile',
+    x: 'at',
+    y: ['elev', 'grade'],
+    title: 'Profile',
+    scale: 'fit',
+  },
   compute: ({ unit, g1, g2, length: L, pvi, elevation, every, query }) => {
     check(g1 !== g2, 'The two grades are equal, so there is no curve.', 'g2');
     const [a, b] = [g1 / 100, g2 / 100];
@@ -73,7 +92,11 @@ export default defineFormula({
     const xt = -a / r;
     const turns = g1 * g2 < 0;
     if (query !== null)
-      check(query >= s0 - 1e-9 && query <= s0 + L + 1e-9, 'That station is off the curve. Pick one between BVC and EVC.', 'query');
+      check(
+        query >= s0 - 1e-9 && query <= s0 + L + 1e-9,
+        'That station is off the curve. Pick one between BVC and EVC.',
+        'query',
+      );
     const list = stations(s0, s0 + L, every, 'every');
     for (const extra of turns ? [pvi, s0 + xt] : [pvi])
       if (!list.some((s) => Math.abs(s - extra) < 1e-6)) list.push(extra);
@@ -91,14 +114,28 @@ export default defineFormula({
       evc: station(s0 + L, unit),
       evcElev: elevation + (b * L) / 2,
       asked: query === null ? null : y(query - s0),
-      profile: list.map((s) => ({ at: s, label: station(s, unit), elev: y(s - s0), grade: tan(s - s0) })),
+      profile: list.map((s) => ({
+        at: s,
+        label: station(s, unit),
+        elev: y(s - s0),
+        grade: tan(s - s0),
+      })),
     };
   },
   examples: [
     {
       title: 'Crest curve, +3% to −2%',
       inputs: { g1: 3, g2: -2, length: 200, pvi: 1500, elevation: 250, query: 1450 },
-      outputs: { turnX: 120, turnAt: '1+520.00', turnElev: 248.8, bvcElev: 247, evcElev: 248, middle: 248.75, k: 40, asked: 248.1875 },
+      outputs: {
+        turnX: 120,
+        turnAt: '1+520.00',
+        turnElev: 248.8,
+        bvcElev: 247,
+        evcElev: 248,
+        middle: 248.75,
+        k: 40,
+        asked: 248.1875,
+      },
     },
     {
       title: 'Sag curve in feet',

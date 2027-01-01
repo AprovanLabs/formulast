@@ -42,7 +42,10 @@ export default defineFormula({
     swell: f.percent({ label: 'Swell, bank to loose', min: 0, max: 100, default: 25 }),
   },
   outputs: {
-    balance: out('Net excess (+) or shortfall (−), bank', 'm³', { decimals: 1, follows: us('yd³') }),
+    balance: out('Net excess (+) or shortfall (−), bank', 'm³', {
+      decimals: 1,
+      follows: us('yd³'),
+    }),
     cutTotal: vol('Total cut, bank'),
     fillTotal: vol('Total fill, compacted'),
     fillBank: vol('Cut needed for the fill, bank'),
@@ -105,7 +108,13 @@ export default defineFormula({
           { at: 100, cut: 0, fill: 10 },
         ],
       },
-      outputs: { cutTotal: 900, fillTotal: 700, fillBank: 823.529412, balance: 76.470588, loose: 1125 },
+      outputs: {
+        cutTotal: 900,
+        fillTotal: 700,
+        fillBank: 823.529412,
+        balance: 76.470588,
+        loose: 1125,
+      },
     },
     {
       title: 'Two stations 100 ft apart',

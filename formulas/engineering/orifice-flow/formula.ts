@@ -19,10 +19,12 @@ export default defineFormula({
     'fluid mechanics',
     'how long to drain a tank',
   ],
-  equation:
-    'v = √(2gH)\nQ = Cd × a × √(2gH)\nt = A × √(2/g) × (√H₁ − √H₂) ÷ (Cd × a)',
+  equation: 'v = √(2gH)\nQ = Cd × a × √(2gH)\nt = A × √(2/g) × (√H₁ − √H₂) ÷ (Cd × a)',
   sources: [
-    { title: 'US Bureau of Reclamation, Water Measurement Manual, chapter 9', url: 'https://www.usbr.gov/tsc/techreferences/mands/wmm/' },
+    {
+      title: 'US Bureau of Reclamation, Water Measurement Manual, chapter 9',
+      url: 'https://www.usbr.gov/tsc/techreferences/mands/wmm/',
+    },
   ],
   inputs: {
     goal: f.choice({
@@ -42,7 +44,9 @@ export default defineFormula({
       },
       default: 'sharp',
     }),
-    coefficient: only({ outlet: 'custom' }, 'Discharge coefficient Cd', '', 0.1, 1.2, { step: 0.01 }),
+    coefficient: only({ outlet: 'custom' }, 'Discharge coefficient Cd', '', 0.1, 1.2, {
+      step: 0.01,
+    }),
     tank: only({ goal: 'drain' }, 'Tank cross-sectional area', 'm²', 1e-4, 1e7),
     final: num('Final head', 'm', 0, 1e4, {
       default: 0,
@@ -54,13 +58,18 @@ export default defineFormula({
     minutes: maybe('Drain time', 'min'),
     hours: maybe('Drain time in hours', 'h'),
     flow: out('Flow rate', 'L/s', { follows: { goal: { drain: { label: 'Initial flow rate' } } } }),
-    hourly: out('Flow rate per hour', 'm³/h', { follows: { goal: { drain: { label: 'Initial flow per hour' } } } }),
+    hourly: out('Flow rate per hour', 'm³/h', {
+      follows: { goal: { drain: { label: 'Initial flow per hour' } } },
+    }),
     speed: out('Ideal jet speed', 'm/s', { decimals: 2 }),
     drained: maybe('Volume drained', 'm³'),
     cd: out('Discharge coefficient used', '', { decimals: 2 }),
   },
   compute: ({ goal, diameter, head, outlet, coefficient, tank, final }) => {
-    const cd = outlet === 'custom' ? need(coefficient, 'coefficient', 'the discharge coefficient') : CD[outlet];
+    const cd =
+      outlet === 'custom'
+        ? need(coefficient, 'coefficient', 'the discharge coefficient')
+        : CD[outlet];
     const a = circle(diameter / 1000);
     const speed = Math.sqrt(2 * G * head);
     const q = cd * a * speed;
@@ -105,5 +114,7 @@ export default defineFormula({
       outputs: { flow: 4.46846737 },
     },
   ],
-  refusals: [{ inputs: { goal: 'drain', diameter: 50, head: 2, tank: 4, final: 3 }, message: 'final head' }],
+  refusals: [
+    { inputs: { goal: 'drain', diameter: 50, head: 2, tank: 4, final: 3 }, message: 'final head' },
+  ],
 });

@@ -64,8 +64,7 @@ export default defineFormula({
       years: hours / 8766,
       loadRatio,
       modified: factor === 1 ? null : hours * factor,
-      needed:
-        target === null ? null : load * ((60 * speed * target) / 1e6 / factor) ** (1 / p),
+      needed: target === null ? null : load * ((60 * speed * target) / 1e6 / factor) ** (1 / p),
       warning:
         load > rating / 2
           ? 'The load is above half the rating. ISO 281 advises checking heavy loads with the bearing maker.'

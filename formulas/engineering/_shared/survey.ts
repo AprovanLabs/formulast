@@ -39,13 +39,23 @@ const CARDINAL: Record<string, number> = { N: 0, E: 90, S: 180, W: 270 };
 
 /** Reads an azimuth or quadrant bearing as an azimuth in degrees. */
 export function readDirection(text: string, field: string): number {
-  const t = text.trim().toUpperCase().replace(/^DUE\s+/, '');
+  const t = text
+    .trim()
+    .toUpperCase()
+    .replace(/^DUE\s+/, '');
   if (Object.hasOwn(CARDINAL, t)) return CARDINAL[t];
   const bad = (): never =>
-    refuse(`Can’t read "${text.slice(0, 40)}". Write a direction like 123°45′30″, 123.75, or N 45 30 00 E.`, field);
+    refuse(
+      `Can’t read "${text.slice(0, 40)}". Write a direction like 123°45′30″, 123.75, or N 45 30 00 E.`,
+      field,
+    );
   const q = /^([NS])\s*(.*?)\s*([EW])$/.exec(t);
   const body = q ? q[2] : t;
-  if (!/^[\d.\s°º˚'′’"″”:-]+$/.test(body.replace(/D|M|S/g, (c, i) => (/\d\s*$/.test(body.slice(0, i)) ? ' ' : c))))
+  if (
+    !/^[\d.\s°º˚'′’"″”:-]+$/.test(
+      body.replace(/D|M|S/g, (c, i) => (/\d\s*$/.test(body.slice(0, i)) ? ' ' : c)),
+    )
+  )
     bad();
   const parts = body.split(/[\s°º˚'′’"″”:DMS-]+/).filter(Boolean);
   if (!parts.length || parts.length > 3 || parts.some((p) => !/^(\d+\.?\d*|\.\d+)$/.test(p))) bad();

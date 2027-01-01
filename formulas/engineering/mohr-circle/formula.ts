@@ -4,7 +4,8 @@ import { maybe, num, opt, out } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Mohr’s circle',
-  summary: 'Finds principal stresses, maximum shear, and von Mises stress for a plane stress state.',
+  summary:
+    'Finds principal stresses, maximum shear, and von Mises stress for a plane stress state.',
   about:
     'Transforms the stresses on a small element in plane stress. Tension is positive. Positive shear acts upward on the right-hand face of the element, and angles turn counterclockwise from the x axis. The drawing follows the common textbook convention that plots that shear below the axis, so the circle turns the same way as the element. Absolute maximum shear and von Mises stress count the third principal stress, which is zero in plane stress. Any consistent stress unit works.',
   tags: [
@@ -60,7 +61,8 @@ export default defineFormula({
     const ts = tp - 45 <= -90 ? tp + 135 : tp - 45;
     const t = angle === null ? 0 : 2 * radians(angle);
     const [co, si] = [Math.cos(t), Math.sin(t)];
-    const rot = (v: number) => (angle === null ? null : Math.abs(v) < 1e-12 * (Math.abs(c) + r) ? 0 : v);
+    const rot = (v: number) =>
+      angle === null ? null : Math.abs(v) < 1e-12 * (Math.abs(c) + r) ? 0 : v;
     return {
       s1,
       s2,
@@ -90,7 +92,13 @@ export default defineFormula({
     {
       title: 'Both stresses tensile, element rotated',
       inputs: { sx: 100, sy: 60, txy: 15, angle: 30, yieldStress: 250 },
-      outputs: { absolute: 52.5, rx: 102.990381, ry: 57.0096189, rt: -9.82050808, safety: 2.74824855 },
+      outputs: {
+        absolute: 52.5,
+        rx: 102.990381,
+        ry: 57.0096189,
+        rt: -9.82050808,
+        safety: 2.74824855,
+      },
     },
     {
       title: 'Pure shear',

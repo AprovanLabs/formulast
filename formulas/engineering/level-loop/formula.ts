@@ -26,7 +26,10 @@ export default defineFormula({
     'HI = elevation + BS\nelevation = HI − FS\nΣBS − ΣFS = last elevation − first elevation\ncorrection after setup k = −misclosure × k ÷ n',
   sources: [
     { title: 'Ghilani and Wolf, Elementary Surveying, chapter on leveling' },
-    { title: 'NOAA Manual NOS NGS 3, Geodetic Leveling', url: 'https://www.ngs.noaa.gov/PUBS_LIB/Geodeticleveling_nos_3.pdf' },
+    {
+      title: 'NOAA Manual NOS NGS 3, Geodetic Leveling',
+      url: 'https://www.ngs.noaa.gov/PUBS_LIB/Geodeticleveling_nos_3.pdf',
+    },
   ],
   caution: SURVEY_CAUTION,
   inputs: {
@@ -45,10 +48,17 @@ export default defineFormula({
     }),
     close: f.choice({
       label: 'Run ends',
-      options: { loop: 'Back on the starting benchmark', known: 'On another known benchmark', open: 'Open, no check' },
+      options: {
+        loop: 'Back on the starting benchmark',
+        known: 'On another known benchmark',
+        open: 'Open, no check',
+      },
       default: 'loop',
     }),
-    end: opt('Known ending elevation', 'm', -1e4, 1e5, { follows: inFeet, when: { close: 'known' } }),
+    end: opt('Known ending elevation', 'm', -1e4, 1e5, {
+      follows: inFeet,
+      when: { close: 'known' },
+    }),
   },
   outputs: {
     misclosure: cell('Misclosure'),
@@ -70,8 +80,16 @@ export default defineFormula({
   },
   compute: ({ start, readings, close, end }) => {
     const last = readings.length - 1;
-    check(readings[0].bs !== null && readings[0].fs === null, 'The first row takes a backsight only.', 'readings');
-    check(readings[last].fs !== null && readings[last].bs === null, 'The last row takes a foresight only.', 'readings');
+    check(
+      readings[0].bs !== null && readings[0].fs === null,
+      'The first row takes a backsight only.',
+      'readings',
+    );
+    check(
+      readings[last].fs !== null && readings[last].bs === null,
+      'The last row takes a foresight only.',
+      'readings',
+    );
     check(close !== 'known' || end !== null, 'Enter the known ending elevation.', 'end');
     let hi = start + readings[0].bs!;
     let sumBs = readings[0].bs!;
@@ -131,7 +149,13 @@ export default defineFormula({
         misclosure: 0.006,
         final: 100.006,
         setups: 3,
-        book: [{ adjusted: 100 }, { elev: 100.491, adjusted: 100.489 }, { elev: 100.248, adjusted: 100.244 }, { elev: 100.806, adjusted: 100.802 }, { adjusted: 100 }],
+        book: [
+          { adjusted: 100 },
+          { elev: 100.491, adjusted: 100.489 },
+          { elev: 100.248, adjusted: 100.244 },
+          { elev: 100.806, adjusted: 100.802 },
+          { adjusted: 100 },
+        ],
       },
       tolerance: 1e-6,
     },

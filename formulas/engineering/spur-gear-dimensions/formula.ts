@@ -6,7 +6,8 @@ const full = (label: string, help?: string) =>
 
 export default defineFormula({
   title: 'Spur gear dimensions',
-  summary: 'Works out pitch, outside, and root diameters and the center distance of a spur gear pair.',
+  summary:
+    'Works out pitch, outside, and root diameters and the center distance of a spur gear pair.',
   about:
     'Standard full-depth involute spur gears with no profile shift. The addendum is one module and the dedendum 1.25 modules, as in the ISO 53 basic rack. Gears given by diametral pitch use the same proportions. Contact ratio assumes the teeth are not undercut; below about 17 teeth at 20° a generated gear is undercut, and the true ratio is lower. The two gears must share module and pressure angle.',
   tags: [
@@ -37,7 +38,9 @@ export default defineFormula({
       default: 'module',
     }),
     size: num('Module', 'mm', 0.05, 100, {
-      follows: { system: { dp: { label: 'Diametral pitch', unit: 'teeth/in', min: 0.25, max: 500 } } },
+      follows: {
+        system: { dp: { label: 'Diametral pitch', unit: 'teeth/in', min: 0.25, max: 500 } },
+      },
     }),
     pinion: f.integer({ label: 'Teeth on gear 1', min: 6, max: 1000 }),
     gear: f.integer({ label: 'Teeth on gear 2', min: 6, max: 1000 }),
@@ -71,7 +74,9 @@ export default defineFormula({
     const limit = 2 / sin ** 2;
     const notes: string[] = [];
     if (Math.min(pinion, gear) < limit)
-      notes.push(`Below ${Math.ceil(limit)} teeth a rack-cut gear is undercut at this pressure angle.`);
+      notes.push(
+        `Below ${Math.ceil(limit)} teeth a rack-cut gear is undercut at this pressure angle.`,
+      );
     if (g1 > span || g2 > span)
       notes.push('The tooth tips reach past the interference point, so no contact ratio is given.');
     return {
@@ -96,7 +101,14 @@ export default defineFormula({
     {
       title: 'Module 3, 20 and 40 teeth',
       inputs: { size: 3, pinion: 20, gear: 40 },
-      outputs: { center: 90, pitch1: 60, outside1: 66, root1: 52.5, outside2: 126, contact: 1.63518596 },
+      outputs: {
+        center: 90,
+        pitch1: 60,
+        outside1: 66,
+        root1: 52.5,
+        outside2: 126,
+        contact: 1.63518596,
+      },
     },
     {
       title: 'KHK example: module 3, 12 and 24 teeth',

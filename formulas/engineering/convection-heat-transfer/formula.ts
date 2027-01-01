@@ -59,7 +59,13 @@ export default defineFormula({
       },
     }),
   },
-  chart: { type: 'line', table: 'curve', x: 't', y: ['q', 'c', 'r'], title: 'Heat loss by surface temperature' },
+  chart: {
+    type: 'line',
+    table: 'curve',
+    x: 't',
+    y: ['q', 'c', 'r'],
+    title: 'Heat loss by surface temperature',
+  },
   compute: (i) => {
     const pipe = i.surface === 'pipe';
     const len = pipe ? need(i.length, 'length', 'the pipe length') : 1;
@@ -67,7 +73,11 @@ export default defineFormula({
       ? (Math.PI * need(i.diameter, 'diameter', 'the outside diameter') * len) / 1000
       : need(i.area, 'area', 'the surface area');
     const tr = i.surroundings ?? i.air;
-    check(i.temp !== i.air || tr !== i.temp, 'Give the surface a different temperature from the air.', 'temp');
+    check(
+      i.temp !== i.air || tr !== i.temp,
+      'Give the surface a different temperature from the air.',
+      'temp',
+    );
     const e = i.emissivity * SIGMA;
     const conv = (t: number) => i.coefficient * a * (t - i.air);
     const rad = (t: number) => e * a * ((t + K0) ** 4 - (tr + K0) ** 4);
@@ -99,7 +109,15 @@ export default defineFormula({
     },
     {
       title: 'Uninsulated steam pipe',
-      inputs: { surface: 'pipe', diameter: 70, length: 10, temp: 200, air: 25, coefficient: 15, emissivity: 0.8 },
+      inputs: {
+        surface: 'pipe',
+        diameter: 70,
+        length: 10,
+        temp: 200,
+        air: 25,
+        coefficient: 15,
+        emissivity: 0.8,
+      },
       outputs: { perMeter: 998.409358, convection: 5772.6765, radiation: 4211.41708 },
     },
     {

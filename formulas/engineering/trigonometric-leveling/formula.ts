@@ -7,7 +7,8 @@ const res = (label: string) => out(label, 'm', { decimals: 3, follows: inFeet })
 
 export default defineFormula({
   title: 'Trigonometric leveling',
-  summary: 'Finds the height difference from a slope distance and vertical angle measured with a total station.',
+  summary:
+    'Finds the height difference from a slope distance and vertical angle measured with a total station.',
   about:
     'Carries an elevation from an instrument station to a target. Over long sights the earth curves away beneath the line and the air bends it back down a little; together they make distant targets read low by about 6.7 cm per kilometer squared. The refraction coefficient is usually taken as 0.13 or 0.14 but varies with weather and is least reliable close to the ground. Reciprocal observations from both ends cancel most of that error. The correction is negligible on short sights.',
   tags: [
@@ -34,11 +35,22 @@ export default defineFormula({
     angle: num('Zenith angle', '°', 0.1, 179.9, {
       follows: { convention: { vertical: { label: 'Vertical angle', min: -89.9, max: 89.9 } } },
     }),
-    hi: num('Instrument height', 'm', 0, 100, { default: 1.5, follows: { unit: { ft: { unit: 'ft', default: 5 } } } }),
-    ht: num('Target height', 'm', 0, 100, { default: 1.5, follows: { unit: { ft: { unit: 'ft', default: 5 } } } }),
+    hi: num('Instrument height', 'm', 0, 100, {
+      default: 1.5,
+      follows: { unit: { ft: { unit: 'ft', default: 5 } } },
+    }),
+    ht: num('Target height', 'm', 0, 100, {
+      default: 1.5,
+      follows: { unit: { ft: { unit: 'ft', default: 5 } } },
+    }),
     base: opt('Station elevation', 'm', -1e4, 1e5, { follows: inFeet }),
     correct: f.boolean({ label: 'Correct for curvature and refraction', default: true }),
-    k: num('Refraction coefficient k', '', -1, 1, { default: 0.13, step: 0.01, advanced: true, when: { correct: true } }),
+    k: num('Refraction coefficient k', '', -1, 1, {
+      default: 0.13,
+      step: 0.01,
+      advanced: true,
+      when: { correct: true },
+    }),
   },
   outputs: {
     elevation: maybe('Target point elevation', 'm', { decimals: 3, follows: inFeet }),
@@ -68,7 +80,12 @@ export default defineFormula({
     {
       title: 'Uphill shot of 850 m',
       inputs: { slope: 850, angle: 86.5, hi: 1.62, ht: 1.8, base: 214.35 },
-      outputs: { diff: 51.7604057, elevation: 266.110406, horizontal: 848.414579, correction: 0.0491471 },
+      outputs: {
+        diff: 51.7604057,
+        elevation: 266.110406,
+        horizontal: 848.414579,
+        correction: 0.0491471,
+      },
       tolerance: 1e-6,
     },
     {

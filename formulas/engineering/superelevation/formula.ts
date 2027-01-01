@@ -23,7 +23,10 @@ export default defineFormula({
     'e + f = V² ÷ (g R)\n≈ V² ÷ 127.1R (km/h, m) or V² ÷ 14.96R (mph, ft)\nrunoff Lr = w × n × e ÷ Δ',
   sources: [
     { title: 'AASHTO, A Policy on Geometric Design of Highways and Streets, chapter 3' },
-    { title: 'TxDOT Roadway Design Manual, superelevation', url: 'https://www.txdot.gov/manuals/des/rdw/index.html' },
+    {
+      title: 'TxDOT Roadway Design Manual, superelevation',
+      url: 'https://www.txdot.gov/manuals/des/rdw/index.html',
+    },
   ],
   caution: ROAD_CAUTION,
   inputs: {
@@ -58,7 +61,11 @@ export default defineFormula({
     solved,
   },
   compute: ({ units: u, speed, radius, bank, friction, width, gradient }) => {
-    exactly(3, [speed, radius, bank, friction], 'Enter exactly three of speed, radius, superelevation, and side friction.');
+    exactly(
+      3,
+      [speed, radius, bank, friction],
+      'Enter exactly three of speed, radius, superelevation, and side friction.',
+    );
     // V² / (C R) = e + f, with exact conversions.
     const C = u === 'us' ? (G * 0.3048) / 0.44704 ** 2 : G * 3.6 ** 2;
     let v = speed ?? 0;
@@ -66,7 +73,11 @@ export default defineFormula({
     let e = (bank ?? 0) / 100;
     let fr = friction ?? 0;
     if (speed === null || radius === null) {
-      check(e + fr > 0, 'Superelevation plus friction must be above zero to hold a vehicle on a curve.', 'friction');
+      check(
+        e + fr > 0,
+        'Superelevation plus friction must be above zero to hold a vehicle on a curve.',
+        'friction',
+      );
       if (speed === null) v = Math.sqrt(C * r * (e + fr));
       else r = (v * v) / (C * (e + fr));
     } else if (bank === null) e = (v * v) / (C * r) - fr;

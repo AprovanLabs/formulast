@@ -31,7 +31,10 @@ export default defineFormula({
     }),
     sag: only({ goal: 'sag' }, 'Sag at midspan', 'm', 0.0001, 1e4),
     tension: only({ goal: 'tension' }, 'Tension at the supports', 'kN', 1e-5, 1e7),
-    strength: opt('Breaking strength', 'kN', 1e-4, 1e7, { advanced: true, help: 'Optional. Adds the safety factor.' }),
+    strength: opt('Breaking strength', 'kN', 1e-4, 1e7, {
+      advanced: true,
+      help: 'Optional. Adds the safety factor.',
+    }),
   },
   headline: { goal: { tension: 'drop' } },
   outputs: {
@@ -62,14 +65,22 @@ export default defineFormula({
     let u: number | null;
     if (goal === 'sag') {
       const d = need(sag, 'sag', 'the sag');
-      check(d >= span * 1e-5 && d <= span * 5, 'Keep the sag between 0.001% and 500% of the span.', 'sag');
+      check(
+        d >= span * 1e-5 && d <= span * 5,
+        'Keep the sag between 0.001% and 500% of the span.',
+        'sag',
+      );
       u = solve((x) => sagOf(x) - d, 1e-6, 20);
     } else {
       const t = need(tension, 'tension', 'the tension');
       const tOf = (x: number) => ((w * h) / x) * Math.cosh(x);
       // Support tension is least where u tanh u = 1.
       const least = 1.199678640257734;
-      check(t > tOf(least), `No catenary on this span has so little tension. The least possible is ${(tOf(least)).toPrecision(4)} kN.`, 'tension');
+      check(
+        t > tOf(least),
+        `No catenary on this span has so little tension. The least possible is ${(tOf(least)).toPrecision(4)} kN.`,
+        'tension',
+      );
       u = solve((x) => tOf(x) - t, 1e-8, least);
       check(u !== null, 'That tension is too high for this span and weight.', 'tension');
     }
@@ -109,5 +120,7 @@ export default defineFormula({
       outputs: { horizontal: 0.182038655, length: 29.916674, angle: 67.5273173 },
     },
   ],
-  refusals: [{ inputs: { span: 100, mass: 2, goal: 'tension', tension: 0.5 }, message: 'least possible' }],
+  refusals: [
+    { inputs: { span: 100, mass: 2, goal: 'tension', tension: 0.5 }, message: 'least possible' },
+  ],
 });

@@ -96,10 +96,14 @@ export function fit(pts: Pt[], height: number, padX = 40, padY = 30) {
     y1 > y0 ? (height - 2 * padY) / (y1 - y0) : Infinity,
   );
   const s = Number.isFinite(k) ? k : 1;
-  const map = ([x, y]: Pt): Pt => [W / 2 + (x - (x0 + x1) / 2) * s, height / 2 - (y - (y0 + y1) / 2) * s];
+  const map = ([x, y]: Pt): Pt => [
+    W / 2 + (x - (x0 + x1) / 2) * s,
+    height / 2 - (y - (y0 + y1) / 2) * s,
+  ];
   return { map, s };
 }
 
-export const line = (pts: Pt[]) => pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+export const line = (pts: Pt[]) =>
+  pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
 
 export const brief = (v: number) => String(Number(v.toPrecision(4)));

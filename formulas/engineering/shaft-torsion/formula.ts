@@ -69,7 +69,9 @@ export default defineFormula({
     if (goal === 'size') {
       k = ratio;
       const share = 1 - k ** 4;
-      const byStress = Math.cbrt((16 * t) / (Math.PI * need(allowable, 'allowable', 'the allowable shear stress') * share));
+      const byStress = Math.cbrt(
+        (16 * t) / (Math.PI * need(allowable, 'allowable', 'the allowable shear stress') * share),
+      );
       const byTwist =
         maxTwist === null ? 0 : ((32 * t * l) / (Math.PI * g * radians(maxTwist) * share)) ** 0.25;
       d = Math.max(byStress, byTwist);
