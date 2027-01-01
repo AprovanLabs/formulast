@@ -23,25 +23,6 @@ const m = (n: number) => n * MINUTE;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: iCalendar forbids these characters
 const clean = (t: string | null) => tidy((t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' '));
 
-function digest(t: string): string {
-  let a = 0x811c9dc5;
-  let b = 0x5bd1e995;
-  for (let i = 0; i < t.length; i++) {
-    const c = t.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193);
-    b = Math.imul(b ^ c, 0x5bd1e995);
-    b ^= b >>> 13;
-  }
-  return [a, b].map((n) => (n >>> 0).toString(16).padStart(8, '0')).join('');
-}
-
-/** The kit's calendar writer with IDs drawn from the content. */
-const calendar = (events: CalendarEvent[], name: string, utc: boolean) =>
-  ics(events, { name, utc }).replace(/\r\nUID:([^-\r]*)-(\d+)@formulast\r\n/g, (_, at, n) => {
-    const e = events[+n - 1];
-    return `\r\nUID:${at}-${digest(JSON.stringify([e.title, e.start, e.end, e.location, e.description, utc]))}-${n}@formulast\r\n`;
-  });
-
 interface Block {
   topic: string;
   owner: string;
@@ -321,7 +302,7 @@ export default defineFormula({
       })),
       text,
       owners,
-      file: calendar(events, title, !!zone),
+      file: ics(events, { name: title, utc: !!zone }),
       blocks: blocks.map((b) => ({
         topic: b.topic,
         owner: b.owner || null,
