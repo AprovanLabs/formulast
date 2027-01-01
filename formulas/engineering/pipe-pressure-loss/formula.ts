@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { fluidInputs, fluidOf, G, optional, PSI, regime } from '../_shared/common';
+import { fluidInputs, fluidOf, G, only, PSI, regime } from '../_shared/common';
 
 const ROUGH = {
   drawn: ['Copper, plastic, drawn tube', 0.0015],
@@ -60,15 +60,8 @@ export default defineFormula({
         string
       >,
     }),
+    roughness: only({ pipe: 'custom' }, 'Custom roughness', 'mm', 0, 50),
     ...fluidInputs,
-    roughness: optional(
-      'Custom roughness',
-      'mm',
-      0,
-      50,
-      'Used when the pipe material is Custom.',
-      true,
-    ),
     fittings: f.number({
       label: 'Sum of fitting K factors',
       min: 0,

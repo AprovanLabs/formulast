@@ -64,13 +64,13 @@ export default defineFormula({
     const s = scale(i.units);
     const L = s.long(i.length);
     const W = s.long(i.width);
-    const bl = s.long(s.pick(i.boardLength, 3.6, 12));
-    const bw = s.small(s.pick(i.boardWidth, 140, 5.5));
-    const gap = s.small(s.pick(i.gap, 5, 0.125));
+    const bl = s.long(i.boardLength);
+    const bw = s.small(i.boardWidth);
+    const gap = s.small(i.gap);
     const rows = up((W + gap) / (bw + gap));
     const net = L > bl * (1 + 1e-9) ? rows * up(L / bl) : up(rows / down(bl / L));
     const boards = up(net * (1 + i.extra / 100));
-    const bays = up(L / s.small(s.pick(i.spacing, 400, 16)));
+    const bays = up(L / s.small(i.spacing));
     return {
       boards,
       rows,

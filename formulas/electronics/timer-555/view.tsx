@@ -19,7 +19,7 @@ export default function View({ outputs: o, spec }: ViewProps) {
   return (
     <>
       <Headline
-        label={o.frequency === null ? 'Pulse length' : spec.outputs[head].label}
+        label={spec.outputs[head].label}
         value={<span data-output={head}>{show(head)}</span>}
       />
       <svg viewBox="0 0 400 74" role="img" aria-label="Output waveform" style={{ width: '100%' }}>

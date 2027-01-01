@@ -33,7 +33,7 @@ export default defineFormula({
         label: 'Secondary turns',
         min: 1,
         max: 1e6,
-        help: 'Used only when secondary voltage is blank.',
+        when: { secondary: null },
       }),
     ),
     load: given('Secondary load current', 'A', 0.0001, 1e6),

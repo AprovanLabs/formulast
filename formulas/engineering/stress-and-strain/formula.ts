@@ -73,5 +73,10 @@ export default defineFormula({
       inputs: { force: 6.9, area: 100, length: 500, material: 'aluminum' },
       outputs: { stress: 69, strain: 1000, elongation: 0.5, safety: null },
     },
+    {
+      title: 'Custom material',
+      inputs: { force: 10, area: 100, length: 1000, material: 'custom', modulus: 50 },
+      outputs: { stress: 100, strain: 2000, elongation: 2, stiffness: 5 },
+    },
   ],
 });
