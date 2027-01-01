@@ -3,6 +3,7 @@ import {
   chord,
   chordName,
   knownType,
+  readChord,
   readSuffix,
   splitBass,
   styled,
@@ -82,7 +83,21 @@ function readStep(t: string, scale: number[], fail: () => never): { index: numbe
   return { index, semis: mod(scale[index] + alter) };
 }
 
-function parse(text: string, scale: number[], nashville: number[]): Step {
+/** In minor, an unmarked vii° or viiø7 stands on the raised seventh degree. */
+function base(scale: number[], index: number, ds: Degree[]) {
+  const q = quality(ds);
+  return scale === MINOR && index === 6 && (q === 'dim' || q === 'half') ? 11 : scale[index];
+}
+
+/** Figured-bass inversions: whether the chord is a seventh, and the degree in the bass. */
+const FIGURES: Record<string, [boolean, number]> = {
+  '64': [false, 5],
+  '65': [true, 3],
+  '43': [true, 5],
+  '42': [true, 7],
+};
+
+function parse(text: string, scale: number[], nashville: number[], nested = false): Step {
   const fail = (): never =>
     refuse(
       `Can't read "${text.slice(0, 20)}". Use numerals such as ii7, V/V, bVII, or 6m.`,
@@ -95,7 +110,12 @@ function parse(text: string, scale: number[], nashville: number[]): Step {
     const upper = num === num.toUpperCase();
     const index = ROMAN.indexOf(num.toUpperCase());
     const alter = a.startsWith('#') ? a.length : -a.length;
-    const [body, target] = splitBass(tail);
+    const figured = /^(°|º|o|dim|ø|Ø|∅)?(6\/?[45]|4\/?[23])(?:\/(.*))?$/.exec(tail);
+    const figure = figured ? FIGURES[figured[2].replace('/', '')] : null;
+    const [body, target] = figured
+      ? [(figured[1] ?? '') + (figure![0] ? '7' : ''), figured[3] ?? null]
+      : splitBass(tail);
+    if (target !== null && (nested || /^[b#]*\d/.test(target))) fail();
     let suffix = body.replace(/^\((.*)\)$/, '$1');
     if (!upper) {
       if (/^(°|º|o|dim)/.test(suffix)) suffix = suffix.replace(/^(°|º|o|dim)/, 'dim');
@@ -105,15 +125,21 @@ function parse(text: string, scale: number[], nashville: number[]): Step {
     } else if (/^\+/.test(suffix) && /\d/.test(suffix)) suffix = `${suffix.slice(1)}#5`;
     const degrees = readSuffix(suffix);
     if (!degrees) fail();
-    let semis = mod(scale[index] + alter);
+    let semis = mod((alter ? scale[index] : base(scale, index, degrees!)) + alter);
     let idx = index;
     if (target !== null) {
-      const t = parse(target, scale, nashville);
-      if (t.bass) fail();
+      const t = parse(target, scale, nashville, true);
       semis = mod(t.semis + NATURAL[index] + alter);
       idx = (t.index + index) % 7;
     }
-    return { index: idx, semis, suffix: canon(degrees!, suffix), degrees: degrees!, bass: null };
+    const low = figure && degrees!.find((d) => d.num === figure[1]);
+    return {
+      index: idx,
+      semis,
+      suffix: canon(degrees!, suffix),
+      degrees: degrees!,
+      bass: low ? { index: (idx + low.num - 1) % 7, semis: mod(semis + low.semis) } : null,
+    };
   }
   const n = /^(bb|##|b|#)?([1-7])(.*)$/.exec(s);
   if (!n) fail();
@@ -127,6 +153,21 @@ function parse(text: string, scale: number[], nashville: number[]): Step {
     degrees: degrees!,
     bass: low === null ? null : readStep(low, nashville, fail),
   };
+}
+
+/** Splits a hyphenated chain such as I-IV-V, C-G-Am, or 1-4-5, keeping C-7 and 2-7 whole. */
+function unchain(t: string, names: boolean): string[] {
+  const s = plain(t);
+  if (names) {
+    if (readChord(s, true)) return [t];
+    return s.split(/(?<=[\w)°ø+Δ∆^])-(?=[A-Ga-g])/);
+  }
+  if (/^[b#]*[ivIV]/.test(s)) return s.split(/(?<=[\w)°øØ∅+Δ∆^])-(?=[b#]*[ivIV])/);
+  const m = /^([b#]*[1-7])-(.+)$/.exec(s);
+  // One hyphen before an extension is the Nashville sign for minor.
+  if (m && /^(6|7|9|11|13)/.test(m[2]) && !/-\(?[b#]*[1-7]/.test(m[2].replace(/-(9|11|13)/g, '')))
+    return [t];
+  return s.split(/(?<=[\w)°ø+Δ∆^])-(?=[b#]*[1-7])/);
 }
 
 const off = (semis: number, base: number) => mod(semis - base + 6) - 6;
@@ -147,7 +188,7 @@ export default defineFormula({
   summary:
     'Converts a chord progression between Roman numerals, Nashville numbers, and chord names in any key.',
   about:
-    'Roman numerals and Nashville numbers name chords by their place in the key, so one chart works in every key. Uppercase numerals are major and lowercase minor, ° is diminished, ø7 half-diminished, and + augmented. V/V and vii°/ii are secondary chords. In a minor key, Roman numerals count from the natural minor scale by default, so VI in A minor is F; choose the major-scale convention to read and write ♭VI instead. Nashville numbers always count from the major scale, and many players chart minor songs from the relative major, where Am is 6m. A slash after a number marks the bass note.',
+    'Roman numerals and Nashville numbers name chords by their place in the key, so one chart works in every key. Uppercase numerals are major and lowercase minor, ° is diminished, ø7 half-diminished, and + augmented. V/V and vii°/ii are secondary chords. Figured inversions such as I6/4, V6/5, V4/3, and V4/2 set the bass note, while a bare I6 reads as a sixth chord. In a minor key, Roman numerals count from the natural minor scale by default, so VI in A minor is F and VII is G. The exception is vii° or viiø7, which stands on the raised seventh, G♯ in A minor. Choose the major-scale convention to read and write ♭VI instead. Nashville numbers always count from the major scale, and many players chart minor songs from the relative major, where Am is 6m. A minus sign also marks minor, as in 6- or 2-7, while a chain such as 1-4-5 separates chords. A slash after a number marks the bass note.',
   tags: [
     'nashville number system',
     'roman numeral analysis',
@@ -162,6 +203,10 @@ export default defineFormula({
   sources: [
     { title: 'Chas Williams, The Nashville Number System' },
     { title: 'Stefan Kostka and Dorothy Payne, Tonal Harmony' },
+    {
+      title: 'Open Music Theory, Roman Numerals',
+      url: 'https://viva.pressbooks.pub/openmusictheory/chapter/roman-numerals/',
+    },
   ],
   inputs: {
     musicKey: f.text({ label: 'Key', maxLength: 16, help: 'Such as G, Eb, or Am.' }),
@@ -212,8 +257,10 @@ export default defineFormula({
     const scale = k.minor && minorStyle === 'natural' ? MINOR : NATURAL;
     const field = from === 'chords' ? 'chords' : 'progression';
     const items = (from === 'chords' ? chords : progression)
-      .split(/[\s,|–—]+|(?<=[\w)°ø+])-(?=[b#♭♯]?[ivIV1-7A-G])/)
-      .filter((t) => t && t !== '-');
+      .replace(/\([^()\s]*\)/g, (g) => g.replace(/,/g, ''))
+      .split(/[\s,|–—]+/)
+      .filter((t) => t && t !== '-')
+      .flatMap((t) => unchain(t, from === 'chords'));
     check(items.length, 'Enter at least one chord.', field);
     check(items.length <= 100, 'Enter at most 100 chords.', field);
     const at = (p: { index: number; semis: number }) => sane(above(k.tonic, p.index, p.semis));
@@ -236,7 +283,7 @@ export default defineFormula({
         root = at(step);
         bass = step.bass ? at(step.bass) : null;
       }
-      const alter = off(step.semis, scale[step.index]);
+      const alter = off(step.semis, base(scale, step.index, step.degrees));
       let number = toNashville(step.suffix, step.index, off(step.semis, NATURAL[step.index]));
       if (step.bass)
         number += `/${marks(off(step.bass.semis, NATURAL[step.bass.index]))}${step.bass.index + 1}`;
@@ -288,6 +335,24 @@ export default defineFormula({
       inputs: { musicKey: 'Am', progression: 'i bVI bIII bVII', minorStyle: 'major' },
       outputs: { chordLine: 'Am F C G' },
     },
+    {
+      title: 'Leading-tone chord in minor',
+      inputs: { musicKey: 'Am', progression: 'i iv vii°7 i' },
+      outputs: { chordLine: 'Am Dm G♯dim7 Am', romanLine: 'i iv vii°7 i' },
+    },
+    {
+      title: 'Nashville minor sevenths',
+      inputs: { musicKey: 'C', progression: '2-7 5(7) 1maj7' },
+      outputs: { chordLine: 'Dm7 G7 Cmaj7' },
+    },
+    {
+      title: 'Figured-bass inversions',
+      inputs: { musicKey: 'C', progression: 'V6/5 I I6/4 V7 I' },
+      outputs: { chordLine: 'G7/B C C/G G7 C' },
+    },
   ],
-  refusals: [{ inputs: { musicKey: 'C', progression: 'I X' }, message: "Can't read" }],
+  refusals: [
+    { inputs: { musicKey: 'C', progression: 'I X' }, message: "Can't read" },
+    { inputs: { musicKey: 'C', progression: 'V7/5' }, message: "Can't read" },
+  ],
 });

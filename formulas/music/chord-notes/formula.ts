@@ -16,7 +16,15 @@ import {
   toneOf,
 } from '../_shared/theory';
 
-const INVERSIONS = ['Root position', 'First inversion', 'Second inversion', 'Third inversion'];
+/** By the degree in the bass. Suspended seconds and fourths stand in for the third. */
+const INVERSIONS: Record<number, string> = {
+  2: 'First inversion',
+  3: 'First inversion',
+  4: 'First inversion',
+  5: 'Second inversion',
+  6: 'Third inversion',
+  7: 'Third inversion',
+};
 const rotate = (mask: number, by: number) => ((mask << by) | (mask >> (12 - by))) & 0xfff;
 
 interface Found {
@@ -67,7 +75,7 @@ function placement(root: Note, ds: Degree[], bass: Note | null) {
   if (i < 0) return `${name(bass)} in the bass, outside the chord`;
   const d = ds[i];
   if (d.num > 7) return `${name(bass)} (the ${d.num}th) in the bass`;
-  return INVERSIONS[i];
+  return INVERSIONS[d.num];
 }
 
 export default defineFormula({
@@ -214,6 +222,11 @@ export default defineFormula({
       title: 'Slash chord',
       inputs: { symbol: 'D/F#' },
       outputs: { notes: 'D F♯ A', position: 'First inversion' },
+    },
+    {
+      title: 'Seventh in the bass, fifth left out',
+      inputs: { symbol: 'C7no5/Bb' },
+      outputs: { notes: 'C E B♭', position: 'Third inversion' },
     },
     {
       title: 'Altered tensions',

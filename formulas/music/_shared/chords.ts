@@ -123,7 +123,7 @@ export function readSuffix(raw: string): Degree[] | null {
     set('b3');
     set('b5');
     seventh = 'bb7';
-  } else if (eat(/^(?:aug|Aug|\+(?!\d))/)) {
+  } else if (eat(/^(?:aug|Aug|\+(?!\d)|\+(?=7))/)) {
     kind = 'aug';
     set('#5');
   } else if (!MAJOR7.test(s) && eat(/^(?:minor|min|mi|Min|m|-)/)) {
@@ -135,6 +135,8 @@ export function readSuffix(raw: string): Degree[] | null {
     if (s) return null;
     return typeOf('7alt').degrees;
   }
+  // G2 and Am2 are chart shorthand for an added ninth.
+  if ((kind === 'maj' || kind === 'min') && eat(/^2$/)) set('9');
   if (eat(MAJOR7)) seventh = '7';
   if (kind !== 'half') {
     const n = eat(/^(13|11|9|7|6)/);
@@ -161,6 +163,12 @@ export function readSuffix(raw: string): Degree[] | null {
     if (m) {
       const num = m[2] === '2' ? '9' : m[2] === '4' ? '11' : m[2];
       set((m[1] ?? '') + num);
+      continue;
+    }
+    // A bare extension after a seventh, as in G7(13) or Cmaj7(9).
+    m = ext >= 7 && kind !== 'dim' ? eat(/^(13|11|9)/) : null;
+    if (m) {
+      set(m[1]);
       continue;
     }
     m = eat(/^(?:no|omit)(3|5)/i);
