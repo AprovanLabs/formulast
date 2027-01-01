@@ -1,6 +1,6 @@
 // Euler–Bernoulli beam on a unit length with EI = 1. Upward forces, sagging moments, and
 // upward deflections are positive. A couple adds to the moment as x crosses it.
-import { solveLinear } from '../_shared/w3-engineering-structure';
+import { solveLinear, TIE } from '../_shared/w3-engineering-structure';
 
 export interface Force {
   x: number;
@@ -212,9 +212,11 @@ export function roots(p: number[], h: number): number[] {
 
 /** Where a quantity peaks in magnitude, with its signed value there. */
 export function peak(ps: Piece[], key: 'v' | 'm' | 'd'): { x: number; y: number } {
-  let best = { x: 0, y: 0 };
+  const all: { x: number; y: number }[] = [];
+  let most = 0;
   const see = (x: number, y: number) => {
-    if (Math.abs(y) > Math.abs(best.y) * (1 + 1e-9)) best = { x, y };
+    all.push({ x, y });
+    most = Math.max(most, Math.abs(y));
   };
   for (const p of ps) {
     const h = p.b - p.a;
@@ -226,6 +228,14 @@ export function peak(ps: Piece[], key: 'v' | 'm' | 'd'): { x: number; y: number 
     ))
       see(p.a + s, poly(c, s));
     see(p.b, poly(c, h));
+  }
+  // Ties go to the leftmost peak. Neighboring points near the top count as one peak.
+  let best = { x: 0, y: 0 };
+  if (most === 0) return best;
+  for (const q of all) {
+    const near = Math.abs(q.y) >= most * (1 - TIE);
+    if (best.y !== 0 && (!near || q.y * best.y < 0)) break;
+    if (near && Math.abs(q.y) > Math.abs(best.y) * (1 + 1e-9)) best = q;
   }
   return best;
 }

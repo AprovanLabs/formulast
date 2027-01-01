@@ -96,3 +96,16 @@ describe('multi-load beam', () => {
     ).toContain('past the end');
   });
 });
+
+it('keeps the leftmost of tied peaks when converted inputs are rounded', () => {
+  const o = run(formula, {
+    ...base,
+    length: 19.685,
+    pointLoads: [
+      { at: 6.5617, load: 10 },
+      { at: 13.1234, load: 10 },
+    ],
+    distributedLoads: [{ start: 0, end: 19.6851, load: 1 }],
+  });
+  expect(o.maxShearAt).toBe(0);
+});

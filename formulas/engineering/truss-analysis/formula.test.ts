@@ -198,3 +198,19 @@ it('accepts odd names and refuses bad ones', () => {
   expect(refusal(formula, t('A-1', 'B', 'C'))).toContain('dashes');
   expect(refusal(formula, { span: 100, depth: 0.1, totalLoad: 5 })).toContain('depth');
 });
+
+it('keeps the first of tied members when converted inputs are rounded', () => {
+  const truss = (x: number) =>
+    run(formula, {
+      shape: 'custom',
+      joints: [
+        { name: 'A', x: 0, y: 0, support: 'pin' },
+        { name: 'B', x, y: 3, support: 'free' },
+        { name: 'C', x: 8, y: 0, support: 'roller' },
+      ],
+      members: 'A-B, B-C, A-C',
+      loads: [{ joint: 'B', down: 10 }],
+    });
+  expect(truss(4.00001).maxForceMember).toBe(truss(4).maxForceMember);
+  expect(truss(3.99999).maxForceMember).toBe(truss(4).maxForceMember);
+});

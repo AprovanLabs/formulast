@@ -100,6 +100,9 @@ export function output(label: string, q: Quantity, help?: string): Field<number>
   });
 }
 
+/** Share by which values may differ and still tie, since converted inputs come rounded. */
+export const TIE = 5e-5;
+
 /** Drops rounding noise far below the scale of the problem. */
 export const clean = (x: number, scale: number) => (Math.abs(x) <= scale * 1e-10 ? 0 : x);
 

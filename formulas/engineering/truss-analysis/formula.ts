@@ -6,6 +6,7 @@ import {
   input,
   output,
   type Quantity,
+  TIE,
   unitsInput,
 } from '../_shared/w3-engineering-structure';
 import { analyze, generate, type Hold, MAX_BARS, MAX_JOINTS, type Truss } from './truss';
@@ -280,7 +281,7 @@ export default defineFormula({
     else {
       const bay = i.span / i.panels;
       check(
-        i.depth >= bay / 20 && i.depth <= bay * 20,
+        i.depth >= (bay / 20) * (1 - TIE) && i.depth <= bay * 20 * (1 + TIE),
         'Keep the depth between a twentieth and twenty times the width of one panel.',
         'depth',
       );
@@ -297,11 +298,14 @@ export default defineFormula({
     const tidy = (x: number) => clean(x, big * 10) + 0;
     const forces = s.forces.map(tidy);
 
-    let top = 0;
     let hi = 0;
     let lo = 0;
-    forces.forEach((v, k) => {
-      if (Math.abs(v) > Math.abs(forces[top]) + big * 1e-9) top = k;
+    const hardest = Math.max(...forces.map(Math.abs));
+    const top = Math.max(
+      0,
+      forces.findIndex((v) => Math.abs(v) >= hardest - big * TIE),
+    );
+    forces.forEach((v) => {
       if (v > hi) hi = v;
       if (v < lo) lo = v;
     });

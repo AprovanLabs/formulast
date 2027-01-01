@@ -6,6 +6,7 @@ import {
   input,
   output,
   type Quantity,
+  TIE,
   unitsInput,
 } from '../_shared/w3-engineering-structure';
 import { type Loads, peak, pieces, poly, reactions, roots, type Support } from './beam';
@@ -183,11 +184,11 @@ export default defineFormula({
     const met = (q: Quantity, x: number) => conv(i.units, q, x);
     const on = (x: number, field: string, what: string) => {
       check(
-        x <= L * (1 + 1e-9),
+        x <= L * (1 + TIE),
         `${what} at ${formatNumber(x)} is past the end of the beam (${formatNumber(L)}).`,
         field,
       );
-      return Math.min(1, x / L);
+      return x >= L * (1 - TIE / 10) ? 1 : x / L;
     };
 
     let supports: Support[];
@@ -218,7 +219,7 @@ export default defineFormula({
           .sort((a, b) => a.x - b.x);
         for (let k = 1; k < supports.length; k++)
           check(
-            supports[k].x - supports[k - 1].x >= 0.01,
+            supports[k].x - supports[k - 1].x >= 0.01 - TIE,
             'Keep supports at least 1% of the beam length apart.',
             'supports',
           );
