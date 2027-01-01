@@ -47,7 +47,8 @@ function aggregate(m: Measure, rows: Cell[][]): Cell {
     case 'count':
       return vals.length;
     case 'distinct':
-      return new Set(vals.map(String)).size;
+      // The prefix avoids slow Set lookups on small integer strings in the sandbox.
+      return new Set(vals.map((v) => `v${v}`)).size;
     case 'min':
     case 'max': {
       if (!vals.length) return null;
@@ -305,6 +306,13 @@ export default defineFormula({
       o.result.rows.length === o.groups || (i.pivot.trim() !== '' && o.rowsUsed === 0),
   },
   probes: [
+    {
+      table: `g,a\n${Array.from({ length: 1000 }, (_, i) => `x,${i}`).join('\n')}`,
+      groupBy: 'g',
+      aggregate: 'distinct',
+      column: 'a',
+      more: Array.from({ length: 8 }, () => ({ aggregate: 'distinct' as const, column: 'a' })),
+    },
     {
       table: `g,h,v\n${Array.from({ length: 1000 }, (_, i) => `g${i % 200},h${i % 40},${i}.5`).join('\n')}`,
       groupBy: 'g',

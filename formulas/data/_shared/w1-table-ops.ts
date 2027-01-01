@@ -228,9 +228,9 @@ function condition(s: string, columns: string[], rows: Cell[][], fail: (m: strin
   if (op === 'in' || op === 'not in') {
     if (value[0] !== '(' || value[value.length - 1] !== ')')
       fail(`Write the values for "${op}" in parentheses, such as ${name} in (a, b).`);
-    const set = new Set(splitList(value.slice(1, -1)).map((v) => String(literal(v, fail))));
+    const set = new Set(splitList(value.slice(1, -1)).map((v) => `v${literal(v, fail)}`));
     const want = op === 'in';
-    return (r) => r[col] !== null && set.has(String(r[col])) === want;
+    return (r) => r[col] !== null && set.has(`v${r[col]}`) === want;
   }
   const v = literal(value, fail);
   const vs = String(v);

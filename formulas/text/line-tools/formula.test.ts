@@ -125,3 +125,22 @@ describe('line tools', () => {
     expect(o.note).toContain('600');
   });
 });
+
+it('ranks many small integer lines by frequency', () => {
+  const ids = Array.from({ length: 1200 }, (_, i) => String(i + 1));
+  const o = go(ids, { sort: 'count' });
+  expect(o.items).toEqual(ids);
+  expect(o.counts[0]).toEqual({ line: '1', count: 1, first: 1 });
+  const mixed = go(['2', '1', '1', 'B', 'b', '2', '3'], {
+    sort: 'count',
+    ignoreCase: true,
+    reverse: true,
+  });
+  expect(mixed.items).toEqual(['3', 'b', 'B', '1', '1', '2', '2']);
+  expect(mixed.counts).toEqual([
+    { line: '3', count: 1, first: 7 },
+    { line: 'b', count: 2, first: 4 },
+    { line: '1', count: 2, first: 2 },
+    { line: '2', count: 2, first: 1 },
+  ]);
+});

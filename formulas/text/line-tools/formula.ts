@@ -15,11 +15,17 @@ const MAX_LINES = 2000;
 const MAX_OUT = 40000;
 const ROWS = 500;
 
+interface Group {
+  first: number;
+  count: number;
+  shown: boolean;
+}
+
 interface Line {
   text: string;
   key: string;
   at: number;
-  count: number;
+  group: Group;
   order?: string;
   num?: Decimal | null;
 }
@@ -162,6 +168,7 @@ export default defineFormula({
     const fold = (s: string) => (o.ignoreCase ? s.toLowerCase() : s);
     const needle = fold(o.match);
     const groups = new Map<string, Line>();
+    const firsts: Line[] = [];
     let lines: Line[] = [];
     raw.forEach((r, i) => {
       const text = o.trim ? r.trim() : r;
@@ -174,17 +181,23 @@ export default defineFormula({
             : key.startsWith(needle);
         if (hit !== (o.filter === 'contains' || o.filter === 'starts')) return;
       }
-      const seen = groups.get(key);
-      if (seen) seen.count++;
-      const line = { text, key, at: i + 1, count: 1 };
-      if (!seen) groups.set(key, line);
-      lines.push(line);
+      // The prefix avoids slow Map lookups on small integer strings in the sandbox.
+      const id = `k${key}`;
+      const seen = groups.get(id);
+      if (seen) {
+        seen.group.count++;
+        lines.push({ text, key, at: i + 1, group: seen.group });
+      } else {
+        const line = { text, key, at: i + 1, group: { first: i + 1, count: 1, shown: false } };
+        groups.set(id, line);
+        firsts.push(line);
+        lines.push(line);
+      }
     });
-    if (o.dedupe === 'keep') for (const l of lines) l.count = groups.get(l.key)!.count;
-    else {
-      lines = [...groups.values()];
-      if (o.dedupe === 'repeated') lines = lines.filter((l) => l.count > 1);
-      if (o.dedupe === 'once') lines = lines.filter((l) => l.count === 1);
+    if (o.dedupe !== 'keep') {
+      lines = firsts;
+      if (o.dedupe === 'repeated') lines = lines.filter((l) => l.group.count > 1);
+      if (o.dedupe === 'once') lines = lines.filter((l) => l.group.count === 1);
     }
     const dir = o.descending ? -1 : 1;
     const notes: string[] = [];
@@ -208,7 +221,7 @@ export default defineFormula({
       });
     } else if (o.sort === 'count')
       lines.sort(
-        (a, b) => b.count - a.count || groups.get(a.key)!.at - groups.get(b.key)!.at || a.at - b.at,
+        (a, b) => b.group.count - a.group.count || a.group.first - b.group.first || a.at - b.at,
       );
     if (o.reverse) lines.reverse();
 
@@ -227,15 +240,14 @@ export default defineFormula({
     });
     const counts: { line: string; count: number; first: number }[] = [];
     if (o.dedupe !== 'keep' || o.sort === 'count') {
-      const shown = new Set<string>();
+      let shown = 0;
       for (const l of lines) {
-        if (shown.has(l.key)) continue;
-        shown.add(l.key);
-        if (counts.length < ROWS)
-          counts.push({ line: l.text, count: l.count, first: groups.get(l.key)!.at });
+        const g = l.group;
+        if (g.shown) continue;
+        g.shown = true;
+        if (++shown <= ROWS) counts.push({ line: l.text, count: g.count, first: g.first });
       }
-      if (shown.size > ROWS)
-        notes.push(`The table shows the first ${ROWS} of ${shown.size} distinct lines.`);
+      if (shown > ROWS) notes.push(`The table shows the first ${ROWS} of ${shown} distinct lines.`);
     }
     return {
       lineCount: items.length,
@@ -253,6 +265,7 @@ export default defineFormula({
       o.lineCount === o.items.length && o.lineCount + o.removed === o.inputCount,
   },
   probes: [
+    { text: Array.from({ length: MAX_LINES }, (_, i) => i).join('\n'), sort: 'count' },
     {
       text: Array.from({ length: 300 }, (_, i) => `f${(i * 7919) % 300}x${i % 97}`).join('\n'),
       sort: 'natural',

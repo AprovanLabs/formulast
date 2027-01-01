@@ -171,7 +171,8 @@ export default defineFormula({
           continue;
         }
         if (typeof c === 'number') nums.push(c);
-        const k = String(c);
+        // The prefix avoids slow Map lookups on small integer strings in the sandbox.
+        const k = `v${c}`;
         const e = counts.get(k);
         if (e) e.n++;
         else {
@@ -304,6 +305,9 @@ export default defineFormula({
       o.profile.rows.reduce((n, r) => n + (r[2] as number), 0) === o.missingCells,
   },
   probes: [
+    {
+      table: `a,b,c,d,e\n${Array.from({ length: 1000 }, (_, i) => Array.from({ length: 5 }, (_, j) => (i * 7 + j) % 1000).join(',')).join('\n')}`,
+    },
     {
       table: `${Array.from({ length: 10 }, (_, j) => `c${j}`).join(',')}\n${Array.from({ length: 500 }, (_, i) => Array.from({ length: 10 }, (_, j) => (i * 7 + j) % 97).join(',')).join('\n')}`,
     },

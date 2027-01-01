@@ -147,3 +147,10 @@ describe('long numbers and datetimes', () => {
     expect(col('t\n2026-04-01T10:00+25:00')[1]).toBe('text');
   });
 });
+
+it('counts distinct small integers', () => {
+  const ids = Array.from({ length: 999 }, (_, i) => i);
+  const c = col(`id\n${ids.join('\n')}\n7`);
+  expect(c[3]).toBe(999);
+  expect(c.slice(-2)).toEqual([7, 2]);
+});

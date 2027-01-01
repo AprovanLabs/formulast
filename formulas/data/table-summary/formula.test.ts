@@ -136,3 +136,9 @@ describe('long numbers', () => {
     expect(go({ table, filter: 'v = 12345678901234567891.0' }).rowsUsed).toBe(1);
   });
 });
+
+it('counts and filters distinct small integers', () => {
+  const table = `id\n${Array.from({ length: 1000 }, (_, i) => i % 800).join('\n')}`;
+  expect(run(formula, { table, aggregate: 'distinct', column: 'id' }).overall).toBe(800);
+  expect(run(formula, { table, filter: 'id in (1, 2, 900)' }).rowsUsed).toBe(4);
+});
