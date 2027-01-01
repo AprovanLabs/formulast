@@ -7,7 +7,7 @@ export const RUN_LIMITS: Partial<Limits> = {
   ticks: 200,
   memoryBytes: 16 * 1024 * 1024,
   programChars: 100_000,
-  inputChars: 60_000,
+  inputChars: 160_000,
   outputChars: 200_000,
 };
 

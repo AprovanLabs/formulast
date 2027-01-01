@@ -8,6 +8,7 @@
   ],
   "exports": {
     ".": "./src/core/index.ts",
+    "./lib/*": "./src/lib/*.ts",
     "./ui": "./src/ui/index.ts",
     "./runtime": "./src/runtime/index.ts",
     "./runtime/frame": "./src/runtime/frame.ts",

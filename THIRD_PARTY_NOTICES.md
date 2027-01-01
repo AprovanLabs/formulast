@@ -46,6 +46,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Time zone data
+
+`packages/kit/src/lib/zones-data.ts` is generated from the IANA Time Zone Database (https://www.iana.org/time-zones), which is in the public domain.
+
 ## Dependencies included in builds
 
 `pnpm build` bundles open-source packages into `dist/`, including React, the Model Context Protocol SDK, Zod, quickjs-wasi, and the Bricolage Grotesque typeface. The build collects their licenses into `dist/BUNDLED_LICENSES.txt`.

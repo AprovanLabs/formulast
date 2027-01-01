@@ -1,5 +1,7 @@
 import {
   formatValue,
+  type Grid,
+  holdsNull,
   initialInputs,
   isScalar,
   leadOf,
@@ -175,6 +177,12 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
                       </dl>
                       <Icon name="arrow" size={18} />
                       <dl className="worked-out">
+                        {!outs.length && f.checks?.length ? (
+                          <div>
+                            <dt>Checked</dt>
+                            <dd>{f.checks[0]}</dd>
+                          </div>
+                        ) : null}
                         {outs.map(([k, v], i) => (
                           <div key={i}>
                             <dt>{k}</dt>
@@ -292,7 +300,9 @@ function pairs(
   skip?: string,
   lead?: string,
 ): [string, string][] {
-  const keys = Object.keys(v).filter((k) => specs[k] && k !== skip && v[k] !== null);
+  const keys = Object.keys(v).filter(
+    (k) => specs[k] && k !== skip && (v[k] !== null || holdsNull(specs[k])) && !specs[k].hidden,
+  );
   if (lead && keys.includes(lead)) keys.unshift(...keys.splice(keys.indexOf(lead), 1));
   return keys.slice(0, 3).map((k) => {
     const s = specs[k];
@@ -300,6 +310,11 @@ function pairs(
     if (isScalar(s)) {
       const t = formatValue(s, x);
       return [s.label, t.length > 80 ? `${t.slice(0, 79)}…` : t];
+    }
+    if (s.kind === 'json') return [s.label, 'JSON'];
+    if (s.kind === 'grid') {
+      const g = x as Partial<Grid>;
+      return [s.label, g.rows ? plural(g.rows.length, 'row') : 'Grid'];
     }
     const n = (x as unknown[]).length;
     return [s.label, s.kind === 'table' ? plural(n, 'row') : plural(n, 'value')];

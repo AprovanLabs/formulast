@@ -9,11 +9,11 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 `pnpm build` runs `packages/kit/src/build` over every formula:
 
 1. **Discover** each folder. There is no index file to edit.
-2. **Bundle** the formula with the parts of `formulast` it uses into one program. Imports outside the folder and its category's `_shared/` are refused, and code that can't run deterministically is rejected.
+2. **Bundle** the formula with the parts of `formulast` it uses into one program. Imports outside the folder, its category's `_shared/`, and the shared libraries in `packages/kit/src/lib` are refused, and code that can't run deterministically is rejected.
 3. **Describe** it by reading its definition inside the sandbox.
 4. **Export** a standalone widget module (`export const widget`, `export function compute`).
 5. **Compile** frame code for formulas with `view.tsx`. All others share one frame.
-6. **Check** the definition, examples, determinism, exported widget, and edge inputs.
+6. **Check** the definition, examples, determinism, exported widget, edge inputs, and any declared `checks`. Checks compile into a separate program that only the build runs.
 7. **Write** `dist/catalog/`: `index.json`, `kit.json` (the runtime and styles every frame shares), and one file per formula.
 
 ## Running
@@ -25,13 +25,15 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 
 ## Frames
 
-Each widget is shown in an isolated frame built by `@aprovan/patchwork`. `formulaFrame` assembles frames and `FormulaFrame` mounts them. Frames come from a separate origin, have no network or storage, and may call two operations: `formula.run` and `formula.copy`. `bridgeFor` answers them.
+Each widget is shown in an isolated frame built by `@aprovan/patchwork`. `formulaFrame` assembles frames and `FormulaFrame` mounts them. Frames come from a separate origin, have no network or storage, and may call four operations: `formula.run`, `formula.copy`, `formula.save`, and `formula.open`. `bridgeFor` answers them.
+
+For `save` and `open` the frame sends only a field name. The host builds the download from the last result it computed, with the name and media type fixed by the declared field (`runtime/files.ts`), or opens a file picker and returns text within that field's limit. `apps/web/src/files.ts` acts only right after a click inside that frame and strips SVG down to plain drawing elements. Embedded and compact widgets have neither operation.
 
 Formulas without a custom view share a single frame, and `FormulaFrame` passes the definition in with the inputs. Browsers fetch that frame once and reuse it across formulas.
 
 ## Browsing
 
-`SUBJECTS` in `runtime/categories.ts` groups categories. `runtime/curation.ts` holds the formulas featured on the home page and fills any gaps from the catalog itself. It also derives topic filters from the tags formulas in a category share, and the `preview` each index entry may carry: the leading result of the first example. The home page shows a widget in compact mode, which trims the inputs and results shown and uses the same frame.
+`SUBJECTS` in `runtime/categories.ts` groups categories. Categories without formulas stay out of the site and MCP. `runtime/curation.ts` holds the formulas featured on the home page and fills any gaps from the catalog itself. It also derives topic filters from the tags formulas in a category share, and the `preview` each index entry may carry: the leading result of the first example. The home page shows a widget in compact mode, which trims the inputs and results shown and uses the same frame.
 
 ## Server
 
@@ -52,10 +54,10 @@ Search runs over the index in memory, in the browser and on the server. Formulas
 
 ## Limits
 
-| Where                                   | Holds                                    |
-| --------------------------------------- | ---------------------------------------- |
-| `LIMITS` in `core/fields.ts`            | Counts of fields, items, and examples    |
-| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run          |
-| `SIZE` in `build/compile.ts`            | Source and data per formula              |
-| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host          |
-| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates |
+| Where                                   | Holds                                                          |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `LIMITS` in `core/fields.ts`            | Counts of fields, items, and examples, and work in expressions |
+| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run                                |
+| `SIZE` in `build/compile.ts`            | Source and data per formula                                    |
+| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host                                |
+| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates                       |

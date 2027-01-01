@@ -1,6 +1,6 @@
 /** Every bound the server keeps. */
 export const BUDGET = {
-  bodyBytes: 128 * 1024,
+  bodyBytes: 512 * 1024,
   /** MCP requests per client per minute, and the burst allowed. */
   perMinute: 120,
   burst: 40,
@@ -14,7 +14,7 @@ export const BUDGET = {
   timeoutMs: 4000,
   bytecodeBytes: 4 * 1024 * 1024,
   searchLimit: 50,
-  listLimit: 1000,
+  listLimit: 5000,
 };
 
 export interface Config {

@@ -5,15 +5,22 @@ import {
   applies,
   changesOf,
   dependsOn,
+  type Grid,
+  isBlock,
   isRequired,
   isScalar,
   LIMITS,
+  maxColumns,
+  maxItems,
+  maxText,
   resolve,
   type Spec,
   type Value,
   type Values,
 } from '../core/fields';
-import type { Specs } from '../core/formula';
+import type { AnyChart, RefLine, Specs } from '../core/formula';
+import { installZones } from '../lib/zones';
+import { FILE_TYPES } from '../runtime/files';
 import { RUN_LIMITS, type RunResult, runFormula } from '../runtime/run';
 import type { Compiled } from './compile';
 import { exampleInputs } from './export';
@@ -21,6 +28,8 @@ import { exampleInputs } from './export';
 /** Examples must finish in half the budget a run gets. */
 export const CHECK_TICKS = 100;
 export const MIN_EXAMPLES = 2;
+
+installZones();
 
 const NAME = /^[a-z][A-Za-z0-9]{0,39}$/;
 const RESERVED = new Set([
@@ -33,7 +42,18 @@ const RESERVED = new Set([
   'constructor',
   'prototype',
 ]);
-const CHANGES = ['label', 'help', 'unit', 'min', 'max', 'step', 'decimals', 'default'];
+const CHANGES = [
+  'label',
+  'help',
+  'unit',
+  'min',
+  'max',
+  'step',
+  'decimals',
+  'default',
+  'currency',
+  'syntax',
+];
 const META = [
   'title',
   'summary',
@@ -49,6 +69,8 @@ const META = [
   'outputs',
   'examples',
   'refusals',
+  'checks',
+  'probes',
 ];
 
 /** Where `got` differs from `want`, or null. */
@@ -111,8 +133,19 @@ function fieldProblems(
     bad('give number inputs a min and a max');
   if (!input && s.kind === 'number' && (s.min !== undefined || s.max !== undefined))
     bad('min and max apply to inputs only');
-  if (s.maxLength !== undefined && s.maxLength > LIMITS.textMax)
-    bad(`maxLength is at most ${LIMITS.textMax}`);
+  const longest = s.syntax !== undefined || s.kind === 'json' ? LIMITS.bulk : LIMITS.textMax;
+  if (s.maxLength !== undefined && s.maxLength > longest) bad(`maxLength is at most ${longest}`);
+  if (s.syntax !== undefined) {
+    if (!Object.hasOwn(FILE_TYPES, s.syntax))
+      bad(`syntax is one of ${Object.keys(FILE_TYPES).join(', ')}`);
+    if (nested) bad('use f.text inside lists and tables');
+  }
+  if (s.currency !== undefined && (s.format !== 'money' || !/^[A-Z]{3}$/.test(s.currency)))
+    bad('currency is a three-letter code such as EUR, on f.money');
+  if (s.format === 'seed' && (!input || nested)) bad('f.seed is for top-level inputs');
+  if (s.format === 'duration' && s.unit !== undefined && !['s', 'min', 'h', 'd'].includes(s.unit))
+    bad('a duration unit is s, min, h, or d');
+  if (s.hidden && (input || nested)) bad('f.hidden is for top-level outputs');
   if (s.kind === 'choice') {
     const n = Object.keys(s.options ?? {}).length;
     if (n < 2 || n > LIMITS.options) bad(`give 2 to ${LIMITS.options} options`);
@@ -123,6 +156,15 @@ function fieldProblems(
     if (s.kind === 'list') {
       if (s.of!.optional) bad('list items cannot be optional');
       out.push(...fieldProblems(`${name}`, s.of!, input, 'item'));
+    } else if (s.kind === 'grid') {
+      if (s.of) out.push(...fieldProblems(`${name}`, s.of, input, 'item'));
+      if (maxColumns(s) > LIMITS.gridColumnsMax || maxColumns(s) < 1)
+        bad(`maxColumns is 1 to ${LIMITS.gridColumnsMax}`);
+      if ((s.minColumns ?? 0) > maxColumns(s)) bad('minColumns is above maxColumns');
+      if (!input && s.minColumns !== undefined) bad('minColumns applies to inputs only');
+    } else if (s.kind === 'json') {
+      if (s.shape !== undefined && s.shape !== 'object' && s.shape !== 'array')
+        bad('shape is object or array');
     } else {
       const cols = Object.entries(s.columns!);
       if (!cols.length || cols.length > LIMITS.columns) bad(`give 1 to ${LIMITS.columns} columns`);
@@ -203,7 +245,8 @@ function linkProblems(s: Specs): string[] {
   }
   for (const [k, f] of Object.entries(s.outputs)) walk(`output ${k}`, f);
 
-  const single = (k: unknown) => typeof k === 'string' && !!output(k) && isScalar(output(k)!);
+  const single = (k: unknown) =>
+    typeof k === 'string' && !!output(k) && !isBlock(output(k)!) && !output(k)!.hidden;
   const h = s.headline;
   if (typeof h === 'string') {
     if (!['text', 'choice'].includes(output(h)?.kind ?? ''))
@@ -233,6 +276,117 @@ function linkProblems(s: Specs): string[] {
         out.push('solve.count must be at least 1 and below the number of inputs');
     }
   }
+  return out;
+}
+
+const CLOCKS = ['number', 'date', 'time', 'datetime'];
+const CHART_KEYS: Record<AnyChart['type'], string[]> = {
+  line: ['x', 'y', 'scale', 'xScale', 'lines'],
+  bar: ['x', 'y', 'scale', 'lines'],
+  scatter: ['x', 'y', 'scale', 'xScale', 'lines', 'group', 'label', 'size', 'trend'],
+  band: ['x', 'y', 'scale', 'xScale', 'lines', 'bands'],
+  timeline: ['label', 'start', 'end', 'lane', 'group', 'lines'],
+  calendar: ['date', 'label', 'value', 'group'],
+};
+
+/** Problems with a declared chart. */
+function chartProblems(c: AnyChart, s: Specs): string[] {
+  const out: string[] = [];
+  const bad = (m: string) => out.push(`chart ${m}`);
+  if (!Object.hasOwn(CHART_KEYS, c.type))
+    return [`chart type is one of ${Object.keys(CHART_KEYS).join(', ')}`];
+  for (const k of Object.keys(c))
+    if (!['type', 'table', 'title', ...CHART_KEYS[c.type]].includes(k))
+      bad(`${c.type} has no ${k}`);
+  const cols = Object.hasOwn(s.outputs, c.table) ? s.outputs[c.table].columns : undefined;
+  if (!cols) return [...out, `chart table ${c.table} is not a table output`];
+  const col = (what: string, k: unknown, kinds?: string[], optional = false) => {
+    if (k === undefined && optional) return undefined;
+    const f = typeof k === 'string' && Object.hasOwn(cols, k) ? cols[k] : undefined;
+    if (!f) bad(`${what} ${k} is not a column`);
+    else if (kinds && !kinds.includes(f.kind))
+      bad(`${what} ${k} is not a ${kinds.join(' or ')} column`);
+    else return f;
+    return undefined;
+  };
+  const lines = (given: RefLine[] | undefined, x: Spec | undefined, flat: boolean) => {
+    if (given === undefined) return;
+    if (!Array.isArray(given) || given.length > LIMITS.lines)
+      return bad(`lines takes up to ${LIMITS.lines} lines`);
+    for (const l of given) {
+      const across = l?.y !== undefined;
+      if (across === (l?.x !== undefined)) {
+        bad('lines need either x or y');
+        continue;
+      }
+      if (across && !flat) bad('lines here take only x');
+      if (l.label !== undefined && (typeof l.label !== 'string' || l.label.length > 40))
+        bad('line labels are at most 40 characters');
+      const at = across ? l.y : l.x;
+      const kind = across ? 'number' : x?.kind;
+      if (!across && (!kind || !CLOCKS.includes(kind))) {
+        bad('x lines need a number, date, or time along the bottom');
+        continue;
+      }
+      if (typeof at === 'number') {
+        if (kind !== 'number' || !Number.isFinite(at)) bad(`line ${at} must name a ${kind} field`);
+        continue;
+      }
+      const f =
+        typeof at === 'string'
+          ? Object.hasOwn(s.outputs, at)
+            ? s.outputs[at]
+            : Object.hasOwn(s.inputs, at)
+              ? s.inputs[at]
+              : undefined
+          : undefined;
+      if (!f || f.kind !== kind) bad(`line ${at} is not a ${kind} input or output`);
+    }
+  };
+
+  if (c.type === 'timeline') {
+    col('label', c.label);
+    const a = col('start', c.start, CLOCKS);
+    const b = col('end', c.end, CLOCKS);
+    if (a && b && a.kind !== b.kind) bad('start and end must be the same kind');
+    col('lane', c.lane, undefined, true);
+    col('group', c.group, undefined, true);
+    lines(c.lines, a, false);
+    return out;
+  }
+  if (c.type === 'calendar') {
+    col('date', c.date, ['date', 'datetime']);
+    col('label', c.label, undefined, true);
+    col('value', c.value, ['number'], true);
+    col('group', c.group, undefined, true);
+    if (c.value !== undefined && c.group !== undefined) bad('calendar takes value or group');
+    return out;
+  }
+  const { type, scale } = c;
+  if (scale !== undefined && scale !== 'fit' && scale !== 'log') bad('scale is fit or log');
+  else if (scale && type === 'bar') bad('scale applies to line charts, not bars');
+  const x = col('x', c.x, type === 'scatter' ? ['number'] : undefined);
+  if (c.xScale !== undefined && (c.xScale !== 'log' || (x && x.kind !== 'number')))
+    bad('xScale is log, on a number x');
+  const y = Array.isArray(c.y) ? c.y : [];
+  const least = type === 'band' ? 0 : 1;
+  if (!Array.isArray(c.y) || y.length < least || y.length > 4) bad(`y takes ${least} to 4 columns`);
+  for (const k of y) if (cols[k]?.kind !== 'number') bad(`y ${k} is not a number column`);
+  if (type === 'band') {
+    if (!Array.isArray(c.bands) || !c.bands.length || c.bands.length > 3)
+      bad('bands takes 1 to 3 [low, high] pairs');
+    else
+      for (const b of c.bands)
+        if (!Array.isArray(b) || b.length !== 2) bad('bands takes [low, high] pairs');
+        else for (const k of b) col('band', k, ['number']);
+  }
+  if (type === 'scatter') {
+    col('group', c.group, undefined, true);
+    col('label', c.label, undefined, true);
+    col('size', c.size, ['number'], true);
+    col('trend', c.trend, ['number'], true);
+  }
+  lines(c.lines, type === 'bar' ? undefined : x, true);
   return out;
 }
 
@@ -272,22 +426,16 @@ export function specProblems(s: Specs): string[] {
     if (Object.hasOwn(s.inputs, k)) out.push(`${k} is both an input and an output`);
     out.push(...fieldProblems(k, f, false));
   }
+  if (outs.length && outs.every(([, f]) => f.hidden) && !s.chart)
+    out.push('leave at least one output visible');
   if (!out.length) out.push(...linkProblems(s));
-  if (s.chart) {
-    const { type, table, x, y, scale } = s.chart;
-    if (scale !== undefined && scale !== 'fit' && scale !== 'log')
-      out.push('chart scale is fit or log');
-    else if (scale && type === 'bar') out.push('chart scale applies to line charts');
-    const cols = s.outputs[table]?.columns;
-    if (type !== 'line' && type !== 'bar') out.push('chart type is line or bar');
-    if (!cols) out.push(`chart table ${table} is not a table output`);
-    else {
-      if (!cols[x]) out.push(`chart x ${x} is not a column`);
-      if (!y?.length || y.length > 4) out.push('chart y takes 1 to 4 columns');
-      for (const c of y ?? [])
-        if (cols[c]?.kind !== 'number') out.push(`chart y ${c} is not a number column`);
-    }
-  }
+  if (s.chart) out.push(...chartProblems(s.chart, s));
+  const checks = s.checks ?? [];
+  if (s.checks && (!checks.length || checks.length > LIMITS.checks))
+    out.push(`give 1 to ${LIMITS.checks} checks`);
+  for (const k of checks) add(textProblem('check name', k, 2, 80));
+  if (s.probes && (!Array.isArray(s.probes) || s.probes.length > LIMITS.probes))
+    out.push(`give at most ${LIMITS.probes} probes`);
   if (s.examples.length < MIN_EXAMPLES || s.examples.length > LIMITS.examples)
     out.push(`give ${MIN_EXAMPLES} to ${LIMITS.examples} examples`);
   const titles = new Set<string>();
@@ -296,13 +444,23 @@ export function specProblems(s: Specs): string[] {
     if (titles.has(e.title)) out.push(`two examples are titled "${e.title}"`);
     titles.add(e.title);
     const keys = Object.keys(e.outputs ?? {});
-    if (!keys.length) out.push(`example "${e.title}" expects no outputs`);
+    if (!keys.length && !checks.length) out.push(`example "${e.title}" expects no outputs`);
     for (const k of keys)
       if (!Object.hasOwn(s.outputs, k)) out.push(`example "${e.title}": no output ${k}`);
     if (e.tolerance !== undefined && !(e.tolerance >= 0))
       out.push(`example "${e.title}": bad tolerance`);
   }
   return out;
+}
+
+/** The same text stretched to `most` characters. */
+function stretched(t: string, most: number): string {
+  if (!t || t.length >= most) return t;
+  const cut = t.indexOf('\n');
+  const head = cut < 0 ? '' : t.slice(0, cut + 1);
+  const body = `${t.slice(head.length).trimEnd()}\n`;
+  const n = Math.floor((most - head.length) / body.length);
+  return n > 1 ? head + body.repeat(n) : t;
 }
 
 /** Unusual but allowed values for one input. */
@@ -322,9 +480,63 @@ function edges(s: Spec, now: Value): Value[] {
     case 'date':
       out.push('1900-01-01', '2000-02-29', '2100-12-31');
       break;
+    case 'time':
+      out.push('00:00', '12:00', '23:59:59');
+      break;
+    case 'datetime':
+      out.push('1900-01-01T00:00', '2000-02-29T23:59', '2027-03-14T02:30', '2100-12-31T12:00');
+      break;
+    case 'zone':
+      out.push(
+        'UTC',
+        'Pacific/Kiritimati',
+        'Pacific/Pago_Pago',
+        'Asia/Kathmandu',
+        'Australia/Lord_Howe',
+      );
+      break;
     case 'text':
       out.push('', ' ', '0', 'abc 123 !?', 'é—ü');
+      if (s.syntax !== undefined && typeof now === 'string') {
+        const most = maxText(s);
+        out.push(stretched(now, most), 'a'.repeat(most), 'a b,1\n'.repeat(Math.floor(most / 6)));
+      }
       break;
+    case 'json':
+      if (s.shape !== 'array') out.push({}, { a: 1, b: [null, 'x', { c: true }] });
+      if (s.shape !== 'object') out.push([], [1, 2, 3], [{ a: 1 }, { a: 'x' }], [[1, [2]]]);
+      if (!s.shape) out.push(0, 'abc', true, null);
+      break;
+    case 'grid': {
+      const g = now as Grid;
+      const [w, h] = [g.columns.length, g.rows.length];
+      const sized = (rows: number, cols: number): Grid => ({
+        columns: Array.from({ length: cols }, (_, j) => g.columns[j] ?? `C${j + 1}`),
+        rows: Array.from({ length: rows }, (_, i) =>
+          Array.from({ length: cols }, (_, j) => g.rows[i % h][j % w]),
+        ),
+        ...(g.labels
+          ? { labels: Array.from({ length: rows }, (_, i) => g.labels![i] ?? `R${i + 1}`) }
+          : {}),
+      });
+      const [lo, loW] = [s.min ?? 0, s.minColumns ?? 1];
+      if (s.square) {
+        if (w && h) {
+          const k = Math.max(1, lo, loW);
+          out.push(
+            sized(k, k),
+            sized(Math.min(maxItems(s), maxColumns(s)), Math.min(maxItems(s), maxColumns(s))),
+          );
+        }
+      } else {
+        out.push(sized(h && lo <= h ? lo : 0, w));
+        if (w && h) {
+          out.push(sized(h, loW));
+          out.push(sized(Math.min(maxItems(s), Math.floor(LIMITS.gridCells / w)), w));
+        }
+      }
+      break;
+    }
     case 'list':
     case 'table': {
       const list = now as any[];
@@ -351,7 +563,7 @@ export async function checkFormula(
   const w = widgetOf(c.widget);
   if (!w.def || !w.computes) return { problems: [`exported widget: ${w.problem ?? 'unreadable'}`] };
   const exported = `${c.widget
-    .slice(c.widget.indexOf('var __formula'))
+    .slice(c.widget.indexOf('\nexport function compute'))
     .replace(/export function compute/, 'function compute')}\ncompute;`;
 
   let initial: RunResult | undefined;
@@ -367,10 +579,19 @@ export async function checkFormula(
     initial ??= r;
     const m = mismatch(e.outputs, r.outputs, e.tolerance);
     if (m) problems.push(`${at}: ${m}`);
+    if (c.checked) {
+      const k = await runFormula(probe, c.checked, e.inputs);
+      if (!k.ok) problems.push(`${at}: ${k.error}`);
+    }
     const pointer = pointerOf(s);
     if (pointer) {
       const to = r.outputs[pointer] as string;
-      if (to === pointer || !Object.hasOwn(s.outputs, to) || !isScalar(s.outputs[to]))
+      if (
+        to === pointer ||
+        !Object.hasOwn(s.outputs, to) ||
+        isBlock(s.outputs[to]) ||
+        s.outputs[to].hidden
+      )
         problems.push(`${at}: ${pointer} is "${to}", which names no single-value output`);
     }
     if (s.solve) {
@@ -437,10 +658,17 @@ export async function checkFormula(
       if (f.kind === 'number') all[k] = resolve(f, base)[end]!;
     probes.push(all);
   }
+  const own: Values[] = [];
+  for (const [i, p] of (s.probes ?? []).entries()) {
+    const all = { ...base, ...p } as Values;
+    const ready = prepare(s.inputs, all);
+    if (ready.ok) own.push(all);
+    else problems.push(`probe ${i + 1}: ${ready.error}`);
+  }
   let found = 0;
-  for (const p of probes.slice(0, 120)) {
+  for (const p of [...own, ...probes.slice(0, 120)]) {
     if (!prepare(s.inputs, p).ok) continue;
-    const r = await runFormula(probe, c.program, p);
+    const r = await runFormula(probe, c.checked ?? c.program, p);
     if (!r.ok && r.kind !== 'invalid') {
       const changed = Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== base[k]));
       problems.push(

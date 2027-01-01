@@ -18,6 +18,7 @@ The server keeps nothing on disk and needs no secrets. It listens on two ports: 
 | `EXTRA_ORIGINS`   | none                                 | Comma-separated further origins that may show frames               |
 | `TRUST_PROXY`     | off                                  | `1` reads the client address from the last `X-Forwarded-For` entry |
 | `RATE_PER_MINUTE` | `120`                                | MCP requests per client per minute                                 |
+| `CATALOG`         | `dist/catalog`                       | Folder of the built catalog to serve                               |
 
 ## Behind a proxy
 

@@ -7,7 +7,7 @@ export const here = (f: string) => fileURLToPath(new URL(f, import.meta.url));
 
 export function boot() {
   const config = readConfig(process.env);
-  const store = openStore(here('./catalog'));
+  const store = openStore(process.env.CATALOG || here('./catalog'));
   const pool = createPool(new URL('./worker.mjs', import.meta.url), here('./quickjs.wasm'));
   return { config, store, pool };
 }

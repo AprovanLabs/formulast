@@ -734,6 +734,15 @@ button {
 .fx-grid[data-stack] td:nth-child(even) {
   grid-column: 2;
 }
+.fx-grid[data-stack] td[data-at="1"] {
+  grid-column: 1;
+}
+.fx-grid[data-stack] td[data-at="2"] {
+  grid-column: 2;
+}
+.fx-grid[data-stack] td[data-at="both"] {
+  grid-column: 1 / 3;
+}
 .fx-grid[data-stack] td:last-child {
   grid-column: 3;
   grid-row: 1;
@@ -745,4 +754,323 @@ button {
   line-height: 1.3;
   color: var(--muted);
   margin-bottom: 3px;
+}
+
+/* Actions beside a field or a result. */
+.fx-act {
+  border: 1.5px solid var(--edge);
+  border-radius: 6px;
+  background: var(--card);
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fx-act:hover {
+  border-color: var(--ink);
+}
+.fx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.fx-acts:empty {
+  display: none;
+}
+.fx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.fx-field > .fx-head .fx-act {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--brand);
+  line-height: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgb(35 64 200 / 35%);
+}
+.fx-section > .fx-head {
+  align-items: center;
+  margin-bottom: 10px;
+}
+.fx-section > .fx-head h3 {
+  margin: 0;
+}
+.fx-section > .fx-head .fx-acts {
+  gap: 8px;
+}
+.fx-more > .fx-acts {
+  margin-top: 10px;
+}
+.fx-out[data-stale] .fx-acts {
+  visibility: hidden;
+}
+.fx-with {
+  display: flex;
+  gap: 8px;
+}
+.fx-with > .fx-affix {
+  flex: 1;
+  min-width: 0;
+}
+.fx-with > .fx-act {
+  border-radius: 8px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+textarea.fx-code {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  tab-size: 2;
+}
+.fx-block {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font: 13.5px / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.fx-block pre {
+  margin: 0;
+  font: inherit;
+  white-space: inherit;
+}
+.fx-svg {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  margin: 0 auto 8px;
+}
+.fx-zone {
+  position: relative;
+  display: block;
+}
+.fx-zones {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1.5px solid var(--edge);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 6px 18px rgb(20 26 51 / 12%);
+  font-size: 14px;
+}
+.fx-grid .fx-zones,
+.fx-zones[data-inline] {
+  position: static;
+  margin-top: 4px;
+  box-shadow: none;
+}
+.fx-zones[hidden] {
+  display: none;
+}
+.fx-zones [role="option"] {
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.fx-zones [aria-selected="true"],
+.fx-zones [role="option"]:hover {
+  background: var(--brand-wash);
+}
+.fx-none {
+  padding: 10px 12px;
+  color: var(--muted);
+}
+.fx-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-matrix .fx-scroll {
+  max-height: 420px;
+}
+.fx-matrix table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.fx-matrix th,
+.fx-matrix td {
+  padding: 0 4px 4px 0;
+}
+.fx-matrix .fx-input {
+  min-width: 84px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.fx-matrix .fx-input[data-num] {
+  text-align: right;
+}
+.fx-matrix .fx-name {
+  font-weight: 650;
+  background: var(--paper);
+}
+.fx-matrix .fx-input:focus {
+  outline: 1px solid var(--brand);
+  outline-offset: -2px;
+}
+.fx-table tbody th {
+  position: static;
+}
+.fx-chart .fx-rule text {
+  fill: var(--soft);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.fx-chart .fx-lane {
+  fill: var(--soft);
+  font-size: 12.5px;
+}
+.fx-chart .fx-in {
+  font-size: 11.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.fx-months {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 18px 22px;
+}
+.fx-cal[data-roomy] .fx-months {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fx-month > .fx-label {
+  margin-bottom: 6px;
+}
+.fx-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.fx-wd {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.fx-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+button.fx-day {
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 600;
+}
+.fx-day[aria-pressed="true"] {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 1px;
+}
+.fx-cal[data-roomy] .fx-days {
+  gap: 4px;
+}
+.fx-cal[data-roomy] .fx-day {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  padding: 4px 5px;
+  border: 1px solid var(--line);
+  text-align: left;
+  overflow: hidden;
+}
+.fx-cal[data-roomy] button.fx-day {
+  color: var(--ink);
+  border-width: 1.5px;
+}
+.fx-day small {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  padding-left: 4px;
+  border-left: 3px solid transparent;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.fx-picked {
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: var(--soft);
+}
+.fx-chart figcaption .fx-scale {
+  gap: 2px;
+}
+.fx-cal > .fx-acts {
+  margin-top: 10px;
+}
+.fx-unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.fx-agenda {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  font-size: 14px;
+}
+.fx-agenda li {
+  display: flex;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.fx-agenda b {
+  flex: none;
+  width: 52px;
+  font-weight: 600;
+}
+.fx-agenda li span span {
+  display: block;
+  padding-left: 8px;
+  border-left: 3px solid var(--line);
+}
+@container (max-width: 480px) {
+  textarea.fx-code {
+    font-size: 14px;
+  }
 }

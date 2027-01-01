@@ -1,0 +1,247 @@
+import { readFileSync } from 'node:fs';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+
+// The kit's newer fields and views, shown through fixture formulas.
+test.use({ baseURL: 'http://127.0.0.1:3894' });
+
+const widget = (page: Page) => page.frameLocator('.frame iframe');
+const out = (page: Page, name: string) => widget(page).locator(`[data-output="${name}"]`);
+const block = (page: Page, name: string) => widget(page).locator(`[data-block="${name}"]`);
+const fits = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+async function download(page: Page, button: Locator) {
+  // The host accepts one file action every half second.
+  await page.waitForTimeout(550);
+  const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  return { name: file.suggestedFilename(), text: readFileSync(await file.path(), 'utf8') };
+}
+
+async function open(page: Page, label: string, name: string, body: string | Buffer) {
+  await page.waitForTimeout(550);
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    widget(page)
+      .getByRole('button', { name: `Open file (${label})` })
+      .click(),
+  ]);
+  await chooser.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(body) });
+}
+
+const paste = (cell: Locator, text: string) =>
+  cell.evaluate((el, t) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', t);
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  }, text);
+
+for (const id of ['agenda', 'rota', 'sheet', 'fan', 'points', 'cash'])
+  test(`${id} renders and fits @phone`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await page.goto(`/formulas/${id}`);
+    await expect(widget(page).locator('.fx-out')).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    const inner = widget(page).locator('html');
+    await expect
+      .poll(() => inner.evaluate((h) => h.scrollWidth - h.clientWidth))
+      .toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
+test('lists only categories that hold formulas', async ({ page }) => {
+  await page.goto('/formulas');
+  await expect(page.locator('a[href="/c/planning"]').first()).toBeAttached();
+  await expect(page.locator('a[href="/c/music"]')).toHaveCount(0);
+});
+
+test('edits grids, JSON, and expressions', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/sheet');
+  await expect(out(page, 'result')).toHaveText('100');
+  await expect(block(page, 'trace')).toHaveCount(0);
+
+  await w.getByLabel('Q1, row 1').fill('20');
+  await expect(out(page, 'result')).toHaveText('120');
+  await w.getByRole('button', { name: 'Add row and column' }).click();
+  await w.getByLabel('3, row 3').fill('5');
+  await expect(block(page, 'report')).toContainText('"weight": 15');
+
+  await paste(w.getByLabel('Region, row 1'), 'Item\tCost\nTea\t3\nPie\t7');
+  await expect(out(page, 'result')).toHaveText('20');
+  const sheet = w.getByRole('group', { name: 'Sheet' });
+  await sheet.getByRole('button', { name: 'Edit as text' }).click();
+  await w.getByLabel('Sheet as text').fill('a,b\n1,2\n3,4');
+  await sheet.getByRole('button', { name: 'Edit as grid' }).click();
+  await expect(sheet.getByLabel('b, row 2')).toHaveValue('4');
+
+  await w.getByLabel('Rule', { exact: true }).fill('total +');
+  await expect(w.locator('.fx-error')).toBeVisible();
+  await w.getByLabel('Rule', { exact: true }).fill('total * 3');
+  await expect(out(page, 'result')).toHaveText('30');
+
+  await w.getByLabel('Extra', { exact: true }).fill('{"a":');
+  await expect(w.getByText('Enter valid JSON.').first()).toBeVisible();
+  await w.getByLabel('Extra', { exact: true }).fill('{"a": [1]}');
+  await expect(block(page, 'report')).toContainText('"a"');
+});
+
+test('downloads and opens files through the host', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/sheet');
+  await expect(out(page, 'result')).toHaveText('100');
+
+  const csv = await download(page, w.getByRole('button', { name: 'Download CSV (CSV)' }));
+  expect(csv).toEqual({ name: 'sheet-csv.csv', text: 'Region,Q1,Q2\n0,15,35' });
+  const json = await download(page, w.getByRole('button', { name: 'Download JSON (Report)' }));
+  expect(JSON.parse(json.text).total).toBe(50);
+  await expect
+    .poll(() => w.locator('img.fx-svg').evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBe(240);
+  const svg = await download(page, w.getByRole('button', { name: 'Download SVG (Picture)' }));
+  expect(svg.text).toContain('<rect');
+  expect(svg.text).not.toContain('script');
+
+  await open(page, 'Notes', 'notes.txt', 'a\nb\nc');
+  await expect(out(page, 'lines')).toHaveText('3');
+  await open(page, 'Notes', 'big.txt', 'x'.repeat(50_001));
+  await expect(w.getByRole('alert')).toContainText('longer than 50,000');
+  await open(page, 'Notes', 'bin.txt', Buffer.from([0xff, 0xfe, 0x00]));
+  await expect(w.getByRole('alert')).toContainText('plain text');
+  await open(page, 'Sheet', 'sheet.csv', 'x,y\n1,2');
+  await expect(out(page, 'result')).toHaveText('6');
+  await open(page, 'Extra', 'extra.json', 'nope');
+  await expect(w.getByText('That file is not valid JSON.')).toBeVisible();
+});
+
+test('leaves files out of embeds', async ({ page }) => {
+  await page.goto('/embed/sheet');
+  const w = page.frameLocator('iframe');
+  await expect(w.locator('.fx-out')).toBeVisible();
+  await expect(w.getByRole('button', { name: /Download|Open file/ })).toHaveCount(0);
+});
+
+test('edits times, durations, and zones @phone', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/agenda');
+  await expect(out(page, 'finish')).toContainText('17:35');
+  await expect(w.locator('.fx-timeline rect')).toHaveCount(3);
+  await expect(w.locator('.fx-rule text')).toHaveText('Cutoff');
+  await expect(out(page, 'limit')).toHaveCount(0);
+
+  await w.getByLabel('Break', { exact: true }).fill('0:20');
+  await expect(out(page, 'finish')).toContainText('17:55');
+  await w.getByLabel('Break', { exact: true }).fill('soon');
+  await expect(w.getByText('Enter a duration such as 1 h 30 min.').first()).toBeVisible();
+  await w.getByLabel('Break', { exact: true }).fill('10 min');
+
+  const zone = w.getByLabel('To zone');
+  await zone.fill('lond');
+  await w.getByRole('option', { name: 'Europe/London' }).click();
+  await expect(out(page, 'finish')).toContainText('16:35');
+  await zone.fill('qqqzzz');
+  await expect(w.getByText('No matching zone')).toBeVisible();
+  await zone.press('Escape');
+  await expect(zone).toHaveValue('Europe/London');
+
+  await paste(w.getByLabel('Topic, row 1'), 'One\t30 min\tAna\nTwo\t1 h\tBen');
+  await expect(w.getByLabel('Topic, row 2')).toHaveValue('Two');
+  await expect(out(page, 'total')).toHaveText('2 h 15 min');
+
+  await w.getByLabel('Start', { exact: true }).fill('2050-01-01T08:00');
+  await expect(w.locator('.fx-error, .fx-failed').first()).toContainText('2025');
+  await w.getByRole('button', { name: 'Now (Start)' }).click();
+  await expect(w.getByLabel('Start', { exact: true })).not.toHaveValue(/2050/);
+});
+
+test('rerolls a seed and switches currency', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/fan');
+  await expect(w.locator('.fx-rule text')).toHaveText('Goal');
+  await expect(w.getByText('Show path')).toHaveCount(0);
+  await w.getByRole('button', { name: 'Reroll (Seed)' }).click();
+  await expect(w.getByLabel('Seed', { exact: true })).not.toHaveValue('1');
+  await expect(page).toHaveURL(/seed=/);
+  await w.getByText('More options').click();
+  await w.getByLabel('Currency').selectOption('EUR');
+  await expect(w.locator('.fx-chart')).toContainText('€');
+});
+
+test('draws scatter charts and calendars', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/points');
+  await expect(w.locator('.fx-chart circle')).toHaveCount(5);
+  await expect(w.locator('.fx-rule line')).toHaveCount(2);
+
+  await page.goto('/formulas/cash');
+  await w.locator('button.fx-day').first().click();
+  await expect(w.locator('.fx-picked')).toContainText('$2,120');
+  await w.getByLabel('Days', { exact: true }).fill('400');
+  await w.getByRole('button', { name: 'Later' }).click();
+  await expect(w.locator('.fx-cal')).toContainText('January 2028');
+  await w.getByRole('button', { name: 'Today (Start)' }).click();
+  await expect(w.getByLabel('Start', { exact: true })).toHaveValue(/^\d{4}-/);
+
+  await page.goto('/formulas/rota');
+  const cell = w.getByLabel('Zone, row 2');
+  await cell.fill('rome');
+  await w.getByRole('option', { name: 'Europe/Rome' }).click();
+  await expect(cell).toHaveValue('Europe/Rome');
+  await w.getByLabel('Units').selectOption('us');
+  await expect(out(page, 'twice')).toContainText('mi');
+});
+
+test('refuses pasted and opened tables that are too big', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/rota');
+  const zone = w.getByLabel('Zone, row 1');
+  await paste(zone, Array(6).fill('UTC').join('\n'));
+  await expect(w.getByRole('alert')).toContainText('room for 5. Nothing was pasted.');
+  await expect(zone).toHaveValue('Europe/London');
+  await paste(zone, 'UTC\nAsia/Tokyo');
+  await expect(w.getByRole('alert')).toHaveCount(0);
+  await expect(zone).toHaveValue('UTC');
+
+  await page.goto('/formulas/sheet');
+  const big = ['a', 'b'].join(',') + '\n1,2'.repeat(501);
+  await paste(w.getByLabel('Region, row 1'), big);
+  await expect(w.getByRole('alert')).toContainText('Nothing was pasted.');
+  await expect(out(page, 'result')).toHaveText('100');
+  await open(page, 'Sheet', 'big.csv', big);
+  await expect(w.getByRole('alert').last()).toContainText('501 rows');
+  const sheet = w.getByRole('group', { name: 'Sheet' });
+  await sheet.getByRole('button', { name: 'Edit as text' }).click();
+  await w.getByLabel('Sheet as text').fill(big);
+  await expect(sheet.getByRole('alert')).toContainText('keeps its last values');
+  await sheet.getByRole('button', { name: 'Edit as grid' }).click();
+  await expect(w.getByLabel('Region, row 1')).toBeVisible();
+});
+
+test('gives date and time cells room @phone', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/rota');
+  const cell = w.getByLabel('Since, row 1');
+  await cell.fill('2027-03-08T09:30');
+  await expect(cell).toHaveValue('2027-03-08T09:30');
+  await expect.poll(async () => (await cell.boundingBox())!.width).toBeGreaterThan(200);
+  expect(await fits(page)).toBe(true);
+});
+
+test('takes null as a JSON value', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/echo');
+  await expect(out(page, 'kind')).toHaveText('object');
+  await w.getByLabel('Document', { exact: true }).fill('null');
+  await expect(out(page, 'kind')).toHaveText('nothing');
+  await expect(block(page, 'copy')).toContainText('null');
+  expect(
+    (await download(page, block(page, 'copy').getByRole('button', { name: /Download/ }))).text,
+  ).toBe('null\n');
+  await expect(page).toHaveURL(/doc=null/);
+  await page.reload();
+  await expect(out(page, 'kind')).toHaveText('nothing');
+  await expect(w.getByLabel('Document', { exact: true })).toHaveValue('null');
+});

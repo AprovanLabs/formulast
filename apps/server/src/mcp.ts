@@ -46,7 +46,8 @@ const CODES: Record<RunFailure, Code> = {
 
 const nameOf = (e: Entry) => toolName(e.category, e.id);
 
-const unitOf = (s: Spec) => (s.format === 'percent' ? '%' : s.unit);
+const unitOf = (s: Spec) =>
+  s.format === 'percent' ? '%' : s.format === 'duration' ? 's' : (s.currency ?? s.unit);
 
 /** The unit of each output of one run, with table columns as `table.column`. */
 function unitsOf(outputs: Record<string, Spec>) {

@@ -4,6 +4,7 @@ export * from './built';
 export * from './catalog';
 export * from './categories';
 export * from './curation';
+export * from './files';
 export * from './query';
 export * from './run';
 export * from './schema';
