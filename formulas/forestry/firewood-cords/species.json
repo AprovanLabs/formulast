@@ -1,170 +1,30 @@
 {
- "redOak": [
-  "Red oak",
-  24.6,
-  3528,
-  "Medium"
- ],
- "whiteOak": [
-  "White oak",
-  29.1,
-  4200,
-  "Medium"
- ],
- "burOak": [
-  "Bur oak",
-  26.2,
-  3768,
-  "Easy"
- ],
- "hardMaple": [
-  "Hard maple",
-  25.5,
-  3680,
-  "Easy"
- ],
- "silverMaple": [
-  "Silver maple",
-  19.0,
-  2752,
-  "Medium"
- ],
- "whiteAsh": [
-  "White ash",
-  24.2,
-  3472,
-  "Medium"
- ],
- "greenAsh": [
-  "Green ash",
-  20.0,
-  2880,
-  "Easy"
- ],
- "beech": [
-  "Beech",
-  27.5,
-  3760,
-  "Difficult"
- ],
- "birch": [
-  "Birch",
-  20.8,
-  2992,
-  "Medium"
- ],
- "cherry": [
-  "Cherry",
-  20.4,
-  2928,
-  "Easy"
- ],
- "blackLocust": [
-  "Black locust",
-  27.9,
-  4016,
-  "Difficult"
- ],
- "honeylocust": [
-  "Honeylocust",
-  26.7,
-  3832,
-  "Easy"
- ],
- "osageOrange": [
-  "Osage-orange",
-  32.9,
-  4728,
-  "Easy"
- ],
- "apple": [
-  "Apple",
-  27.0,
-  3888,
-  "Medium"
- ],
- "blackWalnut": [
-  "Black walnut",
-  22.2,
-  3192,
-  "Easy"
- ],
- "americanElm": [
-  "American elm",
-  20.0,
-  2872,
-  "Difficult"
- ],
- "hackberry": [
-  "Hackberry",
-  21.2,
-  3048,
-  "Easy"
- ],
- "mulberry": [
-  "Mulberry",
-  25.8,
-  3712,
-  "Easy"
- ],
- "sycamore": [
-  "Sycamore",
-  19.5,
-  2808,
-  "Difficult"
- ],
- "cottonwood": [
-  "Cottonwood",
-  15.8,
-  2272,
-  "Easy"
- ],
- "alder": [
-  "Alder",
-  17.5,
-  2540,
-  "Easy"
- ],
- "douglasFir": [
-  "Douglas-fir",
-  20.7,
-  2970,
-  "Easy"
- ],
- "ponderosaPine": [
-  "Ponderosa pine",
-  16.2,
-  2336,
-  "Easy"
- ],
- "whitePine": [
-  "White pine",
-  15.9,
-  2250,
-  "Easy"
- ],
- "spruce": [
-  "Spruce",
-  15.5,
-  2240,
-  "Easy"
- ],
- "whiteFir": [
-  "White fir",
-  14.6,
-  2104,
-  "Easy"
- ],
- "hemlock": [
-  "Hemlock",
-  19.3,
-  2700,
-  "Easy"
- ],
- "westernRedcedar": [
-  "Western redcedar",
-  18.2,
-  2632,
-  "Medium"
- ]
+  "redOak": ["Red oak", 24.6, 3528, "Medium"],
+  "whiteOak": ["White oak", 29.1, 4200, "Medium"],
+  "burOak": ["Bur oak", 26.2, 3768, "Easy"],
+  "hardMaple": ["Hard maple", 25.5, 3680, "Easy"],
+  "silverMaple": ["Silver maple", 19.0, 2752, "Medium"],
+  "whiteAsh": ["White ash", 24.2, 3472, "Medium"],
+  "greenAsh": ["Green ash", 20.0, 2880, "Easy"],
+  "beech": ["Beech", 27.5, 3760, "Difficult"],
+  "birch": ["Birch", 20.8, 2992, "Medium"],
+  "cherry": ["Cherry", 20.4, 2928, "Easy"],
+  "blackLocust": ["Black locust", 27.9, 4016, "Difficult"],
+  "honeylocust": ["Honeylocust", 26.7, 3832, "Easy"],
+  "osageOrange": ["Osage-orange", 32.9, 4728, "Easy"],
+  "apple": ["Apple", 27.0, 3888, "Medium"],
+  "blackWalnut": ["Black walnut", 22.2, 3192, "Easy"],
+  "americanElm": ["American elm", 20.0, 2872, "Difficult"],
+  "hackberry": ["Hackberry", 21.2, 3048, "Easy"],
+  "mulberry": ["Mulberry", 25.8, 3712, "Easy"],
+  "sycamore": ["Sycamore", 19.5, 2808, "Difficult"],
+  "cottonwood": ["Cottonwood", 15.8, 2272, "Easy"],
+  "alder": ["Alder", 17.5, 2540, "Easy"],
+  "douglasFir": ["Douglas-fir", 20.7, 2970, "Easy"],
+  "ponderosaPine": ["Ponderosa pine", 16.2, 2336, "Easy"],
+  "whitePine": ["White pine", 15.9, 2250, "Easy"],
+  "spruce": ["Spruce", 15.5, 2240, "Easy"],
+  "whiteFir": ["White fir", 14.6, 2104, "Easy"],
+  "hemlock": ["Hemlock", 19.3, 2700, "Easy"],
+  "westernRedcedar": ["Western redcedar", 18.2, 2632, "Medium"]
 }

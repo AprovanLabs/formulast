@@ -1,219 +1,33 @@
 {
- "northernRedOak": [
-  "Northern red oak",
-  64,
-  1025,
-  34.9,
-  560
- ],
- "whiteOak": [
-  "White oak",
-  63,
-  1009,
-  37.4,
-  600
- ],
- "sugarMaple": [
-  "Sugar maple",
-  55,
-  881,
-  34.9,
-  560
- ],
- "redMaple": [
-  "Red maple",
-  50,
-  801,
-  30.6,
-  490
- ],
- "whiteAsh": [
-  "White ash",
-  50,
-  801,
-  34.3,
-  550
- ],
- "americanBeech": [
-  "American beech",
-  54,
-  865,
-  34.9,
-  560
- ],
- "shagbarkHickory": [
-  "Shagbark hickory",
-  64,
-  1025,
-  39.9,
-  640
- ],
- "blackWalnut": [
-  "Black walnut",
-  57,
-  913,
-  31.8,
-  510
- ],
- "blackLocust": [
-  "Black locust",
-  58,
-  929,
-  41.2,
-  660
- ],
- "yellowBirch": [
-  "Yellow birch",
-  59,
-  945,
-  34.3,
-  550
- ],
- "paperBirch": [
-  "Paper birch",
-  52,
-  833,
-  30,
-  480
- ],
- "americanElm": [
-  "American elm",
-  56,
-  892,
-  28.7,
-  460
- ],
- "americanSycamore": [
-  "American sycamore",
-  52,
-  833,
-  28.7,
-  460
- ],
- "sweetgum": [
-  "Sweetgum",
-  50,
-  801,
-  28.7,
-  460
- ],
- "yellowPoplar": [
-  "Yellow-poplar",
-  49,
-  780,
-  25,
-  400
- ],
- "redAlder": [
-  "Red alder",
-  46,
-  737,
-  23.1,
-  370
- ],
- "quakingAspen": [
-  "Quaking aspen",
-  50,
-  801,
-  21.8,
-  350
- ],
- "easternCottonwood": [
-  "Eastern cottonwood",
-  50,
-  801,
-  23.1,
-  370
- ],
- "americanBasswood": [
-  "American basswood",
-  41,
-  657,
-  20,
-  320
- ],
- "douglasFir": [
-  "Douglas-fir",
-  38,
-  609,
-  28.1,
-  450
- ],
- "easternWhitePine": [
-  "Eastern white pine",
-  35,
-  561,
-  21.2,
-  340
- ],
- "redPine": [
-  "Red pine",
-  42,
-  673,
-  25.6,
-  410
- ],
- "loblollyPine": [
-  "Loblolly pine",
-  53,
-  849,
-  29.3,
-  470
- ],
- "ponderosaPine": [
-  "Ponderosa pine",
-  45,
-  721,
-  23.7,
-  380
- ],
- "lodgepolePine": [
-  "Lodgepole pine",
-  39,
-  625,
-  23.7,
-  380
- ],
- "whiteSpruce": [
-  "White spruce",
-  35,
-  561,
-  23.1,
-  370
- ],
- "sitkaSpruce": [
-  "Sitka spruce",
-  33,
-  529,
-  20.6,
-  330
- ],
- "easternHemlock": [
-  "Eastern hemlock",
-  50,
-  801,
-  23.7,
-  380
- ],
- "westernHemlock": [
-  "Western hemlock",
-  41,
-  657,
-  26.2,
-  420
- ],
- "easternRedcedar": [
-  "Eastern redcedar",
-  37,
-  593,
-  27.5,
-  440
- ],
- "westernRedcedar": [
-  "Western redcedar",
-  27,
-  433,
-  19.3,
-  310
- ]
+  "northernRedOak": ["Northern red oak", 64, 1025, 34.9, 560],
+  "whiteOak": ["White oak", 63, 1009, 37.4, 600],
+  "sugarMaple": ["Sugar maple", 55, 881, 34.9, 560],
+  "redMaple": ["Red maple", 50, 801, 30.6, 490],
+  "whiteAsh": ["White ash", 50, 801, 34.3, 550],
+  "americanBeech": ["American beech", 54, 865, 34.9, 560],
+  "shagbarkHickory": ["Shagbark hickory", 64, 1025, 39.9, 640],
+  "blackWalnut": ["Black walnut", 57, 913, 31.8, 510],
+  "blackLocust": ["Black locust", 58, 929, 41.2, 660],
+  "yellowBirch": ["Yellow birch", 59, 945, 34.3, 550],
+  "paperBirch": ["Paper birch", 52, 833, 30, 480],
+  "americanElm": ["American elm", 56, 892, 28.7, 460],
+  "americanSycamore": ["American sycamore", 52, 833, 28.7, 460],
+  "sweetgum": ["Sweetgum", 50, 801, 28.7, 460],
+  "yellowPoplar": ["Yellow-poplar", 49, 780, 25, 400],
+  "redAlder": ["Red alder", 46, 737, 23.1, 370],
+  "quakingAspen": ["Quaking aspen", 50, 801, 21.8, 350],
+  "easternCottonwood": ["Eastern cottonwood", 50, 801, 23.1, 370],
+  "americanBasswood": ["American basswood", 41, 657, 20, 320],
+  "douglasFir": ["Douglas-fir", 38, 609, 28.1, 450],
+  "easternWhitePine": ["Eastern white pine", 35, 561, 21.2, 340],
+  "redPine": ["Red pine", 42, 673, 25.6, 410],
+  "loblollyPine": ["Loblolly pine", 53, 849, 29.3, 470],
+  "ponderosaPine": ["Ponderosa pine", 45, 721, 23.7, 380],
+  "lodgepolePine": ["Lodgepole pine", 39, 625, 23.7, 380],
+  "whiteSpruce": ["White spruce", 35, 561, 23.1, 370],
+  "sitkaSpruce": ["Sitka spruce", 33, 529, 20.6, 330],
+  "easternHemlock": ["Eastern hemlock", 50, 801, 23.7, 380],
+  "westernHemlock": ["Western hemlock", 41, 657, 26.2, 420],
+  "easternRedcedar": ["Eastern redcedar", 37, 593, 27.5, 440],
+  "westernRedcedar": ["Western redcedar", 27, 433, 19.3, 310]
 }

@@ -1,14 +1,23 @@
-export type Texture = 'S' | 'LS' | 'SL' | 'L' | 'SiL' | 'Si' | 'SCL' | 'CL' | 'SiCL' | 'SC' | 'SiC' | 'C';
+export type Texture =
+  'S' | 'LS' | 'SL' | 'L' | 'SiL' | 'Si' | 'SCL' | 'CL' | 'SiCL' | 'SC' | 'SiC' | 'C';
 
 /** Name, general group, and how the soil tends to handle water. */
 export const TEXTURES: Record<Texture, [string, string, string]> = {
   S: ['Sand', 'Coarse', 'Drains very fast and holds little water or nutrients.'],
   LS: ['Loamy sand', 'Coarse', 'Drains fast and holds little water.'],
-  SL: ['Sandy loam', 'Moderately coarse', 'Drains well and warms early, with modest water storage.'],
+  SL: [
+    'Sandy loam',
+    'Moderately coarse',
+    'Drains well and warms early, with modest water storage.',
+  ],
   L: ['Loam', 'Medium', 'Balances drainage and water storage.'],
   SiL: ['Silt loam', 'Medium', 'Holds plenty of water for plants but can crust and erode.'],
   Si: ['Silt', 'Medium', 'Holds a lot of water and erodes easily.'],
-  SCL: ['Sandy clay loam', 'Moderately fine', 'Drains moderately and holds a fair amount of water.'],
+  SCL: [
+    'Sandy clay loam',
+    'Moderately fine',
+    'Drains moderately and holds a fair amount of water.',
+  ],
   CL: ['Clay loam', 'Moderately fine', 'Drains slowly and holds water well.'],
   SiCL: ['Silty clay loam', 'Moderately fine', 'Drains slowly and holds water well.'],
   SC: ['Sandy clay', 'Fine', 'Drains slowly despite its sand.'],

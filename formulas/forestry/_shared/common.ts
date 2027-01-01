@@ -44,10 +44,15 @@ export const result = (
   decimals = 1,
   more: { label?: string; decimals?: number } = {},
 ) =>
-  f.number({ label, unit: us, decimals, follows: { units: { metric: { unit: metric, ...more } } } });
+  f.number({
+    label,
+    unit: us,
+    decimals,
+    follows: { units: { metric: { unit: metric, ...more } } },
+  });
 
 /** Cross-section of a stem: in² → ft² for US units, cm² → m² for metric. */
-export const section = (d: number, us: boolean) => (Math.PI / 4) * d * d / (us ? 144 : 10000);
+export const section = (d: number, us: boolean) => ((Math.PI / 4) * d * d) / (us ? 144 : 10000);
 
 export type Rule = 'doyle' | 'scribner' | 'international';
 export const ruleChoice = () =>
