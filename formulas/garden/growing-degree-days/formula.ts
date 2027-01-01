@@ -28,7 +28,6 @@ export default defineFormula({
     },
     {
       title: 'North Dakota Agricultural Weather Network, Corn Growing Degree Days',
-      url: 'https://ndawn.ndsu.nodak.edu/help-corn-growing-degree-days.html',
     },
   ],
   chart: {

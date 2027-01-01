@@ -24,7 +24,6 @@ export default defineFormula({
     { title: 'Arpad E. Elo, The Rating of Chessplayers, Past and Present (1978)' },
     {
       title: 'FIDE Handbook, B.02 Rating Regulations',
-      url: 'https://handbook.fide.com/chapter/B022024',
     },
   ],
   inputs: {

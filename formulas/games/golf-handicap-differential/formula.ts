@@ -50,10 +50,10 @@ export default defineFormula({
     'differential = (113 ÷ slope) × (score − course rating − PCC)\nindex = average of the lowest differentials + adjustment, at most 54.0\ncourse handicap = index × slope ÷ 113 + (course rating − par)\nplaying handicap = course handicap × allowance',
   sources: [
     {
-      title: 'USGA and R&A, Rules of Handicapping, Rule 5.1a: Calculation of a Score Differential',
-      url: 'https://www.usga.org/content/usga/home-page/handicapping/roh/Content/rules/5%201a%20Calculation%20of%20a%20Score%20Differential18Hole.htm',
+      title: 'USGA and R&A, Rules of Handicapping, Rule 5: Handicap Index Calculation',
+      url: 'https://www.randa.org/roh/the-rules-of-handicapping/rule-5',
     },
-    { title: 'USGA and R&A, Rules of Handicapping (2024), Rules 5.2, 5.3, 6.1, and 6.2' },
+    { title: 'USGA and R&A, Rules of Handicapping (2024), Rules 6.1 and 6.2' },
   ],
   inputs: {
     rounds: f.table({

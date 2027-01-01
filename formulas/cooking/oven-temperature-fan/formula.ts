@@ -6,7 +6,7 @@ const MARKS: [number, string, number, number, string][] = [
   [0.5, '½', 250, 120, 'Very cool'],
   [1, '1', 275, 140, 'Cool'],
   [2, '2', 300, 150, 'Cool'],
-  [3, '3', 325, 170, 'Warm'],
+  [3, '3', 325, 160, 'Moderate'],
   [4, '4', 350, 180, 'Moderate'],
   [5, '5', 375, 190, 'Moderately hot'],
   [6, '6', 400, 200, 'Moderately hot'],
@@ -37,8 +37,8 @@ export default defineFormula({
     'fan °C = conventional °C − 20\nconvection °F = conventional °F − 25\n°F = °C × 9/5 + 32\ngas mark n ≥ 1: °F = 250 + 25 × n',
   sources: [
     {
-      title: 'BBC Good Food, Oven temperature conversion guide',
-      url: 'https://www.bbcgoodfood.com/howto/guide/guide-oven-temperatures',
+      title: 'BBC Good Food, Conversion guides',
+      url: 'https://www.bbcgoodfood.com/howto/guide/conversion-guides',
     },
   ],
   inputs: {
