@@ -10,9 +10,98 @@ const clip = (t: string) => (t.length > 30 ? `${t.slice(0, 29)}…` : t);
 
 const YES = new Set(['1', 'true', 't', 'yes', 'y', 'pos', 'positive', '+']);
 const NO = new Set(['0', '-1', 'false', 'f', 'no', 'n', 'neg', 'negative', '-']);
-const LABEL_NAMES =
-  /^(y|y_?true|actual|truth|target|class|outcome|observed|real|is_.*|.*label.*|.*actual.*|.*outcome.*)$/;
-const SCORE_NAMES = /(score|prob|pred|risk|p_?hat|y_?score|rating|logit|confidence)/;
+/** Header words: "yTrue" and "y-true" both read "y true". */
+const words = (h: string) =>
+  h
+    .trim()
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const LABEL_EXACT = new Set([
+  'label',
+  'labels',
+  'y true',
+  'ytrue',
+  'true label',
+  'true labels',
+  'label true',
+  'ground truth',
+  'groundtruth',
+  'truth',
+  'actual',
+  'actual label',
+  'actuals',
+]);
+const LABEL_PLAIN = new Set([
+  'y',
+  'y test',
+  'ytest',
+  'target',
+  'targets',
+  'class',
+  'classes',
+  'outcome',
+  'observed',
+  'real',
+  'true',
+  'gt',
+  'response',
+  'expected',
+  'gold',
+]);
+const SCORE_EXACT = new Set([
+  'score',
+  'scores',
+  'y score',
+  'y scores',
+  'yscore',
+  'prob',
+  'probs',
+  'proba',
+  'probas',
+  'probability',
+  'probabilities',
+  'y prob',
+  'y proba',
+  'y probs',
+  'yprob',
+]);
+const SCORE_WORD =
+  /(^| )(scores?|scoring|prob|probs|proba|probas|probability|probabilities|logits?|phat|p hat|likelihood|confidence|conf)( |$)|score$|prob(a|ability)?$/;
+const PRED_WORD =
+  /(^| )(pred|preds|predicted|prediction|predictions|predict|forecast|estimate|estimated|yhat|y hat|output|fitted)( |$)|^pred/;
+const TRUE_WORD =
+  /(^| )(true|truth|actual|actuals|observed|groundtruth|ground truth|gold|real)( |$)/;
+const LABEL_WORD = /(^| )(labels?|targets?|outcomes?|class|classes)( |$)|label$/;
+const EVENT_WORD =
+  /(^| )(churn|churned|churner|fraud|fraudulent|default|defaulted|clicked|click|converted|conversion|survived|survival|spam|diagnosis|event|died|death|purchased|bought|subscribed|malignant|attrition|exited|responded|approved|passed|disease|readmitted|recurrence|failure|failed|defect|defective|anomaly|is positive)( |$)/;
+const ASIDE =
+  /(^| )(id|ids|uuid|guid|key|index|idx|row|unnamed|date|datetime|timestamp|time|year|fold|split|weight|weights|sample weight|partition|dataset|set|name|train|test|valid|validation)( |$)/;
+
+/** How strongly a header names the true label; lower is stronger. */
+function labelRank(w: string): number {
+  if (LABEL_EXACT.has(w)) return 0;
+  if (PRED_WORD.test(w) || SCORE_WORD.test(w)) return 9;
+  if (LABEL_PLAIN.has(w)) return 1;
+  if (TRUE_WORD.test(w)) return 2;
+  if (LABEL_WORD.test(w)) return 3;
+  if (EVENT_WORD.test(w)) return 4;
+  if (/^(is|has|was) /.test(w) && !ASIDE.test(w)) return 5;
+  return 9;
+}
+
+/** How strongly a header names the model's score; lower is stronger. */
+function scoreRank(w: string): number {
+  if (SCORE_EXACT.has(w)) return 0;
+  if (LABEL_EXACT.has(w) || LABEL_PLAIN.has(w)) return 9;
+  if (SCORE_WORD.test(w)) return TRUE_WORD.test(w) ? 3 : 1;
+  if (TRUE_WORD.test(w)) return 9;
+  if (PRED_WORD.test(w)) return LABEL_WORD.test(w) ? 4 : 2;
+  if (/(^| )(risk|rating|margin|decision|decision function|model)( |$)/.test(w)) return 3;
+  return 9;
+}
 
 /** Labels compare without regard to case, and 1.0 equals 1. */
 const norm = (t: string) => {
@@ -36,6 +125,8 @@ export interface Cases {
   positive: boolean[];
   scores: number[];
   positiveLabel: string;
+  /** Which columns were read. */
+  columns: string;
 }
 
 export function readCases(text: string, wanted: string | null): Cases {
@@ -53,17 +144,21 @@ export function readCases(text: string, wanted: string | null): Cases {
     return !Number.isNaN(num(k)) || YES.has(k) || NO.has(k) || k === want;
   };
   const named = (c: string) => !known(c);
-  let si = head.findIndex((c) => named(c) && SCORE_NAMES.test(c));
-  let li = head.findIndex((c, i) => i !== si && named(c) && LABEL_NAMES.test(c));
+  const ws = rows[0].map(words);
+  const lr = ws.map(labelRank);
+  const sr = ws.map(scoreRank);
   const numeric = (r: string[], i: number) => !Number.isNaN(num((r[i] ?? '').trim()));
   const header =
-    li >= 0 ||
-    si >= 0 ||
+    (head.some((c, i) => named(c) && (lr[i] <= 3 || sr[i] < 9)) &&
+      !(head.length === 2 && head.some((c) => !Number.isNaN(num(c))))) ||
+    (head.some((c, i) => named(c) && lr[i] < 9) && !head.some(known)) ||
     (rows.length > 1 && !head.some(known) && rows[1].some((_, i) => numeric(rows[1], i)));
   const body = header ? rows.slice(1) : rows;
   check(body.length >= 2, 'Enter at least two cases.', 'data');
   check(body.length <= MOST_ROWS, `Enter at most ${MOST_ROWS} cases.`, 'data');
   const off = header ? 2 : 1;
+  const title = (i: number) =>
+    header && head[i] ? `“${clip(rows[0][i].trim())}”` : `column ${i + 1}`;
 
   const allNum = (i: number) => body.every((r) => numeric(r, i));
   const binary = (i: number) =>
@@ -71,9 +166,12 @@ export function readCases(text: string, wanted: string | null): Cases {
       const k = norm(r[i] ?? '');
       return k === '0' || k === '1';
     });
+  let li = -1;
+  let si = -1;
   if (head.length === 2) {
-    if (li < 0 && si >= 0) li = 1 - si;
-    else if (li >= 0) si = 1 - li;
+    // The assignment whose names fit best; names that fit neither way leave it to the values.
+    const fit = (l: number, s: number) => (header ? lr[l] + sr[s] : 0);
+    if (fit(0, 1) !== fit(1, 0)) [li, si] = fit(0, 1) < fit(1, 0) ? [0, 1] : [1, 0];
     else {
       const [a, b] = [allNum(0), allNum(1)];
       const swap =
@@ -84,13 +182,108 @@ export function readCases(text: string, wanted: string | null): Cases {
     }
   } else {
     check(
-      header && (li >= 0 || si >= 0),
+      header && ws.some((_, i) => lr[i] <= 5 || sr[i] < 9),
       'With more than two columns, add a header row naming the “label” and “score” columns.',
       'data',
     );
-    const others = head.map((_, i) => i).filter((i) => i !== li && i !== si);
-    if (si < 0) si = others.find(allNum) ?? -1;
-    if (li < 0) li = others.find((i) => !allNum(i) || binary(i)) ?? -1;
+    const cols = ws.map((_, i) => i);
+    /** Up to three distinct values of a column, and whether most of it is numeric. */
+    const look = (i: number) => {
+      const vals = new Set<string>();
+      let nums = 0;
+      let filled = 0;
+      for (const r of body) {
+        const c = (r[i] ?? '').trim();
+        if (!c) continue;
+        filled++;
+        if (!Number.isNaN(num(c))) nums++;
+        if (vals.size < 3) vals.add(norm(c));
+        else if (filled > 50) break;
+      }
+      const v = [...vals];
+      const pair = v.length === 2;
+      return {
+        pair,
+        many: v.length > 2,
+        numeric: filled > 0 && nums * 2 > filled,
+        fits:
+          pair &&
+          (want !== null
+            ? v.includes(want)
+            : (YES.has(v[0]) && NO.has(v[1])) || (YES.has(v[1]) && NO.has(v[0]))),
+      };
+    };
+    const seenAs = new Map<number, ReturnType<typeof look>>();
+    const shape = (i: number) => {
+      let s = seenAs.get(i);
+      if (!s) {
+        s = look(i);
+        seenAs.set(i, s);
+      }
+      return s;
+    };
+    const pick = (cands: [number, number][], role: string) => {
+      if (!cands.length) return -1;
+      const best = Math.min(...cands.map((c) => c[1]));
+      const top = cands.filter((c) => c[1] === best).map((c) => c[0]);
+      check(
+        top.length === 1,
+        `Several columns could be the ${role}: ${top.slice(0, 5).map(title).join(', ')}. Rename the one to use “${role}”.`,
+        'data',
+      );
+      return top[0];
+    };
+    const aside = (i: number) => !ws[i] || ASIDE.test(ws[i]);
+
+    // A label column named outright wins; otherwise values with two classes come first.
+    const labelCands: [number, number][] = [];
+    for (const i of cols) {
+      if (sr[i] < 9 || (lr[i] === 9 && aside(i))) continue;
+      const s = shape(i);
+      if (lr[i] === 9 && !s.pair) continue;
+      const content = s.fits ? 0 : s.pair ? 1 : 2;
+      if (lr[i] <= 3) labelCands.push([i, (s.many ? 100 : 0) + lr[i] * 3 + content]);
+      else if (lr[i] < 9) labelCands.push([i, s.many ? 150 + lr[i] : 20 + content * 10 + lr[i]]);
+      else labelCands.push([i, content]);
+    }
+    // The score is settled first so that a fallback score can't be taken for the label.
+    const scoreCands = (skip: number): [number, number][] => {
+      const out: [number, number][] = [];
+      for (const i of cols) {
+        if (i === skip || (sr[i] === 9 && (lr[i] < 9 || aside(i)))) continue;
+        const s = shape(i);
+        if (!s.numeric) {
+          if (sr[i] < 9) out.push([i, 200 + sr[i]]);
+          continue;
+        }
+        // Hard 0/1 predictions rank below any graded score.
+        const grade = s.many ? 0 : 50;
+        const side = /(^| )(0|neg|negative|false)$/.test(ws[i]) ? 1 : 0;
+        const plain = /^(value|values|val|p|x)$/.test(ws[i]) ? 6 : sr[i];
+        out.push([i, grade + plain * 2 + side]);
+      }
+      return out;
+    };
+    let namedLabel = labelCands.filter(([i]) => lr[i] < 9);
+    // A loosely named column without two classes yields to an unnamed one that has them.
+    if (
+      namedLabel.every(([i, r]) => lr[i] > 3 && r >= 150) &&
+      labelCands.some(([i]) => lr[i] === 9)
+    )
+      namedLabel = [];
+    const namedScore = scoreCands(-1).filter(([i]) => sr[i] < 9);
+    check(
+      namedLabel.length > 0 || namedScore.length > 0,
+      'With more than two columns, add a header row naming the “label” and “score” columns.',
+      'data',
+    );
+    li = pick(namedLabel, 'label');
+    si = pick(namedScore.length ? namedScore : scoreCands(li), 'score');
+    if (li < 0)
+      li = pick(
+        labelCands.filter(([i]) => i !== si),
+        'label',
+      );
     check(li >= 0 && si >= 0, 'Name the two columns to use “label” and “score”.', 'data');
   }
 
@@ -159,6 +352,7 @@ export function readCases(text: string, wanted: string | null): Cases {
     positive: labels.map((k) => k === pos),
     scores,
     positiveLabel: clip(seen.get(pos)!),
+    columns: `Label ${title(li)} (positive: ${clip(seen.get(pos)!)}), score ${title(si)}`,
   };
 }
 

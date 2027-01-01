@@ -74,7 +74,7 @@ describe('statistical test chooser', () => {
     ['numeric', 'one', 'Simple linear regression'],
     ['numeric', 'several', 'Multiple linear regression'],
     ['numeric', 'factors', 'Two-way ANOVA'],
-    ['numeric', 'mixed', 'ANCOVA'],
+    ['numeric', 'mixed', 'Multiple regression with group indicators (ANCOVA)'],
     ['ordinal', 'factors', 'Ordinal logistic regression'],
     ['binary', 'one', 'Simple logistic regression'],
     ['survival', 'several', 'Cox proportional hazards regression'],
@@ -114,6 +114,80 @@ describe('statistical test chooser', () => {
       'outlier-detection',
     ])
       expect(existsSync(new URL(`../${slug}/formula.ts`, import.meta.url))).toBe(true);
+  });
+
+  it('names the settings a tool needs', () => {
+    const rel = (outcome: string, shape = 'normal') =>
+      run(formula, { goal: 'relate', outcome, shape, partner: 'several' });
+    expect(rel('ordinal').setup).toContain('Spearman (ranks)');
+    expect(rel('numeric', 'skewed').setup).toContain('Spearman (ranks)');
+    expect(rel('numeric').setup).toContain('Pearson (linear)');
+    const plan = (design: string, pairing = 'independent') =>
+      run(formula, { goal: 'plan', outcome: 'numeric', design, pairing });
+    expect(plan('two', 'paired').setup).toContain('Paired measurements');
+    expect(plan('one').setup).toContain('One group');
+    expect(plan('two').relatedSetup[0]).toContain('Average per visitor');
+    const coin = run(formula, { goal: 'compare', outcome: 'binary', groups: 'one' });
+    expect(coin.setup).toContain('Exact binomial');
+    expect(coin.relatedSetup[0]).toContain('z test');
+    const paired = run(formula, {
+      goal: 'compare',
+      outcome: 'numeric',
+      groups: 'two',
+      pairing: 'paired',
+      shape: 'unsureSmall',
+    });
+    expect(paired.relatedSetup[0]).toContain('difference within each pair');
+    expect(
+      run(formula, { goal: 'predict', outcome: 'numeric', predictors: 'several', shape: 'skewed' })
+        .relatedSetup[0],
+    ).toContain('Spearman');
+    const many = run(formula, { goal: 'relate', outcome: 'binary', partner: 'several' });
+    expect(many.why).toContain('once per measurement');
+    expect(many.related.map((r: any) => r.slug)).toContain('multiple-testing-correction');
+  });
+
+  it('gives setup for every tool whose settings depend on the path', () => {
+    const multi = [
+      'confidence-interval',
+      'sample-size',
+      'one-proportion-test',
+      'inter-rater-agreement',
+      'correlation-matrix',
+      'power-analysis-means',
+      'experiment-plan',
+      'correlation',
+      'chi-square-test',
+      'two-sample-t-test',
+    ];
+    for (const t of Object.values(TESTS) as { slug: string | null; setup?: string }[])
+      if (t.slug && multi.includes(t.slug)) expect(t.setup).toBeTruthy();
+  });
+
+  it('links tests the catalog can run under another name', () => {
+    const mixed = run(formula, { goal: 'predict', outcome: 'numeric', predictors: 'mixed' });
+    expect(mixed.slug).toBe('multiple-regression');
+    expect(mixed.available).toBe(true);
+    const one = run(formula, {
+      goal: 'compare',
+      outcome: 'numeric',
+      groups: 'one',
+      shape: 'skewed',
+    });
+    expect(one.related[0]).toMatchObject({ name: 'Sign test', slug: 'one-proportion-test' });
+    expect(one.relatedSetup[0]).toContain('50%');
+    const two = run(formula, {
+      goal: 'compare',
+      outcome: 'ordinal',
+      groups: 'two',
+      pairing: 'paired',
+    });
+    expect(two.relatedSetup[0]).toContain('tied pairs');
+    expect(run(formula, { goal: 'describe', outcome: 'category' }).slug).toBe(
+      'confidence-interval',
+    );
+    const factors = run(formula, { goal: 'predict', outcome: 'numeric', predictors: 'factors' });
+    expect(factors.related[0].slug).toBe('multiple-regression');
   });
 
   it('refuses a missing answer', () => {

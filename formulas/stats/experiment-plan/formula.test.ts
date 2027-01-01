@@ -92,6 +92,28 @@ describe('experiment plan', () => {
     expect(o.days).toBe(14);
   });
 
+  it('warns about an uneven split only when it costs traffic', () => {
+    const m = { metric: 'mean', average: 100, sd: 20, lift: 5, traffic: 10000, variants: 4 };
+    const shared = run(formula, { ...m, split: 'custom', controlShare: 33.3 });
+    expect(shared.total).toBeLessThan(run(formula, m).total);
+    expect(shared.note ?? '').not.toContain('even one');
+    const fixed = run(formula, { ...m, goal: 'effect', split: 'custom', controlShare: 33.3 });
+    expect(fixed.note ?? '').not.toContain('even one');
+    // A 3:1 split of two groups needs (1 + 3)² ÷ (4 × 3) = 4/3 of the traffic.
+    const one = run(formula, { ...m, variants: 1, split: 'custom', controlShare: 75 });
+    expect(one.note).toContain('33.3% more total traffic');
+    expect(run(formula, { ...base, split: 'custom', controlShare: 90 }).note).toContain('even one');
+  });
+
+  it('checks expected counts group by group', () => {
+    const r = { baseline: 10, scale: 'absolute', change: 15, traffic: 1000, split: 'custom' };
+    const o = run(formula, { ...r, controlShare: 90 });
+    expect(o.controlSize * 0.1).toBeGreaterThan(10);
+    expect(o.variantSize * 0.25).toBeGreaterThan(10);
+    expect(o.note ?? '').not.toContain('Fewer than 10');
+    expect(run(formula, { ...r, controlShare: 10 }).note).toContain('Fewer than 10');
+  });
+
   it('refuses impossible plans', () => {
     expect(refusal(formula, { ...base, baseline: 1, lift: 0.5 })).toContain('0.01');
     expect(refusal(formula, { ...base, direction: 'down', lift: 100 })).toContain('outside');

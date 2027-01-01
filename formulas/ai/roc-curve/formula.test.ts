@@ -96,6 +96,58 @@ describe('roc curve', () => {
     expect(run(formula, { data: odd, positiveLabel: '__proto__' }).auc).toBe(want);
   });
 
+  it('finds the right columns among extras and reports them', () => {
+    const y = [0, 0, 0, 1, 1, 1, 0, 1];
+    const hard = [0, 1, 0, 0, 1, 1, 0, 1];
+    const prob = [0.1, 0.6, 0.3, 0.4, 0.8, 0.9, 0.2, 0.7];
+    const table = (cols: Record<string, (number | string)[]>) =>
+      [
+        Object.keys(cols).join(','),
+        ...y.map((_, i) =>
+          Object.values(cols)
+            .map((c) => c[i])
+            .join(','),
+        ),
+      ].join('\n');
+    const id = y.map((_, i) => i + 1);
+    const cases: [Record<string, (number | string)[]>, string, string][] = [
+      [{ y_true: y, y_pred: hard, y_prob: prob }, 'y_true', 'y_prob'],
+      [{ pred_prob: prob, pred_label: hard, true_label: y }, 'true_label', 'pred_prob'],
+      [{ id, label: y, value: prob }, 'label', 'value'],
+      [{ customer_id: id, label: y, model_out: prob }, 'label', 'model_out'],
+      [{ is_test: hard, label: y, score: prob }, 'label', 'score'],
+      [
+        { gender: y.map((_, i) => (i % 2 ? 'M' : 'F')), churned: y, score: prob },
+        'churned',
+        'score',
+      ],
+      [{ gender: y.map((_, i) => (i % 2 ? 'M' : 'F')), left: y, score: prob }, 'left', 'score'],
+      [{ prediction: hard, actual: y, predicted_value: prob }, 'actual', 'predicted_value'],
+      [{ target: y, proba_0: prob.map((p) => 1 - p), proba_1: prob }, 'target', 'proba_1'],
+      [{ predScore: prob, trueLabel: y, fold: hard }, 'trueLabel', 'predScore'],
+    ];
+    for (const [cols, l, sc] of cases) {
+      const o = run(formula, { data: table(cols) });
+      expect(o.auc).toBe(0.9375);
+      expect(o.columnsUsed).toBe(`Label “${l}” (positive: 1), score “${sc}”`);
+    }
+    expect(run(formula, { data: table({ score: prob, label: y }) }).columnsUsed).toContain(
+      'Label “label”',
+    );
+    expect(run(formula, { data: csv(y.map((v, i) => [v, prob[i]])) }).columnsUsed).toContain(
+      'score column 2',
+    );
+    expect(refusal(formula, { data: table({ label: y, score_a: prob, score_b: prob }) })).toContain(
+      'Several columns could be the score',
+    );
+    expect(refusal(formula, { data: table({ label: y, a: prob, b: id }) })).toContain(
+      'Several columns',
+    );
+    expect(refusal(formula, { data: table({ a: y, b: hard, score: prob }) })).toContain(
+      'Several columns could be the label',
+    );
+  });
+
   it('covers thresholds at the edges', () => {
     const data = '0,0.9\n1,0.8\n0,0.5\n1,0.4';
     const none = run(formula, { data, rule: 'fpr', maxFpr: 10 });

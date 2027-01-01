@@ -108,6 +108,104 @@ describe('cohort retention', () => {
     expect(o.note).toContain('latest 24 of 60');
   });
 
+  it('finds the user column among extras and reports it', () => {
+    const rows = [
+      [1, 'a', '2027-01-10', 'ios', '2026-05-01', 'open'],
+      [2, 'b', '2027-01-12', 'ios', '2026-05-01', 'open'],
+      [3, 'a', '2027-02-10', 'ios', '2026-05-01', 'buy'],
+    ];
+    const make = (spec: [string, number][]) =>
+      [
+        spec.map((c) => c[0]).join(','),
+        ...rows.map((r) => spec.map((c) => r[c[1]]).join(',')),
+      ].join('\n');
+    const cases: [[string, number][], string][] = [
+      [
+        [
+          ['id', 0],
+          ['user_id', 1],
+          ['created_at', 2],
+        ],
+        'User “user_id”, date “created_at”',
+      ],
+      [
+        [
+          ['device_type', 3],
+          ['user_id', 1],
+          ['date', 2],
+        ],
+        'User “user_id”, date “date”, event “device_type”',
+      ],
+      [
+        [
+          ['event_id', 0],
+          ['device_id', 3],
+          ['CustomerID', 1],
+          ['ts', 2],
+        ],
+        'User “CustomerID”, date “ts”',
+      ],
+      [
+        [
+          ['signup_date', 4],
+          ['event_date', 2],
+          ['email', 1],
+          ['event_name', 5],
+        ],
+        'User “email”, date “event_date”, event “event_name”',
+      ],
+      [
+        [
+          ['order_id', 0],
+          ['shopper', 1],
+          ['ordered_at', 2],
+        ],
+        'User “shopper”, date “ordered_at”',
+      ],
+      [
+        [
+          ['alpha', 0],
+          ['beta', 1],
+          ['when', 2],
+        ],
+        'User “beta”, date “when”, event “alpha”',
+      ],
+      [
+        [
+          ['id', 1],
+          ['date', 2],
+          ['event', 5],
+        ],
+        'User “id”, date “date”, event “event”',
+      ],
+    ];
+    for (const [spec, used] of cases) {
+      const o = run(formula, { events: make(spec) });
+      expect(o.columnsUsed).toBe(used);
+      expect(o.users).toBe(2);
+      expect(o.retention).toBe(50);
+    }
+    expect(run(formula, { events: '2027-01-01,a\n2027-02-01,a' }).columnsUsed).toBe(
+      'User column 2, date column 1',
+    );
+  });
+
+  it('counts a month-only date as the whole month', () => {
+    const events = 'user,month\na,2027-01\na,2027-02';
+    const o = run(formula, { events, fullOnly: true });
+    expect(o.retention).toBe(100);
+    expect(o.note).not.toContain('unfinished');
+    expect(run(formula, { events: `${events}\nb,2027-02-10` }).note ?? '').not.toContain(
+      'unfinished',
+    );
+    const q = run(formula, { events: 'a,2027-01\na,2027/6', period: 'quarter', fullOnly: true });
+    expect(q.retention).toBe(100);
+    expect(run(formula, { events: 'a,2027-01\na,2027-05', period: 'quarter' }).note).toContain(
+      'unfinished',
+    );
+    expect(refusal(formula, { events, period: 'week' })).toContain('only a month');
+  });
+
   it('refuses unusable input', () => {
     expect(refusal(formula, { events: '' })).toContain('one event per row');
     expect(refusal(formula, { events: 'user,date' })).toContain('below the header');

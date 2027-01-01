@@ -26,7 +26,7 @@ export default defineFormula({
   title: 'Cohort retention',
   summary: 'Groups users by when they started and shows what share came back in each later period.',
   about:
-    'Each user joins the cohort of the calendar period holding their first event, or their first start event. Classic retention counts a user in a later period when they had at least one event in it; rolling retention counts them when they were active in that period or any later one. Repeat events in one period count once. Weeks start on Monday, and times are read as the date written. Averages pool all cohorts old enough to have reached that age, so larger cohorts weigh more and the latest ages rest on few users. Column M3 means three months after the start. Users who were already active before your data begins look like new ones, so start the log early or give a start event.',
+    'Each user joins the cohort of the calendar period holding their first event, or their first start event. Classic retention counts a user in a later period when they had at least one event in it; rolling retention counts them when they were active in that period or any later one. Repeat events in one period count once. Weeks start on Monday, times are read as the date written, and a month-only date covers that whole month. Averages pool all cohorts old enough to have reached that age, so larger cohorts weigh more and the latest ages rest on few users. Column M3 means three months after the start. Users who were already active before your data begins look like new ones, so start the log early or give a start event.',
   tags: [
     'retention triangle',
     'cohort analysis',
@@ -52,7 +52,7 @@ export default defineFormula({
   inputs: {
     events: f.bulk({
       label: 'User events',
-      help: 'One event per row: user, date (YYYY-MM-DD), and optionally an event name. Order doesn’t matter.',
+      help: 'One event per row: user, date (YYYY-MM-DD or YYYY-MM), and optionally an event name. With extra columns, add a header naming them.',
       syntax: 'csv',
     }),
     period: f.choice({
@@ -134,6 +134,7 @@ export default defineFormula({
     users: f.integer({ label: 'Users' }),
     cohortCount: f.integer({ label: 'Cohorts' }),
     eventsUsed: f.integer({ label: 'Events read' }),
+    columnsUsed: f.text({ label: 'Columns used' }),
     note: f.optional(f.text({ label: 'Note' })),
     triangle: f.grid({
       label: 'Retention triangle',
@@ -208,6 +209,11 @@ export default defineFormula({
     const backKind = pick(i.returnEvent, 'returnEvent');
 
     const n = ev.day.length;
+    check(
+      !ev.monthly || (p !== 'day' && p !== 'week'),
+      `Some dates give only a month, so they can’t be grouped by ${p}. Group by month or longer.`,
+      'period',
+    );
     let end = -Infinity;
     if (i.asOf !== null) {
       check(
@@ -216,7 +222,7 @@ export default defineFormula({
         'asOf',
       );
       end = dayNumber(i.asOf);
-    } else for (let k = 0; k < n; k++) if (ev.day[k] > end) end = ev.day[k];
+    } else end = ev.through;
 
     let last = periodOf(end, p);
     const partial = startOf(last + 1, p) - 1 > end;
@@ -362,6 +368,7 @@ export default defineFormula({
       users: cohorts.reduce((t, c) => t + c.size, 0),
       cohortCount: keys.length,
       eventsUsed: used,
+      columnsUsed: ev.columns,
       note: notes.length ? notes.join(' ') : null,
       triangle: {
         columns: ages.map((a) => `${UNITS[p][0]}${a}`),

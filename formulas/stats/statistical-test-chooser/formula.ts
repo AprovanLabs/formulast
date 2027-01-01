@@ -147,6 +147,11 @@ export default defineFormula({
         tool: f.optional(f.text({ label: 'Tool name' })),
       },
     }),
+    relatedSetup: f.list({
+      label: 'How to set up related tests',
+      max: 10,
+      of: f.text({ label: 'Setup' }),
+    }),
   },
   compute: (i) => {
     const a = i as Ask;
@@ -180,6 +185,10 @@ export default defineFormula({
           slug: r.slug,
           tool: r.slug && tool(r.slug),
         };
+      }),
+      relatedSetup: more.flatMap(([, id]) => {
+        const r = get(id);
+        return r.setup ? [`${r.name}: ${r.setup}`] : [];
       }),
     };
   },

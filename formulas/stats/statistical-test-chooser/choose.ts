@@ -91,6 +91,8 @@ const P = (id: Id, why: string, ...more: [string, Id][]): Pick => ({ id, why, mo
 const isParam = (a: Ask) =>
   a.outcome === 'numeric' && (a.shape === 'normal' || a.shape === 'unsureLarge');
 const isCat = (o: string) => o === 'binary' || o === 'category';
+const unsure = (a: Ask): [string, Id][] =>
+  a.shape.startsWith('unsure') ? [[FIRST, 'normality']] : [];
 const rankWhy = (a: Ask) =>
   a.outcome === 'ordinal'
     ? 'Ratings have an order but uneven steps, so a rank-based test fits.'
@@ -128,7 +130,7 @@ function compare(a: Ask): Pick {
   const { outcome: o, groups: g } = a;
   const paired = g !== 'one' && a.pairing === 'paired';
   const check: [string, Id][] =
-    a.shape.startsWith('unsure') && o === 'numeric' ? [[FIRST, 'normality']] : [];
+    o !== 'numeric' ? [] : unsure(a).map(([role, id]) => [role, paired ? 'normalityPaired' : id]);
   if (o === 'numeric' || o === 'ordinal') {
     const param = isParam(a);
     const r = rankWhy(a);
@@ -174,7 +176,7 @@ function compare(a: Ask): Pick {
             'signRank',
             `${r} It works on the difference within each pair.`,
             ...check,
-            [ALT, 'sign'],
+            [ALT, 'signPaired'],
             ...(o === 'numeric' ? ([[ALT, 'pairedT']] as [string, Id][]) : []),
           );
     if (!paired)
@@ -301,28 +303,47 @@ function relate(a: Ask): Pick {
       groups: cat === 'binary' ? 'two' : 'many',
       pairing: 'independent',
     });
+    if (num === 'several')
+      return {
+        ...t,
+        why: `A link between a category and measurements is a comparison of groups. ${t.why} Run it once per measurement and correct for the number of tests.`,
+        more: [...t.more, [NEXT, 'correct']],
+      };
     return {
       ...t,
       why: `A link between a category and a ${num === 'ordinal' ? 'rating' : 'measurement'} is a comparison of groups. ${t.why}`,
     };
   }
+  const check = o === 'numeric' ? unsure(a) : [];
   if (q === 'several')
-    return P(
-      'matrix',
-      'It shows the correlation of every pair of variables at once.',
-      [NEXT, 'correct'],
-      [ALT, isParam(a) ? 'pearson' : 'spearman'],
-    );
+    return isParam(a)
+      ? P(
+          'matrix',
+          'It shows the correlation of every pair of variables at once.',
+          ...check,
+          [NEXT, 'correct'],
+          [ALT, 'pearson'],
+        )
+      : P(
+          'rankMatrix',
+          `${rankWhy(a).replace('test', 'correlation')} It shows the correlation of every pair of variables at once.`,
+          ...check,
+          [NEXT, 'correct'],
+          [ALT, 'kendall'],
+          [ALT, 'spearman'],
+        );
   if (isParam(a) && q === 'numeric')
     return P(
       'pearson',
       'It measures how closely two measurements follow a straight line.',
+      ...check,
       [ALT, 'spearman'],
       [ALT, 'linear'],
     );
   return P(
     'spearman',
     'Working on ranks suits ratings, skewed values, and curved but steady relations.',
+    ...check,
     [ALT, 'kendall'],
     ...(o === 'numeric' && q === 'numeric' ? ([[ALT, 'pearson']] as [string, Id][]) : []),
   );
@@ -359,7 +380,13 @@ function predict(a: Ask): Pick {
             'mlogit',
             'It estimates each predictor’s effect on the odds of a yes-or-no outcome, holding the others fixed.',
           );
-  const rough: [string, Id][] = isParam(a) ? [] : [[ALT, 'robust']];
+  const rough: [string, Id][] = isParam(a)
+    ? []
+    : [
+        [ALT, 'hc3'],
+        [ALT, 'robust'],
+      ];
+  const check = unsure(a);
   const tail = isParam(a)
     ? ''
     : ' Check the residuals, and consider transforming a skewed outcome.';
@@ -367,6 +394,7 @@ function predict(a: Ask): Pick {
     return P(
       'linear',
       `It fits a line that predicts the outcome from one predictor.${tail}`,
+      ...check,
       [ALT, isParam(a) ? 'pearson' : 'spearman'],
       ...rough,
     );
@@ -374,18 +402,21 @@ function predict(a: Ask): Pick {
     return P(
       'multiple',
       `It estimates each predictor’s effect while holding the others fixed.${tail}`,
-      [FIRST, 'matrix'],
+      [FIRST, isParam(a) ? 'matrix' : 'rankMatrix'],
+      ...check,
       ...rough,
     );
   if (q === 'factors')
     return P(
       'twoWay',
-      `It tests each factor’s effect and whether the factors interact.${tail} For three or more factors, use a general factorial ANOVA.`,
+      `It tests each factor’s effect and whether the factors interact.${tail} The tool takes two factors; for three or more, multiple regression estimates their additive effects.`,
+      ...check,
+      [ALT, 'additive'],
     );
   return P(
     'ancova',
-    `It compares groups after adjusting for a measured covariate.${tail}`,
-    [ALT, 'multiple'],
+    `It estimates the effect of each group and measurement while holding the others fixed. Comparing groups adjusted for a measurement this way is also called ANCOVA.${tail}`,
+    ...check,
     ...rough,
   );
 }
@@ -397,10 +428,14 @@ function describe(a: Ask): Pick {
         ? P(
             'describe',
             'The mean and standard deviation summarize roughly symmetric data.',
+            ...unsure(a),
             [NEXT, 'meanCi'],
             [FIRST, 'outliers'],
           )
-        : P('median', 'The median and quartiles resist skew and outliers.', [NEXT, 'medianCi']);
+        : P('median', 'The median and quartiles resist skew and outliers.', ...unsure(a), [
+            NEXT,
+            'medianCi',
+          ]);
     case 'ordinal':
       return P('median', 'The median and quartiles summarize ordered ratings.', [NEXT, 'medianCi']);
     case 'binary':
@@ -408,8 +443,7 @@ function describe(a: Ask): Pick {
     case 'category':
       return P(
         'multiCi',
-        'Report the share in each category with intervals that hold for all of them together.',
-        [ALT, 'propCi'],
+        'Widening each category’s interval keeps the chance that all of them hold at the chosen level.',
       );
     default:
       return P(
@@ -486,12 +520,12 @@ function plan(a: Ask): Pick {
     if (d === 'many')
       return paired
         ? P('powerRm', 'Several measurements per subject need a design-specific calculation.')
-        : P('powerAnova', 'It sizes a comparison of three or more means.');
+        : P('powerAnova', 'It sizes a comparison of three or more means.', [ALT, 'planMeanMany']);
     return P(
-      'power',
+      d === 'one' ? 'powerSingle' : paired ? 'powerPairs' : 'power',
       `It finds the sample needed to detect a chosen difference in means.${tail}`,
       ...rank,
-      ...(d === 'two' && !paired ? ([[ALT, 'plan']] as [string, Id][]) : []),
+      ...(d === 'two' && !paired ? ([[ALT, 'planMean']] as [string, Id][]) : []),
     );
   }
   if (paired && (o === 'category' || d === 'many'))
@@ -514,7 +548,11 @@ function plan(a: Ask): Pick {
       ALT,
       'powerChi',
     ]);
-  return P('powerChi', 'It sizes a chi-square test from an assumed effect size.');
+  return P(
+    'powerChi',
+    'It sizes a chi-square test from an assumed effect size.',
+    ...(o === 'binary' && d === 'many' ? ([[ALT, 'planMany']] as [string, Id][]) : []),
+  );
 }
 
 export function choose(a: Ask): Pick {

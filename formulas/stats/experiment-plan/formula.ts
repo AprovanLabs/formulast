@@ -172,7 +172,7 @@ export default defineFormula({
     }),
     controlShare: f.percent({
       label: 'Control’s share of test traffic',
-      help: 'Variants divide the rest equally. An uneven split needs more traffic overall.',
+      help: 'Variants divide the rest equally. With one variant an even split needs the least traffic; with several, a somewhat larger control can save some.',
       min: 5,
       max: 95,
       default: 80,
@@ -360,20 +360,25 @@ export default defineFormula({
     const zb = normInv(i.power / 100);
 
     // Spread under the null (scaled by z_α) and under the alternative, per √n of control.
-    const spreadMean = isRate ? 0 : i.sd * Math.sqrt((1 - i.correlation ** 2) * (1 + 1 / k));
-    const parts = (d: number): [number, number, number] => {
-      if (!isRate) return [za * spreadMean, spreadMean, d];
+    const spreadAt = (r: number) =>
+      isRate ? 0 : i.sd * Math.sqrt((1 - i.correlation ** 2) * (1 + 1 / r));
+    const spreadMean = spreadAt(k);
+    const parts = (d: number, r = k): [number, number, number] => {
+      if (!isRate) {
+        const s = r === k ? spreadMean : spreadAt(r);
+        return [za * s, s, d];
+      }
       const p = base / 100;
       const q = (base + sign * d) / 100;
-      const bar = (p + k * q) / (1 + k);
+      const bar = (p + r * q) / (1 + r);
       return [
-        za * Math.sqrt((1 + 1 / k) * bar * (1 - bar)),
-        Math.sqrt(p * (1 - p) + (q * (1 - q)) / k),
+        za * Math.sqrt((1 + 1 / r) * bar * (1 - bar)),
+        Math.sqrt(p * (1 - p) + (q * (1 - q)) / r),
         d / 100,
       ];
     };
-    const need = (d: number) => {
-      const [a, b, gap] = parts(d);
+    const need = (d: number, r = k) => {
+      const [a, b, gap] = parts(d, r);
       return ((a + zb * b) / gap) ** 2;
     };
     /** Smallest change that `n` control visitors can detect. */
@@ -441,9 +446,8 @@ export default defineFormula({
     if (days < 7)
       notes.push('A run under a week can miss differences between weekdays and weekends.');
     if (isRate) {
-      const low = Math.min(base, base + sign * effect) / 100;
-      const high = Math.max(base, base + sign * effect) / 100;
-      if (Math.min(nc, nt) * Math.min(low, 1 - high) < 10)
+      const rarer = (n: number, rate: number) => (n * Math.min(rate, 100 - rate)) / 100;
+      if (Math.min(rarer(nc, base), rarer(nt, base + sign * effect)) < 10)
         notes.push(
           'Fewer than 10 expected conversions or non-conversions in a group makes this approximation rough.',
         );
@@ -455,8 +459,13 @@ export default defineFormula({
       notes.push(
         `Without a correction, the chance of at least one false positive across ${m} variants can approach ${pct((1 - (1 - alpha) ** m) * 100)}.`,
       );
-    if (!even)
-      notes.push('An uneven split needs more total traffic than an even one for the same power.');
+    if (!even) {
+      const extra = (need(effect) * (1 + m * k)) / (need(effect, 1) * (1 + m)) - 1;
+      if (extra >= 0.001)
+        notes.push(
+          `This split needs ${pct(extra * 100)} more total traffic than an even one for the same power.`,
+        );
+    }
 
     const arms = Array.from({ length: m + 1 }, (_, g) => {
       const s = g ? t : c;

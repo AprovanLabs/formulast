@@ -65,7 +65,7 @@ export default defineFormula({
   inputs: {
     data: f.bulk({
       label: 'Labels and scores',
-      help: 'One case per row: the true label (1 or 0, yes or no) and the model’s score. Up to 5,000 cases; a header row is optional.',
+      help: 'One case per row: the true label (1 or 0, yes or no) and the model’s score. Up to 5,000 cases. With extra columns, name these two “label” and “score”.',
       syntax: 'csv',
     }),
     rule: f.choice({
@@ -159,6 +159,7 @@ export default defineFormula({
     aucLow: f.optional(f.number({ label: 'AUC 95% interval, lower', decimals: 3 })),
     aucHigh: f.optional(f.number({ label: 'AUC 95% interval, upper', decimals: 3 })),
     prevalence: pct('Share of positives (prevalence)'),
+    columnsUsed: f.text({ label: 'Columns used' }),
     note: f.optional(f.text({ label: 'Note' })),
     confusion: f.table({
       label: 'Confusion matrix at the threshold',
@@ -229,7 +230,7 @@ export default defineFormula({
     },
   ],
   compute: (i) => {
-    const { positive, scores } = readCases(i.data, i.positiveLabel);
+    const { positive, scores, columns } = readCases(i.data, i.positiveLabel);
     const sign = i.direction === 'lower' ? -1 : 1;
     const { cuts, P, N, auc, ap, se } = sweep(positive, scores, sign);
     const b2 = i.rule === 'f1' ? i.beta * i.beta : 1;
@@ -326,6 +327,7 @@ export default defineFormula({
       aucLow: se === null ? null : clamp(auc - Z95 * se, 0, 1),
       aucHigh: se === null ? null : clamp(auc + Z95 * se, 0, 1),
       prevalence: (P / (P + N)) * 100,
+      columnsUsed: columns,
       note: notes.length ? notes.join(' ') : null,
       confusion: cut
         ? [
