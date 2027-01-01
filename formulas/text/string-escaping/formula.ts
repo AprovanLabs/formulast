@@ -28,12 +28,13 @@ const DELIMS = { comma: ',', semicolon: ';', tab: '\t', pipe: '|' };
 const RULES: Record<Format, string> = {
   json: 'RFC 8259 string syntax.',
   javascript:
-    'Strict-mode string literal. Unescaping also reads single quotes and template literals without substitutions.',
+    'Strict-mode string literal. Without quotes, the output is safe in single quotes, double quotes, and template literals. Unescaping also reads single quotes and template literals without substitutions.',
   csv: 'One RFC 4180 field with doubled quotes.',
   html: 'For text and quoted attributes. Unescaping follows the HTML rules for text content.',
   xml: 'XML 1.0 element content. In attributes, literal tabs and newlines are read as spaces.',
   sql: 'Standard SQL literal with doubled single quotes. Prefer bound parameters in real code.',
-  regex: 'Matches the text literally, outside character classes, in JavaScript, PCRE, and Python.',
+  regex:
+    'Escaped output matches the text literally, outside character classes, in JavaScript, PCRE, and Python.',
   shell: 'One POSIX shell word. Expansions, globs, and operators are refused when unescaping.',
 };
 

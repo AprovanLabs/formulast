@@ -81,3 +81,11 @@ it('refuses bad input', () => {
   expect(refusal(formula, { duration: '-PT1S', timestamp: '0001-01-01T00:00' })).toContain('9999');
   expect(refusal(formula, { duration: 'P1D', timestamp: 'soon' })).toContain('timestamp');
 });
+
+it('combines seconds and milliseconds', () => {
+  expect(go('1s 500ms').iso).toBe('PT1.5S');
+  expect(go('500 milliseconds and 1.25 seconds').iso).toBe('PT1.75S');
+  expect(go('-2 min 1 sec 1500 msec').iso).toBe('-PT2M2.5S');
+  expect(refusal(formula, { duration: '1s 5ms 6ms' })).toContain('milliseconds are given twice');
+  expect(refusal(formula, { duration: '1s 5ms 2s' })).toContain('seconds are given twice');
+});

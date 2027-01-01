@@ -34,24 +34,23 @@ const sticky = (re: RegExp, s: string, i: number) => {
 const URL_START = /(?:https?|ftp):\/\/|www\./gi;
 const URL_STOP = /[\s<>"`{}|\\^“”‘’«»]/;
 const TRAIL = ".,;:!?*'";
+const NEXT_URL = /['(]?(?:(?:https?|ftp):\/\/|www\.)/iy;
 
-function trimUrl(s: string, a: number, b: number): number {
+/** Where a URL's characters stop: at a delimiter, an unmatched closing bracket, or the next URL in a list. */
+function urlEnd(s: string, h: number): number {
   let round = 0;
   let square = 0;
-  for (let i = a; i < b; i++) {
-    const c = s[i];
+  let b = h;
+  for (; b < s.length; b++) {
+    const c = s[b];
+    if (URL_STOP.test(c)) break;
     if (c === '(') round++;
-    else if (c === ')') round--;
     else if (c === '[') square++;
-    else if (c === ']') square--;
+    else if (c === ')' && --round < 0) break;
+    else if (c === ']' && --square < 0) break;
+    else if ((c === ',' || c === ';') && sticky(NEXT_URL, s, b + 1)) break;
   }
-  while (b > a) {
-    const c = s[b - 1];
-    if (c === ')' && round < 0) round++;
-    else if (c === ']' && square < 0) square++;
-    else if (!TRAIL.includes(c)) break;
-    b--;
-  }
+  while (b > h && TRAIL.includes(s[b - 1])) b--;
   return b;
 }
 
@@ -59,21 +58,17 @@ function urls(s: string, add: Add) {
   URL_START.lastIndex = 0;
   for (let m = URL_START.exec(s); m; m = URL_START.exec(s)) {
     const a = m.index;
-    if (wordAt(s, a - 1) || (m[0][0].toLowerCase() === 'w' && /[.@/-]/.test(s[a - 1] ?? '')))
-      continue;
-    let b = a + m[0].length;
-    const h = b;
-    while (b < s.length && !URL_STOP.test(s[b])) b++;
+    const bare = m[0][0].toLowerCase() === 'w';
+    if (wordAt(s, a - 1) || (bare && /[.@/-]/.test(s[a - 1] ?? ''))) continue;
+    const h = a + m[0].length;
+    const b = urlEnd(s, h);
     URL_START.lastIndex = b;
-    b = trimUrl(s, a, b);
     let e = h;
     while (e < b && !'/?#:'.includes(s[e])) e++;
     const host = s.slice(h, e);
-    const bare = m[0][0].toLowerCase() === 'w';
     if (!host || !/^[\p{L}\p{N}[]/u.test(host)) continue;
     if (bare && !/^[^.]+(?:\.[^.]+)+$/.test(host)) continue;
-    const text = s.slice(a, b);
-    add('url', a, b, s.slice(a, e).toLowerCase() + text.slice(e - a));
+    add('url', a, b, s.slice(a, e).toLowerCase() + s.slice(e, b));
   }
 }
 
@@ -169,6 +164,31 @@ const ipv4 = (t: string) => {
   return p.length === 4 && p.every((o) => /^(?:0|[1-9]\d{0,2})$/.test(o) && +o <= 255);
 };
 
+/**
+ * IPv4 addresses in a run, alone or with a port, a CIDR prefix, a netmask, or the end of a range.
+ * Returns [offset, address] pairs, or null when the run is something else.
+ */
+function addresses(t: string): [number, string][] | null {
+  if (t.length < 7 || t.indexOf('.') < 0) return null;
+  const out: [number, string][] = [];
+  let i = 0;
+  let sep = '';
+  for (;;) {
+    let j = i;
+    while (j < t.length && (isDigit(t.charCodeAt(j)) || t[j] === '.')) j++;
+    const part = t.slice(i, j);
+    if (ipv4(part)) {
+      if (sep === ':') return null;
+      out.push([i, part]);
+    } else if (!out.length || !/^\d{1,5}$/.test(part) || t[j] !== undefined) return null;
+    else if (sep === '/' && +part > 32) return null;
+    else if (sep === '-' && +part > 255) return null;
+    if (j === t.length) return out;
+    sep = t[j];
+    i = j + 1;
+  }
+}
+
 function structured(
   s: string,
   add: Add,
@@ -187,13 +207,18 @@ function structured(
     }
     const open = !wordAt(s, a - 1);
     const closed = !wordAt(s, b);
-    if (open && t.length <= 21) {
-      const colon = t.indexOf(':');
-      const head = colon < 0 ? t : t.slice(0, colon);
-      if ((closed || colon > 0) && ipv4(head) && free(a, a + head.length)) {
-        add('ipv4', a, a + head.length, head);
+    const ips = open ? addresses(t) : null;
+    if (ips) {
+      const [off, last] = ips[ips.length - 1];
+      const endsBare = a + off + last.length === b;
+      if (closed || !endsBare) {
+        skip.fill(1, a, b);
+        for (const [o, ip] of ips)
+          if (free(a + o, a + o + ip.length)) add('ipv4', a + o, a + o + ip.length, ip);
         continue;
       }
+    }
+    if (open && t.length <= 21) {
       if ((closed || /^[Tt]\d\d/.test(s.slice(b, b + 3))) && free(a, b)) {
         const d = numericDate(t, order);
         if (d) {
@@ -266,20 +291,52 @@ const SYMBOLS = new Map([
   ['₦', 'NGN'],
   ['zł', 'PLN'],
 ]);
-const AFTER = new RegExp(`[ \\u00a0]?(?:(zł|[€£$¥₹₩₽₺₪₫฿₱₦])|${CODE})`, 'y');
-const SCALE =
-  /(?:[ \u00a0](thousand|million|billion|trillion)|(k|K|m|M|mn|bn|B))(?![\p{L}\p{N}])/uy;
-const ZEROS = new Map([
-  ['k', 3],
+const SPACES = ' \u00a0\u2009\u202f';
+const AFTER = new RegExp(`[${SPACES}]?(?:(zł|[€£$¥₹₩₽₺₪₫฿₱₦])|${CODE})`, 'y');
+
+/** Scale words, in any case, attached or after a space or hyphen. */
+const SCALE_WORDS = new Map([
+  ['hundred', 2],
   ['thousand', 3],
-  ['m', 6],
-  ['mn', 6],
+  ['lakh', 5],
+  ['lakhs', 5],
   ['million', 6],
-  ['b', 9],
-  ['bn', 9],
+  ['crore', 7],
+  ['crores', 7],
   ['billion', 9],
   ['trillion', 12],
+  ['quadrillion', 15],
+  ['mn', 6],
+  ['mln', 6],
+  ['bn', 9],
+  ['bln', 9],
+  ['tn', 12],
+  ['trn', 12],
 ]);
+/** Short forms that count only when attached to the digits, as in $5m. */
+const SCALE_SHORT = new Map([
+  ['k', 3],
+  ['m', 6],
+  ['mm', 6],
+  ['mil', 6],
+  ['b', 9],
+  ['t', 12],
+]);
+const isGap = (c: string | undefined) => c !== undefined && SPACES.includes(c);
+const isLetter = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+
+/** The scale after a number ending at i: [end, zeros], or null. */
+function scale(s: string, i: number): [number, number] | null {
+  let a = i;
+  if (s[a] === '-' || s[a] === '\u2011') a++;
+  else while (a - i < 3 && isGap(s[a])) a++;
+  let b = a;
+  while (b - a <= 11 && isLetter(s.charCodeAt(b))) b++;
+  if (b === a || b - a > 11 || wordAt(s, b)) return null;
+  const w = s.slice(a, b).toLowerCase();
+  const zeros = SCALE_WORDS.get(w) ?? (a === i ? SCALE_SHORT.get(w) : undefined);
+  return zeros === undefined ? null : [b, zeros];
+}
 
 /** Canonical decimal text, or null. */
 function amount(t: string, comma: boolean): string | null {
@@ -310,9 +367,13 @@ const cash = (neg: boolean, v: string, cur: string) =>
 const isMinus = (c: string | undefined) => c === '-' || c === '−';
 const signOk = (s: string, i: number) => !wordAt(s, i - 1) && !').]%'.includes(s[i - 1] ?? 'x');
 
-/** Reads a money amount whose digits start at i. */
-const AFTER_FIRST = ' \u00a0zkKmMbBtT€£$¥₹₩₽₺₪₫฿₱₦ABCDEGHIJKMNPRSTUZ';
-const SCALE_FIRST = ' \u00a0kKmMbB';
+const AFTER_FIRST = new Uint8Array(128);
+for (const c of ` -z${CODES.map((x) => x[0]).join('')}kKmMbBtThHlLqQ$`)
+  AFTER_FIRST[c.charCodeAt(0)] = 1;
+const mayFollow = (s: string, i: number) => {
+  const c = s.charCodeAt(i);
+  return c < 128 ? AFTER_FIRST[c] === 1 : i < s.length;
+};
 
 function numEnd(s: string, i: number) {
   let b = i;
@@ -325,22 +386,22 @@ function numEnd(s: string, i: number) {
   }
 }
 
+/** Reads a money amount whose digits end at `end`. */
 function money(s: string, t: string, end: number, cur: string | null) {
-  const next = s[end] ?? '';
-  if (cur === null && (!next || !AFTER_FIRST.includes(next))) return null;
-  if (cur === null && (next === ' ' || next === '\u00a0')) {
-    const n2 = s[end + 1] ?? '';
-    if (!n2 || n2 === ' ' || !AFTER_FIRST.includes(n2)) return null;
+  if (cur === null) {
+    if (!mayFollow(s, end)) return null;
+    if (isGap(s[end])) {
+      let k = end + 1;
+      while (k - end < 3 && isGap(s[k])) k++;
+      if (!mayFollow(s, k) || isGap(s[k])) return null;
+    }
   }
   const v = amount(t, true);
   if (v === null) return null;
   let b = end;
   let zeros = 0;
-  const sc = next && SCALE_FIRST.includes(next) ? sticky(SCALE, s, b) : null;
-  if (sc) {
-    zeros = ZEROS.get((sc[1] ?? sc[2]).toLowerCase())!;
-    b += sc[0].length;
-  }
+  const sc = scale(s, b);
+  if (sc) [b, zeros] = sc;
   if (cur === null) {
     const af = sticky(AFTER, s, b);
     if (!af) return null;
@@ -434,7 +495,7 @@ function numbers(s: string, add: Add, taken: Uint8Array, skip: Uint8Array) {
       }
     } else cur = SYMBOLS.get(s[i]);
     if (!cur) continue;
-    if (s[j] === ' ' || s[j] === '\u00a0') j++;
+    if (isGap(s[j])) j++;
     let n2 = neg;
     if (!neg && isMinus(s[j]) && isDigit(s.charCodeAt(j + 1))) {
       n2 = true;

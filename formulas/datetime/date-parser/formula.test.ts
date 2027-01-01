@@ -93,3 +93,47 @@ it('reports bad lines in place', () => {
   expect(one('0001-01-01T00:30+01:00', { utc: true }).status).toBe('error');
   expect(refusal(formula, { dates: '2027-01-01\n'.repeat(401) })).toContain('400');
 });
+
+it('skips RFC 5322 comments', () => {
+  const want = '2027-03-04T09:05:07-05:00';
+  expect(one('Thu, 04 Mar 2027 09:05:07 -0500 (EST)')).toMatchObject({
+    iso: want,
+    note: 'RFC 2822',
+  });
+  for (const s of [
+    '(sent) Thu (day), 4 (x) Mar 2027 09 (h) : 05:07 -0500',
+    'Thu, 04 Mar 2027 09:05:07 -0500(outer (inner) \\) still)',
+    `Thu, 04 Mar 2027 09:05:07 -0500 (${'long comment '.repeat(8)})`,
+  ])
+    expect(one(s).iso, s).toBe(want);
+  expect(one('Thu, 04 Mar 2027 09:05:07 -0500 (EST').note).toContain('not closed');
+  expect(one('Thu, 04 Mar 2027 09:05:07 -0500 EST)').status).toBe('error');
+  expect(one('Thu, 04 Mar 2027 09:05:07 (EST)').note).toContain('time zone');
+  expect(one('2027-03-04T09:00Z (x)').status).toBe('error');
+});
+
+it('reads JavaScript date strings', () => {
+  expect(one('Thu Mar 04 2027 09:05:07 GMT-0500 (Eastern Standard Time)')).toMatchObject({
+    iso: '2027-03-04T09:05:07-05:00',
+    note: 'JavaScript date string',
+  });
+  expect(
+    one('Thu Mar 04 2027 09:05:07 GMT+0845 (Australian Central Western Standard Time)').iso,
+  ).toBe('2027-03-04T09:05:07+08:45');
+  expect(one('Thu Mar 04 2027 09:05:07 GMT+0000 (Coordinated Universal Time)').iso).toBe(
+    '2027-03-04T09:05:07Z',
+  );
+  const d = new Date(Date.UTC(2027, 6, 1, 12));
+  expect(one(d.toString(), { utc: true }).iso).toBe('2027-07-01T12:00:00Z');
+});
+
+it('uses weekday evidence when inferring the order', () => {
+  const r = run(formula, { dates: 'Sat, 03/04/2027\n05/06/2027', infer: true });
+  expect(r.rows[1]).toMatchObject({ iso: '2027-06-05', status: 'inferred' });
+  expect(r.orderUsed).toContain('inferred from 1 line');
+  const wrong = run(formula, { dates: 'Mon 25/12/2027\n05/06/2027', infer: true });
+  expect(wrong.rows[0].status).toBe('error');
+  expect(wrong.rows[1]).toMatchObject({ iso: '2027-05-06', status: 'ambiguous' });
+  expect(wrong.orderUsed).toContain('No line settles');
+  expect(one('Mon 03/04/2027', { order: 'none' }).status).toBe('error');
+});

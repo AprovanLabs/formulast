@@ -3,6 +3,7 @@ import { clip, dow, inRange, type Stamp, shiftStamp, writeStamp } from '../_shar
 import { type Parsed, parseLine, weekdayClash } from './parse';
 
 const MAX_LINES = 400;
+const OUT = 'Outside the supported years 1 to 9999.';
 const NAMES = { dmy: 'day/month/year', mdy: 'month/day/year' };
 
 function render(p: Parsed, day: number, utc: boolean): string | null {
@@ -11,11 +12,28 @@ function render(p: Parsed, day: number, utc: boolean): string | null {
   return inRange(s.day) ? writeStamp(s) : null;
 }
 
+/** Drops readings that a written weekday rules out, or returns why none is left. */
+function settle(p: Parsed | string, utc: boolean): Parsed | string {
+  if (typeof p === 'string' || p.day !== null) return p;
+  let { dmy, mdy } = p;
+  const clash = weekdayClash(p, (dmy ?? mdy)!);
+  if (dmy !== null && mdy !== null && dmy !== mdy) {
+    const a = !weekdayClash(p, dmy);
+    const b = !weekdayClash(p, mdy);
+    if (a && b) return p;
+    if (!a && !b) return 'Neither reading of that date falls on the written weekday.';
+    if (a) mdy = null;
+    else dmy = null;
+  } else if (clash) return clash;
+  if (render(p, (dmy ?? mdy)!, utc) === null) return OUT;
+  return { ...p, dmy, mdy };
+}
+
 export default defineFormula({
   title: 'Date parser',
   summary: 'Converts a list of dates in mixed formats to ISO 8601 and flags ambiguous ones.',
   about:
-    'Paste one date per line, up to 400. Reads ISO 8601 calendar, week, and ordinal dates, compact YYYYMMDD and YYYYMMDDhhmmss, numeric dates with / - or . separators, English month names, and RFC 2822, each with an optional time and offset. A numeric date valid in both orders is flagged and the other reading is shown. If only one order gives a real date, that one is used. Inference takes the order from such one-way lines and falls back to your preference when they are missing or disagree. A written weekday must match. Zones: Z, UTC, GMT, UT, numeric offsets, and the RFC 2822 US zones (CST is −06:00). Other abbreviations, dates without a year, Unix timestamps, leap seconds, and fractions above seconds are reported as errors. An ISO week without a weekday means Monday, and 24:00 means the next midnight. Results stay in years 1 to 9999.',
+    'Paste one date per line, up to 400. Reads ISO 8601 calendar, week, and ordinal dates, compact YYYYMMDD and YYYYMMDDhhmmss, numeric dates with / - or . separators, English month names, RFC 2822 with comments, and JavaScript date strings, with optional times and offsets. A numeric date valid in both orders is flagged and the other reading is shown. A written weekday must match. If only one order fits, that one is used. Inference takes the order from such lines and falls back to your preference when they are missing or disagree. Zones: Z, UTC, GMT, UT, numeric offsets, and the RFC 2822 US zones (CST is −06:00). Other abbreviations, dates without a year, Unix timestamps, leap seconds, and fractions above seconds are reported as errors. An ISO week without a weekday means Monday, and 24:00 means the next midnight. Results stay in years 1 to 9999.',
   tags: [
     'dates',
     'date format converter',
@@ -55,7 +73,7 @@ export default defineFormula({
     infer: f.boolean({
       label: 'Infer the order from the whole list',
       default: false,
-      help: 'Lines such as 25/12/2027 or 12/25/2027 decide the order for ambiguous lines.',
+      help: 'Lines that fit only one order, such as 25/12/2027 or Sat, 03/04/2027, decide it for ambiguous lines.',
     }),
     century: f.choice({
       label: 'Two-digit years',
@@ -116,7 +134,7 @@ export default defineFormula({
       const text = raw.trim();
       if (!text) return;
       check(items.length < MAX_LINES, `Give at most ${MAX_LINES} dates at a time.`, 'dates');
-      items.push({ line: i + 1, text, p: parseLine(text, century) });
+      items.push({ line: i + 1, text, p: settle(parseLine(text, century), utc) });
     });
     check(items.length, 'Enter at least one date.', 'dates');
 
@@ -164,15 +182,7 @@ export default defineFormula({
       let day = p.day;
       let note = p.note || p.format;
       if (day === null) {
-        let { dmy, mdy } = p;
-        if (dmy !== null && mdy !== null && dmy !== mdy && p.wd !== null) {
-          const a = !weekdayClash(p, dmy);
-          const b = !weekdayClash(p, mdy);
-          if (a !== b) {
-            if (a) mdy = null;
-            else dmy = null;
-          }
-        }
+        const { dmy, mdy } = p;
         if (dmy === null || mdy === null) {
           day = (dmy ?? mdy)!;
           note = `Only ${NAMES[dmy === null ? 'mdy' : 'dmy']} fits`;
@@ -200,7 +210,7 @@ export default defineFormula({
         return fail(clash);
       }
       const iso = render(p, day, utc);
-      if (iso === null) return fail('Outside the supported years 1 to 9999.');
+      if (iso === null) return fail(OUT);
       parsed++;
       out[line - 1] = iso;
       return {

@@ -6,6 +6,7 @@ const vals = (find: string, text: string, o = {}) =>
   run(formula, { text, find, dedupe: false, ...o }).items.map((i: any) => i.value);
 const norms = (find: string, text: string, o = {}) =>
   run(formula, { text, find, dedupe: false, ...o }).items.map((i: any) => i.normal);
+const found = (text: string) => run(formula, { text }).items.map((i: any) => i.normal);
 
 describe('text extractor', () => {
   it('finds emails', () => {
@@ -128,5 +129,54 @@ describe('text extractor', () => {
     expect(o.items).toHaveLength(500);
     expect(o.note).toContain('600');
     expect(refusal(formula, { text: '1 '.repeat(1600) })).toContain('1500');
+  });
+
+  it('reads scale words in any case', () => {
+    expect(found('Startup Raises $5 Million in Seed Funding')).toEqual(['$5000000']);
+    expect(
+      found(
+        '$2 Billion; $1.2 Trillion; $5 MILLION; 5 Million USD; $7b; $8Bn; $3-million; $4\u202fThousand; $6 BN',
+      ),
+    ).toEqual([
+      '$2000000000',
+      '$1200000000000',
+      '$5000000',
+      '5000000 USD',
+      '$7000000000',
+      '$8000000000',
+      '$3000000',
+      '$4000',
+      '$6000000000',
+    ]);
+    expect(found('$5 more')).toEqual(['$5']);
+  });
+
+  it('separates URLs in Markdown links and lists', () => {
+    expect(found('See [https://example.com](https://example.com) for details.')).toEqual([
+      'https://example.com',
+    ]);
+    expect(
+      found(
+        '[https://a.com/x](https://b.com) (https://c.com),https://d.com/p;www.e.org https://f.com?to=https://g.com&a[]=1',
+      ),
+    ).toEqual([
+      'https://a.com/x',
+      'https://b.com',
+      'https://c.com',
+      'https://d.com/p',
+      'www.e.org',
+      'https://f.com?to=https://g.com&a[]=1',
+    ]);
+  });
+
+  it('finds IPv4 addresses with a CIDR prefix or in a range', () => {
+    expect(found('Allow traffic from 192.168.0.0/16')).toEqual(['192.168.0.0']);
+    expect(found('10.0.0.1-10.0.0.9 and 10.1.0.0/255.255.0.0')).toEqual([
+      '10.0.0.1',
+      '10.0.0.9',
+      '10.1.0.0',
+      '255.255.0.0',
+    ]);
+    expect(found('10.0.0.0/99')).toEqual([]);
   });
 });

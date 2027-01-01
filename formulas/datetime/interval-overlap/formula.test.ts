@@ -65,3 +65,15 @@ it('refuses bad input', () => {
   expect(no(['2027-01-01T10:00:00.5', '2027-01-01T11:00'])).toContain('fractional');
   expect(no(['0001-01-01T00:00+02:00', '0001-01-02T00:00Z'])).toContain('9999');
 });
+
+it('accepts timestamps whose fraction is zero', () => {
+  const r = run(formula, {
+    ranges: [{ start: '2027-01-01T09:00:00.000Z', end: '2027-01-01T10:00:00.000Z' }],
+  });
+  expect(r.coveredTime).toBe(3600);
+  expect(
+    refusal(formula, {
+      ranges: [{ start: '2027-01-01T09:00:00.001Z', end: '2027-01-01T10:00:00.000Z' }],
+    }),
+  ).toContain('fractional');
+});

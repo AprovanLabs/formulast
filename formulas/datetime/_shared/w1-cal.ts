@@ -75,7 +75,7 @@ export interface Stamp {
   day: number;
   /** Seconds after midnight, or null for a plain date. */
   sec: number | null;
-  /** Fraction digits after the seconds. */
+  /** Fraction digits after the seconds, without trailing zeros. */
   frac: string;
   /** Offset in minutes, or null. */
   off: number | null;
@@ -103,7 +103,7 @@ export function readStamp(text: string): Stamp | null {
   if (!c || (c[6] && !c[4])) return null;
   const [h, mi, s] = [+c[1], +c[2], +(c[4] ?? 0)];
   if (h > 23 || mi > 59 || s > 59) return null;
-  return { day, sec: h * 3600 + mi * 60 + s, frac: c[6] ?? '', off };
+  return { day, sec: h * 3600 + mi * 60 + s, frac: (c[6] ?? '').replace(/0+$/, ''), off };
 }
 
 /** Minutes for Z, +hh, +hhmm, or +hh:mm, up to 18 hours either way. */

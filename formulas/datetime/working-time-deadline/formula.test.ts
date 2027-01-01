@@ -6,15 +6,13 @@ const go = (x: Record<string, any>) => run(formula, x);
 // 2027-03-05 is a Friday.
 
 it('stops at closing time and resumes at opening', () => {
-  expect(go({ start: '2027-03-05T09:00', amount: 8 * 3600 }).deadline).toBe('2027-03-05T17:00');
-  expect(go({ start: '2027-03-05T09:00', amount: 8 * 3600 + 60 }).deadline).toBe(
-    '2027-03-08T09:01',
-  );
-  expect(go({ start: '2027-03-06T12:00', amount: 3600 }).deadline).toBe('2027-03-08T10:00');
-  expect(go({ mode: 'subtract', start: '2027-03-08T17:00', amount: 8 * 3600 }).deadline).toBe(
+  expect(go({ start: '2027-03-05T09:00', hours: 8 }).deadline).toBe('2027-03-05T17:00');
+  expect(go({ start: '2027-03-05T09:00', hours: 481 / 60 }).deadline).toBe('2027-03-08T09:01');
+  expect(go({ start: '2027-03-06T12:00', hours: 1 }).deadline).toBe('2027-03-08T10:00');
+  expect(go({ mode: 'subtract', start: '2027-03-08T17:00', hours: 8 }).deadline).toBe(
     '2027-03-08T09:00',
   );
-  expect(go({ start: '2027-03-06T12:00', amount: 0 }).deadline).toBe('2027-03-06T12:00');
+  expect(go({ start: '2027-03-06T12:00', hours: 0 }).deadline).toBe('2027-03-06T12:00');
 });
 
 it('round-trips long spans with holidays', () => {
@@ -25,9 +23,9 @@ it('round-trips long spans with holidays', () => {
   };
   for (const h of [1, 37, 500, 2500]) {
     const start = '2027-03-03T10:15';
-    const end = go({ ...base, start, amount: h * 3600 }).deadline;
-    expect(go({ ...base, mode: 'between', start, end }).worked).toBe(h * 3600);
-    expect(go({ ...base, mode: 'subtract', start: end, amount: h * 3600 }).deadline).toBe(start);
+    const end = go({ ...base, start, hours: h }).deadline;
+    expect(go({ ...base, mode: 'between', start, end }).worked).toBe(h);
+    expect(go({ ...base, mode: 'subtract', start: end, hours: h }).deadline).toBe(start);
   }
 });
 
@@ -38,7 +36,7 @@ it('matches a brute-force count over a year', () => {
     if (w !== 0 && w !== 6) days++;
   }
   const r = go({ mode: 'between', start: '2027-01-01T00:00', end: '2028-01-01T00:00' });
-  expect(r.worked).toBe(days * 8 * 3600);
+  expect(r.worked).toBe(days * 8);
   expect(r.schedule).toHaveLength(100);
   expect(r.note).toContain('first 100');
 });
@@ -57,7 +55,7 @@ it('counts working days', () => {
 it('handles round-the-clock and custom weeks', () => {
   const r = go({
     start: '2027-03-05T20:00',
-    amount: 4 * 3600,
+    hours: 4,
     opens: '00:00',
     closes: '00:00',
     week: 'all',
@@ -65,16 +63,32 @@ it('handles round-the-clock and custom weeks', () => {
   expect(r.deadline).toBe('2027-03-06T00:00');
   expect(r.schedule[0].to).toBe('24:00');
   expect(
-    go({ start: '2027-03-08T10:00', amount: 3600, week: 'custom', customDays: 'Sat-Sun' }).deadline,
+    go({ start: '2027-03-08T10:00', hours: 1, week: 'custom', customDays: 'Sat-Sun' }).deadline,
   ).toBe('2027-03-13T10:00');
 });
 
 it('refuses bad input', () => {
   const no = (x: Record<string, any>) => refusal(formula, { start: '2027-03-05T10:00', ...x });
-  expect(no({})).toContain('working time');
-  expect(no({ amount: 60, breakStart: '12:00' })).toContain('break');
-  expect(no({ amount: 60, breakStart: '08:00', breakEnd: '10:00' })).toContain('inside');
-  expect(no({ amount: 60, week: 'custom', customDays: 'constructor' })).toContain('weekday');
-  expect(no({ start: '9999-12-31T16:00', amount: 7200 })).toContain('9999');
-  expect(no({ start: '0001-01-01T10:00', amount: 7200, mode: 'subtract' })).toContain('9999');
+  expect(no({})).toContain('working hours');
+  expect(no({ hours: 1, breakStart: '12:00' })).toContain('break');
+  expect(no({ hours: 1, breakStart: '08:00', breakEnd: '10:00' })).toContain('inside');
+  expect(no({ hours: 1, week: 'custom', customDays: 'constructor' })).toContain('weekday');
+  expect(no({ start: '9999-12-31T16:00', hours: 2 })).toContain('9999');
+  expect(no({ start: '0001-01-01T10:00', hours: 2, mode: 'subtract' })).toContain('9999');
+});
+
+it('reports working time in hours', () => {
+  const r = go({ unit: 'days', days: 3, start: '2027-03-04T15:00' });
+  expect(r.worked).toBe(24);
+  expect(r.inDays).toBe(3);
+  expect(r.schedule.map((d: any) => d.time)).toEqual([2, 8, 8, 6]);
+  const b = go({ mode: 'between', start: '2027-01-04T09:00', end: '2027-02-22T14:30' });
+  expect(b.worked).toBe(285.5);
+  const full = go({
+    start: '2027-03-05T00:00',
+    hours: 24,
+    opens: '00:00',
+    closes: '00:00',
+  });
+  expect(full.schedule[0].time).toBe(24);
 });

@@ -26,7 +26,7 @@ export default defineFormula({
   summary:
     'Merges date or time ranges and reports conflicts, gaps, total coverage, and peak overlap.',
   about:
-    'Use this for bookings, shifts, subscriptions, or project phases. Give every range as dates (2027-03-01) or every range as date-times (2027-03-01 09:00). By default an end date is included, so March 1 to March 3 covers three days and a range starting March 3 conflicts with it. Choose exclusive ends for stays counted in nights. Date-time ends are always exclusive, so 9:00 to 10:00 and 10:00 to 11:00 do not conflict. Ranges that touch are merged. A conflict is a stretch covered by one unchanging set of two or more ranges. Gaps and the coverage share are measured from the earliest start to the latest end. If date-times carry UTC offsets, all must, and results are in UTC. Up to 100 ranges; the first 200 conflicts are listed.',
+    'Use this for bookings, shifts, subscriptions, or project phases. Give every range as dates (2027-03-01) or every range as date-times (2027-03-01 09:00). By default an end date is included, so March 1 to March 3 covers three days and a range starting March 3 conflicts with it. Choose exclusive ends for stays counted in nights. Date-time ends are always exclusive, so 9:00 to 10:00 and 10:00 to 11:00 do not conflict. Ranges that touch are merged. A conflict is a stretch covered by one unchanging set of two or more ranges. Gaps and the coverage share are measured from the earliest start to the latest end. If date-times carry UTC offsets, all must, and results are in UTC. Times use whole seconds, and a zero fraction such as .000Z is fine. Up to 100 ranges; the first 200 conflicts are listed.',
   tags: [
     'dates',
     'overlapping dates',
@@ -113,7 +113,11 @@ export default defineFormula({
           `Row ${i + 1}: write the ${what} as 2027-03-01 or 2027-03-01 09:00.`,
           'ranges',
         );
-      check(!s.frac, `Row ${i + 1}: fractional seconds are not supported.`, 'ranges');
+      check(
+        !s.frac,
+        `Row ${i + 1}: fractional seconds are not supported. Use whole seconds.`,
+        'ranges',
+      );
       return s;
     };
     const parsed = ranges.map((r, i) => [read(r.start, i, 'start'), read(r.end, i, 'end')]);

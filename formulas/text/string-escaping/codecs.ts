@@ -135,7 +135,13 @@ export function escJs(s: string, x: Ctx) {
     const ch = s[i];
     const c = s.charCodeAt(i);
     let e = '';
-    if (ch === '"' || ch === '\\' || (!x.quotes && (ch === "'" || ch === '`'))) e = `\\${ch}`;
+    if (ch === '"' || ch === '\\') e = `\\${ch}`;
+    // Bare content must be safe inside any of the three kinds of quotes.
+    else if (
+      !x.quotes &&
+      (ch === "'" || ch === '`' || (ch === '$' && (s[i + 1] === '{' || i === s.length - 1)))
+    )
+      e = `\\${ch}`;
     else if (c === 11) e = '\\v';
     else if (c < 32 || c === 127) e = SIMPLE[c] ?? `\\x${hex2(c)}`;
     else if (c === 0x2028 || c === 0x2029 || (x.ascii && c > 126) || (c >= 0xd800 && lone(s, i)))
@@ -438,11 +444,14 @@ export function escRegex(s: string, x: Ctx) {
     const c = s.charCodeAt(i);
     let e = '';
     if (META.includes(ch)) e = `\\${ch}`;
-    else if (c === 11) e = '\\v';
+    // Only escapes shared by JavaScript, PCRE, and Python: PCRE reads \v as a class and rejects \u.
     else if (c < 32 || c === 127) e = (c !== 8 && SIMPLE[c]) || `\\x${hex2(c)}`;
-    else if (c === 0x2028 || c === 0x2029) e = `\\u${hex4(c)}`;
     out.push(e ? swap(x, ch, e) : ch);
   }
+  if (/[\u2028\u2029]/.test(s))
+    x.notes.push(
+      'Line and paragraph separators are kept as they are, because no escape for them works in every engine.',
+    );
   return out.join('');
 }
 

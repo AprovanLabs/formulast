@@ -133,4 +133,24 @@ describe('string escaping', () => {
     expect(o.changes[0]).toEqual({ from: 'line feed', to: '\\n', count: 2 });
     expect(o.quoted).toBe(true);
   });
+
+  it('uses only regex escapes that JavaScript, PCRE, and Python share', () => {
+    expect(esc('regex', 'a\u2028b')).toBe('a\u2028b');
+    expect(esc('regex', 'a\vb')).toBe('a\\x0bb');
+    const all = `${Array.from({ length: 128 }, (_, i) => String.fromCharCode(i)).join('')}\u0085\u2028\u2029`;
+    const pattern = esc('regex', all);
+    expect(pattern).not.toMatch(/(?<!\\)(?:\\\\)*\\[vub]/);
+    expect(new RegExp(`^(?:${pattern})$`, 'u').test(all)).toBe(true);
+    expect(un('regex', pattern)).toBe(all);
+  });
+
+  it('keeps unquoted JavaScript output literal inside a template literal', () => {
+    const s = '$\u007bprocess.exit(1)}';
+    const body = esc('javascript', s, { quotes: false });
+    expect(body).toBe('\\$\u007bprocess.exit(1)}');
+    expect(runInNewContext(`\`${body}\``)).toBe(s);
+    expect(runInNewContext(`\`${esc('javascript', 'cost $', { quotes: false })}{x}\``)).toBe(
+      'cost $\u007bx}',
+    );
+  });
 });

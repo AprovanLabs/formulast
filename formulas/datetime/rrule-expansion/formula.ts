@@ -41,7 +41,7 @@ export default defineFormula({
   title: 'Recurrence rule expansion',
   summary: 'Lists the dates an iCalendar RRULE produces and explains the rule in plain English.',
   about:
-    'Expands RFC 5545 rules with FREQ of DAILY, WEEKLY, MONTHLY, or YEARLY and INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYYEARDAY, BYMONTH, BYSETPOS, and WKST. Other parts, sub-daily frequencies, RDATE, and EXRULE are refused. Dates that do not exist, such as February 30, are skipped. If the start does not match the rule, it is left out and a note says so. UNTIL is inclusive; a date-only UNTIL covers that whole day. Exclusions apply after COUNT, and a date-only exclusion removes that day. Times keep the same clock time. With a TZID start, a UTC UNTIL or exclusion is converted using zone rules for 2025 to 2035; in other years it is accepted only when no time zone could change the result. Up to 500 occurrences per run; very sparse rules stop early with a notice.',
+    'Expands RFC 5545 rules with FREQ of DAILY, WEEKLY, MONTHLY, or YEARLY and INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYYEARDAY, BYMONTH, BYSETPOS, and WKST. Other parts, sub-daily frequencies, RDATE, and EXRULE are refused. Dates that do not exist, such as February 30, are skipped. If the start does not match the rule, it is left out and a note says so. UNTIL is inclusive; a date-only UNTIL covers that whole day. Exclusions apply after COUNT, and a date-only exclusion removes that day. Times keep the same clock time. With a TZID start, a UTC UNTIL or exclusion is converted using zone rules for 2025 to 2035. In other years, or when the zone is not known here, such an UNTIL is accepted only if no offset could change the result. Up to 500 occurrences per run; very sparse rules stop early with a notice.',
   tags: [
     'dates',
     'rrule',
@@ -157,6 +157,9 @@ export default defineFormula({
     const instant = (local: number) =>
       zone && local >= lo && local < hi ? toUtc(writeDateTime(local), zone, 'rule').utc : null;
 
+    const unknown = `The time zone "${s.zone}" isn't known here`;
+    const years = `${TZ_YEARS[0]} to ${TZ_YEARS[1]}`;
+
     let past: ((d: number) => boolean) | null = null;
     const u = r.until;
     if (u) {
@@ -170,7 +173,9 @@ export default defineFormula({
           if (local + 12 * 3600 <= limitAt) return false;
           if (local - 14 * 3600 > limitAt) return true;
           return refuse(
-            `Whether ${iso(d)} falls before the UTC UNTIL depends on the offset of ${s.zone}, which is known here only for ${TZ_YEARS[0]} to ${TZ_YEARS[1]}. Write UNTIL in local time.`,
+            zone
+              ? `Whether ${iso(d)} falls before the UTC UNTIL depends on the offset of ${s.zone}, which is known here only for ${years}. Write UNTIL in local time.`
+              : `${unknown}, so it can't tell whether ${iso(d)} falls before the UTC UNTIL. Write UNTIL in local time or use an IANA zone such as America/New_York.`,
             'rule',
           );
         };
@@ -194,13 +199,18 @@ export default defineFormula({
       if (e.zone && e.zone !== s.zone)
         refuse('Exclusions must use the same TZID as the start.', 'rule');
       if (s.zone && e.utc) {
+        check(
+          zone,
+          `${unknown}, so UTC exclusions can't be converted. Write them in local time or use an IANA zone such as America/New_York.`,
+          'exclude',
+        );
         let hit = false;
         for (let d = e.day - 1; d <= e.day + 1; d++) {
           const local = d * DAY + s.sec;
           const t = instant(local);
           check(
             t !== null,
-            `UTC exclusions for ${s.zone} work only in ${TZ_YEARS[0]} to ${TZ_YEARS[1]}. Write them in local time.`,
+            `UTC exclusions for ${s.zone} work only in ${years}. Write them in local time.`,
             'exclude',
           );
           if (t === at(e)) {

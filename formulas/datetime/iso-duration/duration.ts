@@ -48,6 +48,8 @@ interface Part {
   whole: string;
   frac: string;
   neg: boolean;
+  /** The unit as written, when several share one slot. */
+  unit?: string;
 }
 
 export const fixedUs = (d: Dur, keys: readonly Key[] = KEYS) =>
@@ -58,13 +60,14 @@ export const fixedUs = (d: Dur, keys: readonly Key[] = KEYS) =>
 
 function build(parts: Part[], sign: 1 | -1, form: string, strict: boolean): Dur {
   const d: Dur = { sign, n: zero(), micro: 0, form, spread: false };
-  const seen = new Set<Key>();
+  const seen = new Set<string>();
   let extra = 0n;
   let anyNeg = false;
   let anyPos = false;
   for (const [i, p] of parts.entries()) {
-    if (seen.has(p.k)) no(`The ${p.k} are given twice.`);
-    seen.add(p.k);
+    const unit = p.unit ?? p.k;
+    if (seen.has(unit)) no(`The ${unit} are given twice.`);
+    seen.add(unit);
     const whole = p.whole.replace(/^0+(?=\d)/, '') || '0';
     if (whole.length > 12) no('That duration is too long.');
     const frac = p.frac.replace(/0+$/, '');
@@ -218,6 +221,7 @@ export function parseDuration(text: string): Dur {
         whole: digits.slice(0, cut),
         frac: digits.slice(cut),
         neg: false,
+        unit: 'milliseconds',
       });
       continue;
     }

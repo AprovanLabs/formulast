@@ -120,6 +120,50 @@ export function int(a: Q, what: string): bigint {
 
 const bits = (a: bigint) => babs(a).toString(2).length;
 
+/** A nonnegative value m * 10^x with a bounded number of digits in m. */
+interface Float {
+  m: bigint;
+  x: number;
+}
+const GUARD = APPROX_DIGITS + 20;
+
+function trim(m: bigint, x: number): Float {
+  const cut = digits(m) - GUARD;
+  return cut > 0 ? { m: roundDiv(m, pow10(cut), 'away'), x: x + cut } : { m, x };
+}
+
+/** Raises an approximation to a power, trimming as it goes so only the result's size counts. */
+function approxPower(a: Q, e: bigint): Q {
+  let k = babs(e);
+  const [num, den] = e < 0n ? [a.d, babs(a.n)] : [babs(a.n), a.d];
+  const shift = GUARD - (digits(num) - digits(den));
+  let base =
+    shift >= 0
+      ? trim((num * pow10(shift)) / den, -shift)
+      : trim(num / (den * pow10(-shift)), -shift);
+  let r: Float = { m: 1n, x: 0 };
+  const times = (p: Float, o: Float): Float => {
+    const t = trim(p.m * o.m, p.x + o.x);
+    const mag = digits(t.m) - 1 + t.x;
+    if (mag > MAX_DIGITS) tooBig();
+    if (mag < -MAX_DIGITS - 2) return { m: 0n, x: 0 };
+    return t;
+  };
+  charge(2000);
+  while (k > 0n) {
+    if (k % 2n === 1n) r = times(r, base);
+    k /= 2n;
+    if (r.m === 0n) break;
+    if (k > 0n) {
+      // A base this close to 1 cannot move the result, however large k is.
+      if (base.x <= 0 && base.m === pow10(-base.x)) break;
+      base = times(base, base);
+    }
+  }
+  const n = a.n < 0n && babs(e) % 2n === 1n ? -r.m : r.m;
+  return r.x >= 0 ? shrink(n * pow10(r.x), 1n) : shrink(n, pow10(-r.x));
+}
+
 export function power(a: Q, e: Q): Q {
   if (e.d !== 1n) fail('Exponents must be whole numbers. For a square root use sqrt(x).');
   if (a.n === 0n && e.n < 0n) fail('Zero cannot be raised to a negative power.');
@@ -131,6 +175,8 @@ export function power(a: Q, e: Q): Q {
   if (size <= 1) {
     n = a.n === 0n ? (k === 0n ? 1n : 0n) : a.n < 0n && k % 2n === 0n ? 1n : a.n;
     d = 1n;
+  } else if (approx && k * BigInt(size - 1) > 1000n) {
+    return approxPower(a, e.n);
   } else {
     if (k * BigInt(size - 1) > 3400n) tooBig();
     n = a.n ** k;

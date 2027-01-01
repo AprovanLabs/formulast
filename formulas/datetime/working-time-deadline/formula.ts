@@ -51,7 +51,7 @@ export default defineFormula({
   summary:
     'Adds or subtracts working hours or days within opening hours, or measures the working time between two moments.',
   about:
-    'Use this for support targets, turnaround times, and delivery promises. Only time inside opening hours on working weekdays counts, and holidays are skipped. Every working day has the same hours, with one optional break; a closing time of 00:00 means midnight, and shifts that cross midnight are not supported. When added time runs out exactly at closing, the result is that closing time. Working days keep the time of day: two working days after Thursday 10:00 is Monday 10:00. Before counting days, a start outside opening hours moves to the next opening (or back to the previous closing when subtracting). Times are wall-clock times with no daylight saving adjustment. Results must fall in years 1 to 9999.',
+    'Use this for support targets, turnaround times, and delivery promises. Only time inside opening hours on working weekdays counts, and holidays are skipped. Every working day has the same hours, with one optional break; a closing time of 00:00 means midnight, and shifts that cross midnight are not supported. When added time runs out exactly at closing, the result is that closing time. Working days keep the time of day: two working days after Thursday 10:00 is Monday 10:00. Before counting days, a start outside opening hours moves to the next opening (or back to the previous closing when subtracting). Working time is entered and reported in hours. Times are wall-clock times with no daylight saving adjustment. Results must fall in years 1 to 9999.',
   tags: [
     'dates',
     'business hours',
@@ -80,12 +80,13 @@ export default defineFormula({
       default: 'time',
       when: shifting,
     }),
-    amount: f.optional(
-      f.duration({
-        label: 'Working time',
+    hours: f.optional(
+      f.number({
+        label: 'Working hours',
+        help: 'Use decimals for part of an hour, such as 1.5 for 90 minutes.',
         unit: 'h',
         min: 0,
-        max: 10000 * 3600,
+        max: 10000,
         when: { ...shifting, unit: 'time' },
       }),
     ),
@@ -136,7 +137,7 @@ export default defineFormula({
     deadline: f.optional(
       f.datetime({ label: 'Deadline', follows: { mode: { subtract: { label: 'Latest start' } } } }),
     ),
-    worked: f.duration({ label: 'Working time' }),
+    worked: f.number({ label: 'Working time', unit: 'h' }),
     weekday: f.optional(f.text({ label: 'Weekday' })),
     inDays: f.number({ label: 'In working days', unit: 'days', decimals: 2 }),
     elapsed: f.duration({ label: 'Elapsed clock time' }),
@@ -151,7 +152,7 @@ export default defineFormula({
         weekday: f.text({ label: 'Weekday' }),
         from: f.time({ label: 'From' }),
         to: f.text({ label: 'To' }),
-        time: f.duration({ label: 'Working time' }),
+        time: f.number({ label: 'Working time', unit: 'h' }),
       },
     }),
   },
@@ -234,9 +235,10 @@ export default defineFormula({
       const order = dir > 0 ? blocks : blocks.slice().reverse();
       let [d, s] = split(t0);
       if (i.unit === 'time') {
-        check(i.amount !== null, 'Enter the working time.', 'amount');
-        let left = Math.round(i.amount);
-        if (left !== i.amount) notes.push('Rounded to whole seconds.');
+        check(i.hours !== null, 'Enter the working hours.', 'hours');
+        const secs = i.hours * 3600;
+        let left = Math.round(secs);
+        if (Math.abs(left - secs) > 1e-6) notes.push('Rounded to whole seconds.');
         while (left > 0) {
           guard(d);
           if (isWork(d)) {
@@ -312,14 +314,14 @@ export default defineFormula({
         weekday: WEEKDAYS[dow(d)],
         from: clock(from),
         to: to === DAY ? '24:00' : clock(to),
-        time,
+        time: time / 3600,
       });
     }
     if (n > SHOWN) notes.push(`The table shows the first ${SHOWN} of ${n} days.`);
     const lastDay = s2 === 0 && b > a ? d2 - 1 : d2;
     return {
       deadline: i.mode === 'between' ? null : writeDateTime(t1, 'start'),
-      worked: w,
+      worked: w / 3600,
       weekday: i.mode === 'between' ? null : WEEKDAYS[dow(Math.floor(t1 / DAY))],
       inDays: w / perDay,
       elapsed: b - a,
@@ -330,15 +332,17 @@ export default defineFormula({
     };
   },
   checks: {
-    'Working time fits in elapsed time': (o) => o.worked >= 0 && o.worked <= o.elapsed,
+    'Working time fits in elapsed time': (o) => o.worked >= 0 && o.worked <= o.elapsed / 3600,
     'The full amount is used': (o, i) =>
-      i.mode === 'between' || i.unit !== 'time' || o.worked === Math.round(i.amount ?? 0),
+      i.mode === 'between' ||
+      i.unit !== 'time' ||
+      o.worked === Math.round((i.hours ?? 0) * 3600) / 3600,
   },
   probes: [
-    { amount: 36000000, opens: '09:00', closes: '09:01', week: 'custom', customDays: 'Mon' },
+    { hours: 10000, opens: '09:00', closes: '09:01', week: 'custom', customDays: 'Mon' },
     {
       mode: 'subtract',
-      amount: 36000000,
+      hours: 10000,
       opens: '09:00',
       closes: '09:01',
       week: 'custom',
@@ -351,18 +355,18 @@ export default defineFormula({
   examples: [
     {
       title: 'Support ticket due in 12 working hours',
-      inputs: { start: '2027-01-15T14:30', amount: 43200, holidays: ['2027-01-18'] },
+      inputs: { start: '2027-01-15T14:30', hours: 12, holidays: ['2027-01-18'] },
       outputs: { deadline: '2027-01-20T10:30', weekday: 'Wednesday', skipped: 1, daysUsed: 3 },
     },
     {
       title: 'Latest start before a launch',
-      inputs: { mode: 'subtract', start: '2027-03-08T11:00', amount: 21600 },
+      inputs: { mode: 'subtract', start: '2027-03-08T11:00', hours: 6 },
       outputs: { deadline: '2027-03-05T13:00' },
     },
     {
       title: 'Three working days to reply',
       inputs: { unit: 'days', days: 3, start: '2027-03-04T15:00' },
-      outputs: { deadline: '2027-03-09T15:00', worked: 86400 },
+      outputs: { deadline: '2027-03-09T15:00', worked: 24 },
     },
     {
       title: 'Working time spent on a case',
@@ -373,7 +377,7 @@ export default defineFormula({
         breakStart: '12:00',
         breakEnd: '13:00',
       },
-      outputs: { worked: 57600, daysUsed: 3 },
+      outputs: { worked: 16, daysUsed: 3 },
     },
     {
       title: 'Clinic open three days a week',

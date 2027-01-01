@@ -28,7 +28,7 @@ export default defineFormula({
   summary:
     'Reads an ISO 8601 duration, explains it, converts it to other forms, and applies it to a timestamp.',
   about:
-    'Reads durations like P1Y2M10DT2H30M, P2W, PT1.5H, and -P3D, plus written units (2 days 4 hours, where m means minutes), clock form (26:30:00), and plain seconds. Weeks may be mixed with other units. A fraction is allowed on the last unit only; for years it must make whole months, and fractional months are refused. Precision is one microsecond. Mixed signs, intervals, and the P0001-02-03 form are refused. Years and months have no fixed length, so total seconds appear only without them. A day counts as 24 hours and a week as 7 days. When applied, years and months go first together and clamp to the end of a shorter month (January 31 plus P1M is February 28), then weeks and days, then the time. A UTC offset is kept fixed, with no daylight saving shift.',
+    'Reads durations like P1Y2M10DT2H30M, P2W, PT1.5H, and -P3D, plus written units (2 days 4 hours or 1s 500ms, where m means minutes), clock form (26:30:00), and plain seconds. Weeks may be mixed with other units. A fraction is allowed on the last unit only; for years it must make whole months, and fractional months are refused. Precision is one microsecond. Mixed signs, intervals, and the P0001-02-03 form are refused. Years and months have no fixed length, so total seconds appear only without them. A day counts as 24 hours and a week as 7 days. When applied, years and months go first together and clamp to the end of a shorter month (January 31 plus P1M is February 28), then weeks and days, then the time. A UTC offset is kept fixed, with no daylight saving shift.',
   tags: [
     'dates',
     'iso 8601',

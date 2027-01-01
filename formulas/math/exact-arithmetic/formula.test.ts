@@ -110,4 +110,14 @@ describe('exact arithmetic', () => {
     for (const [e, m] of cases) expect(no(e)).toContain(m);
     expect(ev('449!').digitCount).toBe(998);
   });
+
+  it('raises approximations to large powers', () => {
+    expect(ev('sqrt(2)^20').decimal).toBe('≈ 1024');
+    expect(ev('(-sqrt(2))^21').decimal).toBe('≈ -1448.15468787004932997292925359');
+    expect(ev('sqrt(2)^-10').decimal).toBe('≈ 0.03125');
+    expect(ev('sqrt(2)^1000').decimal).toMatch(/^≈ 32733906078961418700131896968/);
+    expect(ev('sqrt(1/2)^100000').decimal).toBe('≈ 0');
+    expect(no('sqrt(2)^100000')).toContain('1,000 digits');
+    expect(no('sqrt(2)^10^300')).toContain('1,000 digits');
+  });
 });

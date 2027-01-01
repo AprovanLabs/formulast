@@ -401,3 +401,18 @@ it('refuses unsupported or invalid rules', () => {
   expect(refusal(formula, { rule: 'FREQ=DAILY;COUNT=5', start: '9999-12-30' })).toContain('9999');
   expect(go('FREQ=DAILY;UNTIL=99991231', '9999-12-30').total).toBe(2);
 });
+
+it('says when a time zone is not known', () => {
+  const z = 'DTSTART;TZID=Eastern Standard Time:20270101T090000\nRRULE:FREQ=DAILY;';
+  const why = refusal(formula, { rule: `${z}UNTIL=20270110T140000Z` });
+  expect(why).toContain(`"Eastern Standard Time" isn't known here`);
+  expect(why).not.toContain('2025');
+  expect(refusal(formula, { rule: `${z}COUNT=3\nEXDATE:20270102T140000Z` })).toContain(
+    "isn't known here",
+  );
+  expect(
+    refusal(formula, {
+      rule: 'DTSTART;TZID=America/New_York:19970101T090000\nRRULE:FREQ=DAILY;COUNT=3\nEXDATE:19970102T140000Z',
+    }),
+  ).toContain('2025 to 2035');
+});

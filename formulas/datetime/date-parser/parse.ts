@@ -259,9 +259,11 @@ function named(text: string, c: Century): Parsed | null {
     const rest = m[4].trim();
     const rfc =
       di === 1 && /^\d{1,2} [a-z]{3} \d{2,4} \d{2}:\d{2}(:\d{2})? ([+-]\d{4}|[a-z]{1,3})$/.test(t);
+    const js =
+      di === 2 && wd !== null && /^[a-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} gmt[+-]\d{4}$/.test(t);
     const y = year(yt, c);
     return done(
-      rfc ? 'RFC 2822' : 'Month name',
+      rfc ? 'RFC 2822' : js ? 'JavaScript date string' : 'Month name',
       fixed(y, mo, +m[di]),
       rest ? freeTime(rest) : NO_TIME,
       wd,
@@ -274,14 +276,50 @@ function named(text: string, c: Century): Parsed | null {
   return null;
 }
 
+const TOO_LONG = 'Too long to be a date (80 characters at most, not counting comments).';
+const COMMENTED = ['RFC 2822', 'JavaScript date string', 'Month name'];
+
+/** Replaces RFC 5322 comments, which may nest, with spaces. */
+function uncomment(t: string): string {
+  let out = '';
+  let depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (depth && ch === '\\') i++;
+    else if (ch === '(') depth++;
+    else if (ch === ')') {
+      if (!depth) bad('A closing parenthesis has no opening one.');
+      if (--depth === 0) out += ' ';
+    } else if (!depth) out += ch;
+  }
+  if (depth) bad('A comment in parentheses is not closed.');
+  return out
+    .replace(/\s+/g, ' ')
+    .replace(/ ?([:,]) ?/g, '$1')
+    .replace(/,/g, ', ')
+    .trim();
+}
+
 export function parseLine(line: string, c: Century): Parsed | string {
-  if (line.length > 80) return 'Too long to be a date (80 characters at most).';
+  if (line.length > 200) return TOO_LONG;
   let t = line.toLowerCase().replace(/\s+/g, ' ').trim();
   if (t.length > 1 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0])
     t = t.slice(1, -1).trim();
   t = t.replace(/−/g, '-');
+  const commented = t.includes('(') || t.includes(')');
+  if (!commented && t.length > 80) return TOO_LONG;
   try {
+    if (commented) {
+      t = uncomment(t);
+      if (t.length > 80) return TOO_LONG;
+    }
     const p = isoDate(t) ?? numeric(t, c) ?? named(t, c);
+    if (p && commented) {
+      if (!COMMENTED.includes(p.format))
+        bad('Comments in parentheses are read only in dates with a month name, such as RFC 2822.');
+      if (p.time.off === null)
+        bad('A date with a comment in parentheses needs a time zone outside the parentheses.');
+    }
     if (p) return p;
   } catch (e) {
     if (e instanceof Bad) return e.why;
