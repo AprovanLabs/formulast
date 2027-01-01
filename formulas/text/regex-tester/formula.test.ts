@@ -78,3 +78,53 @@ it('lets ordinary patterns through', () => {
     expect(run(formula, { pattern, flags: 'gm', text }).matchCount).toBeGreaterThanOrEqual(0);
   expect(run(formula, { pattern: '^(a+)+$', text: 'aaaa!' }).matchCount).toBe(0);
 });
+
+it('runs well-known patterns with nested repeats', () => {
+  const semver = String.raw`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`;
+  const count = (pattern: string, flags: string, text: string) =>
+    run(formula, { pattern, flags, text }).matchCount;
+  expect(count(semver, '', '1.2.3-alpha.1')).toBe(1);
+  expect(count(semver, '', '1.2.3-alpha.1.beta+build.5')).toBe(1);
+  expect(count(semver, '', `1.2.3-${'1'.repeat(40)}!`)).toBe(0);
+  expect(
+    run(formula, { pattern: semver, shouldMatch: ['1.2.3-alpha.1'], wholeSample: true }).passed,
+  ).toBe(1);
+  const duration = String.raw`^(?:\d+(?:ms|s|m|h|d))+$`;
+  expect(count(duration, '', '100ms200s300m400h500d')).toBe(1);
+  expect(count(duration, '', '100ms200s300m400h500d!')).toBe(0);
+
+  const section = `## Getting started\n\n${'Install the tools and run the checks before you push. '.repeat(8)}\n\n- one item\n- another item\n\n`;
+  const readme = `# Project\n\n${section.repeat(6)}`.slice(0, 2500);
+  const headings = String.raw`^#+\s+(.*)$`;
+  const want = [...readme.matchAll(new RegExp(headings, 'gm'))].length;
+  expect(want).toBeGreaterThan(4);
+  expect(count(headings, 'gm', readme)).toBe(want);
+
+  const log = Array.from(
+    { length: 75 },
+    (_, i) =>
+      `127.0.0.${i} - frank [10/Oct/2000:13:55:36 -0700] "GET /apache_pb.gif HTTP/1.0" 200 ${2000 + i}`,
+  ).join('\n');
+  const line = String.raw`(\d+\.\d+\.\d+\.\d+) .*?\[(.*?)\] "(.*?)" (\d+) (\d+)`;
+  expect(count(line, 'g', log)).toBe(75);
+  expect(count(line, '', log)).toBe(1);
+});
+
+it('still refuses classic catastrophic patterns', () => {
+  const a = 'a'.repeat(30);
+  for (const [pattern, text] of [
+    ['^(a+)+$', `${a}!`],
+    ['^(a+)+$', `${a.repeat(100)}!`],
+    ['(?:a+)+\\b', `${a}b`],
+    ['^([a-zA-Z]+)*$', `${a}1`],
+    ['^(a|a?)+$', `${a}!`],
+    ['(a+)+$', `${'hello world '.repeat(500)}${a}!`],
+  ])
+    expect(refusal(formula, { pattern, flags: '', text })).toContain('backtrack');
+  expect(refusal(formula, { pattern: '^(a+)+$', shouldNotMatch: ['a', `${a}!`] })).toContain(
+    'backtrack',
+  );
+  expect(
+    refusal(formula, { pattern: '(a+)+', shouldNotMatch: [`${a}!`], wholeSample: true }),
+  ).toContain('backtrack');
+});

@@ -1,9 +1,9 @@
 import { check, defineFormula, f, type Json, refuse } from 'formulast';
 import { clip, jsonSize, locator, splitsPair } from '../_shared/w1-text-util';
-import { estimator, parse, repeatProduct } from './guard';
+import { decode, estimate, parse, repeatProduct } from './guard';
 
 const MOST_ROWS = 200;
-const MOST_WORK = 1_000_000;
+const MOST_WORK = 1_500_000;
 const MOST_OUT = 40000;
 
 const why = (e: unknown) =>
@@ -26,11 +26,6 @@ function exec(re: RegExp, s: string): RegExpExecArray | null {
     return refuse(`The pattern could not run on this text: ${why(e)}.`, 'pattern');
   }
 }
-
-const decodeName = (n: string) =>
-  n.replace(/\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/g, (_, a, b) =>
-    String.fromCodePoint(Number.parseInt(a ?? b, 16)),
-  );
 
 const digit = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9';
 
@@ -89,7 +84,7 @@ export default defineFormula({
   title: 'Regex tester',
   summary: 'Runs a JavaScript regular expression on text and checks it against sample strings.',
   about:
-    "Uses JavaScript (ECMAScript) syntax, with flags d, g, i, m, s, u, and y (v is not supported). Write the pattern without surrounding slashes. With the g flag every match is found; without it only the first, as in JavaScript. After an empty match the search moves on by one character. Positions start at 0 and count UTF-16 units, and the end is exclusive. Replacements accept $&, $1, $<name>, $$, $` and $'. Samples pass when the pattern matches anywhere in them, or the whole string if you ask. Each run has a fixed work budget. Patterns likely to backtrack heavily on your text, such as (a+)+ on a long run of a, are refused, and so are repeat counts above 10,000. The check is an estimate, so some slow patterns still stop at the budget. Up to 10,000 characters of text; the first 200 matches are listed.",
+    "Uses JavaScript (ECMAScript) syntax, with flags d, g, i, m, s, u, and y (v is not supported). Write the pattern without surrounding slashes. With the g flag every match is found; without it only the first, as in JavaScript. After an empty match the search moves on by one character. Positions start at 0 and count UTF-16 units, and the end is exclusive. Replacements accept $&, $1, $<name>, $$, $` and $'. Samples pass when the pattern matches anywhere in them, or the whole string if you ask. Each run has a fixed work budget. A trial run estimates the backtracking on your text. Patterns likely to exceed the budget, such as ^(a+)+$ on a long run of a, are refused, and so are repeat counts above 10,000. The check is an estimate, so some slow patterns still stop at the budget. Up to 10,000 characters of text; the first 200 matches are listed.",
   tags: [
     'regex',
     'regular expression',
@@ -211,20 +206,20 @@ export default defineFormula({
     check(parsed.names.length <= 30, 'Use at most 30 capture groups.', 'pattern');
     // Group positions are read separately, only for the matches listed.
     const exact = parsed.names.length ? compile(pattern, `${plain.replace('y', '')}yd`) : null;
-    const names = parsed.names.map((n) => (n === null ? null : decodeName(n)));
+    const names = parsed.names.map((n) => (n === null ? null : decode(n)));
 
-    const guard = (src: typeof parsed.root, fl: string, s: string, field: string) => {
-      if (!/[*+?{]/.test(pattern)) return;
+    const guard = (src: typeof parsed, fl: string, s: string[]) => {
+      if (!/[*+?{|]/.test(pattern)) return;
       let work = 0;
       try {
-        work = estimator(fl, s)(src);
+        work = estimate(src, fl, s, MOST_WORK);
       } catch {
         work = 0;
       }
       check(
         work <= MOST_WORK,
         'This pattern may backtrack too much on this text and exceed the work limit. Simplify nested or overlapping repeats, anchor the pattern, or shorten the text.',
-        field,
+        'pattern',
       );
     };
 
@@ -244,7 +239,7 @@ export default defineFormula({
     let size = 0;
     let copied = 0;
     if (text !== '') {
-      guard(parsed.root, flags, text, 'pattern');
+      guard(parsed, flags, [text]);
       for (let m = exec(re, text); m; m = exec(re, text)) {
         matchCount++;
         const start = m.index;
@@ -318,7 +313,7 @@ export default defineFormula({
       const src = wholeSample ? `(?:${pattern})(?![\\s\\S])` : pattern;
       const fl = wholeSample ? `${plain.replace('y', '')}y` : plain;
       const probe = compile(src, fl);
-      guard(wholeSample ? parse(src, fl).root : parsed.root, fl, all.join('\n'), 'pattern');
+      guard(wholeSample ? parse(src, fl) : parsed, fl, all);
       all.forEach((s, i) => {
         probe.lastIndex = 0;
         const matched = exec(probe, s) !== null;
@@ -361,6 +356,17 @@ export default defineFormula({
     { pattern: '\\d*', text: 'ab1'.repeat(3000), replace: true, replacement: '<$&>' },
     { pattern: '(a)(b)?', text: 'ab'.repeat(5000) },
     { pattern: '[\\w.+-]+@[\\w-]+\\.[\\w.]+', text: 'a'.repeat(10000) },
+    {
+      pattern: '(\\d+\\.\\d+\\.\\d+\\.\\d+) .*?\\[(.*?)\\] "(.*?)" (\\d+) (\\d+)',
+      text: '127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] "GET /a.gif HTTP/1.0" 200 2326\n'.repeat(
+        75,
+      ),
+    },
+    {
+      pattern: '(?:\\w+ )*(?:\\d+|[A-Z])',
+      text: 'lorem ipsum dolor sit amet. '.repeat(300),
+      shouldNotMatch: Array(25).fill('lorem ipsum '.repeat(16)),
+    },
   ],
   examples: [
     {

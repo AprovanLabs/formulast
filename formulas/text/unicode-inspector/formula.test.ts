@@ -78,3 +78,18 @@ it('survives arbitrary code points', () => {
   expect(look('\u200b'.repeat(5000)).findings.length).toBe(300);
   expect(refusal(formula, { text: `a${'\u0301'.repeat(201)}` })).toContain('combining');
 });
+
+it('flags incomplete or overlong emoji tag sequences', () => {
+  const flag = '\u{1f3f4}';
+  const tag = '\u{e0067}';
+  const end = '\u{e007f}';
+  expect(look('\ud83c\udff4\udb40\udc67').findings).toMatchObject([
+    { code: 'U+E0067', kind: 'invisible' },
+  ]);
+  expect(look(`${flag}${tag}x`).flagged).toBe(1);
+  expect(look(`${flag}${tag.repeat(7)}${end}`).flagged).toBe(0);
+  expect(look(`${flag}${tag.repeat(8)}${end}`).flagged).toBe(9);
+  expect(look(`${flag}${end}`).flagged).toBe(1);
+  expect(look(`${flag}${tag}${flag}${tag}${end}`).flagged).toBe(1);
+  expect(look(`👩${'\u{1f3fd}'.repeat(3)}\u200d💻`).flagged).toBe(1);
+});

@@ -303,9 +303,9 @@ export function inspect(text: string, typography: boolean) {
     if (!prev) continue;
     if (c === 0x200d || c === 0x200c) {
       if (c === 0x200d && next && PICTO.test(next.ch)) {
-        let j = i - 1;
-        while (j > 0 && (chars[j].info.c === 0xfe0f || MODIFIER.test(chars[j].info.ch))) j--;
-        if (PICTO.test(chars[j].info.ch)) x.kind = null;
+        // Look past at most one variation selector or skin tone modifier.
+        const j = prev.c === 0xfe0f || MODIFIER.test(prev.ch) ? i - 2 : i - 1;
+        if (j >= 0 && PICTO.test(chars[j].info.ch)) x.kind = null;
       }
       if (
         LETTERISH.test(prev.ch) &&
@@ -319,11 +319,13 @@ export function inspect(text: string, typography: boolean) {
         if (MONGOLIAN.test(prev.ch)) x.kind = null;
       } else if (HAN.test(prev.ch)) x.kind = null;
     } else if (c >= 0xe0020 && c <= 0xe007e && prev.c === 0x1f3f4) {
+      // A flag holds up to seven tags closed by U+E007F. Anything else stays flagged.
       let j = i;
-      while (j < n && chars[j].info.c >= 0xe0020 && chars[j].info.c <= 0xe007e) j++;
-      if (j < n && chars[j].info.c === 0xe007f && j - i <= 7)
-        for (; i <= j; i++) chars[i].kind = null;
-      i--;
+      while (j < n && j - i <= 7 && chars[j].info.c >= 0xe0020 && chars[j].info.c <= 0xe007e) j++;
+      if (j < n && j - i <= 7 && chars[j].info.c === 0xe007f) {
+        for (let k = i; k <= j; k++) chars[k].kind = null;
+        i = j;
+      }
     }
   }
 

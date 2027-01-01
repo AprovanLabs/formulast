@@ -237,6 +237,7 @@ export default defineFormula({
     }),
     fileName: f.text({
       label: 'File name in patch',
+      help: 'A relative path. Redundant "./" parts and doubled slashes are dropped.',
       maxLength: 100,
       default: 'file.txt',
       advanced: true,
@@ -298,12 +299,20 @@ export default defineFormula({
     ),
   },
   compute: ({ original, changed, compareBy, ignoreWhitespace, ignoreCase, context, fileName }) => {
-    const name = fileName.trim() || 'file.txt';
+    const given = fileName.trim() || 'file.txt';
+    const parts = given.split('/');
+    // Drop "." and empty segments, which git apply rejects or rewrites.
+    const kept = parts.filter((p) => p && p !== '.');
     check(
-      /^[\w.\-/]+$/.test(name) && !name.startsWith('/') && !name.split('/').includes('..'),
-      'Use a relative file name of letters, digits, dots, dashes, underscores, and slashes.',
+      /^[\w.\-/]+$/.test(given) &&
+        !given.startsWith('/') &&
+        !given.endsWith('/') &&
+        kept.length > 0 &&
+        !kept.some((p) => p === '..' || /^\.git\.*$/i.test(p)),
+      'Use a relative file name of letters, digits, dots, dashes, underscores, and slashes, outside .git and without "..".',
       'fileName',
     );
+    const name = kept.join('/');
     const budget = { left: WORK };
     const { A, B, runs } = compare(
       original,

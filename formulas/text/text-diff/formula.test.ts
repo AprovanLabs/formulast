@@ -133,3 +133,13 @@ describe('text diff', () => {
     );
   });
 });
+
+it('writes file names that git apply accepts', () => {
+  const named = (fileName: string) => ({ original: 'a\n', changed: 'b\n', fileName });
+  const head = (fileName: string) => run(formula, named(fileName)).patch.split('@@')[0];
+  expect(head('./x')).toBe('--- a/x\n+++ b/x\n');
+  expect(head('./src//./main.ts')).toBe('--- a/src/main.ts\n+++ b/src/main.ts\n');
+  expect(head('.github/ci.yml')).toBe('--- a/.github/ci.yml\n+++ b/.github/ci.yml\n');
+  for (const bad of ['.', './', 'src/', '/x', 'a/../b', '.git/config', 'a/.GIT/x'])
+    expect(refusal(formula, named(bad))).toContain('file name');
+});

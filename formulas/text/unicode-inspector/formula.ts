@@ -235,6 +235,8 @@ export default defineFormula({
       o.flagged <= o.length && o.findings.length === Math.min(o.flagged, MOST_FINDINGS),
   },
   probes: [
+    { text: '\u{1f3f4}\u{e0067}' },
+    { text: `\u{1f3f4}${'\u{e0067}'.repeat(8)}\u{e007f}`.repeat(250) },
     { text: 'aж'.repeat(2500), clean: 'all', form: 'NFKD' },
     { text: '\u200b'.repeat(5000), clean: 'hidden' },
     { text: 'é\u0301漢한'.repeat(1000), form: 'NFD' },
