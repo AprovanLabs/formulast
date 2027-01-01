@@ -47,7 +47,7 @@ export default defineFormula({
     start: f.number({
       label: 'Starting pressure',
       ...perPressure,
-      pressureUnit,
+      ...pressureUnit,
       min: 1,
       max: 5000,
     }),
@@ -55,7 +55,7 @@ export default defineFormula({
       f.number({
         label: 'Ending pressure',
         ...perPressure,
-        pressureUnit,
+        ...pressureUnit,
         min: 0,
         max: 5000,
         when: measure,
