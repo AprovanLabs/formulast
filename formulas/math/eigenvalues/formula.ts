@@ -1,6 +1,6 @@
 import { check, defineFormula, f } from 'formulast';
 import { complex, out, readMatrix, scaleOf, show } from '../_shared/num';
-import { eigen } from './eigen';
+import { characteristic, eigen } from './eigen';
 
 const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
@@ -92,19 +92,13 @@ export default defineFormula({
     const tol = 1e-10 * big * S;
     list.sort((a, b) => (Math.abs(a.re - b.re) > tol ? b.re - a.re : b.im - a.im));
 
-    // Characteristic polynomial by Faddeev–LeVerrier on the scaled matrix.
     const M = A.map((r) => r.map((v) => v / S));
-    let W = M.map((r) => r.map(() => 0));
-    const co = [1];
-    for (let k = 1; k <= n; k++) {
-      const B = W.map((r, i) => r.map((v, j) => v + (i === j ? co[k - 1] : 0)));
-      W = M.map((r) => B[0].map((_, j) => r.reduce((s, v, t) => s + v * B[t][j], 0)));
-      co.push(-W.reduce((s, r, i) => s + r[i], 0) / k);
-    }
+    const norm = Math.max(...M.map((r) => r.reduce((t, v) => t + Math.abs(v), 0)));
+    const co = characteristic(d, e, norm);
     let poly = '';
     co.forEach((c, k) => {
       const p = n - k;
-      const v = dust(c, (big * 2) ** k) * S ** k;
+      const v = c * S ** k;
       if (v === 0) return;
       const mag = show(Math.abs(v), 8);
       const term =
@@ -115,7 +109,7 @@ export default defineFormula({
             (p > 1 ? [...String(p)].map((ch) => SUP[+ch]).join('') : '');
       poly += poly ? (v < 0 ? ' - ' : ' + ') + term : (v < 0 ? '-' : '') + term;
     });
-    const det = (n % 2 ? -1 : 1) * dust(co[n], (big * 2) ** n) * S ** n;
+    const det = (n % 2 ? -1 : 1) * co[n] * S ** n;
     const trace = dust(
       A.reduce((s, r, i) => s + r[i], 0),
       S,

@@ -60,7 +60,10 @@ export default defineFormula({
     reading: f.text({ label: 'Reading' }),
     low: out('Interval lower bound'),
     high: out('Interval upper bound'),
-    standardized: maybe('Standardized alpha', 'Based on the average correlation between items.'),
+    standardized: maybe(
+      'Standardized alpha',
+      'Based on the average correlation between items. Blank when an item never varies or the items cancel out exactly.',
+    ),
     averageR: maybe('Average inter-item correlation'),
     respondents: f.integer({ label: 'Respondents' }),
     itemCount: f.integer({ label: 'Items' }),
@@ -134,6 +137,7 @@ export default defineFormula({
     const d1 = n - 1;
     const d2 = (n - 1) * (k - 1);
     let averageR: number | null = null;
+    let standardized: number | null = null;
     if (vars.every((v) => v > 0)) {
       // Mean correlation from the variance of summed z-scores.
       const z = new Array<number>(n).fill(0);
@@ -141,7 +145,10 @@ export default defineFormula({
         const s = Math.sqrt(vars[j]);
         for (let i = 0; i < n; i++) z[i] += d[i] / s;
       });
-      averageR = (cov(z, z) - k) / (k * (k - 1));
+      const vz = cov(z, z);
+      averageR = (vz - k) / (k * (k - 1));
+      // Standardized scores that cancel exactly leave standardized alpha undefined.
+      if (vz > 1e-12 * k) standardized = (k / (k - 1)) * (1 - k / vz);
     }
     const items = dev.map((d, j) => {
       const c = vars[j] > 0 ? cov(d, tot) : 0;
@@ -169,7 +176,7 @@ export default defineFormula({
       reading,
       low: 1 - (1 - alpha) * fIsf(tail, d1, d2),
       high: 1 - (1 - alpha) / fIsf(tail, d2, d1),
-      standardized: averageR === null ? null : (k * averageR) / (1 + (k - 1) * averageR),
+      standardized,
       averageR,
       respondents: n,
       itemCount: k,

@@ -618,3 +618,35 @@ export function eigen(A: number[][]) {
   }
   return { d, e, V, symmetric };
 }
+
+/**
+ * Coefficients of Π (λ − λᵢ), highest power first. Each carries an estimate of the
+ * rounding error in the eigenvalues, and coefficients within that error become 0.
+ */
+export function characteristic(d: number[], e: number[], scale: number): number[] {
+  const tol = 2e-13 * scale;
+  let c = [1];
+  let err = [0];
+  const times = (f: number[], fErr: number[]) => {
+    const m = c.length + f.length - 1;
+    const nc = new Array<number>(m).fill(0);
+    const ne = new Array<number>(m).fill(0);
+    for (let i = 0; i < c.length; i++)
+      for (let j = 0; j < f.length; j++) {
+        nc[i + j] += c[i] * f[j];
+        ne[i + j] += err[i] * (Math.abs(f[j]) + fErr[j]) + Math.abs(c[i]) * fErr[j];
+      }
+    c = nc;
+    err = ne;
+  };
+  for (let i = 0; i < d.length; i++) {
+    const a = d[i];
+    const b = e[i];
+    if (b === 0) times([1, -a], [0, tol]);
+    else if (b > 0) {
+      const m = a * a + b * b;
+      times([1, -2 * a, m], [0, 2 * tol, 2 * Math.sqrt(m) * tol + tol * tol]);
+    }
+  }
+  return c.map((v, k) => (Math.abs(v) <= err[k] ? 0 : v));
+}
