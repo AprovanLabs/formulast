@@ -10,7 +10,7 @@ export default defineFormula({
   summary:
     'Works through a page of calculations line by line, with variables, percentages, and totals.',
   about:
-    'Type one calculation per line, like a scratch pad that does the arithmetic. Name values with rate = $85, label lines with Rent: 1,450, and add notes after //. Amounts such as $1,200, €40, and 2.5k are understood, and results keep their currency or percent sign. Use 15% of 80, 200 + 10%, 20% off 80, 30 as % of 120, or 50 to 75 as %. Lines add up into a running total. A blank line or a # heading starts a new section. total (or subtotal) is the current section, avg its average, grandtotal every section, prev the last result, and #3 or line3 the result of line 3. A line that builds on total, such as total + 8%, replaces the section total. Variables and bare percentages stay out of totals. Currencies are not converted.',
+    'Type one calculation per line. Name values with rate = $85, label lines with Rent: 1,450, and add notes after //. Amounts such as $1,200, 40 EUR, and 2.5k work. Inside a function, commas separate arguments, as in max(1,200), unless a currency sign, decimals, or spaced commas show otherwise, as in sum(1,200, 800). Use 15% of 80, 200 + 10%, 20% off 80, 30 as % of 120, 60 as % off 80, 50 to 75 as %, or 20 is 10% of what. 12% / 12 stays a percentage. 10% * 200 is 20, but after + or - it scales the rate, so 100 + 10% * 2 is 120. Lines add up into a running total. A blank line or a # heading starts a new section. total (or subtotal) is the current section, avg its average, grandtotal every section, prev the last result, and #3 or line3 the result of line 3. A line that builds on total replaces the section total. Variables and bare percentages stay out of totals. Use one currency per sheet.',
   tags: [
     'calculator with notes',
     'notepad calculator',
@@ -23,7 +23,7 @@ export default defineFormula({
     'budget worksheet',
   ],
   equation:
-    'a + p% = a × (1 + p/100)\np% off a = a × (1 − p/100)\na as % of b = a ÷ b\na to b as % = (b − a) ÷ a',
+    'a + p% = a × (1 + p/100)\np% off a = a × (1 − p/100)\na as % of b = a ÷ b\na as % off b = (b − a) ÷ b\na to b as % = (b − a) ÷ |a|',
   inputs: {
     notes: f.code({
       label: 'Calculations',
@@ -214,6 +214,10 @@ export default defineFormula({
     { notes: `${'1+'.repeat(140)}1\n`.repeat(20) },
     { notes: `${'(('.repeat(140)}\n2` },
     { notes: '1e308\n1e308\n-1e308\n1e308 * 10' },
+    { notes: `${'1%+'.repeat(90)}1%\n`.repeat(21) },
+    { notes: `${'if(1,2,$3)+'.repeat(25)}1\n`.repeat(21) },
+    { notes: `${'$('.repeat(14)}1${')'.repeat(14)}\n`.repeat(100) },
+    { notes: `${'(1)'.repeat(90)}\n`.repeat(21) },
   ],
   refusals: [{ inputs: { notes: 'price * 2' }, message: 'no value yet' }],
   examples: [

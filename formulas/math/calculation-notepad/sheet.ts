@@ -1,6 +1,7 @@
 import { formatNumber, mean, Refused, refuse } from 'formulast';
-import { budget, FUNCTIONS, type Node, parse } from 'formulast/lib/expr';
+import { budget, type ExprFunction, FUNCTIONS, type Node, parse } from 'formulast/lib/expr';
 import { moneyText } from 'formulast/lib/money';
+import { FAMILIES, isKeyword, tidy, translate } from './syntax';
 
 export type Kind = 'number' | 'money' | 'percent';
 export interface Val {
@@ -32,265 +33,187 @@ export const MAX_LINES = 150;
 const MAX_LINE = 300;
 export const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 
-const SIGNS: Record<string, string> = { $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR' };
-const CODES = ['USD', 'EUR', 'GBP', 'JPY', 'INR', 'CAD', 'AUD'];
-const SCALE: Record<string, number> = {
-  k: 1e3,
-  K: 1e3,
-  thousand: 1e3,
-  M: 1e6,
-  million: 1e6,
-  bn: 1e9,
-  billion: 1e9,
-};
 const TOTALS = ['total', 'subtotal', 'sum'];
 const GRAND = ['grandtotal', 'overall'];
 const AVERAGES = ['avg', 'average'];
 const PREV = ['prev', 'ans'];
 const RESERVED = [...TOTALS, ...GRAND, ...AVERAGES, ...PREV];
-const BANNED = ['__proto__', 'constructor', 'prototype', 'and', 'or', 'not', 'if', 'of', 'off'];
-const KEEP = [
-  'abs',
-  'min',
-  'max',
-  'sum',
-  'avg',
-  'mean',
-  'median',
-  'round',
-  'floor',
-  'ceil',
-  'trunc',
-  'clamp',
-  'stdev',
-];
+const BANNED = ['__proto__', 'constructor', 'prototype'];
+const KEEP = new Set('abs min max sum avg mean median clamp stdev hypot mod'.split(' '));
+const ROUND = new Set(['round', 'floor', 'ceil', 'trunc']);
 
-const FN = {
-  money_: { args: [1, 1] as [number, number], fn: (x: number) => x },
-  pct_: { args: [1, 1] as [number, number], fn: (x: number) => x },
-  share_: { args: [1, 1] as [number, number], fn: (x: number) => x },
+const one: ExprFunction = { args: [1, 1], fn: (x) => x };
+const pair = (fn: (a: number, b: number) => number): ExprFunction => ({ args: [2, 2], fn });
+const FN: Record<string, ExprFunction> = {
+  money_: one,
+  share_: one,
+  shr_: pair((a, b) => a / b),
+  // Measured against the size of the base, so a rise is always positive.
+  chg_: pair((a, b) => (b - a) / Math.abs(a)),
+  dsc_: pair((a, b) => (b - a) / Math.abs(b)),
 };
+// These markers are replaced before evaluation.
+for (const w of ['of', 'off', 'on']) {
+  FN[`${w}_`] = FN[`${w}N_`] = one;
+  FN[`inv${w}_`] = pair((a) => a);
+}
 
-const NUM = String.raw`(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?`;
-const GROUP = String.raw`\((?:[^()]|\([^()]*\))*\)`;
-const OPERAND = String.raw`(?:(?:[A-Za-z_]\w*)?${GROUP}|${NUM}|[A-Za-z_]\w*)`;
-const PCTWORD = '(?:%|percent)';
-const tidy = (x: number) => (Math.abs(x) > 1e-300 ? Number(x.toPrecision(15)) : x);
+const num = (value: number): Node => ({ op: 'num', value });
+const bin = (op: '+' | '-' | '*' | '/', a: Node, b: Node): Node => ({ op, a, b });
+/** The factor a phrase multiplies by: 20% off gives 0.8. */
+const factor = (w: string, r: Node) => (w === 'of' ? r : bin(w === 'off' ? '-' : '+', num(1), r));
 
-/** Rewrites everyday number and percentage spellings into plain expressions. */
-function rewrite(src: string, known: (n: string) => Val | undefined, money: (c: string) => void) {
-  let s = src.replace(/[−–]/g, '-').replace(/\s*=\s*$/, '');
+/** Replaces a node of the parsed tree, which the parser's evaluator then reads. */
+function become(n: Node, to: Node) {
+  const o = n as unknown as Record<string, unknown>;
+  for (const k of Object.keys(o)) delete o[k];
+  Object.assign(o, to);
+}
 
-  // Thousands separators, except inside function calls where commas separate arguments.
-  if (s.includes(',')) {
-    const stack: boolean[] = [];
-    let out = '';
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      if (ch === '(') stack.push(stack.includes(true) || /[A-Za-z_]\w*\s*$/.test(out.slice(-40)));
-      else if (ch === ')') stack.pop();
-      if (/\d/.test(ch) && !/[\w.,]/.test(s[i - 1] ?? '') && !stack.includes(true)) {
-        const m = /^\d{1,3}(?:,\d{3})+(?![\d,])/.exec(s.slice(i));
-        if (m) {
-          out += m[0].replace(/,/g, '');
-          i += m[0].length - 1;
-          continue;
-        }
-      }
-      out += ch;
-    }
-    s = out;
-  }
-
-  // 1.5k, 2 million
-  s = s.replace(
-    new RegExp(String.raw`(^|[^\w.])(${NUM})( ?)(k|K|M|bn|thousand|million|billion)\b`, 'g'),
-    (all, pre, n, gap, w) => {
-      if (known(w) || (gap && w.length < 3)) return all;
-      return `${pre}${tidy(Number(n) * SCALE[w])}`;
-    },
-  );
-  // Money.
-  s = s.replace(new RegExp(String.raw`([$€£¥₹])\s*(${NUM})`, 'g'), (_, c, n) => {
-    money(SIGNS[c]);
-    return `money_(${n})`;
-  });
-  s = s.replace(new RegExp(String.raw`(${NUM})\s*([$€£¥₹])`, 'g'), (_, n, c) => {
-    money(SIGNS[c]);
-    return `money_(${n})`;
-  });
-  s = s.replace(
-    new RegExp(String.raw`(${NUM})\s*(${CODES.join('|')}|dollars?|euros?)\b`, 'g'),
-    (_, n, c) => {
-      money(c.startsWith('d') ? 'USD' : c.startsWith('e') ? 'EUR' : c);
-      return `money_(${n})`;
-    },
-  );
-  s = s.replace(new RegExp(String.raw`\b(${CODES.join('|')})\s*(${NUM})`, 'g'), (_, c, n) => {
-    money(c);
-    return `money_(${n})`;
-  });
-  if (/[$€£¥₹]/.test(s)) refuse('Put the currency sign next to a number, as in $20.');
-
-  // 3 x 4
-  if (!known('x')) s = s.replace(/([\d)%])\s+[xX]\s+(?=[\d(A-Za-z.])/g, '$1 * ');
-  s = s.replace(/\bgrand\s+total\b/gi, 'grandtotal');
-  s = s.replace(/(\d)\s*percent\b/gi, '$1%');
-
-  // Whole-line percentage questions.
-  const whole: [RegExp, (a: string, b: string) => string][] = [
-    [
-      new RegExp(
-        String.raw`^(.+?)\s+(?:as\s+(?:an?\s+)?|is\s+what\s+)${PCTWORD}\s+of\s+(.+)$`,
-        'i',
-      ),
-      (a, b) => `share_((${a})/(${b}))`,
-    ],
-    [
-      new RegExp(String.raw`^what\s+${PCTWORD}\s+of\s+(.+?)\s+is\s+(.+)$`, 'i'),
-      (b, a) => `share_((${a})/(${b}))`,
-    ],
-    [
-      new RegExp(
-        String.raw`^(.+?)\s+(?:as\s+(?:an?\s+)?|is\s+what\s+)${PCTWORD}\s+(?:on|off|change\s+from)\s+(.+)$`,
-        'i',
-      ),
-      (a, b) => `share_(((${a})-(${b}))/(${b}))`,
-    ],
-    [
-      new RegExp(
-        String.raw`^(?:from\s+)?(.+?)\s+to\s+(.+?)\s+(?:as|in)\s+(?:an?\s+)?${PCTWORD}(?:\s+change)?$`,
-        'i',
-      ),
-      (a, b) => `share_(((${b})-(${a}))/(${a}))`,
-    ],
-    [
-      new RegExp(String.raw`^(.+?)\s+(?:as|in|to)\s+(?:an?\s+)?${PCTWORD}$`, 'i'),
-      (a) => `share_(${a})`,
-    ],
-  ];
-  for (const [re, make] of whole) {
-    const m = re.exec(s);
-    if (m) {
-      s = make(m[1], m[2] ?? '');
-      break;
-    }
-  }
-
-  // A named rate: "tax% of price" or "tax of price".
-  const rate = (n: string) => {
-    const k = known(n);
-    return k?.k === 'percent' ? `(${n}*100)` : n;
+/** Applies percentages in place and tells whether the result is money, a percentage, or a number. */
+function lower(
+  root: Node,
+  known: (n: string) => Val | undefined,
+  value: (n: Node) => number,
+  scaled = false,
+) {
+  // Where a rate is expected, "10% * 2" scales the rate. Elsewhere it takes a share of 2.
+  let scaling = scaled;
+  const asRate = (x: Node): Kind => {
+    const was = scaling;
+    scaling = true;
+    const k = go(x);
+    scaling = was;
+    return k;
   };
-  s = s.replace(/\b([A-Za-z_]\w*)\s*%(?=\s*(?:of|off|on)\b|\s*$|\s*[-+*/)])/g, (all, n) =>
-    known(n) ? `${rate(n)}%` : all,
-  );
-  s = s.replace(/\b([A-Za-z_]\w*)\s+(of|off)\s+/g, (all, n, w) =>
-    known(n)?.k === 'percent' ? `(${n}*100)% ${w} ` : all,
-  );
-  // "price + tax" adds the rate when tax holds a percentage.
-  s = s.replace(/([-+]\s*)([A-Za-z_]\w*)\b(?!\s*[(%*/^])/g, (all, op, n) =>
-    known(n)?.k === 'percent' ? `${op}pct_(${n})` : all,
-  );
-
-  s = s.replace(
-    new RegExp(String.raw`(${OPERAND})\s*%\s*(off|on)\s+(${OPERAND})`, 'g'),
-    (_, p, w, b) => `((1 ${w === 'off' ? '-' : '+'} (${p})/100) * (${b}))`,
-  );
-  s = s.replace(
-    new RegExp(String.raw`(${OPERAND})\s*%\s*of\s+(${GROUP}|[A-Za-z_]\w*${GROUP})`, 'g'),
-    (_, p, b) => `((${p})/100 * (${b}))`,
-  );
-  return s;
-}
-
-/** Whether a result is money, a percentage, or a plain number. */
-function kindOf(n: Node, known: (n: string) => Val | undefined): Kind {
-  const of = (x: Node) => kindOf(x, known);
-  switch (n.op) {
-    case 'var':
-      return known(n.name)?.k ?? 'number';
-    case 'pct':
-      return 'percent';
-    case 'neg':
-      return of(n.a);
-    case 'if':
-      return of(n.a);
-    case 'call':
-      if (n.name === 'money_') return 'money';
-      if (n.name === 'pct_' || n.name === 'share_') return 'percent';
-      if (KEEP.includes(n.name) && n.args.length) {
-        const ks = n.args.map(of);
-        return ks.includes('money') ? 'money' : ks[0];
+  const rate = (x: Node, w: string) =>
+    asRate(x) === 'percent' ? x : refuse(`Put a percentage before "${w}", as in 20% ${w} 80.`);
+  const go = (n: Node): Kind => {
+    switch (n.op) {
+      case 'num':
+        return 'number';
+      case 'var':
+        return known(n.name)?.k ?? 'number';
+      case 'neg':
+        return go(n.a);
+      case 'not':
+        go(n.a);
+        return 'number';
+      case 'pct': {
+        const a = go(n.a);
+        if (a === 'money') refuse('Put the % sign on a plain number.');
+        // "tax%" means the same as tax when tax already holds a percentage.
+        become(n, a === 'percent' ? n.a : bin('/', n.a, num(100)));
+        return 'percent';
       }
-      return 'number';
-    case '+':
-    case '-': {
-      const [a, b] = [of(n.a), of(n.b)];
-      if (a === 'percent' && b === 'percent') return 'percent';
-      return a === 'money' || b === 'money' ? 'money' : 'number';
+      case 'if': {
+        go(n.c);
+        const [a, b] = [go(n.a), go(n.b)];
+        return a === b || value(n.c) ? a : b;
+      }
+      case 'call': {
+        const f = n.name;
+        const args = n.args;
+        if (f === 'money_' || f === 'share_') {
+          go(args[0]);
+          return f === 'money_' ? 'money' : 'percent';
+        }
+        if (f.startsWith('inv')) {
+          const w = f.slice(3, -1);
+          const d = factor(w, rate(args[0], w));
+          const t = go(args[1]);
+          become(n, bin('/', args[1], d));
+          return t;
+        }
+        const t = go(args[0]);
+        let cash = t === 'money';
+        for (let i = 1; i < args.length; i++) if (go(args[i]) === 'money') cash = true;
+        if (ROUND.has(f)) {
+          // Percentages round in percentage points.
+          if (t === 'percent')
+            become(
+              n,
+              bin(
+                '/',
+                { op: 'call', name: f, args: [bin('*', args[0], num(100)), ...args.slice(1)] },
+                num(100),
+              ),
+            );
+          return t;
+        }
+        if (f.endsWith('_')) return 'percent';
+        return !KEEP.has(f) ? 'number' : cash ? 'money' : t;
+      }
     }
-    case '*': {
-      const [a, b] = [of(n.a), of(n.b)];
-      if (a === 'money' || b === 'money') return 'money';
-      return a === 'percent' && b === 'percent' ? 'percent' : 'number';
+    if (!('b' in n)) return 'number';
+    if (n.op === '*' && n.a.op === 'pct' && n.a.a.op === 'call') {
+      const w = /^(of|off|on)(N?)_$/.exec(n.a.a.name);
+      if (w) {
+        const x = n.a.a.args[0];
+        const r = w[2] ? rate(x, w[1]) : n.a;
+        if (!w[2]) {
+          n.a.a = x;
+          go(r);
+        }
+        const t = go(n.b);
+        n.a = factor(w[1], r);
+        return t;
+      }
     }
-    case '/': {
-      const [a, b] = [of(n.a), of(n.b)];
-      return a === 'money' && b !== 'money' ? 'money' : 'number';
+    const a = go(n.a);
+    const b = (n.op === '+' || n.op === '-') && a !== 'percent' ? asRate(n.b) : go(n.b);
+    const cash = a === 'money' || b === 'money';
+    switch (n.op) {
+      case '+':
+      case '-':
+        if (a !== 'percent' && b === 'percent') {
+          become(n, bin('*', n.a, bin(n.op, num(1), n.b)));
+          return a;
+        }
+        return cash ? 'money' : a === b ? a : 'number';
+      case '*':
+        if (cash) return 'money';
+        if (a === b) return a;
+        return scaling ? 'percent' : 'number';
+      case '/':
+        if (b === 'number') return a;
+        return a === 'money' && b === 'percent' ? a : 'number';
+      case '%':
+        return a;
+      case '^':
+        return a === 'money' ? a : 'number';
+      default:
+        return 'number';
     }
-    case '^':
-      return of(n.a) === 'money' ? 'money' : 'number';
-    default:
-      return 'number';
-  }
+  };
+  return go(root);
 }
 
-const isRate = (n: Node) => n.op === 'pct' || (n.op === 'call' && n.name === 'pct_');
-
-/** Turns `a + rate` into `a * (1 + rate)` when the rate is a named percentage. */
-function applyRates(n: Node, known: (n: string) => Val | undefined): Node {
-  const go = (x: Node) => applyRates(x, known);
-  if (n.op === 'call') return { ...n, args: n.args.map(go) };
-  if (n.op === 'if') return { ...n, c: go(n.c), a: go(n.a), b: go(n.b) };
-  if ('b' in n) {
-    const [a, b] = [go(n.a), go(n.b)];
-    if ((n.op === '+' || n.op === '-') && isRate(b) && kindOf(a, known) !== 'percent') {
-      const one: Node = { op: 'num', value: 1 };
-      return { op: '*', a, b: { op: n.op, a: one, b: { op: 'call', name: 'pct_', args: [b] } } };
-    }
-    if ((n.op === '+' || n.op === '-') && b.op === 'pct')
-      return { op: n.op, a, b: { op: 'call', name: 'pct_', args: [b] } };
-    return { ...n, a, b };
-  }
-  return 'a' in n ? { ...n, a: go(n.a) } : n;
+/** The currency of a sheet after one more amount. A bare $ fits any dollar. */
+function merge(cur: string | null, c: string): string {
+  if (!cur || cur === c) return c;
+  if (FAMILIES.get(cur)?.includes(c)) return c;
+  if (FAMILIES.get(c)?.includes(cur)) return cur;
+  const name = (x: string) => FAMILIES.get(x)?.[0] ?? x;
+  return refuse(
+    `This sheet mixes ${name(cur)} and ${name(c)}. Amounts aren't converted between currencies.`,
+  );
 }
 
-const atom = (n: Node) =>
-  n.op === 'num' || n.op === 'var' || n.op === 'call' ? write(n) : `(${write(n)})`;
-
-function write(n: Node): string {
-  switch (n.op) {
-    case 'num':
-      return String(n.value);
-    case 'var':
-    case 'unit':
-      return n.name;
-    case 'neg':
-      return `-${atom(n.a)}`;
-    case 'not':
-      return `not ${atom(n.a)}`;
-    case 'pct':
-      return `${atom(n.a)}%`;
-    case 'if':
-      return `if(${write(n.c)}, ${write(n.a)}, ${write(n.b)})`;
-    case 'call':
-      return `${n.name}(${n.args.map(write).join(', ')})`;
-    default: {
-      const flat = (n.op === '+' || n.op === '-') && (n.a.op === '+' || n.a.op === '-');
-      return `${flat ? write(n.a) : atom(n.a)} ${n.op} ${atom(n.b)}`;
-    }
-  }
+/** What may follow a leading #3 when it refers to a line. */
+const AFTER_REF = /^#\d+\s*(?:$|[-+*/^%×·÷−–<>=!&|?²³≤≥≠])/;
+const WORD_REF =
+  /^#\d+\s*(?:x\b|x\d|as\b|in\b|to\b|is\b|of\b|off\b|on\b|and\b|or\b|per\s*cent|percent|pct\b)/i;
+/** Whether a line that opens with #3 uses it as a reference. */
+function refers(t: string, known: (n: string) => Val | undefined) {
+  if (AFTER_REF.test(t)) return true;
+  if (!WORD_REF.test(t)) return false;
+  // "#2 to do list" is a heading; "#2 to #1 as %" is a calculation.
+  if (/^#\d+\s*(?:x\b|x\d|of\b|off\b|per|pct)/i.test(t)) return true;
+  const last = /^\S+\s+\w+\s+([A-Za-z_]\w*)$/.exec(t)?.[1];
+  return (
+    /%|per\s*cent|pct\b|#\d+.*#\d+|[\d)]\s*$|\bwhat\s*\??$/i.test(t) || (!!last && !!known(last))
+  );
 }
 
 export interface Options {
@@ -305,6 +228,8 @@ export function evaluateSheet(text: string, o: Options) {
   const rows: Row[] = [];
   const vars = new Map<string, Var>();
   const byLine = new Map<number, Val>();
+  /** Variables named like constants, such as e = 5. */
+  const shadows = new Set<string>();
   const parts: Part[] = [];
   let currency: string | null = null;
   let prev: Val | null = null;
@@ -354,7 +279,11 @@ export function evaluateSheet(text: string, o: Options) {
     if (raw.length > MAX_LINE)
       refuse(`Line ${line} is longer than ${MAX_LINE} characters.`, 'notes');
     if (raw.startsWith('//')) continue;
-    if (raw.startsWith('#') && !/^#\d+\s*($|[-+*/^%)])/.test(raw)) {
+    const clean = raw
+      .replace(/\/\/.*$/, '')
+      .replace(/#(?!\d).*$/, '')
+      .trim();
+    if (raw.startsWith('#') && !refers(clean, known)) {
       if (++used > MAX_LINES) refuse(`Keep the sheet to ${MAX_LINES} lines.`, 'notes');
       close();
       title = clip(raw.replace(/^#+/, '').trim(), 80);
@@ -372,11 +301,7 @@ export function evaluateSheet(text: string, o: Options) {
     }
     if (++used > MAX_LINES) refuse(`Keep the sheet to ${MAX_LINES} lines.`, 'notes');
 
-    let body = raw
-      .replace(/\/\/.*$/, '')
-      .replace(/#(?!\d).*$/, '')
-      .trim();
-    body = body.replace(/#(\d+)/g, 'line$1');
+    let body = clean.replace(/#(\d+)(?=\w)/g, 'line$1 ').replace(/#(\d+)/g, 'line$1');
     let label: string | null = null;
     const lab = /^([^:?=()"']{1,60}?|"[^"]{1,60}")\s*:(?!=)\s*(.*)$/.exec(body);
     if (lab && /[^\d\s.]/.test(lab[1])) {
@@ -398,52 +323,73 @@ export function evaluateSheet(text: string, o: Options) {
     rows.push(row);
     try {
       if (!body) refuse('Add a calculation after the label.');
-      const asg = /^([A-Za-z_]\w*)\s*([-+*/]?):?=(?!=)\s*(.*)$/.exec(body);
+      const asg = /^([A-Za-z_]\w*)\s*([-+*/]?):?=(?!=)\s*(\S.*)$/.exec(body);
       let name: string | null = null;
       let src = body;
+      let more = false;
       if (asg) {
         name = asg[1];
         src = asg[3];
         if (name.length > 30) refuse('Keep names under 30 characters.');
-        if (BANNED.includes(name) || /_$/.test(name)) refuse(`"${name}" can't be used as a name.`);
-        if (RESERVED.includes(name.toLowerCase()) || /^line\d+$/i.test(name))
+        const low = name.toLowerCase();
+        if (BANNED.includes(name) || isKeyword(name)) refuse(`"${name}" can't be used as a name.`);
+        if (name.endsWith('_')) refuse('End names with a letter or digit.');
+        if (RESERVED.includes(low) || /^line\d+$/.test(low))
           refuse(`"${name}" is reserved. Choose another name.`);
         if (asg[2]) {
           if (!vars.has(name)) refuse(`Give ${name} a value before using ${asg[2]}=.`);
           src = `${name} ${asg[2]} (${src})`;
         }
-      } else if (/^([*/^×÷]|\+\s*[\d.]+\s*%)/.test(src)) {
+      } else if (/^([*/^×÷·]|[xX]\s+[\d.($€£¥₹₩])/.test(src) && !vars.has(src[0])) {
         if (!prev) refuse('There is no earlier result to continue from.');
         src = `prev ${src}`;
-      }
-      const seen: string[] = [];
-      src = rewrite(src.trim(), known, (c) => seen.push(c));
+      } else if (prev && /^[-+−–]/.test(src)) more = true;
       let cur: string | null = currency;
-      for (const c of seen) {
-        const dollars = (x: string) => ['USD', 'CAD', 'AUD'].includes(x);
-        if (cur && cur !== c && !(dollars(cur) && dollars(c) && (cur === 'USD' || c === 'USD')))
-          refuse(`This sheet mixes ${cur} and ${c}. Amounts aren't converted between currencies.`);
-        if (!cur || cur === 'USD') cur = c;
-      }
+      const env = {
+        known: (n: string) => !!known(n),
+        alias: (n: string) => (shadows.size && shadows.has(n) ? `${n}_` : n),
+        spend: (n: number) => {
+          work.left -= 6 * n;
+          if (work.left < 0) refuse('Too much work.');
+        },
+        money: (c: string) => {
+          cur = merge(cur, c);
+        },
+      };
       const opts = { functions: FN, budget: work, degrees: o.degrees };
-      let e = parse(src, opts);
+      const look = (n: string) => known(n.endsWith('_') ? n.slice(0, -1) : n);
+      let code = translate(src.trim(), env);
+      let e = parse(code, opts);
       const scope: Record<string, number> = {};
       for (const v of e.variables) {
-        const val = known(v);
+        const val = look(v);
         if (!val) {
           const low = v.toLowerCase();
           if (PREV.includes(low)) refuse('There is no earlier result yet.');
           if (AVERAGES.includes(low)) refuse('There is nothing to average in this section yet.');
           if (/^line\d+$/.test(low)) refuse(`Line ${low.slice(4)} has no result above this one.`);
           if (FUNCTIONS.includes(v)) refuse(`Write ${v}(…) with parentheses.`);
+          if (isKeyword(v)) refuse(`"${v}" doesn't fit here.`);
           refuse(`"${clip(v, 30)}" has no value yet. Define it above, as in ${clip(v, 30)} = 10.`);
         }
         scope[v] = val!.v;
       }
-      const kind = kindOf(e.ast, known);
-      if (src.includes('%') || src.includes('pct_'))
-        e = parse(write(applyRates(e.ast, known)), opts);
-      work.left -= 400 * (src.match(/fact|!(?!=)/g)?.length ?? 0);
+      const value = (n: Node) => {
+        const whole = { ...e.ast };
+        become(e.ast, n);
+        const v = e.evaluate(scope);
+        become(e.ast, whole as Node);
+        return v;
+      };
+      let kind = lower(e.ast, look, value, asg?.[2] === '*' || (more && prev!.k !== 'percent'));
+      // "+ 10%" and "- 10%" on their own line adjust the result above.
+      if (more && kind === 'percent' && prev!.k !== 'percent') {
+        code = `prev ${code}`;
+        scope.prev = prev!.v;
+        e = parse(code, opts);
+        kind = lower(e.ast, look, value);
+      }
+      work.left -= 400 * (code.match(/fact|!(?!=)/g)?.length ?? 0);
       const v = e.evaluate(scope);
       if (!Number.isFinite(v)) refuse('No finite result. Check for division by zero.');
       if (!Number.isFinite(total.v + v) || !Number.isFinite(carried + total.v + v))
@@ -453,8 +399,9 @@ export function evaluateSheet(text: string, o: Options) {
       row.val = val;
       byLine.set(line, val);
       prev = val;
-      const names = e.variables.map((n) => (vars.has(n) ? '' : n.toLowerCase()));
-      for (const n of e.variables) {
+      const refs = e.variables.map((n) => (n.endsWith('_') ? n.slice(0, -1) : n));
+      const names = refs.map((n) => (vars.has(n) ? '' : n.toLowerCase()));
+      for (const n of refs) {
         const own = vars.get(n);
         if (own) own.uses++;
       }
@@ -464,6 +411,7 @@ export function evaluateSheet(text: string, o: Options) {
       if (name) {
         row.kind = 'variable';
         row.label = label ?? name;
+        if (!vars.has(name) && !parse(name).variables.length) shadows.add(name);
         vars.set(name, { ...val, name, line, uses: vars.get(name)?.uses ?? 0 });
       }
       if (name && !o.countVariables) continue;
@@ -486,7 +434,10 @@ export function evaluateSheet(text: string, o: Options) {
     } catch (err) {
       if (!(err instanceof Refused)) throw err;
       if (work.left < 0) refuse('This sheet takes too much work. Shorten it.', 'notes');
-      const msg = clip(err.message.replace(/(money|pct|share)_/g, 'that'), 200);
+      const msg = clip(
+        err.message.replace(/\b(?:money|share|shr|chg|dsc|(?:inv)?(?:of|off|on)N?)_/g, 'that'),
+        200,
+      );
       if (o.strict) refuse(`Line ${line}: ${msg}`, 'notes');
       Object.assign(row, { kind: 'error', val: null, running: null, error: msg });
     }
@@ -499,7 +450,7 @@ export function evaluateSheet(text: string, o: Options) {
     grand: grand(),
     count: carriedCount,
     last: prev as Val | null,
-    currency: currency as string | null,
+    currency: currency && (FAMILIES.get(currency)?.[0] ?? currency),
   };
 }
 
