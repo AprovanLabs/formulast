@@ -2,6 +2,8 @@ import { dayNumber, defineFormula, f, parseDate } from 'formulast';
 import { nthWeekday, shiftMonths } from '../_shared/calendar';
 import { dateOf, dayName, dow } from '../_shared/clock';
 
+const SPACED = ['daily', 'weekly', 'monthly', 'monthlyWeekday', 'yearly'];
+
 export default defineFormula({
   title: 'Recurring dates',
   summary: 'Lists the dates of an event that repeats daily, weekly, monthly, or yearly.',
@@ -36,13 +38,24 @@ export default defineFormula({
       min: 1,
       max: 100,
       default: 1,
-      help: 'For example 2 with weekly means every other week. Ignored for weekdays.',
+      unit: 'weeks',
+      help: 'For example, 2 means every other one.',
+      when: { pattern: SPACED },
+      follows: {
+        pattern: {
+          daily: { unit: 'days' },
+          monthly: { unit: 'months' },
+          monthlyWeekday: { unit: 'months' },
+          yearly: { unit: 'years' },
+        },
+      },
     }),
     count: f.integer({ label: 'Number of dates', min: 1, max: 200, default: 12 }),
     weekend: f.choice({
       label: 'If a date falls on a weekend',
       default: 'keep',
       advanced: true,
+      when: { pattern: SPACED },
       options: { keep: 'Keep it', before: 'Move to Friday', after: 'Move to Monday' },
     }),
   },
@@ -158,6 +171,11 @@ export default defineFormula({
       title: 'Yearly from a leap day',
       inputs: { start: '2024-02-29', pattern: 'yearly', count: 5 },
       outputs: { last: '2028-02-29' },
+    },
+    {
+      title: 'Every third day',
+      inputs: { start: '2027-01-30', pattern: 'daily', every: 3, count: 3 },
+      outputs: { rule: 'Every 3 days', last: '2027-02-05' },
     },
   ],
 });

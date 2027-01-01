@@ -73,14 +73,14 @@ export default defineFormula({
       min: -100000,
       max: 100000,
       default: 5,
-      help: 'Used by the fixed-points method.',
+      when: { method: 'add' },
     }),
     target: f.optional(
       f.number({
         label: 'Target average',
         min: 0,
         max: 100000,
-        help: 'Needed by the target-average methods.',
+        when: { method: ['meanAdd', 'meanScale'] },
       }),
     ),
     cap: f.boolean({ label: 'Cap scores at the maximum', default: true, advanced: true }),
@@ -178,11 +178,6 @@ export default defineFormula({
       outputs: { curved: [{ curved: 95 }, { curved: 100, change: 2 }] },
     },
     {
-      title: 'Scale to a target average',
-      inputs: { scores: [20, 30, 40], maxScore: 50, method: 'meanScale', target: 36 },
-      outputs: { curvedMean: 36, lowest: 24, highest: 48 },
-    },
-    {
       title: 'Add points to a target despite the cap',
       inputs: { scores: [62, 75, 88, 54, 71, 80, 67], method: 'meanAdd', target: 90 },
       // Two scores capped at 100; the other five total 329 and must total 430.
@@ -199,6 +194,11 @@ export default defineFormula({
       inputs: { scores: [10, 50, 90], method: 'meanAdd', target: 30 },
       // 10 is held at 0, so 50 and 90 must total 90.
       outputs: { curvedMean: 30, lowest: 0, adjustment: 'Subtract 25 points' },
+    },
+    {
+      title: 'Scale to a target average',
+      inputs: { scores: [20, 30, 40], maxScore: 50, method: 'meanScale', target: 36 },
+      outputs: { curvedMean: 36, lowest: 24, highest: 48 },
     },
     {
       title: 'Scale the top score',

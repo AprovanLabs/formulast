@@ -1,5 +1,13 @@
 import { check, defineFormula, f, sum } from 'formulast';
-import { KM_PER_MILE, L_PER_GALLON } from '../_shared/common';
+import {
+  inGallons,
+  inMiles,
+  inMpg,
+  KM_PER_MILE,
+  L_PER_GALLON,
+  metric,
+  system,
+} from '../_shared/common';
 
 export default defineFormula({
   title: 'Fuel consumption',
@@ -18,20 +26,16 @@ export default defineFormula({
   ],
   equation: 'mpg = miles driven ÷ gallons added\nL/100 km = liters added ÷ km driven × 100',
   inputs: {
-    units: f.choice({
-      label: 'Units',
-      default: 'us',
-      options: { us: 'Miles and US gallons', metric: 'Kilometers and liters' },
-    }),
+    units: system,
     fillUps: f.table({
       label: 'Fill-ups, oldest first',
       min: 2,
       max: 100,
       help: 'The first row only sets the starting odometer. Its fuel and cost are ignored.',
       columns: {
-        odometer: f.number({ label: 'Odometer', min: 0, max: 1e7 }),
-        fuel: f.number({ label: 'Fuel added', min: 0, max: 10000 }),
-        cost: f.money({ label: 'Cost', min: 0, max: 1e6 }),
+        odometer: f.number({ label: 'Odometer', ...inMiles, min: 0, max: 1e7 }),
+        fuel: f.number({ label: 'Fuel added', ...inGallons, min: 0, max: 10000 }),
+        cost: f.money({ label: 'Cost', min: 0, max: 1e6, default: 0 }),
       },
     }),
   },
@@ -39,21 +43,25 @@ export default defineFormula({
     economy: f.number({
       label: 'Average fuel economy',
       decimals: 1,
-      help: 'In mpg for US units, or L/100 km for metric.',
+      ...inMpg,
     }),
     mpg: f.number({ label: 'Miles per US gallon', unit: 'mpg', decimals: 1 }),
     l100km: f.number({ label: 'Liters per 100 km', unit: 'L/100 km', decimals: 2 }),
     kml: f.number({ label: 'Kilometers per liter', unit: 'km/L', decimals: 2 }),
-    distance: f.number({ label: 'Distance covered', help: 'In the odometer’s unit.' }),
-    fuelUsed: f.number({ label: 'Fuel used', decimals: 1, help: 'In the unit of the fill-ups.' }),
+    distance: f.number({ label: 'Distance covered', ...inMiles }),
+    fuelUsed: f.number({ label: 'Fuel used', decimals: 1, ...inGallons }),
     spent: f.money({ label: 'Spent on fuel' }),
-    costPerDistance: f.money({ label: 'Fuel cost per mile or km', decimals: 3 }),
+    costPerDistance: f.money({
+      label: 'Fuel cost per mile',
+      follows: metric({ label: 'Fuel cost per km' }),
+      decimals: 3,
+    }),
     tanks: f.table({
       label: 'Each tank',
       columns: {
         tank: f.integer({ label: 'Tank' }),
-        distance: f.number({ label: 'Distance' }),
-        economy: f.number({ label: 'Economy', decimals: 1 }),
+        distance: f.number({ label: 'Distance', ...inMiles }),
+        economy: f.number({ label: 'Economy', decimals: 1, ...inMpg }),
       },
     }),
   },
@@ -92,7 +100,7 @@ export default defineFormula({
       title: 'Three tanks in miles',
       inputs: {
         fillUps: [
-          { odometer: 42000, fuel: 0, cost: 0 },
+          { odometer: 42000, fuel: 0 },
           { odometer: 42300, fuel: 10, cost: 35 },
           { odometer: 42660, fuel: 12, cost: 42 },
           { odometer: 42900, fuel: 10, cost: 35 },

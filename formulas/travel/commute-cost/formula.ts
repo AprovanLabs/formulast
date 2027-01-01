@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { economy, fuelFor, fuelPrice, system } from '../_shared/common';
+import { economy, fuelFor, fuelPrice, inMiles, metric, system } from '../_shared/common';
 
 export default defineFormula({
   title: 'Commute cost',
@@ -23,13 +23,20 @@ export default defineFormula({
       label: 'One-way distance',
       min: 0,
       max: 1000,
-      help: 'In miles or kilometers.',
+      ...inMiles,
     }),
     minutes: f.number({ label: 'One-way travel time', unit: 'min', min: 0, max: 600 }),
     daysPerWeek: f.number({ label: 'Days per week', min: 0, max: 7, default: 5 }),
     economy,
     price: fuelPrice,
-    wear: f.money({ label: 'Wear per mile or km', min: 0, max: 100, default: 0.1, step: 0.01 }),
+    wear: f.money({
+      label: 'Wear per mile',
+      follows: metric({ label: 'Wear per km' }),
+      min: 0,
+      max: 100,
+      default: 0.1,
+      step: 0.01,
+    }),
     dailyFees: f.money({ label: 'Tolls and parking per day', min: 0, max: 10000, default: 0 }),
     weeks: f.number({
       label: 'Working weeks per year',
@@ -65,7 +72,7 @@ export default defineFormula({
     distanceYearly: f.number({
       label: 'Distance per year',
       decimals: 0,
-      help: 'In miles or kilometers, matching the units chosen.',
+      ...inMiles,
     }),
     withTime: f.money({ label: 'Yearly cost including your time' }),
     perDaySkipped: f.money({
