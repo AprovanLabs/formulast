@@ -147,10 +147,9 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
   const etag = `"${store.catalog.version}-${Buffer.from(config.frameOrigin).toString('base64url')}"`;
 
   const client = (req: IncomingMessage) => {
-    const header = config.clientHeader ?? (config.trustProxy ? 'x-forwarded-for' : '');
     const fwd =
-      header &&
-      String(req.headers[header] ?? '')
+      config.trustProxy &&
+      String(req.headers['x-forwarded-for'] ?? '')
         .split(',')
         .pop()
         ?.trim();

@@ -17,8 +17,6 @@ export const BUDGET = {
   listLimit: 5000,
 };
 
-export type Env = Record<string, string | undefined>;
-
 export interface Config {
   host: string;
   port: number;
@@ -32,8 +30,6 @@ export interface Config {
   ancestors: string[];
   /** Whether to trust the last X-Forwarded-For entry. */
   trustProxy: boolean;
-  /** Header a host's proxy fills with the client address. Wins over X-Forwarded-For. */
-  clientHeader?: string;
   perMinute: number;
 }
 
@@ -62,7 +58,7 @@ export function hostOf(protocol: string, host: string | undefined) {
   }
 }
 
-export function readConfig(env: Env): Config {
+export function readConfig(env: Record<string, string | undefined>): Config {
   const port = int('PORT', env.PORT, 3800);
   const framePort = int('FRAME_PORT', env.FRAME_PORT, port + 1);
   const origin = originOf('PUBLIC_ORIGIN', env.PUBLIC_ORIGIN || `http://127.0.0.1:${port}`);

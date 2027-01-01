@@ -30,8 +30,7 @@ start -e TRUST_PROXY=1 -p 127.0.0.1::3800 -p 127.0.0.1::3801 "$image"
 id=${ids[0]}
 SMOKE_CONNECT=$(at 3800) SMOKE_CONNECT_FRAMES=$(at 3801) node "$here/smoke.mjs" $site $frames
 
-echo "One port, through the Vercel adapter"
-mapfile -t command < <(node -p "require('$here/../vercel.json').services.app.command.join('\n')")
-start -p 127.0.0.1::3800 "$image" "${command[@]}"
+echo "One port, with the settings used on Vercel"
+start --env-file "$here/vercel/settings.env" -p 127.0.0.1::3800 "$image"
 id=${ids[1]}
 SMOKE_CONNECT=$(at 3800) node "$here/smoke.mjs" $site $frames

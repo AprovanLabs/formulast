@@ -32,4 +32,4 @@ When an input applies only in some cases, or its unit, bounds, or default depend
 
 ## Limits
 
-Each client gets 120 requests a minute with bursts of 40. Beyond that the server answers HTTP 429 with `rate_limited` and `Retry-After`. Request bodies are capped at 512 KiB. Where several instances run, a limit in front of them may answer 429 without that body. The four tools are fixed, so the server announces no changes to them.
+Each client gets 120 requests a minute with bursts of 40. Beyond that the server answers HTTP 429 with `rate_limited` and `Retry-After`. Request bodies are capped at 512 KiB. Where several instances run, a limit in front of them may answer 429 with a body of its own. The four tools are fixed, so the server announces no changes to them.

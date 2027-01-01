@@ -349,11 +349,6 @@ describe('hosts', () => {
       true,
       false,
     ]);
-    expect(await codes({ ...config, clientHeader: 'x-client' }, 'x-client')).toEqual([
-      false,
-      true,
-      false,
-    ]);
     expect(await codes(config, 'x-forwarded-for')).toEqual([false, true, true]);
   });
 });

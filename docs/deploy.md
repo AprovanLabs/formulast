@@ -6,7 +6,7 @@
 docker build -f deploy/Dockerfile -t formulast .
 ```
 
-The server keeps nothing on disk and needs no secrets. Every host runs this same image. What differs between hosts is configuration and, for Vercel, a small adapter in `deploy/vercel/`.
+The server keeps nothing on disk and needs no secrets. Every host runs this same image, and only its settings differ.
 
 By default the server listens on two ports: one for the site and MCP, and one for frames. Set `FRAME_PORT` equal to `PORT` to serve both on one port. Requests for the hostname in `FRAME_ORIGIN` then reach only frames, and all others reach only the site.
 
@@ -65,18 +65,18 @@ Attach the proxy to the same network. It forwards the site to `formulast:3800` a
 
 ## On Vercel
 
-`vercel.json` builds `deploy/Dockerfile` and starts it with `/app/vercel.mjs`. `deploy/vercel/adapter.ts` turns the project's settings into the server's: one port for both origins, and the client address Vercel's proxy supplies.
+`vercel.json` builds `deploy/Dockerfile` and runs it unchanged. Vercel sends every hostname to one port, passes the `Host` header through, and sets `X-Forwarded-For` itself. The settings and the firewall rule are kept in `deploy/vercel/`.
 
 1. Import the repository as a Vercel project with `main` as its production branch.
 2. Add two domains to the project, one for the site and one for frames. A second `*.vercel.app` domain works for frames and is a separate site.
-3. Set these environment variables for Production: `PORT=3800`, `PUBLIC_ORIGIN`, `FRAME_ORIGIN`, and optionally `EXTRA_ORIGINS`. Vercel sends traffic to port 80 unless `PORT` is set in the project.
+3. Set these environment variables for Production: `PORT=3800`, `FRAME_PORT=3800`, and `TRUST_PROXY=1` from `deploy/vercel/settings.env`, then `PUBLIC_ORIGIN`, `FRAME_ORIGIN`, and optionally `EXTRA_ORIGINS`. Vercel sends traffic to port 80 unless `PORT` is set in the project.
 4. Add the firewall rule in `deploy/vercel/firewall.json`, with `PATCH /v1/security/firewall/config` or in the dashboard: path equals `/mcp` and method is not `OPTIONS`, 120 requests per 60 seconds per IP, fixed window, answer 429.
 5. Optionally require the GitHub check `Lint, types, tests, and build` under Deployment Checks, so a release waits for CI.
 6. Deploy and run `deploy/smoke.mjs`.
 
 Every push to `main` deploys. Other branches don't, because a preview has no frame origin of its own and each build takes several minutes.
 
-Vercel runs several instances and stops idle ones. The firewall rule counts requests across all of them in each region, and each instance keeps its own limit as well. The firewall's 429 has no JSON body or CORS headers. The server accepts `/mcp` only in that exact spelling, so no other path slips past the rule. `RATE_PER_MINUTE` changes only the limit inside each instance; change the rule to match.
+Vercel runs several instances and stops idle ones. The firewall rule counts requests across all of them in each region, and each instance keeps its own limit as well. The firewall's 429 has a body of its own and neither `Retry-After` nor CORS headers. The server accepts `/mcp` only in that exact spelling, so no other path slips past the rule. `RATE_PER_MINUTE` changes only the limit inside each instance; change the rule to match.
 
 Changed settings take effect with the next deployment.
 
@@ -89,7 +89,7 @@ Nothing is stored, so moving needs no migration. Both hosts can run side by side
 1. Choose a frame hostname you control. A `*.vercel.app` name can't leave Vercel. Frames are loaded only by the site, so changing theirs breaks no links or embeds.
 2. Start the container with the same `PUBLIC_ORIGIN` and the new `FRAME_ORIGIN`. To test before DNS moves, add a temporary hostname to `EXTRA_ORIGINS`.
 3. Point the site's DNS at the new host and run `deploy/smoke.mjs`.
-4. Stop automatic deploys to Vercel: disconnect the repository in the project's Git settings. To drop Vercel for good, delete `vercel.json`, `deploy/vercel/`, its entry in `scripts/build.ts`, and its half of `deploy/smoke.sh`.
+4. Stop automatic deploys to Vercel: disconnect the repository in the project's Git settings. To drop Vercel for good, delete `vercel.json`, `deploy/vercel/`, and the settings it supplies to `deploy/smoke.sh`.
 
 ### From a container host to Vercel
 
@@ -100,4 +100,4 @@ Nothing is stored, so moving needs no migration. Both hosts can run side by side
 
 ### Another host
 
-Most hosts need only the settings above. If a host routes one port to the container, set `FRAME_PORT` equal to `PORT` and make sure its proxy passes the `Host` header through. If several instances run, limit `/mcp` in front of them. When a host needs more than settings, add an adapter beside `deploy/vercel/` that builds a `Config` and calls `serve`, and keep the host's details out of `apps/server`.
+Most hosts need only the settings above. If a host routes one port to the container, set `FRAME_PORT` equal to `PORT` and make sure its proxy passes the `Host` header through. If several instances run, limit `/mcp` in front of them. When a host needs more than the settings offer, add a general setting to `apps/server/src/config.ts` and keep the host's own files in a folder beside `deploy/vercel/`.
