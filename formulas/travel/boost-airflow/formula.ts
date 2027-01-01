@@ -144,7 +144,13 @@ export default defineFormula({
   },
   compute: (i) => {
     const ci = i.units === 'l' ? (i.displacement * 1000) / 16.387064 : i.displacement;
-    check(ci >= 15 && ci <= 1500, 'Check the displacement and its unit.', 'displacement');
+    check(
+      ci >= 15 && ci <= 1500,
+      i.units === 'l'
+        ? 'Enter a displacement from 0.3 to 24 liters.'
+        : 'Enter a displacement from 15 to 1,000 cubic inches.',
+      'displacement',
+    );
     const perHp = (i.afr * i.bsfc) / 60;
     const psiPerFlow = (R * (460 + i.temp)) / ((i.ve / 100) * (i.rpm / 2) * ci);
     let flow: number;

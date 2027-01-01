@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { hms, KM_PER_MI, per, statureField, systemField, toCm } from '../_shared/fitness';
+import { hms, KM_PER_MI, per, systemField, toCm } from '../_shared/fitness';
 
 export default defineFormula({
   title: 'Steps to distance',
@@ -55,7 +55,14 @@ export default defineFormula({
       default: 5,
       when: { mode: 'distance' },
     }),
-    height: statureField(),
+    height: f.number({
+      label: 'Height',
+      unit: 'cm',
+      min: 120,
+      max: 250,
+      default: 175,
+      follows: { units: { imperial: { unit: 'in', min: 48, max: 98, default: 69 } } },
+    }),
     sex: f.choice({
       label: 'Build for the estimate',
       default: 'average',
