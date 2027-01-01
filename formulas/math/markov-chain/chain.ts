@@ -289,3 +289,29 @@ export function after(p: Matrix, x: number[], k: number): number[] {
   }
   return y;
 }
+
+/** Distributions at each of `count` consecutive steps from `x`. */
+export function walk(p: Matrix, x: number[], count: number): number[][] {
+  const out = [x];
+  for (let k = 0; k < count; k++) out.push(advance(p, out[k]));
+  return out;
+}
+
+/** Whether some state's chance turns back and forth, as in a damped or lasting cycle. */
+export function swings(path: number[][]): boolean {
+  for (let j = 0; j < path[0].length; j++) {
+    let dir = 0;
+    let turns = 0;
+    let mark = path[0][j];
+    for (const x of path) {
+      const d = x[j] - mark;
+      if (dir !== 0 && d * dir > 0) mark = x[j];
+      else if (Math.abs(d) >= 1e-3) {
+        if (dir !== 0 && ++turns >= 2) return true;
+        dir = Math.sign(d);
+        mark = x[j];
+      }
+    }
+  }
+  return false;
+}

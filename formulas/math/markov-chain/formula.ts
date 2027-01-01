@@ -1,5 +1,5 @@
 import { check, defineFormula, f, formatNumber, plural, round } from 'formulast';
-import { advance, after, analyze, hitting, type Matrix, times } from './chain';
+import { advance, after, analyze, hitting, type Matrix, swings, times, walk } from './chain';
 
 const MOST = 16;
 const SHOWN = 100;
@@ -298,18 +298,25 @@ export default defineFormula({
     const x0 = p.map((_, i) => (i === from ? 1 : 0));
     const later = after(p, x0, ahead);
 
-    // The path over time, thinned to at most SHOWN intervals.
+    // The path over time in at most SHOWN intervals. Skipping steps would hide swings, so
+    // a swinging path shows each of its first SHOWN steps instead.
     const span = Math.max(ahead, 1);
     const stride = Math.ceil(span / SHOWN);
-    const jump = stride === 1 ? p : power(p, stride);
-    let x: number[] = x0;
-    const path: number[][] = [[0, ...x.map(share)]];
-    for (let k = stride; k <= span; k += stride) {
-      x = advance(jump, x);
-      path.push([k, ...x.map(share)]);
+    const opening = stride > 1 ? walk(p, x0, SHOWN) : [];
+    const cut = stride > 1 && (per > 1 || swings(opening));
+    let path: number[][];
+    if (cut) path = opening.map((x, k) => [k, ...x.map(share)]);
+    else {
+      const jump = stride === 1 ? p : power(p, stride);
+      let x: number[] = x0;
+      path = [[0, ...x.map(share)]];
+      for (let k = stride; k <= span; k += stride) {
+        x = advance(jump, x);
+        path.push([k, ...x.map(share)]);
+      }
+      const end = Math.floor(span / stride) * stride;
+      if (end < span) path.push([span, ...later.map(share)]);
     }
-    const end = Math.floor(span / stride) * stride;
-    if (end < span) path.push([span, ...later.map(share)]);
 
     const all = p.map((_, j) => hitting(p, j));
     const h = all[to];
@@ -325,6 +332,10 @@ export default defineFormula({
     if (per > 1)
       notes.push(
         'This chain cycles, so long-run shares are averages over time and the path keeps oscillating.',
+      );
+    if (cut)
+      notes.push(
+        `The path chart shows every step from 0 to ${SHOWN} of ${formatNumber(span)}, because skipping steps would distort the swings.`,
       );
     if (c.closed.length > 1) notes.push('Long-run shares depend on the start state.');
     if (!h.sure[from])

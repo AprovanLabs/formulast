@@ -2,7 +2,8 @@ import { seeded } from 'formulast';
 import { refusal, run } from 'formulast/test';
 import { expect, it } from 'vitest';
 import formula from './formula';
-import { type Kind, type Leg, payoff, profile, value } from './pricing';
+import { covered, grip, moveGrip, PRESETS, preset } from './handles';
+import { type Kind, type Leg, payoff, profile, type Row, type Setup, value } from './pricing';
 
 const near = (a: number, b: number, tol = 1e-8) =>
   expect(Math.abs(a - b)).toBeLessThanOrEqual(tol * Math.max(1, Math.abs(a), Math.abs(b)));
@@ -93,4 +94,77 @@ it('agrees with a brute-force scan on random mixes', () => {
 
 it('refuses free stock', () => {
   expect(refusal(formula, { spot: 10, legs: [leg('stock', 1, null, 0)] })).toContain('above zero');
+});
+
+const market = (spot: number, days: number, volatility: number) =>
+  ({ spot, days, volatility }) as Setup;
+const named = (title: string) => PRESETS.find(([t]) => t === title)![1];
+const strikesOf = (legs: Row[]) => legs.map((l) => l.strike);
+
+it('spaces preset strikes evenly and well above zero', () => {
+  const condor = named('Iron condor');
+  expect(strikesOf(preset(condor, market(100, 365, 35)))).toEqual([60, 80, 120, 140]);
+  expect(strikesOf(preset(condor, market(100, 30, 20)))).toEqual([90, 95, 105, 110]);
+  for (const spot of [0.01, 0.013, 3.7, 100, 437.21, 9.9e6, 1e7])
+    for (const [days, vol] of [
+      [0.1, 1],
+      [60, 30],
+      [365, 35],
+      [3650, 500],
+    ])
+      for (const [, list] of PRESETS) {
+        const legs = preset(list, market(spot, days, vol));
+        const at = new Map<number, number>();
+        list.forEach(([kind, , o], j) => {
+          if (kind !== 'stock') at.set(o, legs[j].strike!);
+        });
+        const [o0, k0] = [...at][0];
+        const width = [...at].filter(([o]) => o !== o0).map(([o, k]) => (k - k0) / (o - o0));
+        for (const w of width) {
+          near(w, width[0], 1e-6);
+          expect(w).toBeGreaterThan(0.019 * spot);
+          expect(w).toBeLessThanOrEqual(0.2005 * spot);
+        }
+        for (const k of at.values()) {
+          expect(k).toBeGreaterThanOrEqual(0.01);
+          expect(k).toBeLessThanOrEqual(1e7);
+          if (spot >= 1) expect(k).toBeGreaterThan(0.55 * spot);
+        }
+      }
+  go(preset(condor, market(100, 365, 35)), { days: 365, volatility: 35 });
+});
+
+it('keeps a strike moved onto another separate, and moves straddles together', () => {
+  let legs: Row[] = [leg('put', 1, 91.5, 2), leg('put', -1, 92, 3)];
+  let g = grip(legs, 100, null);
+  const step = (i: number, k: number) => {
+    ({ legs, grip: g } = moveGrip(g, legs, 100, g.groups[i], k));
+    g = grip(legs, 100, g);
+  };
+  step(0, 92);
+  expect(strikesOf(legs)).toEqual([92, 92]);
+  expect(g.groups).toEqual([[0], [1]]);
+  expect(g.groups.map((o) => covered(g, legs, 100, o))).toEqual([false, true]);
+  step(0, 92.5);
+  expect(strikesOf(legs)).toEqual([92.5, 92]);
+  expect(g.groups.map((o) => covered(g, legs, 100, o))).toEqual([false, false]);
+  expect(legs.map((l) => l.price)).toEqual([null, 3]);
+
+  legs = preset(named('Straddle'), market(100, 30, 20));
+  g = grip(legs, 100, g);
+  expect(g.groups).toEqual([[0, 1]]);
+  step(0, 101);
+  step(0, 102);
+  expect(strikesOf(legs)).toEqual([102, 102]);
+
+  // Blank strikes sit at the current price, and stock has no handle.
+  legs = [leg('stock', 1), leg('call', 1), leg('put', 1, 100), leg('call', -1, 105)];
+  g = grip(legs, 100, null);
+  expect(g.groups).toEqual([[1, 2], [3]]);
+  step(0, 105);
+  step(0, 106);
+  expect(strikesOf(legs)).toEqual([null, 106, 106, 105]);
+  // Editing a strike in the form regroups the legs.
+  const edited = legs.map((l, j) => (j === 3 ? { ...l, strike: 106 } : l));
+  expect(grip(edited, 100, g).groups).toEqual([[1, 2, 3]]);
 });

@@ -1,81 +1,14 @@
 import { formatNumber, formatValue } from 'formulast';
 import { Canvas, type Frame, Handle, PALETTE, Results, type ViewProps } from 'formulast/ui';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { type Kind, marked, nice, payoff, profile, type Row, type Setup, setup } from './pricing';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { covered, type Grip, grip, moveGrip, PRESETS, preset } from './handles';
+import { marked, nice, payoff, profile, type Setup, setup } from './pricing';
 
 type Pt = [number, number];
 type Span = [number, number];
 
-const PRESETS: [string, [Kind, number, number][]][] = [
-  ['Long call', [['call', 1, 0]]],
-  ['Long put', [['put', 1, 0]]],
-  [
-    'Bull call spread',
-    [
-      ['call', 1, 0],
-      ['call', -1, 1],
-    ],
-  ],
-  [
-    'Bear put spread',
-    [
-      ['put', 1, 0],
-      ['put', -1, -1],
-    ],
-  ],
-  [
-    'Straddle',
-    [
-      ['call', 1, 0],
-      ['put', 1, 0],
-    ],
-  ],
-  [
-    'Strangle',
-    [
-      ['put', 1, -1],
-      ['call', 1, 1],
-    ],
-  ],
-  [
-    'Butterfly',
-    [
-      ['call', 1, -1],
-      ['call', -2, 0],
-      ['call', 1, 1],
-    ],
-  ],
-  [
-    'Iron condor',
-    [
-      ['put', 1, -2],
-      ['put', -1, -1],
-      ['call', -1, 1],
-      ['call', 1, 2],
-    ],
-  ],
-  [
-    'Covered call',
-    [
-      ['stock', 1, 0],
-      ['call', -1, 1],
-    ],
-  ],
-  [
-    'Collar',
-    [
-      ['stock', 1, 0],
-      ['put', 1, -1],
-      ['call', -1, 1],
-    ],
-  ],
-];
-
 /** Results already shown above the chart. */
 const ABOVE = ['expiryProfit', 'earlyProfit', 'maxProfit', 'maxLoss'];
-
-const round = (v: number, step: number) =>
-  Math.min(1e7, Math.max(0.01, Number((Math.round(v / step) * step).toPrecision(12))));
 
 function ticks(lo: number, hi: number, count: number) {
   const s = nice(hi - lo, count);
@@ -96,6 +29,7 @@ export default function View({ inputs, outputs, spec, live, update }: ViewProps<
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(560);
   const [held, hold] = useState<{ x: Span; y: Span } | null>(null);
+  const [kept, keep] = useState<Grip | null>(null);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, '');
   useLayoutEffect(() => {
     const el = box.current!;
@@ -108,6 +42,11 @@ export default function View({ inputs, outputs, spec, live, update }: ViewProps<
 
   const now = usable(live) ? live : inputs;
   const { later, after, fees, legs, at } = setup(now);
+  // Once the legs change elsewhere, the remembered grouping is gone for good.
+  const stale = kept !== null && grip(now.legs, now.spot, kept) !== kept;
+  useEffect(() => {
+    if (stale) keep(null);
+  }, [stale]);
   const p = profile(legs, fees);
   const cash = (v: number) => formatValue(spec.outputs.expiryProfit, v);
   const short = (v: number, step: number) => {
@@ -151,38 +90,16 @@ export default function View({ inputs, outputs, spec, live, update }: ViewProps<
   const grab = nice(x[1] - x[0], 200);
   const drag = (on: boolean) => hold(on ? { x, y } : null);
 
-  // Legs sharing a strike share one handle.
-  const groups = new Map<number, number[]>();
-  legs.forEach((l, j) => {
-    if (l.kind === 'stock') return;
-    groups.set(l.k, [...(groups.get(l.k) ?? []), j]);
-  });
-  const move = (which: number[], k: number) =>
-    update({
-      legs: now.legs.map((l, j) =>
-        which.includes(j) ? { ...l, strike: k, price: null } : l,
-      ) as any,
-    });
+  const current = grip(now.legs, now.spot, kept);
+  const groups = current.groups;
+  const move = (which: number[], k: number) => {
+    const next = moveGrip(current, now.legs, now.spot, which, k);
+    keep(next.grip);
+    update({ legs: next.legs as any });
+  };
   const name = (j: number) => {
     const l = now.legs[j];
     return `${l.side === 'buy' ? '+' : '−'}${formatNumber(l.contracts)}${l.kind === 'call' ? 'C' : 'P'}`;
-  };
-
-  const preset = (list: [Kind, number, number][]) => {
-    const width = nice(
-      now.spot * Math.max(0.04, (now.volatility / 100) * Math.sqrt(now.days / 365) * 0.8),
-      1,
-    );
-    const step = nice(now.spot, 100);
-    const mid = round(now.spot, step);
-    const rows: Row[] = list.map(([kind, n, o]) => ({
-      kind,
-      side: n > 0 ? 'buy' : 'sell',
-      contracts: Math.abs(n),
-      strike: kind === 'stock' ? null : round(mid + o * width, step),
-      price: null,
-    }));
-    update({ legs: rows as any, scenario: null });
   };
 
   const when =
@@ -213,7 +130,23 @@ export default function View({ inputs, outputs, spec, live, update }: ViewProps<
           ? 'Unlimited loss →'
           : '';
     let edge = -Infinity;
-    const sorted = [...groups.entries()].sort((a, b) => a[0] - b[0]);
+    const sorted = groups
+      .map((which) => ({ k: legs[which[0]].k, which }))
+      .sort((a, b) => a.k - b.k);
+    const placed = new Map<number, { label: string; room: boolean }>();
+    for (const { k, which } of sorted) {
+      const same = sorted.filter((g) => g.k === k);
+      const i = same.findIndex((g) => g.which === which);
+      const label = same
+        .flatMap((g) => g.which)
+        .map(name)
+        .join(' ');
+      const half = label.length * 3.4 + 4;
+      const px = c.x(k);
+      const room = i === 0 && px - half > edge && px - half > 0 && px + half < W;
+      if (room) edge = px + half;
+      placed.set(which[0], { label, room });
+    }
     return (
       <>
         <defs>
@@ -318,44 +251,46 @@ export default function View({ inputs, outputs, spec, live, update }: ViewProps<
         {sorted.length > 0 && (
           <line x1={left} x2={right} y1={lane} y2={lane} stroke="var(--line)" strokeWidth={2} />
         )}
-        {sorted.map(([k, which]) => {
+        {/* A fixed order, so a handle keeps focus when it crosses another. */}
+        {groups.map((which) => {
+          const k = legs[which[0]].k;
           const label = which.map(name).join(' ');
-          const half = label.length * 3.4 + 4;
-          const px = c.x(k);
-          const room = px - half > edge && px - half > 0 && px + half < W;
-          if (room) edge = px + half;
+          const { label: caption, room } = placed.get(which[0])!;
+          const under = covered(current, now.legs, now.spot, which);
           const long = which.every((j) => legs[j].n > 0);
           const mixed = !long && which.some((j) => legs[j].n > 0);
           const ink = mixed ? '#141a33' : long ? PALETTE[2] : '#b3261e';
           return (
-            <Handle
-              key={which[0]}
-              x={k}
-              y={c.yAt(lane)}
-              axis="x"
-              xRange={[Math.max(0.01, x[0]), Math.min(1e7, x[1])]}
-              step={grab}
-              label={`Strike of ${label}`}
-              text={`${label} at ${cash(k)}`}
-              onDrag={drag}
-              onMove={(v) => move(which, v)}
-            >
-              <rect
-                x={-7}
-                y={-7}
-                width={14}
-                height={14}
-                rx={3}
-                fill={ink}
-                stroke="#fff"
-                strokeWidth={1.5}
-              />
-              {room && (
-                <text y={20} textAnchor="middle" style={{ fontSize: 11 }}>
-                  {label}
-                </text>
-              )}
-            </Handle>
+            <g key={which[0]} style={under ? { pointerEvents: 'none' } : undefined}>
+              <Handle
+                x={k}
+                y={c.yAt(lane)}
+                axis="x"
+                xRange={[Math.max(0.01, x[0]), Math.min(1e7, x[1])]}
+                step={grab}
+                label={`Strike of ${label}`}
+                text={`${label} at ${cash(k)}`}
+                onDrag={drag}
+                onMove={(v) => move(which, v)}
+              >
+                <rect
+                  visibility={under ? 'hidden' : undefined}
+                  x={-7}
+                  y={-7}
+                  width={14}
+                  height={14}
+                  rx={3}
+                  fill={ink}
+                  stroke="#fff"
+                  strokeWidth={1.5}
+                />
+                {room && (
+                  <text y={20} textAnchor="middle" style={{ fontSize: 11 }}>
+                    {caption}
+                  </text>
+                )}
+              </Handle>
+            </g>
           );
         })}
       </>
@@ -437,7 +372,15 @@ export default function View({ inputs, outputs, spec, live, update }: ViewProps<
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 20 }}>
         {PRESETS.map(([title, list]) => (
-          <button key={title} type="button" className="fx-act" onClick={() => preset(list)}>
+          <button
+            key={title}
+            type="button"
+            className="fx-act"
+            onClick={() => {
+              keep(null);
+              update({ legs: preset(list, now) as any, scenario: null });
+            }}
+          >
             {title}
           </button>
         ))}

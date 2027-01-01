@@ -89,7 +89,7 @@ it('handles ties, unreachable targets, and the start as target', () => {
   const o = run(formula, { ...two, ahead: 99999 });
   expect(o.likeliest).toBe('A, B (50% each)');
   expect(o.states[1].now).toBe(100);
-  expect(o.path.rows.at(-1)).toEqual([99999, 0, 100]);
+  expect(o.path.rows.at(-1)).toEqual([100, 100, 0]);
   expect(run(formula, { ...two, target: 'A' }).hittingTime).toBe(0);
   const apart = run(
     formula,
@@ -158,4 +158,53 @@ it('refuses bad tables', () => {
       ]),
     ),
   ).toContain('ten billion');
+});
+
+it('keeps swings visible on long paths', () => {
+  const turns = (rows: number[][], j: number) => {
+    let t = 0;
+    for (let i = 2; i < rows.length; i++)
+      if ((rows[i][j] - rows[i - 1][j]) * (rows[i - 1][j] - rows[i - 2][j]) < 0) t++;
+    return t;
+  };
+  const flip = chain([
+    [0, 1],
+    [1, 0],
+  ]);
+  for (const ahead of [101, 200, 300, 100000]) {
+    const o = run(formula, { ...flip, ahead });
+    o.path.rows.forEach((r: number[], i: number) => {
+      expect(r).toEqual(i % 2 ? [i, 0, 100] : [i, 100, 0]);
+    });
+    expect(o.note).toContain('every step from 0 to 100');
+  }
+  const three = run(formula, {
+    ...chain([
+      [0, 1, 0],
+      [0, 0, 1],
+      [1, 0, 0],
+    ]),
+    ahead: 300,
+  });
+  expect(three.path.rows[4]).toEqual([4, 0, 100, 0]);
+  // A damped swing in an aperiodic chain.
+  const damped = run(formula, {
+    ...chain([
+      [0.01, 0.99],
+      [0.99, 0.01],
+    ]),
+    ahead: 200,
+  });
+  expect(turns(damped.path.rows, 1)).toBeGreaterThan(50);
+  // A smooth path still spans the whole horizon.
+  const smooth = run(formula, {
+    ...chain([
+      [0.99, 0.01],
+      [0, 1],
+    ]),
+    ahead: 500,
+  });
+  expect(smooth.path.rows[0][0]).toBe(0);
+  expect(smooth.path.rows.at(-1)[0]).toBe(500);
+  expect(smooth.note).toBeNull();
 });
