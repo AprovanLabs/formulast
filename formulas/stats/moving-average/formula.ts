@@ -15,6 +15,7 @@ export default defineFormula({
     'smoothing',
     'time series',
     'running mean',
+    'how to smooth noisy data',
   ],
   equation:
     'SMA = (xₜ + … + xₜ₋ₙ₊₁) ÷ n\nWMA = Σ i·xₜ₋ₙ₊ᵢ ÷ (n(n + 1)/2)\nEMAₜ = α xₜ + (1 − α) EMAₜ₋₁, α = 2 ÷ (n + 1)',

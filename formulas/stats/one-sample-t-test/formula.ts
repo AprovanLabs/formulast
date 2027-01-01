@@ -25,6 +25,7 @@ export default defineFormula({
     'significance',
     'cohens d',
     'mean comparison',
+    'is my mean different',
   ],
   equation: 't = (x̄ − μ₀) ÷ (s ÷ √n)\ndf = n − 1\nCohen’s d = (x̄ − μ₀) ÷ s',
   sources: [

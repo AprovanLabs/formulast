@@ -26,6 +26,7 @@ export default defineFormula({
     'precision',
     'round to significant figures',
     'measurement',
+    'how many sig figs',
   ],
   equation: 'rounded = round(x ÷ 10ᵏ) × 10ᵏ, where k = ⌊log₁₀|x|⌋ − n + 1',
   inputs: {

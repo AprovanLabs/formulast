@@ -12,7 +12,17 @@ export default defineFormula({
   summary: 'Computes the logarithm of a number in any base, or its antilog.',
   about:
     'A logarithm answers “to what power must the base be raised to get this number?” Common choices are base 10 for orders of magnitude, base 2 for bits and doublings, and e for continuous growth. The number must be positive and the base positive and different from 1. In antilog mode the input is the exponent and the result is base raised to it.',
-  tags: ['log', 'ln', 'natural log', 'log2', 'log10', 'antilog', 'change of base', 'exponent'],
+  tags: [
+    'log',
+    'ln',
+    'natural log',
+    'log2',
+    'log10',
+    'antilog',
+    'change of base',
+    'exponent',
+    'how to find log base n',
+  ],
   equation: 'log_b(x) = ln x ÷ ln b\nantilog = bʸ',
   inputs: {
     mode: f.choice({

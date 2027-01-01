@@ -184,7 +184,6 @@ export function tSf(t: number, df: number): number {
   const s = df + t2;
   return 0.5 * betaTails(df / 2, 0.5, df / s, t2 / s)[0];
 }
-export const tCdf = (t: number, df: number) => tSf(-t, df);
 
 /** Finds x in [lo, hi] where the falling function g(x) crosses target, bisecting on a log scale. */
 function invertFalling(g: (x: number) => number, target: number, guess: number): number {

@@ -15,6 +15,7 @@ export default defineFormula({
     'polynomial',
     'algebra',
     'solve for x',
+    'how to find the roots',
   ],
   equation: 'x = (−b ± √(b² − 4ac)) ÷ 2a\nvertex = (−b ÷ 2a, c − b² ÷ 4a)',
   inputs: { a: coefficient('a'), b: coefficient('b'), c: coefficient('c') },

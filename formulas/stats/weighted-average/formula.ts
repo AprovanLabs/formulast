@@ -13,6 +13,7 @@ export default defineFormula({
     'mean',
     'weights',
     'weighted standard deviation',
+    'how to weight an average',
   ],
   equation: 'x̄w = Σ wᵢxᵢ ÷ Σ wᵢ\nσw = √(Σ wᵢ(xᵢ − x̄w)² ÷ Σ wᵢ)',
   inputs: {

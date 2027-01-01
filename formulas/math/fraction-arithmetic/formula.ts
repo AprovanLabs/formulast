@@ -84,6 +84,7 @@ export default defineFormula({
     'decimal to fraction',
     'improper fraction',
     'repeating decimal',
+    'how to add fractions',
   ],
   equation: 'a/b ± c/d = (ad ± bc)/bd\na/b × c/d = ac/bd\na/b ÷ c/d = ad/bc',
   inputs: {

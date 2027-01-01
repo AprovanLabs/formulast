@@ -15,6 +15,7 @@ export default defineFormula({
     'polling',
     'confidence interval',
     'plus or minus',
+    'how accurate is this poll',
   ],
   equation: 'MOE = z × √(p(1 − p) ÷ n)\nfinite population: MOE × √((N − n) ÷ (N − 1))',
   inputs: {

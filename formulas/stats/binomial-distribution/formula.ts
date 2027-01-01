@@ -22,6 +22,7 @@ export default defineFormula({
     'trials',
     'cumulative probability',
     'distribution',
+    'what are the odds of k successes',
   ],
   equation: 'P(X = k) = C(n, k) pᵏ (1 − p)ⁿ⁻ᵏ\nmean = np\nvariance = np(1 − p)',
   sources: [

@@ -17,6 +17,7 @@ export default defineFormula({
     'linear algebra',
     'algebra',
     'system of equations',
+    'how to solve for x and y',
   ],
   equation: 'A x = b\nsolved by Gauss–Jordan elimination on [A | b]',
   inputs: {

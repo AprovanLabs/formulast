@@ -16,6 +16,7 @@ export default defineFormula({
     'table lookup',
     'slope',
     'between two points',
+    'how to interpolate a value',
   ],
   equation: 'y = y₁ + (x − x₁)(y₂ − y₁) ÷ (x₂ − x₁)\nx = x₁ + (y − y₁)(x₂ − x₁) ÷ (y₂ − y₁)',
   inputs: {

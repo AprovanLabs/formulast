@@ -24,6 +24,7 @@ export default defineFormula({
     'matched pairs',
     'hypothesis test',
     'p value',
+    'did it change after treatment',
   ],
   equation: 'd = after − before\nt = d̄ ÷ (s_d ÷ √n)\ndf = n − 1',
   sources: [

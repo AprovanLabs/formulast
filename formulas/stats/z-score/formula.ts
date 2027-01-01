@@ -14,6 +14,7 @@ export default defineFormula({
     'standard deviation',
     'normal distribution',
     'standardize',
+    'how unusual is this value',
   ],
   equation: 'z = (x − μ) ÷ σ\npercentile = Φ(z) × 100',
   inputs: {

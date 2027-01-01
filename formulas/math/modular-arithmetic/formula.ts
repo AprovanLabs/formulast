@@ -32,6 +32,7 @@ export default defineFormula({
     'clock arithmetic',
     'congruence',
     'number theory',
+    'what is the remainder',
   ],
   equation: 'a mod m = a − m⌊a ÷ m⌋\na ÷ b ≡ a × b⁻¹ (mod m), where b × b⁻¹ ≡ 1',
   inputs: {

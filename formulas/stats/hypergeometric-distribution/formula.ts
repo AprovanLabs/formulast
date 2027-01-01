@@ -22,6 +22,7 @@ export default defineFormula({
     'lottery',
     'deck',
     'distribution',
+    'odds of drawing cards',
   ],
   equation:
     'P(X = k) = C(K, k) C(N − K, n − k) ÷ C(N, n)\nmean = nK ÷ N\nvariance = n(K/N)(1 − K/N)(N − n)/(N − 1)',

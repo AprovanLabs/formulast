@@ -16,6 +16,7 @@ export default defineFormula({
     'r squared',
     'ols',
     'prediction',
+    'how to fit a line to data',
   ],
   equation:
     'ŷ = a + bx\nb = Σ(x − x̄)(y − ȳ) ÷ Σ(x − x̄)²\na = ȳ − b x̄\ns = √(Σ(y − ŷ)² ÷ (n − 2))\nprediction interval = ŷ ± t* s √(1 + 1/n + (x₀ − x̄)² ÷ Sxx)',

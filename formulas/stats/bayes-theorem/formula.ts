@@ -17,6 +17,7 @@ export default defineFormula({
     'specificity',
     'conditional probability',
     'positive predictive value',
+    'is a positive test right',
   ],
   equation:
     'P(A | +) = P(+ | A) P(A) ÷ P(+)\nP(+) = P(+ | A) P(A) + P(+ | not A) P(not A)\nP(A | −) = P(− | A) P(A) ÷ P(−)',

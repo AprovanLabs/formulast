@@ -18,6 +18,7 @@ export default defineFormula({
     'euclid',
     'common denominator',
     'coprime',
+    'what is the lcm of two numbers',
   ],
   equation: 'gcd(a, b) = gcd(b, a mod b)\nlcm(a, b) = |a × b| ÷ gcd(a, b)',
   inputs: {

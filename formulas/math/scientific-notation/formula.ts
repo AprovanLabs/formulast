@@ -70,6 +70,7 @@ export default defineFormula({
     'powers of ten',
     'si prefix',
     'order of magnitude',
+    'how to write scientific notation',
   ],
   equation: 'x = m × 10ⁿ, with 1 ≤ |m| < 10',
   sources: [

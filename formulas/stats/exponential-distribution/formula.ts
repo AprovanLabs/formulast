@@ -14,6 +14,7 @@ export default defineFormula({
     'interarrival',
     'poisson process',
     'distribution',
+    'how long until the next event',
   ],
   equation: 'P(T ≤ t) = 1 − e^(−λt)\nP(T > t) = e^(−λt)\nmean = 1 ÷ λ\nmedian = ln 2 ÷ λ',
   sources: [

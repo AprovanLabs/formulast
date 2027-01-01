@@ -33,6 +33,7 @@ export default defineFormula({
     'combinatorics',
     'factorial',
     'arrangements',
+    'how many combinations',
   ],
   equation:
     'nPr = n! ÷ (n − r)!\nnCr = n! ÷ (r! (n − r)!)\nwith repetition: nʳ and C(n + r − 1, r)',

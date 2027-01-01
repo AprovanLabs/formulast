@@ -18,6 +18,7 @@ export default defineFormula({
     'factorization',
     'euler totient',
     'number theory',
+    'is this number prime',
   ],
   equation:
     'n = p₁^a₁ × p₂^a₂ × …\nnumber of divisors = (a₁ + 1)(a₂ + 1)…\nφ(n) = n (1 − 1/p₁)(1 − 1/p₂)…',

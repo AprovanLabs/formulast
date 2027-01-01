@@ -123,8 +123,6 @@ export function corrP(r: number, n: number): number {
   return Math.min(1, 2 * tSf(Math.abs(r) * Math.sqrt((n - 2) / rest), n - 2));
 }
 
-export const NIST = 'https://www.itl.nist.gov/div898/handbook';
-
 /** Reads numbers separated by commas, semicolons, or spaces. */
 export function readNumbers(text: string, field: string): number[] {
   const parts = text.split(/[\s,;]+/).filter(Boolean);

@@ -32,6 +32,7 @@ export default defineFormula({
     'radical',
     'squared',
     'exponentiation',
+    'what is x to the power of y',
   ],
   equation: 'power = xʸ\nroot = ʸ√x = x^(1/y)',
   inputs: {

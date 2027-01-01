@@ -28,6 +28,7 @@ export default defineFormula({
     'rank',
     'rref',
     'linear algebra',
+    'how to multiply matrices',
   ],
   equation: '(AB)ᵢⱼ = Σₖ Aᵢₖ Bₖⱼ\nA A⁻¹ = I\n(Aᵀ)ᵢⱼ = Aⱼᵢ',
   inputs: {

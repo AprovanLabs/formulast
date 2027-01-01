@@ -28,6 +28,7 @@ export default defineFormula({
     't interval',
     'proportion',
     'interval estimate',
+    'how precise is my estimate',
   ],
   equation:
     'mean: x̄ ± t* × s ÷ √n\nWilson: [p̂ + z²/2n ± z √(p̂(1 − p̂)/n + z²/4n²)] ÷ (1 + z²/n)\nWald: p̂ ± z √(p̂(1 − p̂)/n)\nClopper–Pearson: Beta quantiles (k, n − k + 1) and (k + 1, n − k)',

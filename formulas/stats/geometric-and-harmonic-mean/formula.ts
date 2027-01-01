@@ -14,6 +14,7 @@ export default defineFormula({
     'average return',
     'pythagorean means',
     'mean',
+    'how to average growth rates',
   ],
   equation:
     'geometric mean = (x₁ × x₂ × … × xₙ)^(1/n)\nharmonic mean = n ÷ Σ(1 ÷ xᵢ)\nfor percentage changes, x = 1 + r ÷ 100',

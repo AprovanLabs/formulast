@@ -17,6 +17,7 @@ export default defineFormula({
     'a/b test sample size',
     'margin of error',
     'finite population',
+    'how many people should i survey',
   ],
   equation:
     'proportion: n₀ = z² p(1 − p) ÷ e²\nmean: n₀ = (z σ ÷ e)²\nfinite population: n = n₀ ÷ (1 + (n₀ − 1)/N)\ntwo proportions: n = [z_α √(2p̄(1 − p̄)) + z_β √(p₁(1 − p₁) + p₂(1 − p₂))]² ÷ (p₁ − p₂)²',

@@ -14,6 +14,7 @@ export default defineFormula({
     'nth term',
     'exponential growth',
     'sequence',
+    'what is the sum of the series',
   ],
   equation: 'aₙ = a₁ rⁿ⁻¹\nSₙ = a₁ (1 − rⁿ) ÷ (1 − r)\nS∞ = a₁ ÷ (1 − r), for |r| < 1',
   inputs: {

@@ -12,6 +12,7 @@ export default defineFormula({
     'shared birthday',
     'probability',
     'paradox',
+    'odds of sharing a birthday',
   ],
   equation:
     'P(shared) = 1 − d! ÷ ((d − n)! dⁿ)\npairs = n(n − 1) ÷ 2\nP(someone matches you) = 1 − (1 − 1/d)ⁿ⁻¹',

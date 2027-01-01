@@ -21,6 +21,7 @@ export default defineFormula({
     'uplift',
     'experiment',
     'p value',
+    'is my a/b test significant',
   ],
   equation:
     'p = (x_A + x_B) ÷ (n_A + n_B)\nz = (p_B − p_A) ÷ √(p(1 − p)(1/n_A + 1/n_B))\nlift = (p_B − p_A) ÷ p_A',

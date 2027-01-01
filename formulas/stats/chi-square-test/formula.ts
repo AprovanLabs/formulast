@@ -16,6 +16,7 @@ export default defineFormula({
     'cramers v',
     'hypothesis test',
     'p value',
+    'are these variables independent',
   ],
   equation:
     'χ² = Σ (O − E)² ÷ E\nE (independence) = row total × column total ÷ grand total\ndf = k − 1, or (rows − 1)(columns − 1)\nCramér’s V = √(χ² ÷ (n × (min(rows, columns) − 1)))',

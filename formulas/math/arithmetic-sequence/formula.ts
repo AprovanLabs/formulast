@@ -13,6 +13,7 @@ export default defineFormula({
     'nth term',
     'sum of sequence',
     'sequence',
+    'what is the nth term',
   ],
   equation: 'aₙ = a₁ + (n − 1)d\nSₙ = n(a₁ + aₙ) ÷ 2',
   inputs: {

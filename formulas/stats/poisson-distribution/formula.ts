@@ -22,6 +22,7 @@ export default defineFormula({
     'lambda',
     'cumulative probability',
     'distribution',
+    'how likely are k events',
   ],
   equation: 'P(X = k) = λᵏ e⁻λ ÷ k!\nvariance = λ',
   sources: [

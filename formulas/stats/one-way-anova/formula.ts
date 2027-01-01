@@ -15,6 +15,7 @@ export default defineFormula({
     'eta squared',
     'hypothesis test',
     'p value',
+    'do these groups differ',
   ],
   equation:
     'SSB = Σ nᵢ(x̄ᵢ − x̄)²\nSSW = ΣΣ (xᵢⱼ − x̄ᵢ)²\nF = [SSB ÷ (k − 1)] ÷ [SSW ÷ (N − k)]\nη² = SSB ÷ (SSB + SSW)',

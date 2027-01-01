@@ -25,6 +25,7 @@ export default defineFormula({
     'p value',
     'compare means',
     'cohens d',
+    'is the difference significant',
   ],
   equation:
     't = (x̄₁ − x̄₂) ÷ SE\nWelch SE = √(s₁²/n₁ + s₂²/n₂)\nWelch df = SE⁴ ÷ [(s₁²/n₁)²/(n₁ − 1) + (s₂²/n₂)²/(n₂ − 1)]\npooled s² = [(n₁ − 1)s₁² + (n₂ − 1)s₂²] ÷ (n₁ + n₂ − 2)',

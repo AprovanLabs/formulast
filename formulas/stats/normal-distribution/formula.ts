@@ -16,6 +16,7 @@ export default defineFormula({
     'percentile',
     'z table',
     'distribution',
+    'what is the probability below x',
   ],
   equation: 'z = (x − μ) ÷ σ\nP(X < x) = Φ(z)\nP(a < X < b) = Φ(z_b) − Φ(z_a)\nx = μ + σ Φ⁻¹(p)',
   sources: [

@@ -15,6 +15,7 @@ export default defineFormula({
     'algebra',
     'solve for x',
     'inflection point',
+    'how to solve a cubic equation',
   ],
   equation:
     'substitute x = t − b ÷ 3a → t³ + pt + q = 0\np = (3ac − b²) ÷ 3a²\nq = (2b³ − 9abc + 27a²d) ÷ 27a³\nΔ = 18abcd − 4b³d + b²c² − 4ac³ − 27a²d²',

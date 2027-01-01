@@ -34,6 +34,7 @@ export default defineFormula({
     'r value',
     'association',
     'covariance',
+    'are these variables correlated',
   ],
   equation:
     'r = Σ(x − x̄)(y − ȳ) ÷ √(Σ(x − x̄)² Σ(y − ȳ)²)\nt = r √((n − 2) ÷ (1 − r²))\nρ = Pearson’s r of the ranks\ninterval = tanh(atanh(r) ± z ÷ √(n − 3))',

@@ -18,6 +18,7 @@ export default defineFormula({
     'anomaly',
     'box plot',
     'mad',
+    'which values are outliers',
   ],
   equation:
     'Tukey: [Q1 − k·IQR, Q3 + k·IQR]\nmodified z = 0.6745 (x − median) ÷ MAD\nz = (x − mean) ÷ s\nGrubbs G = max|x − mean| ÷ s\nG crit = (n − 1)/√n × √(t² ÷ (n − 2 + t²)), t at α/(2n) with n − 2 df',
