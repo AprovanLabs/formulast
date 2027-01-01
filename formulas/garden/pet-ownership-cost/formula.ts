@@ -72,13 +72,6 @@ export default defineFormula({
       },
     }),
   },
-  chart: {
-    type: 'bar',
-    table: 'breakdown',
-    x: 'item',
-    y: ['amount'],
-    title: 'First-year cost by expense',
-  },
   compute: ({ expenses, years, rise }) => {
     const rows = expenses.map((e, i) => ({
       item: e.item.trim() || `Expense ${i + 1}`,
