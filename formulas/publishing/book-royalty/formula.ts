@@ -6,7 +6,7 @@ export default defineFormula({
   summary:
     'Works out what an author earns per copy and in total after the retailer’s share and printing cost.',
   about:
-    'Platforms split the price in two ways. Print-on-demand services such as KDP take a percentage of the list price and then subtract the printing cost. Ebook stores usually subtract a delivery fee first and pay a percentage of what remains. Traditional publishers pay a percentage of the list price, or of their net receipts after the retailer’s discount. Rates and printing costs change, so take them from your contract or dashboard. The examples use KDP’s published figures as of 2026. Enter any advance or upfront cost to see how many copies earn it back.',
+    'Platforms split the price in two ways. Print-on-demand services such as KDP take a percentage of the list price and then subtract the printing cost. Ebook stores usually subtract a delivery fee first and pay a percentage of what remains. Traditional publishers pay a percentage of the list price, or of their net receipts after the retailer’s discount. Rates and printing costs change, so take them from your contract or dashboard. The examples use KDP’s published figures as of 2026. A publisher credits the full royalty against an advance, and an agent takes the same share of the advance and of later royalties, so commission does not change how many copies earn out. Costs you paid yourself, such as editing and design, come back out of what reaches you after commission, including the advance.',
   tags: [
     'kdp royalty',
     'author earnings',
@@ -17,7 +17,7 @@ export default defineFormula({
     'ingramspark',
   ],
   equation:
-    'net price = list price ÷ (1 + VAT) × (1 − retailer discount)\ncost after share: royalty = rate × net price − cost\ncost before share: royalty = rate × (net price − cost)\ncost = fixed cost + pages × cost per page\ncopies to earn back = ⌈upfront amount ÷ royalty⌉',
+    'net price = list price ÷ (1 + VAT) × (1 − retailer discount)\ncost after share: royalty = rate × net price − cost\ncost before share: royalty = rate × (net price − cost)\ncost = fixed cost + pages × cost per page\ncopies to earn out = ⌈advance ÷ royalty before commission⌉\ncopies to recover costs = ⌈upfront costs ÷ royalty after commission⌉',
   sources: [
     {
       title: 'Amazon KDP: Paperback royalty',
@@ -30,6 +30,10 @@ export default defineFormula({
     {
       title: 'Amazon KDP: eBook royalties',
       url: 'https://kdp.amazon.com/en_US/help/topic/G200644210',
+    },
+    {
+      title: 'Authors Guild: All about advances',
+      url: 'https://authorsguild.org/resource/all-about-advances-what-authors-should-expect/',
     },
   ],
   inputs: {
@@ -64,12 +68,20 @@ export default defineFormula({
     }),
     perPage: f.money({ label: 'Cost per page', min: 0, max: 10, default: 0, decimals: 4 }),
     copies: f.integer({ label: 'Copies sold', min: 0, max: 100_000_000, default: 500 }),
-    upfront: f.optional(
+    advance: f.optional(
       f.money({
-        label: 'Advance or upfront costs',
+        label: 'Advance from the publisher',
         min: 0,
         max: 1e8,
-        help: 'An advance to earn out, or editing and design costs to recover.',
+        help: 'The full advance in the contract, before any agent’s commission.',
+      }),
+    ),
+    upfront: f.optional(
+      f.money({
+        label: 'Upfront costs you paid',
+        min: 0,
+        max: 1e8,
+        help: 'Editing, design, or other costs to recover from your earnings.',
       }),
     ),
     discount: f.percent({
@@ -97,8 +109,22 @@ export default defineFormula({
     minimum: f.optional(
       f.money({ label: 'List price that just covers cost', help: 'At this same royalty rate.' }),
     ),
-    earnOut: f.optional(f.integer({ label: 'Copies to earn back upfront amount' })),
-    balance: f.optional(f.money({ label: 'Royalties beyond upfront amount' })),
+    grossRoyalty: f.optional(f.money({ label: 'Royalty per copy before commission' })),
+    earnOut: f.optional(f.integer({ label: 'Copies to earn out the advance' })),
+    statement: f.optional(
+      f.money({
+        label: 'Balance against the advance',
+        help: 'As on the publisher’s statement, before commission. Negative means not yet earned out.',
+      }),
+    ),
+    owed: f.optional(f.money({ label: 'Royalties due after the advance' })),
+    breakEven: f.optional(f.integer({ label: 'Copies to recover upfront costs' })),
+    balance: f.optional(
+      f.money({
+        label: 'Earnings beyond upfront costs',
+        help: 'Includes any advance you received.',
+      }),
+    ),
     note: f.optional(f.text({ label: 'Note' })),
   },
   compute: (i) => {
@@ -112,16 +138,31 @@ export default defineFormula({
     const cost = i.fixed + i.pages * i.perPage;
     const r = i.rate / 100;
     const gross = i.model === 'after' ? r * net - cost : r * (net - cost);
-    const royalty = gross > 0 ? gross * (1 - i.agent / 100) : gross;
+    const kept = 1 - i.agent / 100;
+    const royalty = gross > 0 ? gross * kept : gross;
     const total = royalty * i.copies;
+    const advance = i.advance ?? 0;
+    // Royalties credited against an advance never go below zero.
+    const statement = Math.max(0, gross) * i.copies - advance;
+    const owed = Math.max(0, statement) * kept;
+    const received = i.advance === null ? total : advance * kept + owed;
+    let breakEven: number | null = null;
+    if (i.upfront !== null) {
+      if (i.upfront <= advance * kept) breakEven = 0;
+      else if (royalty > 0) breakEven = up(i.upfront / royalty);
+    }
     return {
       royalty,
       total,
       share: (royalty / i.price) * 100,
       cost: cost > 0 ? cost : null,
       minimum: cost > 0 ? (i.model === 'after' ? cost / r : cost) / keep : null,
-      earnOut: i.upfront !== null && royalty > 0 ? up(i.upfront / royalty) : null,
-      balance: i.upfront !== null ? total - i.upfront : null,
+      grossRoyalty: i.agent > 0 ? gross : null,
+      earnOut: i.advance !== null && gross > 0 ? up(advance / gross) : null,
+      statement: i.advance !== null ? statement : null,
+      owed: i.advance !== null ? owed : null,
+      breakEven,
+      balance: i.upfront !== null ? received - i.upfront : null,
       note: gross < 0 ? 'Each copy costs more than it brings in at this price.' : null,
     };
   },
@@ -129,7 +170,7 @@ export default defineFormula({
     {
       title: 'KDP example: $15 paperback',
       inputs: { price: 15, rate: 60, fixed: 5, copies: 400, upfront: 1500 },
-      outputs: { royalty: 4, total: 1600, earnOut: 375, balance: 100, minimum: 8.333333 },
+      outputs: { royalty: 4, total: 1600, breakEven: 375, balance: 100, minimum: 8.333333 },
     },
     {
       title: '300 pages at KDP’s 2026 US print cost',
@@ -153,8 +194,32 @@ export default defineFormula({
     },
     {
       title: 'Traditional royalty with an agent',
-      inputs: { price: 20, rate: 10, discount: 50, agent: 15, copies: 3000, upfront: 5000 },
-      outputs: { royalty: 0.85, total: 2550, earnOut: 5883, balance: -2450 },
+      inputs: { price: 20, rate: 10, discount: 50, agent: 15, copies: 3000, advance: 5000 },
+      outputs: {
+        royalty: 0.85,
+        total: 2550,
+        grossRoyalty: 1,
+        earnOut: 5000,
+        statement: -2000,
+        owed: 0,
+      },
+    },
+    {
+      title: 'Authors Guild example with an agent',
+      inputs: { price: 20, rate: 7.5, advance: 20000, agent: 15, copies: 15000 },
+      outputs: { earnOut: 13334, statement: 2500, owed: 2125 },
+    },
+    {
+      title: 'Costs recovered after commission',
+      inputs: {
+        price: 20,
+        rate: 10,
+        advance: 2000,
+        agent: 20,
+        copies: 1500,
+        upfront: 2000,
+      },
+      outputs: { earnOut: 1000, owed: 800, breakEven: 1250, balance: 400 },
     },
   ],
   refusals: [{ inputs: { price: 10, rate: 60, perPage: 0.01 }, message: 'page count' }],

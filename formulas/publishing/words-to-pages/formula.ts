@@ -3,13 +3,15 @@ import { down, length, toInches, unitsInput, up } from '../_shared/press';
 
 // Average advance per character of English prose, in ems, measured on common text faces.
 const WIDTH = { compact: 0.4, regular: 0.44, wide: 0.5, mono: 0.6 };
+/** Leading as a multiple of the type size when none is given. */
+const AUTO_LEADING = 1.35;
 
 export default defineFormula({
   title: 'Words to pages',
   summary:
     'Estimates how many printed pages a manuscript fills for a given trim size, margins, and type.',
   about:
-    'This is copyfitting, the typesetter’s way of estimating length before layout. It counts the characters that fit on a line and the lines that fit on a page, then discounts for short paragraph endings, dialogue, and space around headings. Typefaces of the same point size differ in width by a fifth or more, so treat the result as a planning figure. For a closer one, set a sample page, count the characters on a full line, and enter that count. If you already know your words per page, enter them directly.',
+    'This is copyfitting, the typesetter’s way of estimating length before layout. It counts the characters that fit on a line and the lines that fit on a page, then discounts for short paragraph endings, dialogue, and space around headings. Typefaces of the same point size differ in width by a fifth or more, so treat the result as a planning figure. For a closer one, set a sample page, count the characters on a full line, and enter that count. Left blank, the line spacing is 135% of the type size. If you already know your words per page, enter them directly.',
   tags: [
     'page count',
     'copyfitting',
@@ -21,8 +23,11 @@ export default defineFormula({
     'typesetting',
   ],
   equation:
-    'characters per line = text width in points ÷ (type size × character width)\nlines per page = ⌊text height in points ÷ leading⌋\nwords per page = characters per line ÷ characters per word × lines × fill\npages = ⌈words ÷ words per page + chapters × loss per chapter⌉ + extra pages',
-  sources: [{ title: 'PrintWiki: Copyfitting', url: 'https://printwiki.org/Copyfitting' }],
+    'characters per line = text width in points ÷ (type size × character width)\nleading = 1.35 × type size when left blank\nlines per page = ⌊text height in points ÷ leading⌋\nwords per page = characters per line ÷ characters per word × lines × fill\npages = ⌈words ÷ words per page + chapters × loss per chapter⌉ + extra pages',
+  sources: [
+    { title: 'PrintWiki: Copyfitting', url: 'https://printwiki.org/Copyfitting' },
+    { title: 'Wikipedia: Leading', url: 'https://en.wikipedia.org/wiki/Leading' },
+  ],
   inputs: {
     words: f.integer({ label: 'Word count', min: 1, max: 5_000_000 }),
     method: f.choice({
@@ -44,15 +49,16 @@ export default defineFormula({
       default: 11,
       when: { method: 'layout' },
     }),
-    leading: f.number({
-      label: 'Line spacing (leading)',
-      unit: 'pt',
-      min: 5,
-      max: 96,
-      default: 15,
-      when: { method: 'layout' },
-      help: 'Baseline to baseline. Books often use 120–145% of the type size.',
-    }),
+    leading: f.optional(
+      f.number({
+        label: 'Line spacing (leading)',
+        unit: 'pt',
+        min: 5,
+        max: 96,
+        when: { method: 'layout' },
+        help: 'Baseline to baseline. Blank uses 135% of the type size. Books often use 120–145%.',
+      }),
+    ),
     face: f.choice({
       label: 'Typeface width',
       default: 'regular',
@@ -136,6 +142,8 @@ export default defineFormula({
     perPage: f.number({ label: 'Words per page', decimals: 0 }),
     charsPerLine: f.optional(f.number({ label: 'Characters per line', decimals: 0 })),
     lines: f.optional(f.integer({ label: 'Lines per page' })),
+    leadingUsed: f.optional(f.number({ label: 'Line spacing used', unit: 'pt', decimals: 2 })),
+    note: f.optional(f.text({ label: 'Note' })),
     manuscript: f.integer({
       label: 'Manuscript pages at 250 words',
       unit: 'pages',
@@ -146,6 +154,7 @@ export default defineFormula({
     let perPage: number;
     let charsPerLine: number | null = null;
     let lines: number | null = null;
+    let leading: number | null = null;
     if (i.method === 'known') {
       check(i.knownPerPage !== null, 'Enter the words per page.', 'knownPerPage');
       perPage = i.knownPerPage;
@@ -153,9 +162,10 @@ export default defineFormula({
       const pt = (v: number) => toInches(v, i.units) * 72;
       const w = pt(i.trimWidth - i.inside - i.outside);
       const h = pt(i.trimHeight - 2 * i.vertical);
-      check(w >= 36 && h >= i.leading, 'The margins leave too little room for text.', 'inside');
+      leading = i.leading ?? i.typeSize * AUTO_LEADING;
+      check(w >= 36 && h >= leading, 'The margins leave too little room for text.', 'inside');
       charsPerLine = i.measured ?? w / (i.typeSize * WIDTH[i.face]);
-      lines = down(h / i.leading);
+      lines = down(h / leading);
       perPage = (charsPerLine / i.perWord) * lines * (i.fill / 100);
     }
     const textPages = up(i.words / perPage + i.chapters * i.chapterLoss);
@@ -165,6 +175,11 @@ export default defineFormula({
       perPage,
       charsPerLine,
       lines,
+      leadingUsed: leading,
+      note:
+        leading !== null && leading < i.typeSize
+          ? 'The line spacing is smaller than the type size, so lines of text may collide.'
+          : null,
       manuscript: up(i.words / 250),
     };
   },
@@ -179,6 +194,18 @@ export default defineFormula({
         charsPerLine: 66.942149,
         lines: 36,
         manuscript: 320,
+      },
+    },
+    {
+      title: 'Large print at 18 pt',
+      inputs: { words: 80000, typeSize: 18 },
+      outputs: {
+        leadingUsed: 24.3,
+        charsPerLine: 40.909091,
+        lines: 22,
+        perPage: 124.137931,
+        textPages: 645,
+        pages: 646,
       },
     },
     {
