@@ -5,15 +5,18 @@ export type Kind = 'linear' | 'polynomial' | 'exponential' | 'logarithmic' | 'po
 export interface Fit {
   kind: Kind;
   degree: number;
-  /** Coefficients in the order the equation names them. */
+  /** Coefficients in the order the equation names them. May overflow when x lies far out. */
   coef: number[];
   at: (x: number) => number;
   /** Leverage of a point at x: the variance of the fitted mean in units of σ². */
   lever: (x: number) => number;
   /** Whether the search settled on an interior minimum. */
   settled: boolean;
-  /** Polynomial in centered form, for when raw coefficients lose precision. */
-  centered?: { c: number; coef: number[] };
+  /**
+   * The same curve measured from x = c, for when raw coefficients lose precision:
+   * (x − c) for polynomials and exponential growth, x / c for the others.
+   */
+  centered: { c: number; coef: number[] };
 }
 
 /** Householder QR of a column-major design. Returns null when a column is dependent. */
@@ -95,7 +98,8 @@ function expand(b: number[], c: number, s: number) {
 export function fitPolynomial(xs: number[], ys: number[], degree: number): Fit | null {
   const lo = Math.min(...xs);
   const hi = Math.max(...xs);
-  const c = (lo + hi) / 2;
+  // Rounded, since the written equation may measure from here.
+  const c = Number(((lo + hi) / 2).toPrecision(12));
   const s = (hi - lo) / 2;
   const basis = (x: number) => {
     const u = (x - c) / s;
@@ -124,6 +128,7 @@ export function fitLogarithmic(xs: number[], ys: number[]): Fit | null {
   const q = qr([t.map(() => 1), t.map((v) => v - m)]);
   if (!q) return null;
   const [a0, b] = solveQr(q, ys);
+  const c = Math.min(...xs);
   return {
     kind: 'logarithmic',
     degree: 0,
@@ -131,6 +136,7 @@ export function fitLogarithmic(xs: number[], ys: number[]): Fit | null {
     at: (x) => a0 + b * (Math.log(x) - m),
     lever: (x) => leverage(q.r, [1, Math.log(x) - m]),
     settled: true,
+    centered: { c, coef: [a0 + b * (Math.log(c) - m), b] },
   };
 }
 
@@ -255,7 +261,7 @@ export function fitGrowth(kind: 'exponential' | 'power', xs: number[], ys: numbe
   const { amp, mid } = profile(c);
   const b = c / s;
   const a = amp * Math.exp(-b * t0);
-  if (!(a > 0) || !Number.isFinite(a) || !Number.isFinite(b)) return null;
+  if (!(amp > 0) || !Number.isFinite(amp) || !Number.isFinite(b)) return null;
   const q = qr([Array.from(g), Array.from(g, (e, i) => e * (u[i] - mid))]);
   if (!q) return null;
   const shape = (x: number) => Math.exp(c * ((tr(x) - t0) / s));
@@ -266,5 +272,6 @@ export function fitGrowth(kind: 'exponential' | 'power', xs: number[], ys: numbe
     at: (x) => amp * shape(x),
     lever: (x) => leverage(q.r, [shape(x), shape(x) * ((tr(x) - t0) / s - mid)]),
     settled: best.settled && Math.abs(c) < STEEPEST,
+    centered: { c: Math.min(...xs), coef: [amp * Math.exp(-c), b] },
   };
 }

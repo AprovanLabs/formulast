@@ -101,6 +101,28 @@ describe('quadrature', () => {
       }
     });
   });
+
+  // scipy.stats.beta with fine quadrature, for rates near 100% and far tails.
+  it.each([
+    [4999, 3, 5001, 1, 0.0005, 0.998896597819, 1.0022675823],
+    [5001, 1, 5001, 1, 0.0005, 0.99861967872, 1.0013822374],
+    [10000000, 0.5, 10000000, 2.5, 0.0005, 0.999998930729, 1.00000043635],
+    [10000000, 100, 10000000, 90, 0.0005, 0.999996435307, 1.00000559805],
+    [1000000, 50, 1000000, 50, 0.25, 0.999993298186, 1.00000670186],
+    [0.5, 0.5, 0.5, 0.5, 0.0005, 1.52201653262e-6, 657186.909871],
+    [0.5, 10000000, 0.5, 10000000, 0.0005, 6.16850559589e-7, 1621138.18408],
+    [20, 1, 1000, 10, 0.0005, 0.982184625791, 1.44800631079],
+    [1000, 10, 20, 1, 0.0005, 0.690604724957, 1.01813851871],
+    [3, 8, 5, 6, 0.25, 1.16069410426, 2.65803016926],
+    [0.5, 20.5, 2.5, 18.5, 0.0005, 0.0879368309814, 11250352.5724],
+    [1000000, 0.5, 500, 0.5, 0.0005, 0.987951947548, 1.00000255445],
+    [10, 0.5, 0.5, 10, 0.0005, 2.11635489748e-8, 0.499647220347],
+  ])('finds the lift interval for Beta(%f, %f) and Beta(%f, %f)', (a, b, c, d, tail, lo, hi) => {
+    const [, B] = compare([post(a, b), post(c, d)], tail, false);
+    const tol = 5e-4 * Math.log(hi / lo);
+    expect(Math.abs(Math.log(B.ratioLow / lo))).toBeLessThan(tol);
+    expect(Math.abs(Math.log(B.ratioHigh / hi))).toBeLessThan(tol);
+  });
 });
 
 describe('bayesian a/b test', () => {
@@ -108,6 +130,15 @@ describe('bayesian a/b test', () => {
     const o = run(formula, { variants: [row('A', 100, 10), row('B', 100, 10), row('C', 100, 10)] });
     for (const r of o.results) expect(r.chance).toBeCloseTo(100 / 3, 6);
     expect(o.versusControl[0].lift).toBe(0);
+  });
+
+  it('finds the lift interval when nearly everyone converts', () => {
+    const o = run(formula, {
+      variants: [row('A', 5000, 5000), row('B', 5000, 4998)],
+      level: 99.9,
+    });
+    expect(o.versusControl[0].liftLow).toBeCloseTo(-0.2262, 3);
+    expect(o.versusControl[0].liftHigh).toBeCloseTo(0.1105, 3);
   });
 
   it('decides on the loss threshold', () => {

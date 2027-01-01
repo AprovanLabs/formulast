@@ -303,31 +303,41 @@ function quantileZ(G: Grid, D: Dist, q: number, upper: boolean) {
   return G.e0[k] + h * (1 + (lo + hi) / 2);
 }
 
-/** P(θ_i < r·θ_c). Integrates over whichever posterior is narrower. */
-function ratioCdf(G: Grid, I: Dist, C: Dist, r: number) {
-  const outer = I.P.scale >= C.P.scale;
+/** ln(logistic(z)), accurate near 1. */
+const logX = (z: number) => (z > 0 ? -Math.log1p(Math.exp(-z)) : z - Math.log1p(Math.exp(z)));
+
+/** Spread of a posterior in ln(rate). */
+const spread = (P: Post) => P.scale * P.y0;
+
+/** P(θ_i < e^l·θ_c), or its complement when `upper`. Integrates over the narrower posterior. */
+function ratioCdf(G: Grid, I: Dist, C: Dist, l: number, upper: boolean) {
+  const outer = spread(I.P) >= spread(C.P);
   const O = outer ? C : I;
   const D = outer ? I : C;
-  const f = outer ? r : 1 / r;
+  // Whether a threshold beyond D's support counts in full.
+  const above = outer !== upper;
+  const lf = outer ? l : -l;
+  const f = Math.exp(lf);
+  const g = Math.expm1(lf);
   // Beyond this z the scaled rate passes 1 and the integrand is constant.
-  const kink = f > 1 ? -Math.log(f - 1) : Infinity;
+  const kink = g > 0 ? -Math.log(g) : Infinity;
   let s = 0;
   let k = 0;
   // Where D's support lands on O's axis.
   const back = (z: number) => {
     const x = logistic(z) / f;
-    const y = logistic(-z) / f + (1 - 1 / f);
+    const y = logistic(-z) / f + g / f;
     return y <= 0 ? Infinity : Math.log(x) - Math.log(y);
   };
   const before = back(D.P.lo) - 1e-9;
   const after = back(D.P.hi) + 1e-9;
   const inner = (x: number, y0: number) => {
-    const y = y0 * f + (1 - f);
-    if (y <= 0) return outer ? 1 : 0;
+    const y = y0 * f - g;
+    if (y <= 0) return above ? 1 : 0;
     const z = Math.log(x * f) - Math.log(y);
-    if (z >= D.P.hi) return outer ? 1 : 0;
-    if (z <= D.P.lo) return outer ? 0 : 1;
-    const v = cdfAt(G, D, z, !outer, k);
+    if (z >= D.P.hi) return above ? 1 : 0;
+    if (z <= D.P.lo) return above ? 0 : 1;
+    const v = cdfAt(G, D, z, !above, k);
     k = cursor.k;
     return v;
   };
@@ -336,11 +346,11 @@ function ratioCdf(G: Grid, I: Dist, C: Dist, r: number) {
       const mass = O.left[q + 1] - O.left[q];
       // Whole panels outside the overlap contribute all or nothing.
       if (G.e1[q] <= before) {
-        if (!outer) s += mass;
+        if (!above) s += mass;
         continue;
       }
       if (G.e0[q] >= after) {
-        if (outer) s += mass;
+        if (above) s += mass;
         continue;
       }
       for (let i = q * Q; i < q * Q + Q; i++) s += O.m[i] * inner(G.x[i], G.y[i]);
@@ -353,24 +363,26 @@ function ratioCdf(G: Grid, I: Dist, C: Dist, r: number) {
         s += h * GW[j] * O.norm * Math.exp(logG(O.P, z)) * inner(logistic(z), logistic(-z));
       }
     }
-    if (outer) s += cdfAt(G, O, Math.max(kink, G.e0[q]), true, q);
+    if (above) s += cdfAt(G, O, Math.max(kink, G.e0[q]), true, q);
     break;
   }
   return s;
 }
 
-function ratioQuantile(G: Grid, I: Dist, C: Dist, q: number) {
-  const at = (l: number) => ratioCdf(G, I, C, Math.exp(l)) - q;
-  // Bracket in log r, starting from the marginal quantiles.
-  const guess =
-    Math.log(logistic(quantileZ(G, I, q, false))) - Math.log(logistic(quantileZ(G, C, q, true)));
-  const width = Math.hypot(I.P.scale, C.P.scale);
+/** Ratio θ_i / θ_c with probability `tail` below it, or above it when `upper`. */
+function ratioQuantile(G: Grid, I: Dist, C: Dist, tail: number, upper: boolean) {
+  // `at` grows with t, the log ratio measured away from the tail.
+  const dir = upper ? -1 : 1;
+  const at = (t: number) => ratioCdf(G, I, C, dir * t, upper) - tail;
+  // Start from the marginal quantiles, then widen until the root is inside.
+  const guess = dir * (logX(quantileZ(G, I, tail, upper)) - logX(quantileZ(G, C, tail, !upper)));
+  const width = Math.hypot(spread(I.P), spread(C.P));
   let a = guess - width;
   let b = guess + width;
   let fa = at(a);
   let fb = at(b);
   let grow = width;
-  for (let i = 0; i < 12 && fa > 0; i++) {
+  for (let i = 0; i < 40 && fa > 0; i++) {
     b = a;
     fb = fa;
     grow *= 2;
@@ -378,34 +390,43 @@ function ratioQuantile(G: Grid, I: Dist, C: Dist, q: number) {
     fa = at(a);
   }
   grow = width;
-  for (let i = 0; i < 12 && fb < 0; i++) {
+  for (let i = 0; i < 40 && fb < 0; i++) {
     a = b;
     fa = fb;
     grow *= 2;
     b += grow;
     fb = at(b);
   }
-  // Illinois regula falsi.
+  // Illinois regula falsi on the square root of the tail chance, which is closer to a line.
+  // A bracket that stops shrinking is halved, so the search always ends.
+  const root = Math.sqrt(tail);
+  const lin = (v: number) => Math.sqrt(Math.max(0, v + tail)) - root;
+  const tol = Math.min(2e-6, 1e-3 * tail);
+  let ga = lin(fa);
+  let gb = lin(fb);
   let side = 0;
+  let slow = 0;
   let c = (a + b) / 2;
-  for (let i = 0; i < 30; i++) {
-    c = fb === fa ? (a + b) / 2 : (a * fb - b * fa) / (fb - fa);
+  for (let i = 0; i < 80; i++) {
+    c = slow >= 3 || gb === ga ? (a + b) / 2 : (a * gb - b * ga) / (gb - ga);
     if (!(c > a && c < b)) c = (a + b) / 2;
     const fc = at(c);
-    if (Math.abs(fc) < 2e-6 || b - a < 1e-5 * width) break;
+    if (Math.abs(fc) < tol || b - a < 1e-5 * width) break;
+    const span = b - a;
     if (fc > 0) {
       b = c;
-      fb = fc;
-      if (side === 1) fa /= 2;
+      gb = lin(fc);
+      if (side === 1) ga /= 2;
       side = 1;
     } else {
       a = c;
-      fa = fc;
-      if (side === -1) fb /= 2;
+      ga = lin(fc);
+      if (side === -1) gb /= 2;
       side = -1;
     }
+    slow = b - a > 0.7 * span ? slow + 1 : 0;
   }
-  return Math.exp(c);
+  return Math.exp(dir * c);
 }
 
 export interface Result {
@@ -472,7 +493,7 @@ export function compare(ps: Post[], tail: number, lower: boolean): Result[] {
     best: best[v] / total,
     loss: Math.max(0, loss[v]),
     beats: Math.min(1, Math.max(0, beats[v])),
-    ratioLow: v ? ratioQuantile(G, d, D[0], tail) : 1,
-    ratioHigh: v ? ratioQuantile(G, d, D[0], 1 - tail) : 1,
+    ratioLow: v ? ratioQuantile(G, d, D[0], tail, false) : 1,
+    ratioHigh: v ? ratioQuantile(G, d, D[0], tail, true) : 1,
   }));
 }

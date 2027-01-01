@@ -1,10 +1,10 @@
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
 import formula from './formula';
-import { parseEquation } from './parse';
+import { readings } from './parse';
 
 const go = (equation: string) => run(formula, { equation });
-const one = (term: string) => parseEquation(`${term} -> H2`).left[0];
+const one = (term: string) => readings(`${term} -> H2`)[0].left[0];
 
 // Solved independently with exact fractions in Python.
 // biome-ignore format: compact data
@@ -182,4 +182,198 @@ describe('parsing', () => {
     ['constructor -> H2', 'capital'],
     ['H2 + -> H2', 'nothing after'],
   ])('refuses %s', (equation, msg) => expect(refusal(formula, { equation })).toContain(msg));
+});
+
+describe('charges that could be atom counts', () => {
+  it.each([
+    ['Mg2+ + N3- -> Mg3N2', '3Mg²⁺ + 2N³⁻ → Mg3N2', 'N3^-'],
+    ['N3- + Li+ = Li3N', 'N³⁻ + 3Li⁺ → Li3N', 'N3^-'],
+    ['AlN -> Al3+ + N3-', 'AlN → Al³⁺ + N³⁻', 'N3^-'],
+    ['Na+ + N3- -> NaN3', 'Na⁺ + N3⁻ → NaN3', 'N^3-'],
+    ['Pb2+(aq) + N3-(aq) -> Pb(N3)2(s)', 'Pb²⁺(aq) + 2N3⁻(aq) → Pb(N3)2(s)', 'N^3-'],
+    ['Mg2+ + O2- -> MgO', 'Mg²⁺ + O²⁻ → MgO', 'O2^-'],
+    ['K+ + O2- -> KO2', 'K⁺ + O2⁻ → KO2', 'O^2-'],
+    ['O2- + H+ -> O2 + H2O2', '2O2⁻ + 2H⁺ → O2 + H2O2', 'O^2-'],
+    ['Si4+ + N3- + O2- -> Si2N2O', '2Si⁴⁺ + 2N³⁻ + O²⁻ → Si2N2O', 'N3^-'],
+    ['C12H23+ + e- -> C12H23', 'C12H23⁺ + e⁻ → C12H23', 'C12H2^3+'],
+    ['Ba2+ + (SO4)2- -> BaSO4', 'Ba²⁺ + (SO4)²⁻ → BaSO4', '(SO4)2^-'],
+  ])('%s', (eq, want, other) => {
+    const o = go(eq);
+    expect(o.balanced).toBe(want);
+    expect(o.note).toContain(`Write ${other} for`);
+  });
+
+  it('explains the reading when nothing balances', () => {
+    const o = go('N3- + K+ -> NaCl');
+    expect(o.status).toBe('impossible');
+    expect(o.note).toContain('Read N3- as N3⁻. Write N^3- for N³⁻.');
+  });
+
+  it.each([
+    ['N^3-', -3, 1],
+    ['N3^-', -1, 3],
+    ['O₂-', -1, 2],
+    ['O₂⁻', -1, 2],
+    ['O²⁻', -2, 1],
+    ['O3-', -1, 3],
+    ['C6H12+', 1, 12],
+    ['Zn(OH)42-', -2, 4],
+    ['SO₄2-', -2, 4],
+    ['SO4^(2-)', -2, 4],
+    ['SO4[2-]', -2, 4],
+    ['SO4{2-}', -2, 4],
+    ['SO4^--', -2, 4],
+    ['[SO4^2-]', -2, 4],
+    ['Fe^+++', 3, 1],
+    ['Fe +3', 3, 1],
+    ['Na+ (aq)', 1, 1],
+  ])('reads %s', (term, charge, count) => {
+    const s = one(term);
+    expect(s.charge).toBe(charge);
+    expect(Math.max(...s.atoms.values())).toBe(count);
+  });
+
+  it('reads bracketed electrons and spaced hydrates', () => {
+    expect(one('(e-)').charge).toBe(-1);
+    expect(one('CuSO4 · 5H2O').atoms.get('O')).toBe(9);
+  });
+});
+
+describe('charges next to an arrow', () => {
+  it('keeps the charge of an anion before an unspaced arrow', () => {
+    expect(go('H++OH-->H2O').balanced).toBe('H⁺ + OH⁻ → H2O');
+  });
+
+  const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const sup = (q: number) => `${Math.abs(q) > 1 ? SUP[Math.abs(q)] : ''}${q > 0 ? '⁺' : '⁻'}`;
+  const forms = (body: string, q: number) => {
+    if (!q) return [body];
+    const n = Math.abs(q);
+    const d = n > 1 ? String(n) : '';
+    const c = q > 0 ? '+' : '-';
+    return [
+      `${body}^${d}${c}`,
+      `${body}^{${d}${c}}`,
+      `${body}^${c}${n}`,
+      `${body}(${d}${c})`,
+      `${body} ${n}${c}`,
+      `${body}${c}${n}`,
+      `${body}${sup(q)}`,
+      `${body}${c.repeat(n)}`,
+    ];
+  };
+  type T = [string, number];
+  const cases: [T[], T[], number[]][] = [
+    [
+      [
+        ['H', 1],
+        ['OH', -1],
+      ],
+      [['H2O', 0]],
+      [1, 1, 1],
+    ],
+    [
+      [
+        ['Ba', 2],
+        ['SO4', -2],
+      ],
+      [['BaSO4', 0]],
+      [1, 1, 1],
+    ],
+    [
+      [
+        ['Fe', 3],
+        ['OH', -1],
+      ],
+      [['Fe(OH)3', 0]],
+      [1, 3, 1],
+    ],
+    [
+      [
+        ['MnO4', -1],
+        ['H', 1],
+        ['e', -1],
+      ],
+      [
+        ['Mn', 2],
+        ['H2O', 0],
+      ],
+      [1, 8, 5, 1, 4],
+    ],
+    [
+      [
+        ['Zn', 0],
+        ['Cu', 2],
+      ],
+      [
+        ['Zn', 2],
+        ['Cu', 0],
+      ],
+      [1, 1, 1, 1],
+    ],
+    [
+      [
+        ['H2', 0],
+        ['O2', 0],
+      ],
+      [['H2O', 0]],
+      [2, 1, 2],
+    ],
+    [
+      [['NaOH', 0]],
+      [
+        ['Na', 1],
+        ['OH', -1],
+      ],
+      [1, 1, 1],
+    ],
+  ];
+  const arrows = ['->', '-->', '--->', '=', '=>', '==>', '<=>', '<->', '→', '⟶', '⇌', '➔', '=='];
+  it.each(cases)('reads every spelling of %j', (left, right, want) => {
+    for (let f = 0; f < 8; f++) {
+      const w = ([b, q]: T) => forms(b, q)[q ? f : 0];
+      for (const arrow of arrows)
+        for (const [plus, gap] of [
+          ['+', ''],
+          [' + ', ''],
+          [' + ', ' '],
+          ['+ ', ' '],
+        ]) {
+          const eq = `${left.map(w).join(plus)}${gap}${arrow}${gap}${right.map(w).join(plus)}`;
+          expect(go(eq).coefficients, eq).toEqual(want);
+        }
+    }
+  });
+
+  it.each([
+    ['H+ + OH−->H2O', [1, 1, 1]],
+    ['Ba2+ + SO4^2−->BaSO4', [1, 1, 1]],
+    ['Ba2+ + SO4^--->BaSO4', [1, 1, 1]],
+    ['Mg2++N3--->Mg3N2', [3, 2, 1]],
+    ['K++O2--->KO2', [1, 1, 1]],
+    ['H2 + O2 - > H2O', [2, 1, 2]],
+    ['H2＋O2＝H2O', [2, 1, 2]],
+  ])('%s', (eq, want) => expect(go(eq).coefficients).toEqual(want));
+
+  it.each([
+    '-->',
+    '--->',
+    '^-->H',
+    '-=>H',
+    'H---->',
+    'H+--->+',
+    '()+-->H',
+    'H^--->H^',
+    '−−->H',
+    'H 2->',
+    ')->( ',
+  ])('refuses or explains %s', (eq) => {
+    let status = 'refused';
+    try {
+      status = go(eq).status;
+    } catch {
+      expect(refusal(formula, { equation: eq })).toBeTruthy();
+    }
+    expect(status).not.toBe('balanced');
+  });
 });

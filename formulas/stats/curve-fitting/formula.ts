@@ -38,31 +38,62 @@ function sumText(c: number[], term: (i: number) => string, digits: number) {
 }
 const power = (v: string, i: number) => (i === 1 ? v : v + SUP[i]);
 
-function equationOf(m: Fit, xs: number[], spread: number) {
-  const [a, b] = m.coef;
-  switch (m.kind) {
+const minus = (shift: number) => `(x ${shift < 0 ? '+' : '−'} ${Math.abs(shift)})`;
+
+/** Evaluates a curve from its coefficients, measured from x0 when given. */
+function evalAt(kind: Kind, c: number[], x: number, x0: number | null) {
+  const [a, b] = c;
+  if (kind === 'exponential') return a * Math.exp(b * (x - (x0 ?? 0)));
+  if (kind === 'power') return a * (x / (x0 ?? 1)) ** b;
+  if (kind === 'logarithmic') return a + b * Math.log(x / (x0 ?? 1));
+  let y = 0;
+  for (let i = c.length - 1; i >= 0; i--) y = y * (x - (x0 ?? 0)) + c[i];
+  return y;
+}
+
+function write(kind: Kind, c: number[], x0: number | null, d: number) {
+  const [a, b] = c;
+  const ratio = x0 === null ? 'x' : `x/${x0}`;
+  switch (kind) {
     case 'exponential':
-      return `y = ${num(a)}·e^(${num(b)}x)`;
+      return `y = ${num(a, d)}·e^(${num(b, d)}${x0 === null ? 'x' : minus(x0)})`;
     case 'power':
-      return `y = ${num(a)}·x^${b < 0 ? `(${num(b)})` : num(b)}`;
+      return `y = ${num(a, d)}·${x0 === null ? 'x' : `(${ratio})`}^${b < 0 ? `(${num(b, d)})` : num(b, d)}`;
     case 'logarithmic':
-      return `y = ${sumText(m.coef, () => '·ln(x)', 5)}`;
+      return `y = ${sumText(c, () => `·ln(${ratio})`, d)}`;
   }
-  // Use the fewest digits that keep the written curve close to the fitted one.
-  const close = (c: number[], shift: number, digits: number) => {
+  return `y = ${sumText(c, (i) => (x0 === null ? power('x', i) : `·${power(minus(x0), i)}`), d)}`;
+}
+
+const FORMS: Record<Kind, string> = {
+  linear: 'a + b(x − x0)',
+  polynomial: 'c₀ + c₁(x − x0) + …',
+  exponential: 'a·e^(b(x − x0))',
+  logarithmic: 'a + b·ln(x/x0)',
+  power: 'a·(x/x0)^b',
+};
+
+/** Writes the curve with the fewest digits that keep it close to the fitted one. */
+function equationOf(m: Fit, xs: number[], spread: number) {
+  const drift = (c: number[], x0: number | null, digits: number) => {
     const r = c.map((v) => Number(v.toPrecision(digits)));
-    return xs.every((x) => {
-      let y = 0;
-      for (let i = r.length - 1; i >= 0; i--) y = y * (x - shift) + r[i];
-      return Math.abs(y - m.at(x)) <= 0.01 * spread;
-    });
+    let worst = 0;
+    for (const x of xs) worst = Math.max(worst, Math.abs(evalAt(m.kind, r, x, x0) - m.at(x)));
+    return Number.isNaN(worst) ? Infinity : worst / spread;
   };
-  for (const d of [5, 7])
-    if (close(m.coef, 0, d)) return `y = ${sumText(m.coef, (i) => power('x', i), d)}`;
-  const { c, coef } = m.centered!;
-  const shift = Number(c.toPrecision(12));
-  const v = `(x ${shift < 0 ? '+' : '−'} ${Math.abs(shift)})`;
-  return `y = ${sumText(coef, (i) => `·${power(v, i)}`, 5)}`;
+  const poly = m.kind === 'linear' || m.kind === 'polynomial';
+  const growth = m.kind === 'exponential' || m.kind === 'power';
+  const usable = m.coef.every(Number.isFinite) && (!growth || m.coef[0] > 1e-300);
+  const raw = (d: number) => ({ text: write(m.kind, m.coef, null, d), coef: m.coef, x0: null });
+  const { c, coef } = m.centered;
+  if (usable) {
+    for (const d of poly ? [5, 7] : [5]) if (drift(m.coef, null, d) <= 0.01) return raw(d);
+    // Measuring from x0 only helps when the offset of x is what costs precision.
+    if (!poly && drift(coef, c, 5) > 0.5 * drift(m.coef, null, 5))
+      return raw([7, 9, 12].find((k) => drift(m.coef, null, k) <= 0.01) ?? 12);
+  }
+  const d = [5, 7, 9, 12].find((k) => drift(coef, c, k) <= 0.01) ?? 12;
+  return { text: write(m.kind, coef, c, d), coef, x0: c };
 }
 
 interface Scored {
@@ -121,7 +152,7 @@ function attempt(
         : kind === 'logarithmic'
           ? fitLogarithmic(xs, ys)
           : fitGrowth(kind, xs, ys);
-  if (!m?.coef.every(Number.isFinite)) return 'can’t be fitted reliably to these values';
+  if (!m?.centered.coef.every(Number.isFinite)) return 'can’t be fitted reliably to these values';
   return m;
 }
 
@@ -195,7 +226,7 @@ export default defineFormula({
   summary:
     'Fits linear, polynomial, exponential, logarithmic, and power curves to paired data and ranks them.',
   about:
-    'Every curve is fitted by least squares on the original scale of y, including the exponential and power curves, so R², adjusted R², error, and AICc are comparable across models. Automatic mode picks the curve with the lowest AICc, which penalizes extra coefficients, or the highest adjusted R². AICc needs at least three more points than coefficients; with fewer, ranking falls back to adjusted R². The prediction interval covers one new observation and assumes independent errors of constant spread; for exponential and power curves it is a linear approximation. Curves that fit about equally well can disagree sharply outside your data, so prefer a shape that makes sense for what you measured.',
+    'Every curve is fitted by least squares on the original scale of y, including the exponential and power curves, so R², adjusted R², error, and AICc are comparable across models. Automatic mode picks the curve with the lowest AICc, which penalizes extra coefficients, or the highest adjusted R². AICc needs at least three more points than coefficients; with fewer, ranking falls back to adjusted R². The prediction interval covers one new observation and assumes independent errors of constant spread; for exponential and power curves it is a linear approximation. Curves that fit about equally well can disagree sharply outside your data, so prefer a shape that makes sense for what you measured. When x lies far from zero, as with calendar years, the equation is measured from a reference point x0 to keep it accurate.',
   tags: [
     'curve fit',
     'best fit curve',
@@ -407,6 +438,17 @@ export default defineFormula({
     }
     if (!m.settled)
       notes.push('The search did not settle on a clear minimum, so treat this fit with caution.');
+    const eq = equationOf(m, xs, spread);
+    const coefficients = eq.coef.map((v, i) => ({
+      name: m.kind === 'polynomial' ? `c${i}` : i ? 'b' : 'a',
+      value: v,
+    }));
+    if (eq.x0 !== null) {
+      coefficients.push({ name: 'x0', value: eq.x0 });
+      notes.push(
+        `The coefficients describe y = ${FORMS[m.kind]}, measured from x0 to keep them accurate.`,
+      );
+    }
     if (auto && skipped.length) notes.push(`Left out: ${skipped.join('; ')}.`);
 
     const floor = Math.min(...fits.map((s) => s.aicc ?? Infinity));
@@ -434,7 +476,7 @@ export default defineFormula({
     chart.sort((a, b) => a.x - b.x);
 
     return {
-      curve: equationOf(m, xs, spread),
+      curve: eq.text,
       chosen: nameOf(m),
       predicted,
       predictedLow: predicted === null ? null : predicted - half,
@@ -446,10 +488,7 @@ export default defineFormula({
       residualError: best.se,
       converged: m.settled,
       note: notes.length ? notes.join(' ') : null,
-      coefficients: m.coef.map((v, i) => ({
-        name: m.kind === 'polynomial' ? `c${i}` : i ? 'b' : 'a',
-        value: v,
-      })),
+      coefficients,
       comparison: fits.map((s, i) => ({
         model: nameOf(s.m),
         rSquared: s.r2,

@@ -1,6 +1,15 @@
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
-import { acceleration, jackknife, type Spec, type Stat, sorted, statistic } from './boot';
+import {
+  acceleration,
+  jackknife,
+  Rng,
+  resampler,
+  type Spec,
+  type Stat,
+  sorted,
+  statistic,
+} from './boot';
 import formula from './formula';
 
 // biome-ignore format: compact data
@@ -78,6 +87,50 @@ describe('bootstrap interval', () => {
     const o = run(formula, { values: [5, 5, 5, 5, 5, 9, 9], statistic: 'median' });
     expect(o.used).toBe('percentile');
     expect(o.note).toContain('BCa is undefined');
+  });
+
+  it('refuses a coefficient of variation that some resamples leave undefined', () => {
+    const values = [...new Array(14).fill(0), 3, 5, 2, 8, 4, 6];
+    for (let seed = 1; seed <= 20; seed++)
+      expect(refusal(formula, { values, statistic: 'cv', seed })).toContain('undefined in some');
+    expect(refusal(formula, { values: [0, 0, 0, 0, 0, 0, 2, 5, 3], statistic: 'cv' })).toContain(
+      'undefined in some',
+    );
+    expect(
+      refusal(formula, { values, other: orders, compare: 'difference', statistic: 'cv' }),
+    ).toContain('undefined in some');
+  });
+
+  it('keeps resampled spreads exact', () => {
+    const rng = new Rng(1);
+    const sd = resampler(sorted([0.1, 0.1, 0.1, 0.7]), { stat: 'stdev', p: 0 }, rng);
+    const cv = resampler(sorted([0.1, 0.1, 0.1, 0.7]), { stat: 'cv', p: 0 }, rng);
+    const draws = Array.from({ length: 200 }, () => sd());
+    expect(draws).toContain(0);
+    expect(draws.every((d) => d === 0 || d > 0.1)).toBe(true);
+    expect(Array.from({ length: 200 }, () => cv())).toContain(0);
+    const odd = resampler(sorted([1, 1, 1, 1e12]), { stat: 'stdev', p: 0 }, rng);
+    expect(Array.from({ length: 100 }, () => odd())).toContain(0);
+  });
+
+  it('refuses a ratio whose denominator is zero after trimming', () => {
+    const other = [0, 0, 0, 0, 0, 0, 0, 0.1, 0.2, 0.7];
+    expect(
+      refusal(formula, { values: orders, other, compare: 'ratio', statistic: 'trimmed', trim: 20 }),
+    ).toContain('undefined in some');
+  });
+
+  it('shows enough digits for a narrow interval', () => {
+    const values = [101325, 101330, 101322, 101328, 101326, 101324, 101331, 101327, 101329, 101323];
+    const read = (t: string) => t.split(' to ').map((p) => Number(p.replace(/,/g, '')));
+    for (const k of [1, 1e-10, 1e-6, 1e6, -1]) {
+      const o = run(formula, { values: values.map((v) => v * k) });
+      const [lo, hi] = read(o.interval);
+      const width = o.upper - o.lower;
+      expect(hi).toBeGreaterThan(lo);
+      expect(Math.abs(lo - o.lower)).toBeLessThan(0.06 * width);
+      expect(Math.abs(hi - o.upper)).toBeLessThan(0.06 * width);
+    }
   });
 
   it('refuses unsuitable data', () => {

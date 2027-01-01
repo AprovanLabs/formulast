@@ -37,6 +37,27 @@ const maybe = (label: string, help?: string) => f.optional(out(label, help));
 
 const show = (v: number) => formatNumber(Number(v.toPrecision(4)));
 
+/** Both bounds to four significant digits, or more when the interval is narrow. */
+function span(lo: number, hi: number) {
+  const plain = `${show(lo)} to ${show(hi)}`;
+  const width = hi - lo;
+  const top = Math.max(Math.abs(lo), Math.abs(hi));
+  if (!(width > 0)) return plain;
+  // The coarser rounding step of the two bounds.
+  const mag = Math.floor(Math.log10(top));
+  const step = mag - 3;
+  const want = Math.floor(Math.log10(width)) - 1;
+  if (want >= step) return plain;
+  const digits = Math.min(15, mag - want + 1);
+  const places = digits - 1 - mag;
+  const fine = (v: number) => {
+    if (top < 1e-6 || top >= 1e15) return formatNumber(v, { decimals: digits - 1 });
+    if (places <= 0) return formatNumber(Math.round(v / 10 ** -places) * 10 ** -places);
+    return formatNumber(v, { decimals: Math.min(places, 20) });
+  };
+  return `${fine(lo)} to ${fine(hi)}`;
+}
+
 const orders = [
   42, 18, 65, 23, 120, 37, 29, 54, 210, 31, 46, 27, 88, 35, 19, 61, 44, 150, 33, 26, 72, 39, 58, 24,
   95,
@@ -216,6 +237,20 @@ export default defineFormula({
     if (B < resamples)
       notes.push(`Used ${B} resamples to keep the work for samples this large bounded.`);
 
+    const undefinedIn =
+      'The statistic is undefined in some resamples. Try a difference or another statistic.';
+    if (stat === 'cv')
+      for (const [g] of groups) {
+        // Decide from the exact chance of drawing only zeros, so the outcome doesn't hinge on the seed.
+        let zeros = 0;
+        while (g[zeros] === 0) zeros++;
+        check(
+          -Math.expm1(B * Math.log1p(-((zeros / g.length) ** g.length))) < 0.01,
+          undefinedIn,
+          'statistic',
+        );
+      }
+
     const rng = new Rng(seed);
     const ra = resampler(a, spec, rng);
     const rb = b ? resampler(b, spec, rng) : null;
@@ -228,12 +263,7 @@ export default defineFormula({
     }
     for (let i = still ? B : 0; i < B; i++) {
       const v = rb ? join(ra(), rb()) : ra();
-      if (!Number.isFinite(v))
-        check(
-          false,
-          'The statistic is undefined in some resamples. Try a difference or another statistic.',
-          'statistic',
-        );
+      if (!Number.isFinite(v)) check(false, undefinedIn, 'statistic');
       dist[i] = v;
       total += v;
     }
@@ -283,7 +313,7 @@ export default defineFormula({
     }
 
     return {
-      interval: `${show(lo)} to ${show(hi)}`,
+      interval: span(lo, hi),
       estimate: theta,
       lower: lo,
       upper: hi,

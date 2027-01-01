@@ -241,6 +241,7 @@ export default defineFormula({
     { variants: many((i) => [10 ** Math.min(7, i + 1), Math.floor(10 ** Math.min(7, i + 1) / 3)]) },
     { variants: many((i) => [20, i * 2]), prior: 'jeffreys', level: 99.9 },
     { variants: many((i) => [MAX_N, 5000000 + i * 20000]) },
+    { variants: many((i) => [5000, 5000 - i * i]), level: 99.9 },
     {
       variants: many((i) => [5000, 100 + i * 40]),
       prior: 'custom',

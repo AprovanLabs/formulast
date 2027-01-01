@@ -76,21 +76,35 @@ export function jackknife(s: Float64Array, spec: Spec): number[] {
     }
     return out;
   }
+  // The statistic of the sample without position d, summed afresh.
+  const exact = (d: number) => {
+    const rest = new Float64Array(n - 1);
+    rest.set(s.subarray(0, d));
+    rest.set(s.subarray(d + 1), d);
+    return statistic(rest, spec);
+  };
   if (spec.stat === 'trimmed') {
-    const pre = new Float64Array(n + 1);
-    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + s[i];
     const cut = Math.floor(spec.p * (n - 1) + 1e-9);
     const hi = n - 1 - cut;
+    // Only positions cut..hi can survive trimming.
+    const mid = s[(cut + hi) >> 1];
+    const pre = new Float64Array(n + 1);
+    for (let i = cut; i <= hi; i++) pre[i + 1] = pre[i] + (s[i] - mid);
     for (let d = 0; d < n; d++) {
       // Sum of positions cut..hi-1 of the sample without d.
       const a = cut < d ? cut : cut + 1;
       const b = hi <= d ? hi : hi + 1;
-      const t = pre[b] - pre[a] - (d >= a && d < b ? s[d] : 0);
-      out.push(t / (hi - cut));
+      if (s[a] === s[b - 1]) {
+        out.push(s[a]);
+        continue;
+      }
+      const t = pre[b] - pre[a] - (d >= a && d < b ? s[d] - mid : 0);
+      out.push(mid + t / (hi - cut));
     }
     return out;
   }
   const geo = spec.stat === 'geometric';
+  const spread = spec.stat === 'stdev' || spec.stat === 'cv';
   const v = geo ? s.map(Math.log) : s;
   let t = 0;
   for (let i = 0; i < n; i++) t += v[i];
@@ -98,11 +112,24 @@ export function jackknife(s: Float64Array, spec: Spec): number[] {
   let ss = 0;
   for (let i = 0; i < n; i++) ss += (v[i] - m) * (v[i] - m);
   for (let d = 0; d < n; d++) {
+    const lo = d === 0 ? s[1] : s[0];
+    const hi = d === n - 1 ? s[n - 2] : s[n - 1];
+    if (lo === hi) {
+      out.push(spec.stat === 'stdev' ? 0 : spec.stat === 'cv' ? (lo > 0 ? 0 : Number.NaN) : lo);
+      continue;
+    }
     const mj = (t - v[d]) / (n - 1);
-    if (geo) out.push(Math.exp(mj));
-    else if (spec.stat === 'mean') out.push(mj);
+    const rest = ss - ((v[d] - m) * (v[d] - m) * n) / (n - 1);
+    // Subtracting a dominant extreme leaves mostly rounding error.
+    if (
+      (d === 0 || d === n - 1) &&
+      (Math.abs(mj) < 1e-4 * Math.abs(v[d]) || (spread && rest < 1e-6 * ss))
+    )
+      out.push(exact(d));
+    else if (geo) out.push(Math.exp(mj));
+    else if (!spread) out.push(mj);
     else {
-      const sd = Math.sqrt(Math.max(0, ss - ((v[d] - m) * (v[d] - m) * n) / (n - 1)) / (n - 2));
+      const sd = Math.sqrt(Math.max(0, rest) / (n - 2));
       out.push(spec.stat === 'cv' ? sd / mj : sd);
     }
   }
@@ -204,31 +231,64 @@ export function resampler(s: Float64Array, spec: Spec, rng: Rng): () => number {
     };
   }
 
+  if (s[0] === s[n - 1]) {
+    const v = statistic(s, spec);
+    return () => v;
+  }
+
   if (spec.stat === 'trimmed') {
     const cut = Math.floor(spec.p * n + 1e-9);
     const cnt = new Int32Array(n);
+    const mid = s[n >> 1];
+    const c = s.map((v) => v - mid);
+    // Extreme values stay out of the running total, so trimming them costs no precision.
+    const reach = 1e3 * Math.max(Math.abs(c[cut]), Math.abs(c[n - 1 - cut]));
+    let lo = 0;
+    while (Math.abs(c[lo]) > reach) lo++;
+    let hi = n - 1;
+    while (Math.abs(c[hi]) > reach) hi--;
+    const core = c.map((v, i) => (i < lo || i > hi ? 0 : v));
     return () => {
       cnt.fill(0);
       let t = 0;
       for (let i = 0; i < n; i++) {
         const j = (next() * n) | 0;
         cnt[j]++;
-        t += s[j];
+        t += core[j];
       }
       // Remove the trimmed tails from the total.
       let left = cut;
-      for (let i = 0; left > 0; i++) {
-        const c = Math.min(cnt[i], left);
-        t -= c * s[i];
-        left -= c;
+      let first = 0;
+      let skipL = 0;
+      for (;;) {
+        const k = Math.min(cnt[first], left);
+        t -= k * core[first];
+        left -= k;
+        if (k < cnt[first]) {
+          skipL = k;
+          break;
+        }
+        first++;
       }
       left = cut;
-      for (let i = n - 1; left > 0; i--) {
-        const c = Math.min(cnt[i], left);
-        t -= c * s[i];
-        left -= c;
+      let last = n - 1;
+      let skipR = 0;
+      for (;;) {
+        const k = Math.min(cnt[last], left);
+        t -= k * core[last];
+        left -= k;
+        if (k < cnt[last]) {
+          skipR = k;
+          break;
+        }
+        last--;
       }
-      return t / (n - 2 * cut);
+      if (first === last) return s[first];
+      for (let i = first; i < lo && i <= last; i++)
+        t += (cnt[i] - (i === first ? skipL : 0) - (i === last ? skipR : 0)) * c[i];
+      for (let i = last; i > hi && i >= first; i--)
+        t += (cnt[i] - (i === first ? skipL : 0) - (i === last ? skipR : 0)) * c[i];
+      return mid + t / (n - 2 * cut);
     };
   }
 
@@ -265,21 +325,32 @@ export function resampler(s: Float64Array, spec: Spec, rng: Rng): () => number {
       return geo ? Math.exp(t / n) : t / n;
     };
   }
-  // Shift by the sample mean to keep the one-pass variance accurate.
-  let mid = 0;
-  for (let i = 0; i < n; i++) mid += s[i] / n;
-  const c = s.map((v) => v - mid);
   const cv = spec.stat === 'cv';
+  const drawn = new Float64Array(n);
   return () => {
+    // Shifting by one drawn value keeps the one-pass variance accurate and makes a
+    // resample of equal values exactly constant.
+    const base = s[(next() * n) | 0];
+    drawn[0] = 0;
     let t = 0;
     let q = 0;
-    for (let i = 0; i < n; i++) {
-      const v = c[(next() * n) | 0];
+    for (let i = 1; i < n; i++) {
+      const v = s[(next() * n) | 0] - base;
+      drawn[i] = v;
       t += v;
       q += v * v;
     }
-    const sd = Math.sqrt(Math.max(0, q - (t * t) / n) / (n - 1));
-    return cv ? sd / (mid + t / n) : sd;
+    let ss = q - (t * t) / n;
+    if (ss < 1e-6 * q) {
+      // The first draw was an outlier.
+      const m = t / n;
+      ss = 0;
+      for (let i = 0; i < n; i++) ss += (drawn[i] - m) * (drawn[i] - m);
+    }
+    const sd = Math.sqrt(ss / (n - 1));
+    if (!cv) return sd;
+    const mean = base + t / n;
+    return mean > 0 ? sd / mean : Number.NaN;
   };
 }
 

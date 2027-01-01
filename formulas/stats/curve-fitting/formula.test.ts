@@ -277,6 +277,79 @@ describe('curve fitting', () => {
     expect(o.curve).toContain('(x − 2005.5)');
   });
 
+  describe('curves over calendar years', () => {
+    const ys = [10, 16, 27, 44, 70, 120, 190, 310];
+    const years = ys.map((y, i) => ({ x: 2018 + i, y }));
+    // Reads the written equation back, as a person would.
+    const read = (curve: string) => {
+      const src = curve
+        .slice(4)
+        .replace(/−/g, '-')
+        .replace(/·/g, '*')
+        .replace(/e\^\(([^()]*(?:\([^()]*\))?)\)/, 'Math.exp($1)')
+        .replace(/(\d)(?=x|\(x)/, '$1*')
+        .replace(/ln\(/, 'Math.log(')
+        .replace(/\^/g, '**');
+      return (x: number) => new Function('x', `return ${src};`)(x) as number;
+    };
+    const faithful = (o: Record<string, any>) => {
+      const at = read(o.curve);
+      for (const r of o.residuals) expect(Math.abs(at(r.x) - r.fit)).toBeLessThan(1.5);
+    };
+
+    it('fits fast exponential growth', () => {
+      const o = run(formula, { points: years, model: 'exponential', predictAt: 2026 });
+      const [a, b, x0] = coefs(o);
+      near(a, 10.25402322, 1e-6);
+      near(b, 0.48707418, 1e-6);
+      expect(x0).toBe(2018);
+      near(o.rSquared, 0.999828877, 1e-8);
+      expect(o.curve).toBe('y = 10.254·e^(0.48707(x − 2018))');
+      near(o.predicted, a * Math.exp(8 * b), 1e-9);
+      faithful(o);
+      expect(
+        run(formula, { points: years })
+          .comparison.slice(0, 2)
+          .map((r: any) => r.model),
+      ).toContain('Exponential');
+    });
+
+    it('fits fast decay and gentler growth', () => {
+      const down = run(formula, {
+        points: years.map((p, i) => ({ x: p.x, y: ys[7 - i] })),
+        model: 'exponential',
+      });
+      near(coefs(down)[0], 310.19136557, 1e-6);
+      faithful(down);
+      for (const rate of [0.02, 0.1, 0.3, 2])
+        for (const start of [-5000, 300, 2020, 1e9]) {
+          const points = years.map((p, i) => ({
+            x: start + i,
+            y: p.y * Math.exp((rate - 0.487) * i),
+          }));
+          const o = run(formula, { points, model: 'exponential' });
+          expect(Math.abs(coefs(o)[1] - rate)).toBeLessThan(0.02);
+          const at = read(o.curve);
+          const span = Math.max(...points.map((p) => p.y)) - Math.min(...points.map((p) => p.y));
+          for (const r of o.residuals) expect(Math.abs(at(r.x) - r.fit)).toBeLessThan(0.02 * span);
+        }
+    });
+
+    it('fits steep power and logarithmic curves', () => {
+      const o = run(formula, { points: years, model: 'power' });
+      const [a, b, x0] = coefs(o);
+      near(a, 10.22093378, 1e-6);
+      near(b, 985.53023056, 1e-6);
+      expect(x0).toBe(2018);
+      faithful(o);
+      const logs = [10, 30, 41, 50, 56, 61, 66, 70].map((y, i) => ({ x: 2018 + i, y }));
+      const l = run(formula, { points: logs, model: 'logarithmic' });
+      near(coefs(l)[0], 20.23255977, 1e-6);
+      near(coefs(l)[1], 16029.73446725, 1e-6);
+      faithful(l);
+    });
+  });
+
   it('skips curves that need positive values', () => {
     const points = pts([
       [-2, 4],
