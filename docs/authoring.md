@@ -103,6 +103,7 @@ Examples are both documentation and tests.
 - Take expected values from an independent source: a textbook, a standard, a published worked example, or a separate calculation. Don't paste in whatever your code printed.
 - Make the first example typical and realistic, since it fills the form.
 - Cover different branches and edge cases in the rest.
+- Each example stands alone. An input it leaves out takes its default, whatever the first example set.
 - Give each a distinct `title` of up to 48 characters.
 - Name only the outputs you verified. Table rows may be partial, but the number of rows must match.
 - `tolerance` is an absolute difference. Without it, numbers must match within one part in a million.

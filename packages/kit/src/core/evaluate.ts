@@ -135,16 +135,20 @@ export function evaluate(formula: Formula, raw: unknown, debug = false): Outcome
   return { ok: true, outputs };
 }
 
+/** Every input of one run, such as an example: the values given, over the defaults. */
+export function withDefaults(specs: Record<string, Spec>, given: Partial<Values>): Values {
+  const out: Values = {};
+  for (const k of Object.keys(specs)) {
+    const v = given[k];
+    out[k] = v === undefined ? (specs[k].default ?? null) : v;
+  }
+  return out;
+}
+
 /** The inputs a widget opens with: the first example over the defaults. */
 export function initialInputs(spec: {
   inputs: Record<string, Spec>;
   examples: { inputs: Partial<Values> }[];
 }): Values {
-  const out: Values = {};
-  const first = spec.examples[0]?.inputs ?? {};
-  for (const k of Object.keys(spec.inputs)) {
-    const s = spec.inputs[k];
-    out[k] = first[k] ?? s.default ?? null;
-  }
-  return out;
+  return withDefaults(spec.inputs, spec.examples[0]?.inputs ?? {});
 }

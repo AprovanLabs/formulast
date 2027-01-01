@@ -1,4 +1,4 @@
-import { problem } from '../core/evaluate';
+import { initialInputs, problem, withDefaults } from '../core/evaluate';
 import type { Spec, Values } from '../core/fields';
 
 /** Inputs as a query string, for links and embeds. */
@@ -12,6 +12,20 @@ export function toQuery(specs: Record<string, Spec>, inputs: Values): string {
     else q.set(k, String(v));
   }
   return q.toString();
+}
+
+/**
+ * A query for the inputs of one run. The site fills gaps from the first example,
+ * so an input left out is written when its default differs from that.
+ */
+export function runQuery(spec: Parameters<typeof initialInputs>[0], given: Values): string {
+  const start = initialInputs(spec);
+  const full = withDefaults(spec.inputs, given);
+  const out: Values = { ...given };
+  for (const k of Object.keys(full))
+    if (given[k] === undefined && JSON.stringify(full[k]) !== JSON.stringify(start[k]))
+      out[k] = full[k];
+  return toQuery(spec.inputs, out);
 }
 
 /** Reads inputs from a query string and skips any that don't fit. */

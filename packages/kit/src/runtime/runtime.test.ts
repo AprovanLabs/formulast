@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { f, specsOf } from '../core';
+import { f, initialInputs, prepare, specsOf, withDefaults } from '../core';
 import {
   bridgeFor,
   createSearch,
   type Entry,
   fromQuery,
   objectSchema,
+  runQuery,
   toolName,
   toQuery,
 } from './index';
@@ -58,6 +59,17 @@ describe('schemas and links', () => {
     const v = { rate: 5.5, on: true, xs: [1, 2], o: null };
     expect(fromQuery(specs, toQuery(specs, v))).toEqual(v);
     expect(fromQuery(specs, 'rate=500&xs=nope&other=1')).toEqual({});
+  });
+  it('fills what a later example or a call leaves out from the defaults', () => {
+    const later = { rate: 3 };
+    const spec = {
+      inputs: specs,
+      examples: [{ inputs: { rate: 5, on: true, xs: [1], o: 'a' } }, { inputs: later }],
+    };
+    const want = { rate: 3, on: false, xs: [], o: null };
+    expect(prepare(specs, later)).toEqual({ ok: true, inputs: want });
+    expect(withDefaults(specs, later)).toEqual(want);
+    expect({ ...initialInputs(spec), ...fromQuery(specs, runQuery(spec, later)) }).toEqual(want);
   });
   it('names tools', () => expect(toolName('finance', 'loan-payment')).toBe('finance.loanPayment'));
 });
