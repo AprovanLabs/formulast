@@ -91,7 +91,6 @@ export default defineFormula({
   examples: [
     {
       title: 'Pump assembly process',
-      headline: { order: { criticality: 'topCriticality' } },
       inputs: {
         modes: [
           { mode: 'Under-torqued bolt', s: 8, o: 4, d: 5 },
@@ -114,7 +113,6 @@ export default defineFormula({
     },
     {
       title: 'Ranked by criticality',
-      headline: { order: { criticality: 'topCriticality' } },
       inputs: {
         order: 'criticality',
         limit: 150,
