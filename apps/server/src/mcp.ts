@@ -1,0 +1,288 @@
+import { ENGINE, type Executor } from '@aprovan/rules-sandbox/host';
+import { fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
+import {
+  type Entry,
+  type Loaded,
+  objectSchema,
+  type RunFailure,
+  runFormula,
+  runQuery,
+  toolName,
+} from 'formulast/runtime';
+import { BUDGET } from './config';
+import type { Store } from './store';
+
+const STATUS = {
+  invalid_argument: 400,
+  not_found: 404,
+  rate_limited: 429,
+  internal: 500,
+  unavailable: 503,
+};
+type Code = keyof typeof STATUS;
+
+export class ToolError extends Error {
+  constructor(
+    readonly code: Code,
+    message: string,
+    readonly extra: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+  body() {
+    return {
+      error: { code: this.code, message: this.message, status: STATUS[this.code], ...this.extra },
+    };
+  }
+}
+
+const CODES: Record<RunFailure, Code> = {
+  invalid: 'invalid_argument',
+  limit: 'invalid_argument',
+  busy: 'unavailable',
+  internal: 'internal',
+};
+
+const nameOf = (e: Entry) => toolName(e.category, e.id);
+
+export function descriptor(f: Loaded, origin: string) {
+  const [namespace, operation] = f.tool.split('.');
+  const description = [
+    `${f.title}. ${f.summary}`,
+    f.about,
+    f.equation && `Formula:\n${f.equation}`,
+    f.caution && `Caution: ${f.caution}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return {
+    name: f.tool,
+    namespace,
+    operation,
+    title: f.title,
+    summary: f.summary,
+    description,
+    effect: 'observation',
+    inputSchema: objectSchema(f.inputs, true),
+    outputSchema: objectSchema(f.outputs, false),
+    examples: f.examples
+      .slice(0, 3)
+      .map((e) => ({ title: e.title, arguments: e.inputs, result: e.outputs })),
+    ...(f.sources?.length ? { sources: f.sources } : {}),
+    url: `${origin}/formulas/${f.id}`,
+  };
+}
+
+const str = (description: string, maxLength = 200) => ({ type: 'string', maxLength, description });
+const obj = (properties: object, required: string[] = []) => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false,
+});
+const PROVIDER = str("Only this category, such as 'finance'.", 40);
+const TOOL = str("The tool name from search_tools, such as 'finance.loanPayment'.", 120);
+
+interface Tool {
+  name: string;
+  title: string;
+  description: string;
+  input: object;
+  data: object;
+  run(
+    args: any,
+  ):
+    | Promise<{ data: unknown; meta?: Record<string, unknown> }>
+    | { data: unknown; meta?: Record<string, unknown> };
+}
+
+export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
+  const categories = [...new Set(store.catalog.formulas.map((e) => e.category))];
+  const category = (p?: string) => {
+    if (!p) return undefined;
+    if (!categories.includes(p))
+      throw new ToolError(
+        'invalid_argument',
+        `Unknown provider "${p}". Use one of: ${categories.join(', ')}.`,
+      );
+    return p;
+  };
+  const lookup = (name: string) => {
+    const e = store.find(name);
+    if (e) return store.get(e.id)!.loaded;
+    const guess = store.search
+      .find(name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._]/g, ' '))
+      .slice(0, 3)
+      .map(nameOf);
+    throw new ToolError(
+      'not_found',
+      `Unknown tool "${name}".${guess.length ? ` Did you mean ${guess.join(', ')}?` : ' Use search_tools to find one.'}`,
+    );
+  };
+
+  return [
+    {
+      name: 'list_tools',
+      title: 'List formulas',
+      description: `List formula tool names without schemas. Filter by provider (category) or group by it. Categories: ${categories.join(', ')}.`,
+      input: obj({
+        provider: PROVIDER,
+        group_by: {
+          type: 'string',
+          enum: ['provider'],
+          description: "Pass 'provider' to group names by category.",
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: BUDGET.listLimit,
+          description: `Most names to return (default ${BUDGET.listLimit}).`,
+        },
+        offset: { type: 'integer', minimum: 0, description: 'Names to skip, for paging.' },
+      }),
+      data: { anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'object' }] },
+      run({ provider, group_by, limit = BUDGET.listLimit, offset = 0 }) {
+        const all = store.search.find('', category(provider));
+        const page = all.slice(offset, offset + limit);
+        const meta = {
+          total: all.length,
+          ...(offset + limit < all.length ? { nextOffset: offset + limit } : {}),
+        };
+        if (!group_by) return { data: page.map(nameOf), meta };
+        const groups: Record<string, string[]> = {};
+        for (const e of page) {
+          groups[e.category] ??= [];
+          groups[e.category].push(nameOf(e));
+        }
+        return { data: groups, meta };
+      },
+    },
+    {
+      name: 'search_tools',
+      title: 'Search formulas',
+      description:
+        'Find formulas by keyword or a short question, best match first. Returns names and summaries.',
+      input: obj(
+        {
+          query: str("What to calculate, such as 'monthly mortgage payment'."),
+          provider: PROVIDER,
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: BUDGET.searchLimit,
+            description: 'Most results to return (default 10).',
+          },
+        },
+        ['query'],
+      ),
+      data: { type: 'array', items: { type: 'object' } },
+      run({ query, provider, limit = 10 }) {
+        const hits = store.search.find(query, category(provider));
+        return {
+          data: hits.slice(0, limit).map((e) => ({
+            name: nameOf(e),
+            summary: `${e.title}: ${e.summary}`,
+            effect: 'observation',
+          })),
+          meta: { total: hits.length },
+        };
+      },
+    },
+    {
+      name: 'tool_info',
+      title: 'Describe a formula',
+      description:
+        'Get the input and output schemas, units, assumptions, and worked examples of one formula. Read this before call_tool.',
+      input: obj({ tool_name: TOOL }, ['tool_name']),
+      data: { type: 'object' },
+      run: ({ tool_name }) => ({ data: descriptor(lookup(tool_name), origin) }),
+    },
+    {
+      name: 'call_tool',
+      title: 'Run a formula',
+      description:
+        'Run one formula with the given arguments. The same arguments always give the same result. Percentages are in points: 6 means 6%.',
+      input: obj(
+        {
+          tool_name: TOOL,
+          arguments: { type: 'object', description: 'Inputs named in inputSchema from tool_info.' },
+        },
+        ['tool_name', 'arguments'],
+      ),
+      data: { type: 'object' },
+      async run({ tool_name, arguments: args }) {
+        const f = lookup(tool_name);
+        const r = await runFormula(exec, f.program, args);
+        if (!r.ok) throw new ToolError(CODES[r.kind], r.error, r.field ? { field: r.field } : {});
+        const q = runQuery(f, args);
+        return {
+          data: r.outputs,
+          meta: {
+            tool: f.tool,
+            engine: ENGINE,
+            url: `${origin}/formulas/${f.id}${q && q.length < 2000 ? `?${q}` : ''}`,
+            ...(f.caution ? { caution: f.caution } : {}),
+          },
+        };
+      },
+    },
+  ];
+}
+
+const INSTRUCTIONS =
+  'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
+
+/** Builds a factory for MCP servers. Schemas compile once. */
+export function mcpFactory(store: Store, exec: Executor, origin: string) {
+  const tools = toolsFor(store, exec, origin).map((t) => ({
+    ...t,
+    inputSchema: fromJsonSchema<Record<string, unknown>>(t.input as JsonSchemaType),
+    outputSchema: fromJsonSchema<Record<string, unknown>>({
+      type: 'object',
+      properties: { data: t.data, meta: { type: 'object' } },
+      required: ['data', 'meta'],
+    } as JsonSchemaType),
+  }));
+  return () => {
+    const server = new McpServer(
+      { name: 'formulast', version: '0.1.0' },
+      { instructions: INSTRUCTIONS },
+    );
+    for (const t of tools)
+      server.registerTool(
+        t.name,
+        {
+          title: t.title,
+          description: t.description,
+          inputSchema: t.inputSchema,
+          outputSchema: t.outputSchema,
+          annotations: {
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false,
+          },
+        },
+        async (args: Record<string, unknown>) => {
+          try {
+            const { data, meta = {} } = await t.run(args);
+            const full = { ...meta, catalog: store.catalog.version };
+            // Text carries the bare result, as Registry clients expect.
+            const content = [{ type: 'text' as const, text: JSON.stringify(data) }];
+            if (meta.caution || meta.nextOffset !== undefined)
+              content.push({ type: 'text', text: JSON.stringify({ meta: full }) });
+            return { content, structuredContent: { data, meta: full } };
+          } catch (e) {
+            const err =
+              e instanceof ToolError ? e : new ToolError('internal', 'Something went wrong.');
+            if (!(e instanceof ToolError)) console.error(e);
+            return {
+              isError: true,
+              content: [{ type: 'text' as const, text: JSON.stringify(err.body()) }],
+            };
+          }
+        },
+      );
+    return server;
+  };
+}

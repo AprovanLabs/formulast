@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { f, initialInputs, prepare, specsOf, withDefaults } from '../core';
+import {
+  bridgeFor,
+  createSearch,
+  type Entry,
+  fromQuery,
+  objectSchema,
+  runQuery,
+  toolName,
+  toQuery,
+} from './index';
+
+const e = (id: string, category: string, title: string, tags: string[], summary = ''): Entry => ({
+  id,
+  category,
+  title,
+  tags,
+  summary,
+  terms: '',
+});
+const search = createSearch([
+  e('loan-payment', 'finance', 'Loan payment', ['amortization'], 'Monthly payment on a loan.'),
+  e('compound-interest', 'finance', 'Compound interest', ['savings'], 'How savings grow.'),
+  e('body-mass-index', 'health', 'Body mass index', ['bmi']),
+  e('tip', 'everyday', 'Tip split', ['restaurant'], 'Split a bill.'),
+]);
+const ids = (q: string, c?: string) => search.find(q, c).map((x) => x.id);
+
+describe('search', () => {
+  it('ranks and filters', () => {
+    expect(ids('loan')[0]).toBe('loan-payment');
+    expect(ids('how do I calculate my monthly mortgage payment')[0]).toBe('loan-payment');
+    expect(ids('bmi')).toEqual(['body-mass-index']);
+    expect(ids('compund')[0]).toBe('compound-interest');
+    expect(ids('int')[0]).toBe('compound-interest');
+    expect(ids('', 'finance')).toHaveLength(2);
+    expect(ids('zzzz')).toEqual([]);
+    expect(search.related('loan-payment').map((x) => x.id)).toEqual(['compound-interest']);
+  });
+});
+
+describe('schemas and links', () => {
+  const specs = specsOf({
+    rate: f.percent({ label: 'Rate', min: 0, max: 100 }),
+    on: f.boolean({ label: 'On', default: false }),
+    xs: f.list({ label: 'Xs', of: f.number({ label: 'X' }), default: [] }),
+    o: f.optional(f.choice({ label: 'O', options: { a: 'A', b: 'B' } })),
+  });
+  it('describes inputs', () => {
+    const s = objectSchema(specs);
+    expect(s.required).toEqual(['rate']);
+    expect(s.properties.rate).toMatchObject({ type: 'number', minimum: 0, maximum: 100 });
+    expect(s.properties.rate.description).toContain('6 means 6%');
+    expect(s.properties.o.enum).toContain(null);
+    expect(objectSchema(specs, false).properties.rate.maximum).toBeUndefined();
+  });
+  it('round-trips a query', () => {
+    const v = { rate: 5.5, on: true, xs: [1, 2], o: null };
+    expect(fromQuery(specs, toQuery(specs, v))).toEqual(v);
+    expect(fromQuery(specs, 'rate=500&xs=nope&other=1')).toEqual({});
+  });
+  it('fills what a later example or a call leaves out from the defaults', () => {
+    const later = { rate: 3 };
+    const spec = {
+      inputs: specs,
+      examples: [{ inputs: { rate: 5, on: true, xs: [1], o: 'a' } }, { inputs: later }],
+    };
+    const want = { rate: 3, on: false, xs: [], o: null };
+    expect(prepare(specs, later)).toEqual({ ok: true, inputs: want });
+    expect(withDefaults(specs, later)).toEqual(want);
+    expect({ ...initialInputs(spec), ...fromQuery(specs, runQuery(spec, later)) }).toEqual(want);
+  });
+  it('names tools', () => expect(toolName('finance', 'loan-payment')).toBe('finance.loanPayment'));
+});
+
+it('answers only known bridge calls', async () => {
+  const call = bridgeFor({ run: async () => ({ ok: true, outputs: {} }) });
+  await expect(call('formula', 'run', { inputs: {} })).resolves.toEqual({ ok: true, outputs: {} });
+  await expect(call('other', 'run', { inputs: {} })).rejects.toThrow();
+  await expect(call('formula', 'run', { inputs: [] })).rejects.toThrow();
+  await expect(call('formula', 'copy', { text: 'x' })).rejects.toThrow();
+});

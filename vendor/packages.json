@@ -1,0 +1,20 @@
+{
+  "@aprovan/patchwork": {
+    "version": "0.4.0",
+    "file": "aprovan-patchwork-0.4.0.tgz",
+    "source": "https://github.com/AprovanLabs/aprovan/releases/download/patchwork-v0.4.0/aprovan-patchwork-0.4.0.tgz",
+    "sha256": "02591d0f52df2d1098ae9d921efebe6076aac7fff98422982901624c85d056fa"
+  },
+  "@aprovan/rules-sandbox": {
+    "version": "0.2.0",
+    "file": "aprovan-rules-sandbox-0.2.0.tgz",
+    "source": "https://github.com/AprovanLabs/aprovan/releases/download/rules-sandbox-v0.2.0/aprovan-rules-sandbox-0.2.0.tgz",
+    "sha256": "95fa96fb9e09f71735d47260590eba7d7734956bd60a7b23fce9d0c26e85924e"
+  },
+  "@aprovan/docs": {
+    "version": "0.1.0",
+    "file": "aprovan-docs-0fd49f7.tgz",
+    "source": "AprovanLabs/aprovan@0fd49f73cf6d8b913d8342c227448f42bc96e119",
+    "sha256": "8a766d912533b9c2b5bfba7ece8bd35c9a0106a4e74d69c87feb1a9eb9f73eb6"
+  }
+}

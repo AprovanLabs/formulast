@@ -1,0 +1,102 @@
+import ts from 'typescript';
+
+const BANNED: Record<string, string> = {
+  Date: 'Take dates as inputs and use the date helpers in "formulast".',
+  Intl: 'Return plain numbers; the widget formats them.',
+  Promise: 'compute must be synchronous.',
+  eval: 'Not allowed.',
+  Function: 'Not allowed.',
+  fetch: 'Formulas have no network.',
+  setTimeout: 'compute must be synchronous.',
+  setInterval: 'compute must be synchronous.',
+  structuredClone: 'Copy with spread or map.',
+  URL: 'Parse text yourself.',
+  URLSearchParams: 'Parse text yourself.',
+  TextEncoder: 'Encode text yourself.',
+  TextDecoder: 'Decode text yourself.',
+  crypto: 'Not available.',
+  performance: 'Formulas have no clock.',
+  process: 'Not available.',
+  globalThis: 'Not allowed.',
+  window: 'Not available.',
+  document: 'Not available.',
+  require: 'Use import.',
+  console: 'Remove logging.',
+  WeakRef: 'Not deterministic.',
+  FinalizationRegistry: 'Not deterministic.',
+  SharedArrayBuffer: 'Not allowed.',
+  Atomics: 'Not allowed.',
+  atob: 'Encode text yourself.',
+  btoa: 'Encode text yourself.',
+};
+const METHODS = new Set([
+  'toLocaleString',
+  'toLocaleDateString',
+  'toLocaleTimeString',
+  'localeCompare',
+]);
+
+/** Finds code that can't run deterministically in the sandbox. */
+export function sourceProblems(text: string): string[] {
+  const file = ts.createSourceFile('f.ts', text, ts.ScriptTarget.Latest, true);
+  const out = new Set<string>();
+  const declared = new Set<string>();
+  const say = (n: ts.Node, m: string) =>
+    out.add(`line ${file.getLineAndCharacterOfPosition(n.getStart()).line + 1}: ${m}`);
+
+  const collect = (n: ts.Node) => {
+    if (
+      (ts.isVariableDeclaration(n) ||
+        ts.isParameter(n) ||
+        ts.isBindingElement(n) ||
+        ts.isFunctionDeclaration(n) ||
+        ts.isImportSpecifier(n)) &&
+      n.name &&
+      ts.isIdentifier(n.name)
+    )
+      declared.add(n.name.text);
+    ts.forEachChild(n, collect);
+  };
+  collect(file);
+
+  const isName = (n: ts.Identifier) => {
+    const p = n.parent;
+    if (ts.isPropertyAccessExpression(p) && p.name === n) return true;
+    if (
+      (ts.isPropertyAssignment(p) ||
+        ts.isMethodDeclaration(p) ||
+        ts.isPropertyDeclaration(p) ||
+        ts.isPropertySignature(p)) &&
+      p.name === n
+    )
+      return true;
+    return (
+      ts.isImportSpecifier(p) ||
+      ts.isExportSpecifier(p) ||
+      (ts.isBindingElement(p) && p.propertyName === n)
+    );
+  };
+
+  const visit = (n: ts.Node) => {
+    if (ts.isTypeNode(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) return;
+    if (ts.isIdentifier(n) && Object.hasOwn(BANNED, n.text) && !declared.has(n.text) && !isName(n))
+      say(n, `${n.text} is unavailable in formulas. ${BANNED[n.text]}`);
+    if (ts.isPropertyAccessExpression(n)) {
+      if (n.name.text === 'random' && n.expression.getText() === 'Math')
+        say(n, 'Math.random is unavailable. Take a seed input and use seeded().');
+      if (METHODS.has(n.name.text))
+        say(n, `${n.name.text} depends on the locale. Compare or format explicitly.`);
+    }
+    if (
+      ts.isAwaitExpression(n) ||
+      (ts.canHaveModifiers(n) &&
+        ts.getModifiers(n)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword))
+    )
+      say(n, 'Formulas must be synchronous.');
+    if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword)
+      say(n, 'Use static imports.');
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  return [...out];
+}

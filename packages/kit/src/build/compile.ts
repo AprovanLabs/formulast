@@ -1,0 +1,284 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, relative, resolve, sep } from 'node:path';
+import { createFrameCompiler, reactRuntime } from '@aprovan/patchwork/compile';
+import type { Executor } from '@aprovan/rules-sandbox/host';
+import type { BuildOptions, Plugin } from 'esbuild';
+import * as esbuild from 'esbuild';
+import type { Specs } from '../core/formula';
+import { toolName } from '../runtime/catalog';
+import { categoryOf } from '../runtime/categories';
+import { FRAME_IMPORTS, type FrameKit, formulaFrame } from '../runtime/frame';
+import { widgetSource } from './export';
+import { sourceProblems } from './source';
+
+export const SIZE = {
+  /** Source in one formula's folder, tests aside. */
+  sourceBytes: 48 * 1024,
+  /** `.json` and `.txt` data in one folder. */
+  dataBytes: 64 * 1024,
+  /** The bundled program, and the exported widget. */
+  programChars: 100_000,
+};
+
+export interface Found {
+  id: string;
+  category: string;
+  dir: string;
+  root: string;
+}
+
+const SLUG = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/** Every `formulas/<category>/<slug>/formula.ts`. */
+export function discover(root: string): { found: Found[]; problems: string[] } {
+  root = resolve(root);
+  const found: Found[] = [];
+  const problems: string[] = [];
+  const seen = new Map<string, string>();
+  const dirs = (d: string) =>
+    readdirSync(d, { withFileTypes: true })
+      .filter((e) => !e.name.startsWith('.'))
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+  for (const cat of dirs(root)) {
+    if (!cat.isDirectory()) {
+      if (cat.name !== 'README.md')
+        problems.push(`formulas/${cat.name}: put formulas in a category folder`);
+      continue;
+    }
+    if (!categoryOf(cat.name)) {
+      problems.push(
+        `formulas/${cat.name}: not a category in packages/kit/src/runtime/categories.ts`,
+      );
+      continue;
+    }
+    for (const e of dirs(join(root, cat.name))) {
+      const at = `formulas/${cat.name}/${e.name}`;
+      if (e.name === '_shared' && e.isDirectory()) continue;
+      const dir = join(root, cat.name, e.name);
+      if (!e.isDirectory() || !existsSync(join(dir, 'formula.ts'))) {
+        problems.push(`${at}: expected a folder holding formula.ts`);
+        continue;
+      }
+      if (!SLUG.test(e.name) || e.name.length > 60)
+        problems.push(`${at}: name folders in lowercase-with-dashes, starting with a letter`);
+      const key = toolName('', e.name);
+      if (seen.has(key)) problems.push(`${at}: ${seen.get(key)} already uses this name`);
+      seen.set(key, at);
+      found.push({ id: e.name, category: cat.name, dir, root });
+    }
+  }
+  return { found, problems };
+}
+
+export interface Kit {
+  src: string;
+  frame: FrameKit;
+  compile: (source: string) => Promise<string>;
+}
+
+const browser: BuildOptions = {
+  bundle: true,
+  write: false,
+  target: 'es2020',
+  jsx: 'automatic',
+  minify: true,
+  charset: 'utf8',
+  legalComments: 'none',
+  logLevel: 'silent',
+  define: { 'process.env.NODE_ENV': '"production"' },
+};
+
+async function bundle(o: BuildOptions) {
+  try {
+    const r = await esbuild.build({ ...browser, ...o });
+    return { ...r, outputFiles: r.outputFiles! };
+  } catch (e: any) {
+    const msgs = (e.errors ?? []).map((m: any) =>
+      m.location ? `${m.location.file}:${m.location.line}: ${m.text}` : m.text,
+    );
+    throw new Error(msgs.join('\n') || e.message);
+  }
+}
+
+/** Builds what every frame shares. `src` is the kit's source folder. */
+export async function buildKit(src: string): Promise<Kit> {
+  src = resolve(src);
+  const runtime = await bundle({
+    entryPoints: [join(src, 'ui/runtime.ts')],
+    format: 'iife',
+    external: ['react', 'react/jsx-runtime'],
+    banner: { js: 'var require = function (n) { return window.__patchwork.modules[n]; };' },
+  });
+  const font = createRequire(join(src, '../package.json')).resolve(
+    '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
+  );
+  const face = `@font-face{font-family:'Inter Variable';font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${readFileSync(font).toString('base64')}) format('woff2')}`;
+  const css = await esbuild.transform(readFileSync(join(src, 'ui/kit.css'), 'utf8'), {
+    loader: 'css',
+    minify: true,
+  });
+  const compiler = createFrameCompiler({
+    imports: FRAME_IMPORTS,
+    esbuild: { build: (o) => esbuild.build(o), stop: () => {} },
+    queue: 1000,
+    cacheSize: 1,
+  });
+  return {
+    src,
+    frame: { runtime: [reactRuntime(), runtime.outputFiles[0].text], css: face + css.code },
+    compile: async (source) => (await compiler.compile(source)).code,
+  };
+}
+
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
+  );
+}
+
+/** Lets a formula import only the kit, its own files, and its category's `_shared`. */
+function fence(f: Found, kit: Kit, view: boolean): Plugin {
+  const shared = join(f.root, f.category, '_shared');
+  const inside = (p: string, d: string) => p.startsWith(d + sep);
+  return {
+    name: 'fence',
+    setup(b) {
+      b.onResolve({ filter: /.*/ }, async (a) => {
+        if (a.pluginData || a.kind === 'entry-point') return;
+        if (a.importer === '<stdin>' || a.importer.endsWith('<stdin>')) return;
+        if (inside(a.importer, kit.src)) return;
+        if (a.path === 'formulast')
+          return view ? { path: a.path, external: true } : { path: join(kit.src, 'core/index.ts') };
+        if (view && FRAME_IMPORTS.includes(a.path)) return { path: a.path, external: true };
+        if (!a.path.startsWith('.'))
+          return {
+            errors: [
+              {
+                text: view
+                  ? `A view may import only react, formulast, formulast/ui, and its own files, not "${a.path}"`
+                  : `A formula may import only "formulast" and its own files, not "${a.path}"`,
+              },
+            ],
+          };
+        const r = await b.resolve(a.path, {
+          resolveDir: a.resolveDir,
+          kind: a.kind,
+          pluginData: true,
+        });
+        if (r.errors.length) return { errors: r.errors };
+        if (!inside(r.path, f.dir) && !inside(r.path, shared))
+          return { errors: [{ text: `"${a.path}" is outside this formula and ../_shared` }] };
+        if (!/\.(tsx?|json|txt)$/.test(r.path))
+          return { errors: [{ text: `"${a.path}": import only .ts, .tsx, .json, or .txt files` }] };
+        if (!view && r.path.endsWith('.tsx'))
+          return { errors: [{ text: `"${a.path}": keep view code out of formula.ts` }] };
+        return { path: r.path };
+      });
+    },
+  };
+}
+
+export interface Compiled {
+  found: Found;
+  spec: Specs;
+  program: string;
+  /** The same formula as a standalone widget module. */
+  widget: string;
+  /** CommonJS body for its frame. */
+  code: string;
+  frame: string;
+  custom: boolean;
+}
+
+const isTest = (p: string) => /\.test\.tsx?$/.test(p);
+
+/** Bundles one formula and reads its definition inside the sandbox. */
+export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promise<Compiled> {
+  const all = files(f.dir).filter((p) => !isTest(p));
+  const size = (ps: string[]) => ps.reduce((n, p) => n + statSync(p).size, 0);
+  const data = all.filter((p) => /\.(json|txt)$/.test(p));
+  const code = all.filter((p) => /\.tsx?$/.test(p));
+  const odd = all.filter((p) => !data.includes(p) && !code.includes(p) && !p.endsWith('.md'));
+  if (odd.length) throw new Error(`Unexpected file ${relative(f.dir, odd[0])}`);
+  if (size(code) > SIZE.sourceBytes) throw new Error(`Source is over ${SIZE.sourceBytes} bytes`);
+  if (size(data) > SIZE.dataBytes) throw new Error(`Data is over ${SIZE.dataBytes} bytes`);
+
+  const entry = JSON.stringify(join(f.dir, 'formula.ts'));
+  const guest = JSON.stringify(join(kit.src, 'build/guest.ts'));
+  const wrap = async (name: string) => {
+    const out = await bundle({
+      stdin: {
+        contents: `import f from ${entry}; import { ${name} } from ${guest}; export default ${name}(f);`,
+        resolveDir: f.dir,
+      },
+      format: 'iife',
+      globalName: '__m',
+      loader: { '.txt': 'text' },
+      plugins: [fence(f, kit, false)],
+      metafile: true,
+      minify: false,
+      minifyWhitespace: true,
+      minifySyntax: true,
+    });
+    return {
+      body: `var __formula = (function () {\n${out.outputFiles[0].text}return __m.default;\n})();`,
+      inputs: Object.keys(out.metafile!.inputs)
+        .map((p) => resolve(p))
+        .filter((p) => p.startsWith(f.root + sep) && p.endsWith('.ts')),
+    };
+  };
+
+  const main = await wrap('guest');
+  const bad = main.inputs.flatMap((p) =>
+    sourceProblems(readFileSync(p, 'utf8')).map((m) => `${relative(f.root, p)}: ${m}`),
+  );
+  if (bad.length) throw new Error(bad.join('\n'));
+  const program = `${main.body}\n__formula;`;
+  if (program.length > SIZE.programChars)
+    throw new Error(
+      `The bundled formula is ${program.length} characters; the limit is ${SIZE.programChars}`,
+    );
+
+  const described = await wrap('describeGuest');
+  const spec = (await exec.run(`${described.body}\n__formula;`, [], {
+    ticks: 200,
+    memoryBytes: 16 * 1024 * 1024,
+  })) as Specs;
+  if (!spec?.inputs || !spec.outputs)
+    throw new Error('formula.ts must `export default defineFormula({...})`');
+
+  const widget = widgetSource(spec, (await wrap('exported')).body);
+  if (widget.length > SIZE.programChars)
+    throw new Error(
+      `The exported widget is ${widget.length} characters; the limit is ${SIZE.programChars}`,
+    );
+
+  const viewFile = join(f.dir, 'view.tsx');
+  const custom = existsSync(viewFile);
+  const { refusals: _r, about: _a, sources: _s, ...shown } = spec;
+  const view = custom
+    ? (
+        await bundle({
+          stdin: {
+            contents: `import View from ${JSON.stringify(viewFile)}; import { formulaWidget } from 'formulast/ui'; export default formulaWidget(${JSON.stringify(shown)}, View);`,
+            resolveDir: f.dir,
+          },
+          format: 'esm',
+          external: FRAME_IMPORTS,
+          loader: { '.txt': 'text' },
+          plugins: [fence(f, kit, true)],
+        })
+      ).outputFiles[0].text
+    : `import { formulaWidget } from 'formulast/ui'; export default formulaWidget(${JSON.stringify(shown)});`;
+  const frameCode = await kit.compile(view);
+  return {
+    found: f,
+    spec,
+    program,
+    widget,
+    code: frameCode,
+    frame: formulaFrame(f.id, frameCode, kit.frame).hash,
+    custom,
+  };
+}

@@ -1,0 +1,27 @@
+{
+  "name": "formulast",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/core/index.ts",
+    "./ui": "./src/ui/index.ts",
+    "./runtime": "./src/runtime/index.ts",
+    "./runtime/frame": "./src/runtime/frame.ts",
+    "./build": "./src/build/index.ts",
+    "./test": "./src/build/testing.ts",
+    "./kit.css": "./src/ui/kit.css"
+  },
+  "dependencies": {
+    "@aprovan/docs": "0.1.0",
+    "@aprovan/patchwork": "0.4.0",
+    "@aprovan/rules-sandbox": "0.2.0",
+    "@fontsource-variable/inter": "^5.2.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "typescript": "5.9.3"
+  }
+}
