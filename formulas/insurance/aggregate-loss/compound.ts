@@ -1,5 +1,5 @@
 import { gammaCdf, lgamma } from '../_shared/gamma';
-import { cdf, quickCdf, zOf } from '../_shared/normal';
+import { quickCdf, zOf } from '../_shared/normal';
 
 export interface Model {
   freq: number;
@@ -72,31 +72,6 @@ function fft(re: Float64Array, im: Float64Array, inv: boolean) {
 export interface Dist {
   quantile: (p: number) => number;
   tailMean: (p: number) => number;
-  method: 'exact' | 'approx';
-}
-
-/** Shifted lognormal fit to three moments, for large portfolios. */
-function approx(avg: number, sd: number, skew: number): Dist {
-  if (skew < 0.005)
-    return {
-      method: 'approx',
-      quantile: (p) => Math.max(0, avg + sd * zOf(p)),
-      tailMean: (p) => {
-        const z = zOf(p);
-        return avg + (sd * Math.exp(-0.5 * z * z)) / Math.sqrt(2 * Math.PI) / (1 - p);
-      },
-    };
-  // Solve (w + 2) sqrt(w - 1) = skew for w = exp(sigma²).
-  const w = 2 * Math.cosh((1 / 3) * Math.acosh(1 + (skew * skew) / 2)) - 1;
-  const s = Math.sqrt(Math.log(w));
-  const scale = sd / Math.sqrt(w - 1);
-  const shift = avg - scale;
-  const mu = Math.log(scale) - (s * s) / 2;
-  return {
-    method: 'approx',
-    quantile: (p) => Math.max(0, shift + Math.exp(mu + s * zOf(p))),
-    tailMean: (p) => shift + (scale * cdf(s - zOf(p))) / (1 - p),
-  };
 }
 
 /** Exact distribution when every claim has the same size. */
@@ -124,7 +99,6 @@ function counts(freq: number, disp: number, size: number): Dist {
     return cum.length - 1;
   };
   return {
-    method: 'exact',
     quantile: (p) => (lo + find(p)) * size,
     tailMean: (p) => {
       const i = find(p);
@@ -157,7 +131,7 @@ export function distribution(m: Model): Dist {
       : theta * alpha * (1 - 1 / (9 * alpha) + zq / (3 * Math.sqrt(alpha))) ** 3 +
         (alpha < 1 ? -theta * Math.log(q) : 0);
   top = Math.max(top, avg + big);
-  if (freq > 100 && top / (N / 2) > mean / 2) return approx(avg, sd, skew);
+  if (freq > 100) return windowed(m, avg, sd);
 
   const used = N / 2;
   const h = top / used;
@@ -198,25 +172,7 @@ export function distribution(m: Model): Dist {
   const im = new Float64Array(n);
   for (let i = 0; i < n; i++) re[i] = Math.max(0, f[i]) * Math.exp(-tilt * i);
   fft(re, im, false);
-  const r = disp > 1 ? freq / (disp - 1) : 0;
-  for (let i = 0; i < n; i++) {
-    let er: number;
-    let ei: number;
-    if (disp === 1) {
-      er = freq * (re[i] - 1);
-      ei = freq * im[i];
-    } else {
-      // r log(1 / (1 + (disp-1)(1 - phi)))
-      const b = disp - 1;
-      const dr = 1 + b * (1 - re[i]);
-      const di = -b * im[i];
-      er = -r * 0.5 * Math.log(dr * dr + di * di);
-      ei = -r * Math.atan2(di, dr);
-    }
-    const mag = Math.exp(er);
-    re[i] = mag * Math.cos(ei);
-    im[i] = mag * Math.sin(ei);
-  }
+  compound(re, im, freq, disp);
   fft(re, im, true);
   const len = used + 1;
   const g = new Float64Array(len);
@@ -260,5 +216,143 @@ export function distribution(m: Model): Dist {
     s += rest * (len - 1) * h;
     return Math.max(quantile(p), s / (1 - p));
   };
-  return { quantile, tailMean, method: 'exact' };
+  return { quantile, tailMean };
+}
+
+/** Applies the claim count's generating function to the severity transform in place. */
+function compound(re: Float64Array, im: Float64Array, freq: number, disp: number) {
+  const b = disp - 1;
+  const r = b > 0 ? freq / b : 0;
+  for (let i = 0; i < re.length; i++) {
+    let er = freq * (re[i] - 1);
+    let ei = freq * im[i];
+    if (b > 0) {
+      // r log(1 / (1 + b (1 − phi)))
+      const dr = 1 + b * (1 - re[i]);
+      const di = -b * im[i];
+      er = -r * 0.5 * Math.log(dr * dr + di * di);
+      ei = -r * Math.atan2(di, dr);
+    }
+    const mag = Math.exp(er);
+    re[i] = mag * Math.cos(ei);
+    im[i] = mag * Math.sin(ei);
+  }
+}
+
+/**
+ * Convolution for large portfolios on a grid that covers only the range where
+ * the total can plausibly fall. Claims larger than the grid are left out of it,
+ * so the outcomes they cause lie beyond its end.
+ */
+function windowed(m: Model, avg: number, sd: number): Dist {
+  const { freq, disp, mean, cv } = m;
+  const sig = Math.sqrt(Math.log(1 + cv * cv));
+  const mu = Math.log(mean) - (sig * sig) / 2;
+  const alpha = 1 / (cv * cv);
+  const theta = mean * cv * cv;
+  const logn = m.shape === 'lognormal';
+  // P(X > x) and E[(X − x)+].
+  const sf = (x: number) =>
+    logn ? quickCdf((mu - Math.log(x)) / sig) : 1 - gammaCdf(alpha, x / theta);
+  const excess = (x: number, s: number) =>
+    Math.max(
+      0,
+      mean *
+        (logn
+          ? quickCdf((mu + sig * sig - Math.log(x)) / sig)
+          : 1 - gammaCdf(alpha + 1, x / theta)) -
+        x * s,
+    );
+
+  // Claim size exceeded with probability q.
+  const q = 2e-4 / freq;
+  let big: number;
+  if (logn) big = Math.exp(mu - sig * zOf(q));
+  else {
+    let lo = 0;
+    let hi = mean + 60 * theta + 10 * mean;
+    for (let k = 0; k < 50; k++) {
+      const mid = (lo + hi) / 2;
+      if (sf(mid) > q) lo = mid;
+      else hi = mid;
+    }
+    big = hi;
+  }
+  const low = Math.max(0, avg - 7 * sd - 4 * disp * mean);
+  const high = avg + Math.max(5 * sd + 10 * (disp - 1) * mean, big + 2 * sd);
+  const n = N;
+  const used = Math.floor(n * 0.9);
+  const h = (high - low) / used;
+  const off = Math.floor(low / h);
+
+  const re = new Float64Array(n);
+  const im = new Float64Array(n);
+  const tilt = 20 / n;
+  let prevL = 0;
+  let prevMass = 0;
+  for (let i = 0; i < n; i++) {
+    const x = (i + 1) * h;
+    const s = sf(x);
+    const l = mean - excess(x, s);
+    const mass = (l - prevL) / h;
+    re[i] = Math.max(0, i === 0 ? 1 - mass : prevMass - mass) * Math.exp(-tilt * i);
+    prevL = l;
+    prevMass = mass;
+    if (s < 1e-13) {
+      if (i + 1 < n) re[i + 1] = Math.max(0, mass) * Math.exp(-tilt * (i + 1));
+      break;
+    }
+  }
+  fft(re, im, false);
+  compound(re, im, freq, disp);
+  // Rotate the result so that index 0 holds the total off·h.
+  const gain = Math.exp(tilt * off);
+  for (let i = 0; i < n; i++) {
+    const k = i <= n / 2 ? i : i - n;
+    const ang = (2 * Math.PI * ((k * off) % n)) / n;
+    const c = Math.cos(ang) * gain;
+    const s = Math.sin(ang) * gain;
+    const a = re[i];
+    const b = im[i];
+    re[i] = a * c - b * s;
+    im[i] = a * s + b * c;
+  }
+  fft(re, im, true);
+  const g = new Float64Array(used);
+  const cum = new Float64Array(used);
+  let acc = 0;
+  for (let i = 0; i < used; i++) {
+    const v = re[i] * Math.exp(tilt * i);
+    g[i] = v < 1e-12 ? 0 : v;
+    acc += g[i];
+    cum[i] = acc;
+  }
+  const find = (p: number) => {
+    let lo = 0;
+    let hi = used - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] >= p) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
+  const at = (i: number) => (off + i) * h;
+  const quantile = (p: number) => {
+    const i = find(p);
+    const frac = g[i] > 0 ? (p - (cum[i] - g[i])) / g[i] : 0.5;
+    return Math.max(0, at(i + Math.min(1, frac) - 0.5));
+  };
+  const end = at(used - 1);
+  const u = end - avg;
+  const beyond = freq * excess(u, sf(u));
+  const tailMean = (p: number) => {
+    const i = find(p);
+    let s = Math.max(0, cum[i] - p) * at(i);
+    for (let j = i + 1; j < used; j++) s += g[j] * at(j);
+    // Outcomes past the end are driven by one large claim.
+    s += Math.max(0, 1 - acc) * end + beyond;
+    return Math.max(quantile(p), s / (1 - p));
+  };
+  return { quantile, tailMean };
 }

@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { ACTUARIAL, num, pct, RATEMAKING } from '../_shared/fields';
+import { ACTUARIAL, need, num, pct, RATEMAKING } from '../_shared/fields';
 import { zOf } from '../_shared/normal';
 
 export default defineFormula({
@@ -86,14 +86,15 @@ export default defineFormula({
       default: 0,
       when: { method: 'derived' },
     }),
-    k: f.number({
-      label: 'Bühlmann K',
-      help: 'Expected process variance ÷ variance of hypothetical means.',
-      min: 1e-6,
-      max: 1e10,
-      default: 10,
-      when: { method: 'buhlmann' },
-    }),
+    k: f.optional(
+      f.number({
+        label: 'Bühlmann K',
+        help: 'Expected process variance ÷ variance of hypothetical means.',
+        min: 1e-6,
+        max: 1e10,
+        when: { method: 'buhlmann' },
+      }),
+    ),
   },
   outputs: {
     estimate: num('Credibility-weighted estimate'),
@@ -104,7 +105,7 @@ export default defineFormula({
   compute: (i) => {
     let full: number | null = null;
     let z: number;
-    if (i.method === 'buhlmann') z = i.n / (i.n + i.k);
+    if (i.method === 'buhlmann') z = i.n / (i.n + need(i.k, 'k', 'Bühlmann K'));
     else {
       full =
         i.method === 'classical'
@@ -152,5 +153,8 @@ export default defineFormula({
       inputs: { observed: 500, complement: 400, n: 5000 },
       outputs: { z: 100, estimate: 500 },
     },
+  ],
+  refusals: [
+    { inputs: { observed: 200, complement: 100, n: 5, method: 'buhlmann' }, message: 'Bühlmann K' },
   ],
 });

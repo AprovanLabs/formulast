@@ -1,5 +1,5 @@
-import { check, defineFormula, f } from 'formulast';
-import { num, pct, text } from '../_shared/fields';
+import { defineFormula, f } from 'formulast';
+import { need, num, pct, text } from '../_shared/fields';
 
 const price = (label: string, mode: string, help?: string) =>
   f.optional(f.number({ label, help, min: 1e-9, max: 1e12, when: { mode } }));
@@ -88,12 +88,11 @@ export default defineFormula({
     let ppp: number;
     const abs = i.mode === 'absolute';
     if (abs) {
-      check(i.local !== null, 'Enter the local price.', 'local');
-      check(i.base !== null, 'Enter the base price.', 'base');
-      ppp = i.local / i.base;
+      ppp = need(i.local, 'local', 'the local price') / need(i.base, 'base', 'the base price');
     } else {
-      check(i.past !== null, 'Enter the past exchange rate.', 'past');
-      ppp = (i.past * (1 + i.localInflation / 100)) / (1 + i.baseInflation / 100);
+      ppp =
+        (need(i.past, 'past', 'the past exchange rate') * (1 + i.localInflation / 100)) /
+        (1 + i.baseInflation / 100);
     }
     const v = (ppp / i.market - 1) * 100;
     return {

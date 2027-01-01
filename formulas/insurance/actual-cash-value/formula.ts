@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { extra, money, POLICY, pct, positive, text } from '../_shared/fields';
+import { extra, money, need, POLICY, pct, positive, text } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Actual cash value',
@@ -33,29 +33,32 @@ export default defineFormula({
       default: 'age',
       options: { age: 'Age and useful life', given: 'A known percentage' },
     }),
-    age: f.number({
-      label: 'Age',
-      unit: 'years',
-      min: 0,
-      max: 200,
-      default: 10,
-      when: { method: 'age' },
-    }),
-    life: f.number({
-      label: 'Useful life',
-      unit: 'years',
-      min: 0.5,
-      max: 200,
-      default: 25,
-      when: { method: 'age' },
-    }),
-    given: f.percent({
-      label: 'Depreciation',
-      min: 0,
-      max: 100,
-      default: 40,
-      when: { method: 'given' },
-    }),
+    age: f.optional(
+      f.number({
+        label: 'Age',
+        unit: 'years',
+        min: 0,
+        max: 200,
+        when: { method: 'age' },
+      }),
+    ),
+    life: f.optional(
+      f.number({
+        label: 'Useful life',
+        unit: 'years',
+        min: 0.5,
+        max: 200,
+        when: { method: 'age' },
+      }),
+    ),
+    given: f.optional(
+      f.percent({
+        label: 'Depreciation',
+        min: 0,
+        max: 100,
+        when: { method: 'given' },
+      }),
+    ),
     deductible: extra('Deductible'),
     limit: f.optional(positive('Policy limit')),
     cap: f.percent({
@@ -88,7 +91,13 @@ export default defineFormula({
     note: f.optional(text('Note')),
   },
   compute: (i) => {
-    const d = (i.method === 'age' ? Math.min((i.age / i.life) * 100, i.cap) : i.given) / 100;
+    const d =
+      (i.method === 'age'
+        ? Math.min(
+            (need(i.age, 'age', 'the age') / need(i.life, 'life', 'the useful life')) * 100,
+            i.cap,
+          )
+        : need(i.given, 'given', 'the depreciation percentage')) / 100;
     const depreciation = i.cost * (i.share / 100) * d;
     const acv = i.cost - depreciation;
     const pay = (v: number) =>
@@ -139,4 +148,5 @@ export default defineFormula({
       outputs: { payment: 0, fullPayment: 500, recoverable: 500 },
     },
   ],
+  refusals: [{ inputs: { cost: 2000, age: 4 }, message: 'useful life' }],
 });

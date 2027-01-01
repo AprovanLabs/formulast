@@ -1,4 +1,4 @@
-import { f } from 'formulast';
+import { check, f } from 'formulast';
 
 export const MAX = 1e12;
 
@@ -22,3 +22,9 @@ export const OPENSTAX = {
   title: 'OpenStax, Principles of Economics 3e',
   url: 'https://openstax.org/details/books/principles-economics-3e',
 };
+
+/** A value that the chosen mode requires. */
+export function need<T>(v: T | null, field: string, what: string): T {
+  check(v !== null, `Enter ${what}.`, field);
+  return v;
+}

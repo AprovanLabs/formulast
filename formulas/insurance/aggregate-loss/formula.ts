@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { ACTUARIAL, money, num, pct, text } from '../_shared/fields';
+import { ACTUARIAL, money, num, pct } from '../_shared/fields';
 import { distribution, type Model, moments } from './compound';
 
 const LEVELS = [10, 25, 50, 75, 90, 95, 99, 99.5];
@@ -9,7 +9,7 @@ export default defineFormula({
   summary:
     'Estimates expected total losses and a high percentile from claim frequency and claim severity.',
   about:
-    'The collective risk model treats the number of claims in a period and the size of each claim as separate random quantities. Claim counts follow a Poisson distribution, or a negative binomial when their variance exceeds their mean. Claim sizes follow a gamma or lognormal curve fitted to the mean and coefficient of variation, or are all equal. The total is computed on a grid with the fast Fourier transform. For large portfolios with varying claim sizes, a shifted lognormal curve fitted to the mean, variance, and skewness is used. Claims are assumed independent and unlimited, with no trend or parameter uncertainty.',
+    'The collective risk model treats the number of claims in a period and the size of each claim as separate random quantities. Claim counts follow a Poisson distribution, or a negative binomial when their variance exceeds their mean. Claim sizes follow a gamma or lognormal curve fitted to the mean and coefficient of variation, or are all equal. The total is computed on a grid with the fast Fourier transform. Claims are assumed independent and unlimited, with no trend or parameter uncertainty.',
   tags: [
     'compound poisson',
     'collective risk model',
@@ -67,7 +67,6 @@ export default defineFormula({
     sd: money('Standard deviation'),
     spread: num('Coefficient of variation', 3),
     none: pct('Chance of no claims', 2),
-    method: text('Method'),
     levels: f.table({
       label: 'Percentiles',
       columns: { level: pct('Percentile', 1), loss: money('Total loss') },
@@ -100,12 +99,6 @@ export default defineFormula({
       sd,
       spread: sd / avg,
       none: p0 * 100,
-      method:
-        d.method === 'approx'
-          ? 'Fitted to mean, variance, and skewness'
-          : m.shape === 'fixed'
-            ? 'Exact count distribution'
-            : 'Numerical convolution',
       levels: [...new Set([...LEVELS, i.level])]
         .sort((a, b) => a - b)
         .map((level) => ({ level, loss: d.quantile(level / 100) })),
@@ -150,7 +143,13 @@ export default defineFormula({
       title: 'Large portfolio',
       inputs: { freq: 1000, mean: 1000 },
       outputs: { expected: 1000000, var: 1106230.6, tvar: 1122277.5 },
-      tolerance: 3000,
+      tolerance: 1000,
+    },
+    {
+      title: 'Heavy-tailed claims in a larger portfolio',
+      inputs: { freq: 101, mean: 1000, shape: 'lognormal', cv: 4 },
+      outputs: { var: 239324, tvar: 320948 },
+      tolerance: 1000,
     },
   ],
 });

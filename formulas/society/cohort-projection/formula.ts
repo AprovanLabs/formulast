@@ -19,7 +19,7 @@ export default defineFormula({
   summary:
     'Projects a population forward by age group using survival, fertility, and migration rates.',
   about:
-    'The cohort component method ages each group into the next one per period, so periods are as long as the age groups are wide. Survival is the percentage of a group alive one period later; for the open-ended last group it is the share remaining there. Births apply each fertility rate to the group’s average size over the period. For a projection of women, count only female births, about 48.8%. For both sexes combined, enter births per 1,000 people of both sexes and count 100%. Net migration joins each group at the end of the period, after births are counted. Rates stay constant throughout.',
+    'The cohort component method ages each group into the next one per period, so periods are as long as the age groups are wide. Survival is the percentage of a group alive one period later; for the open-ended last group it is the share remaining there. Births apply each fertility rate to the group’s average size over the period. For a projection of women, count only female births, about 48.8%. For both sexes combined, enter births per 1,000 people of both sexes and count 100%. Net migration joins each group at the end of the period, after births are counted. Rates stay constant throughout. The shares under 15 and 65 and over are shown only when the last group starts at or above that age.',
   tags: [
     'cohort component method',
     'population projection',
@@ -98,8 +98,8 @@ export default defineFormula({
         year: f.integer({ label: 'Year' }),
         total: num('Population', 0),
         births: f.optional(num('Births in period', 0)),
-        young: pct('Under 15'),
-        old: pct('65 and over'),
+        young: f.optional(pct('Under 15')),
+        old: f.optional(pct('65 and over')),
       },
     }),
     ages: f.table({
@@ -133,11 +133,14 @@ export default defineFormula({
       if (j === k - 1) return a >= lo && a < hi ? 1 : 0;
       return Math.max(0, Math.min(hi, a + n) - Math.max(lo, a)) / n;
     };
-    const wy = g.map((_, j) => part(j, 0, 15));
-    const wo = g.map((_, j) => part(j, 65, 1e9));
+    // Shares are unknown when the open-ended group straddles the cutoff.
+    const last = (k - 1) * n;
+    const wy = last >= 15 ? g.map((_, j) => part(j, 0, 15)) : null;
+    const wo = last >= 65 ? g.map((_, j) => part(j, 65, 1e9)) : null;
     const point = (t: number, p: number[], births: number | null) => {
       const total = sum(p);
-      const of = (w: number[]) => (total > 0 ? (sum(p.map((v, j) => v * w[j])) / total) * 100 : 0);
+      const of = (w: number[] | null) =>
+        w && total > 0 ? (sum(p.map((v, j) => v * w[j])) / total) * 100 : null;
       return { year: i.start + t * n, total, births, young: of(wy), old: of(wo) };
     };
     const first = g.map((r) => r.people);
@@ -208,6 +211,7 @@ export default defineFormula({
       inputs: { groups: SMALL, width: 10, periods: 3, newborn: 97 },
       outputs: {
         final: 3963.161,
+        timeline: [{ old: null }, {}, {}, {}],
         tfr: 1.2,
         ages: [{ end: 1111.337 }, { end: 1017.754 }, { end: 880.77 }, { end: 953.3 }],
       },

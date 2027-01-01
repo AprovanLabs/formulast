@@ -1,4 +1,4 @@
-import { f } from 'formulast';
+import { check, f } from 'formulast';
 
 export const MAX = 1e12;
 
@@ -26,3 +26,9 @@ export const RATEMAKING = {
   title: 'Werner and Modlin, Basic Ratemaking, Casualty Actuarial Society (2016)',
   url: 'https://www.casact.org/sites/default/files/2021-03/5_Werner_Modlin.pdf',
 };
+
+/** A value that the chosen mode requires. */
+export function need<T>(v: T | null, field: string, what: string): T {
+  check(v !== null, `Enter ${what}.`, field);
+  return v;
+}

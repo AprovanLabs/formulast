@@ -45,14 +45,15 @@ export default defineFormula({
     government: part('Government purchases (G)'),
     exports: part('Exports (X)'),
     imports: part('Imports (M)'),
-    priceLevel: f.number({
-      label: 'GDP deflator',
-      help: '100 in the base year.',
-      min: 1e-6,
-      max: 1e9,
-      default: 100,
-      when: { mode: 'spending' },
-    }),
+    priceLevel: f.optional(
+      f.number({
+        label: 'GDP deflator',
+        help: '100 in the base year. Leave blank for nominal GDP only.',
+        min: 1e-6,
+        max: 1e9,
+        when: { mode: 'spending' },
+      }),
+    ),
     nominal: any('Nominal GDP', 'Fill in any two of these three.'),
     real: any('Real GDP'),
     deflator: any('GDP deflator', '100 in the base year.'),
@@ -61,9 +62,9 @@ export default defineFormula({
   },
   outputs: {
     lead: text('Lead'),
-    realGdp: num('Real GDP'),
+    realGdp: f.optional(num('Real GDP')),
     nominalGdp: num('Nominal GDP'),
-    gdpDeflator: num('GDP deflator'),
+    gdpDeflator: f.optional(num('GDP deflator')),
     realGrowth: f.optional(pct('Real GDP growth')),
     nominalGrowth: f.optional(pct('Nominal GDP growth')),
     inflation: f.optional(pct('Inflation by the deflator')),
@@ -76,8 +77,8 @@ export default defineFormula({
   headline: 'lead',
   compute: (i) => {
     let nominal: number;
-    let real: number;
-    let deflator: number;
+    let real: number | null;
+    let deflator: number | null;
     let lead = 'realGdp';
     let netExports: number | null = null;
     let mix: { item: string; value: number; share: number }[] = [];
@@ -90,7 +91,15 @@ export default defineFormula({
       nominal = C + I + G + netExports;
       check(nominal > 0, 'GDP must come out above zero. Check the components.', 'imports');
       deflator = i.priceLevel;
-      real = (nominal / deflator) * 100;
+      real = deflator === null ? null : (nominal / deflator) * 100;
+      if (deflator === null) {
+        check(
+          i.lastReal === null,
+          'Enter the GDP deflator to compare with last year’s real GDP.',
+          'priceLevel',
+        );
+        lead = 'nominalGdp';
+      }
       mix = (
         [
           ['Consumption', C],
@@ -124,9 +133,12 @@ export default defineFormula({
       realGdp: real,
       nominalGdp: nominal,
       gdpDeflator: deflator,
-      realGrowth: r0 === null ? null : (real / r0 - 1) * 100,
+      realGrowth: r0 === null || real === null ? null : (real / r0 - 1) * 100,
       nominalGrowth: n0 === null ? null : (nominal / n0 - 1) * 100,
-      inflation: n0 === null || r0 === null ? null : (deflator / ((n0 / r0) * 100) - 1) * 100,
+      inflation:
+        n0 === null || r0 === null || deflator === null
+          ? null
+          : (deflator / ((n0 / r0) * 100) - 1) * 100,
       netExports,
       mix,
     };
@@ -155,6 +167,11 @@ export default defineFormula({
       tolerance: 0.001,
     },
     {
+      title: 'Nominal GDP only',
+      inputs: { consumption: 700, investment: 150, government: 200, exports: 100, imports: 150 },
+      outputs: { nominalGdp: 1000, realGdp: null, lead: 'nominalGdp' },
+    },
+    {
       title: 'Deflator from nominal and real GDP',
       inputs: { mode: 'convert', nominal: 2400, real: 2000 },
       outputs: { gdpDeflator: 120, lead: 'gdpDeflator', mix: [] },
@@ -170,5 +187,18 @@ export default defineFormula({
       outputs: { realGdp: 500 },
     },
   ],
-  refusals: [{ inputs: { mode: 'convert', nominal: 100 }, message: 'exactly two' }],
+  refusals: [
+    {
+      inputs: {
+        consumption: 700,
+        investment: 150,
+        government: 200,
+        exports: 100,
+        imports: 150,
+        lastReal: 900,
+      },
+      message: 'GDP deflator',
+    },
+    { inputs: { mode: 'convert', nominal: 100 }, message: 'exactly two' },
+  ],
 });

@@ -67,6 +67,7 @@ export default defineFormula({
       'Underwriting result',
       'Earned premium less losses, LAE, expenses, and dividends.',
     ),
+    note: f.optional(text('Why the ratio and result differ')),
     margin: pct('Underwriting margin', 1, '100% minus the combined ratio.'),
     operating: f.optional(pct('Operating ratio')),
   },
@@ -75,11 +76,15 @@ export default defineFormula({
     const er = i.expenses / (i.written ?? i.earned);
     const dr = i.dividends / i.earned;
     const cr = lr + er + dr;
+    const result = i.earned - i.losses - i.lae - i.expenses - i.dividends;
+    const even = Math.abs(cr - 1) < 1e-12;
+    const split = !even && Math.abs(result) > 1e-9 * i.earned && cr < 1 !== result > 0;
     return {
       combined: cr * 100,
-      verdict:
-        Math.abs(cr - 1) < 1e-12
-          ? 'Break-even'
+      verdict: even
+        ? 'Break-even'
+        : split
+          ? `Combined ratio ${cr < 1 ? 'below' : 'above'} 100%`
           : cr < 1
             ? 'Underwriting profit'
             : 'Underwriting loss',
@@ -88,7 +93,10 @@ export default defineFormula({
       laeRatio: i.lae > 0 && i.losses > 0 ? (i.lae / i.losses) * 100 : null,
       expenseRatio: er * 100,
       dividendRatio: i.dividends > 0 ? dr * 100 : null,
-      result: i.earned - i.losses - i.lae - i.expenses - i.dividends,
+      result,
+      note: split
+        ? `The expense ratio divides expenses by written premium, which is ${cr < 1 ? 'higher' : 'lower'} than earned premium. The dollar result subtracts them from earned premium.`
+        : null,
       margin: (1 - cr) * 100,
       operating: i.investment === null ? null : (cr - i.investment / i.earned) * 100,
     };
@@ -124,6 +132,11 @@ export default defineFormula({
       title: 'With policyholder dividends',
       inputs: { earned: 1000, losses: 700, expenses: 280, dividends: 20 },
       outputs: { combined: 100, verdict: 'Break-even', dividendRatio: 2 },
+    },
+    {
+      title: 'Fast growth splits ratio and result',
+      inputs: { earned: 1000000, written: 1400000, losses: 700000, expenses: 350000 },
+      outputs: { combined: 95, verdict: 'Combined ratio below 100%', result: -50000 },
     },
   ],
 });

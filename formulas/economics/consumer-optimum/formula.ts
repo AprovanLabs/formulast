@@ -1,5 +1,5 @@
 import { check, defineFormula, f, steps } from 'formulast';
-import { money, num, text } from '../_shared/fields';
+import { money, need, num, text } from '../_shared/fields';
 
 const wide = {
   tastes: { substitutes: { max: 1e4 }, complements: { max: 1e4 }, quasi: { max: 1e4 } },
@@ -40,15 +40,16 @@ export default defineFormula({
     px: f.money({ label: 'Price of X', min: 1e-4, max: 1e9 }),
     py: f.money({ label: 'Price of Y', min: 1e-4, max: 1e9 }),
     a: f.number({ label: 'Weight on X (a)', min: 0.01, max: 10, follows: wide, step: 0.1 }),
-    b: f.number({
-      label: 'Weight on Y (b)',
-      min: 0.01,
-      max: 10,
-      follows: { tastes: { substitutes: { max: 1e4 }, complements: { max: 1e4 } } },
-      step: 0.1,
-      default: 1,
-      when: { tastes: ['cobb', 'substitutes', 'complements'] },
-    }),
+    b: f.optional(
+      f.number({
+        label: 'Weight on Y (b)',
+        min: 0.01,
+        max: 10,
+        follows: { tastes: { substitutes: { max: 1e4 }, complements: { max: 1e4 } } },
+        step: 0.1,
+        when: { tastes: ['cobb', 'substitutes', 'complements'] },
+      }),
+    ),
   },
   outputs: {
     x: num('Units of X'),
@@ -76,7 +77,8 @@ export default defineFormula({
     y: ['budgetLine', 'indifference'],
     title: 'Budget line and best indifference curve',
   },
-  compute: ({ tastes, budget: M, px, py, a, b }) => {
+  compute: ({ tastes, budget: M, px, py, a, b: given }) => {
+    const b = tastes === 'quasi' ? 1 : need(given, 'b', 'the weight on Y');
     let x: number;
     let y: number;
     let u: number;
@@ -175,4 +177,5 @@ export default defineFormula({
       outputs: { x: 10, y: 0, note: 'Corner: only X is bought' },
     },
   ],
+  refusals: [{ inputs: { budget: 100, px: 2, py: 2, a: 0.5 }, message: 'weight on Y' }],
 });

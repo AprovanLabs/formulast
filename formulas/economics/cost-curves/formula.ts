@@ -1,5 +1,5 @@
 import { check, defineFormula, f, steps } from 'formulast';
-import { amount, money, num, OPENSTAX, text } from '../_shared/fields';
+import { amount, money, need, num, OPENSTAX, text } from '../_shared/fields';
 
 const coef = (label: string, help: string, min: number, def?: number) =>
   f.number({ label, help, min, max: 1e6, default: def });
@@ -45,29 +45,32 @@ export default defineFormula({
       default: 'competitive',
       options: { competitive: 'Price taker', power: 'Firm facing its own demand curve' },
     }),
-    price: f.money({
-      label: 'Market price',
-      min: 0,
-      max: 1e9,
-      default: 100,
-      when: { firm: 'competitive' },
-    }),
-    choke: f.money({
-      label: 'Demand intercept',
-      help: 'Price at which demand is zero, in P = intercept − slope × Q.',
-      min: 0.01,
-      max: 1e9,
-      default: 200,
-      when: { firm: 'power' },
-    }),
-    slope: f.number({
-      label: 'Demand slope',
-      help: 'Fall in price for each extra unit sold.',
-      min: 1e-6,
-      max: 1e6,
-      default: 10,
-      when: { firm: 'power' },
-    }),
+    price: f.optional(
+      f.money({
+        label: 'Market price',
+        min: 0,
+        max: 1e9,
+        when: { firm: 'competitive' },
+      }),
+    ),
+    choke: f.optional(
+      f.money({
+        label: 'Demand intercept',
+        help: 'Price at which demand is zero, in P = intercept − slope × Q.',
+        min: 0.01,
+        max: 1e9,
+        when: { firm: 'power' },
+      }),
+    ),
+    slope: f.optional(
+      f.number({
+        label: 'Demand slope',
+        help: 'Fall in price for each extra unit sold.',
+        min: 1e-6,
+        max: 1e6,
+        when: { firm: 'power' },
+      }),
+    ),
   },
   outputs: {
     output: num('Profit-maximizing output'),
@@ -137,8 +140,11 @@ export default defineFormula({
       breakEvenAt = (lo + hi) / 2;
     }
 
-    const A = firm === 'competitive' ? price : choke;
-    const B = firm === 'competitive' ? 0 : slope;
+    const A =
+      firm === 'competitive'
+        ? need(price, 'price', 'the market price')
+        : need(choke, 'choke', 'the demand intercept');
+    const B = firm === 'competitive' ? 0 : need(slope, 'slope', 'the demand slope');
     let q = rising(c, b + B, a - A) ?? 0;
     if (q > 0 && A - B * q < avc(q)) q = 0;
     const sell = A - B * q;
@@ -225,5 +231,8 @@ export default defineFormula({
       tolerance: 0.001,
     },
   ],
-  refusals: [{ inputs: { fixed: 10, a: 10, b: -5, c: 0.1 }, message: 'negative' }],
+  refusals: [
+    { inputs: { fixed: 100, a: 10, b: 2 }, message: 'market price' },
+    { inputs: { fixed: 10, a: 10, b: -5, c: 0.1 }, message: 'negative' },
+  ],
 });

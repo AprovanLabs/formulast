@@ -16,7 +16,7 @@ export default defineFormula({
   summary:
     'Splits a per-unit tax between buyers and sellers and measures the revenue and deadweight loss.',
   about:
-    'A tax on each unit sold drives a wedge between what buyers pay and what sellers keep. With straight-line curves the side that responds less to price carries more of the tax, and the split is the same whichever side hands the money to the government. Deadweight loss is the value of the trades the tax prevents. Enter a negative tax to model a per-unit subsidy. The model assumes a competitive market and no other distortions.',
+    'A tax on each unit sold drives a wedge between what buyers pay and what sellers keep. With straight-line curves the side that responds less to price carries more of the tax, and the split is the same whichever side hands the money to the government. Deadweight loss is the value of the trades the tax prevents. Supply prices never fall below zero, so a large enough tax leaves sellers with nothing. Enter a negative tax to model a per-unit subsidy. The model assumes a competitive market and no other distortions.',
   tags: [
     'tax burden',
     'excise tax',
@@ -28,7 +28,7 @@ export default defineFormula({
     'consumer surplus',
     'supply and demand',
   ],
-  equation: `${CURVES}\nP buyers = P* + t × d ÷ (b + d)\nP sellers = P buyers − t\nrevenue = t × Qₜ\ndeadweight loss = ½ × t × (Q* − Qₜ) while supply prices stay positive`,
+  equation: `${CURVES}\nP buyers = P* + t × d ÷ (b + d), at least t\nP sellers = P buyers − t\nrevenue = t × Qₜ\ndeadweight loss = ½ × t × (Q* − Qₜ) while supply prices stay positive`,
   sources: [OPENSTAX],
   inputs: {
     ...curves,
@@ -74,7 +74,10 @@ export default defineFormula({
     const m = market(i);
     const t = i.tax;
     check(t !== 0, 'Enter a tax other than zero.', 'tax');
-    const buyerPrice = (m.a - m.c + m.d * t) / (m.b + m.d);
+    // Supply cost is floored at zero, as in producer surplus.
+    const line = (m.a - m.c + m.d * t) / (m.b + m.d);
+    const floored = line < t;
+    const buyerPrice = floored ? t : line;
     const sellerPrice = buyerPrice - t;
     const q = m.a - m.b * buyerPrice;
     check(q > 1e-9, 'This tax is large enough to stop all trade. Try a smaller tax.', 'tax');
@@ -83,10 +86,13 @@ export default defineFormula({
       'This subsidy would push the price buyers pay below zero. Try a smaller subsidy.',
       'tax',
     );
-    const share = m.d / (m.b + m.d);
+    const share = floored ? (buyerPrice - m.price) / t : m.d / (m.b + m.d);
     const end = Math.min(m.a, 1.6 * Math.max(q, m.quantity));
-    const qs = [...new Set([...steps(0, end, 11), q, m.quantity])].sort((x, y) => x - y);
+    const qs = [...new Set([...steps(0, end, 11), q, m.quantity, ...(m.c > 0 ? [m.c] : [])])].sort(
+      (x, y) => x - y,
+    );
     const pos = (v: number) => (v < 0 ? null : v);
+    const cost = (x: number) => (m.c > 0 ? Math.max(0, supplyPrice(m, x)) : supplyPrice(m, x));
     return {
       buyerShare: share * 100,
       sellerShare: (1 - share) * 100,
@@ -104,8 +110,8 @@ export default defineFormula({
       schedule: qs.map((x) => ({
         q: x,
         demand: pos(demandPrice(m, x)),
-        supply: pos(supplyPrice(m, x)),
-        taxed: pos(supplyPrice(m, x) + t),
+        supply: pos(cost(x)),
+        taxed: pos(cost(x) + t),
       })),
     };
   },
@@ -157,6 +163,26 @@ export default defineFormula({
         tax: -10,
       },
       outputs: { buyerPrice: 45, sellerPrice: 55, quantity: 55, revenue: -550, loss: 25 },
+    },
+    {
+      title: 'Tax that leaves sellers nothing',
+      inputs: {
+        demandIntercept: 100,
+        demandSlope: 2,
+        supplyIntercept: 20,
+        supplySlope: 2,
+        tax: 45,
+      },
+      outputs: {
+        buyerPrice: 45,
+        sellerPrice: 0,
+        quantity: 10,
+        producer: 0,
+        revenue: 450,
+        loss: 1225,
+        buyerShare: 55.5556,
+      },
+      tolerance: 0.001,
     },
   ],
   refusals: [

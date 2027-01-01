@@ -4,7 +4,7 @@ import { ACTUARIAL, num, pct, text } from '../_shared/fields';
 const MAXN = 20;
 const TRI = '1000 1500 1800 1890 1890\n1100 1705 2012 2100\n1200 1740 2123\n1300 2015\n1400';
 
-function read(src: string): number[][] {
+function read(src: string, incremental: boolean): number[][] {
   const lines = src
     .split(/[\n;]+/)
     .map((l) => l.trim())
@@ -20,14 +20,22 @@ function read(src: string): number[][] {
     const row = parts
       .filter((p) => p && !/^(-|na|n\/a)$/i.test(p))
       .map((p) => {
-        const clean = p.replace(/^\$/, '').replace(/(\d),(?=\d{3}\b)/g, '$1');
+        const clean = p
+          .replace(/^(\$?)−/, '$1-')
+          .replace(/^(-?)\$/, '$1')
+          .replace(/(\d),(?=\d{3}\b)/g, '$1');
         check(
-          /^(\d+\.?\d*|\.\d+)$/.test(clean),
-          `Row ${i + 1}: "${p.slice(0, 20)}" is not a non-negative number.`,
+          /^-?(\d+\.?\d*|\.\d+)$/.test(clean),
+          `Row ${i + 1}: "${p.slice(0, 20)}" is not a number.`,
           'triangle',
         );
         const v = Number(clean);
-        check(v <= 1e13, `Row ${i + 1}: values must be at most 10 trillion.`, 'triangle');
+        check(
+          incremental || v >= 0,
+          `Row ${i + 1}: cumulative claims can’t be negative. For increments, change "Values entered are" under More options.`,
+          'triangle',
+        );
+        check(Math.abs(v) <= 1e13, `Row ${i + 1}: values must be at most 10 trillion.`, 'triangle');
         return v;
       });
     check(
@@ -148,9 +156,19 @@ export default defineFormula({
     title: 'Losses to date and ultimate',
   },
   compute: (i) => {
-    const T = read(i.triangle);
-    if (i.basis === 'incremental')
-      for (const r of T) for (let j = 1; j < r.length; j++) r[j] += r[j - 1];
+    const inc = i.basis === 'incremental';
+    const T = read(i.triangle, inc);
+    if (inc)
+      T.forEach((r, k) => {
+        for (let j = 0; j < r.length; j++) {
+          if (j > 0) r[j] += r[j - 1];
+          check(
+            r[j] >= 0,
+            `Row ${k + 1}: cumulative claims fall below zero at age ${j + 1}.`,
+            'triangle',
+          );
+        }
+      });
     const n = T[0].length;
     check(n >= 2, 'The first row needs at least two values.', 'triangle');
     for (let r = 1; r < T.length; r++)
@@ -246,6 +264,14 @@ export default defineFormula({
       inputs: { triangle: '100 50 30\n200 100\n300', basis: 'incremental' },
       outputs: { latest: 780, ultimate: 1080, reserve: 300 },
     },
+    {
+      title: 'Increments with a recovery',
+      inputs: { triangle: '100 50 -10\n200 100\n300', basis: 'incremental' },
+      outputs: { ultimate: 840, reserve: 100 },
+    },
   ],
-  refusals: [{ inputs: { triangle: '100 200\n100 200 300' }, message: 'longer than' }],
+  refusals: [
+    { inputs: { triangle: '100 200\n100 200 300' }, message: 'longer than' },
+    { inputs: { triangle: '100 -150\n200', basis: 'incremental' }, message: 'below zero' },
+  ],
 });

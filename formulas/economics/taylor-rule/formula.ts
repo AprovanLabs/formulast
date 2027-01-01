@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { pct, text } from '../_shared/fields';
+import { need, pct, text } from '../_shared/fields';
 
 const pts = (label: string, help?: string) => f.number({ label, help, unit: 'pp', decimals: 2 });
 
@@ -38,28 +38,31 @@ export default defineFormula({
       default: 'output',
       options: { output: 'Output gap', jobs: 'Unemployment gap' },
     }),
-    gap: f.percent({
-      label: 'Output gap',
-      help: 'Actual output relative to potential. Negative in a slump.',
-      min: -50,
-      max: 50,
-      default: 0,
-      when: { slack: 'output' },
-    }),
-    unemployment: f.percent({
-      label: 'Unemployment rate',
-      min: 0,
-      max: 60,
-      default: 4.5,
-      when: { slack: 'jobs' },
-    }),
-    natural: f.percent({
-      label: 'Long-run unemployment rate',
-      min: 0,
-      max: 60,
-      default: 4,
-      when: { slack: 'jobs' },
-    }),
+    gap: f.optional(
+      f.percent({
+        label: 'Output gap',
+        help: 'Actual output relative to potential. Negative in a slump.',
+        min: -50,
+        max: 50,
+        when: { slack: 'output' },
+      }),
+    ),
+    unemployment: f.optional(
+      f.percent({
+        label: 'Unemployment rate',
+        min: 0,
+        max: 60,
+        when: { slack: 'jobs' },
+      }),
+    ),
+    natural: f.optional(
+      f.percent({
+        label: 'Long-run unemployment rate',
+        min: 0,
+        max: 60,
+        when: { slack: 'jobs' },
+      }),
+    ),
     rule: f.choice({
       label: 'Rule',
       default: 'taylor',
@@ -105,7 +108,12 @@ export default defineFormula({
   compute: (i) => {
     const a = i.rule === 'custom' ? i.weightInflation : 0.5;
     const b = i.rule === 'custom' ? i.weightGap : i.rule === 'balanced' ? 1 : 0.5;
-    const gap = i.slack === 'output' ? i.gap : -2 * (i.unemployment - i.natural);
+    const gap =
+      i.slack === 'output'
+        ? need(i.gap, 'gap', 'the output gap')
+        : -2 *
+          (need(i.unemployment, 'unemployment', 'the unemployment rate') -
+            need(i.natural, 'natural', 'the long-run unemployment rate'));
     const fi = a * (i.inflation - i.target);
     const fg = b * gap;
     const rate = i.neutral + i.inflation + fi + fg;
@@ -162,4 +170,5 @@ export default defineFormula({
       outputs: { rate: 8.5 },
     },
   ],
+  refusals: [{ inputs: { inflation: 2, slack: 'jobs' }, message: 'unemployment rate' }],
 });

@@ -1,8 +1,7 @@
-import { check, defineFormula, f, gcd, sum } from 'formulast';
+import { check, defineFormula, f, sum } from 'formulast';
 import { int, pct, text } from '../_shared/fields';
+import { countPower } from './count';
 
-const LIMIT = 1000;
-const WORK = 200000;
 const rows = (xs: [string, number][]) => xs.map(([name, weight]) => ({ name, weight }));
 const EEC = rows([
   ['France', 4],
@@ -93,68 +92,10 @@ export default defineFormula({
     const total = sum(members.map((m) => m.weight));
     const q0 = quota ?? Math.floor(total / 2) + 1;
     check(q0 <= total, `The quota can’t exceed the ${total} votes available.`, 'quota');
-    const g = members.reduce((a, m) => gcd(a, m.weight), 0);
-    check(
-      total / g <= LIMIT,
-      `After removing common factors the votes total ${total / g}. Round them so the total is at most ${LIMIT}.`,
-      'members',
+    const { power: all, winning } = countPower(
+      members.map((m) => m.weight),
+      q0,
     );
-    const w = members.map((m) => m.weight / g);
-    const q = Math.ceil(q0 / g);
-    const W = total / g;
-    // A pivot's predecessors hold q − x to q − 1 votes. When q is high it is
-    // cheaper to count the members left out, who hold W − q − x + 1 to W − q.
-    const flip = W - q + 1 < q;
-    const L = flip ? W - q + 1 : q;
-    const distinct = [...new Set(w)];
-    check(
-      distinct.length * n * L <= WORK,
-      'This mix of members and votes is too large to count exactly. Use fewer members or round the votes.',
-      'members',
-    );
-    // c[k * L + s]: coalitions of k members holding s votes.
-    const c = new Float64Array((n + 1) * L);
-    c[0] = 1;
-    let reach = 0;
-    w.forEach((x, i) => {
-      const top = Math.min(reach, L - 1 - x);
-      for (let k = i; k >= 0; k--) {
-        const o = k * L;
-        for (let s = top; s >= 0; s--) c[o + L + s + x] += c[o + s];
-      }
-      reach += x;
-    });
-    let inside = 0;
-    for (let j = 0; j < c.length; j++) inside += c[j];
-    const winning = flip ? inside : 2 ** n - inside;
-    const fact = [1];
-    for (let k = 1; k <= n; k++) fact.push(fact[k - 1] * k);
-    const seen = new Map<number, { swings: number; ss: number }>();
-    let d = new Float64Array(L);
-    let prev = new Float64Array(L);
-    for (const x of distinct) {
-      let swings = 0;
-      let ss = 0;
-      const from = Math.max(0, L - x);
-      for (let k = 0; k < n; k++) {
-        const o = k * L;
-        // Remove this member's coalitions from the counts.
-        if (k === 0) for (let s = 0; s < L; s++) d[s] = c[s];
-        else {
-          [prev, d] = [d, prev];
-          const cut = Math.min(x, L);
-          for (let s = 0; s < cut; s++) d[s] = c[o + s];
-          for (let s = cut; s < L; s++) d[s] = c[o + s] - prev[s - x];
-        }
-        let hit = 0;
-        for (let s = from; s < L; s++) hit += d[s];
-        swings += hit;
-        // The weight k!(n−k−1)! is symmetric, so flipping leaves it unchanged.
-        ss += (hit * fact[k] * fact[n - k - 1]) / fact[n];
-      }
-      seen.set(x, { swings, ss });
-    }
-    const all = w.map((x) => seen.get(x)!);
     const swings = sum(all.map((a) => a.swings));
     const dummies = members.filter((_, i) => all[i].swings === 0).map((m) => m.name);
     const most = Math.max(...all.map((a) => a.swings));
@@ -261,6 +202,25 @@ export default defineFormula({
       outputs: {
         winning: 12.5,
         power: [{ role: 'Veto', shapley: 33.3333 }, { role: 'Veto' }, { role: 'Veto' }],
+      },
+      tolerance: 0.0001,
+    },
+    {
+      title: 'Shareholders with large holdings',
+      inputs: {
+        members: rows([
+          ['A', 1234],
+          ['B', 987],
+          ['C', 455],
+        ]),
+      },
+      outputs: {
+        needed: 1339,
+        power: [
+          { banzhaf: 33.3333, shapley: 33.3333 },
+          { banzhaf: 33.3333, shapley: 33.3333 },
+          { banzhaf: 33.3333, shapley: 33.3333 },
+        ],
       },
       tolerance: 0.0001,
     },
