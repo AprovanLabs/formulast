@@ -75,7 +75,6 @@ export default defineFormula({
       label: 'Weighing sheet',
       columns: {
         material: f.text({ label: 'Material' }),
-        share: f.percent({ label: '% of base' }),
         weight: g('Weight'),
         running: g('Running total'),
       },
@@ -95,7 +94,6 @@ export default defineFormula({
       running += weight;
       return {
         material: `${r.material.trim() || `Material ${n + 1}`}${r.addition ? ' (addition)' : ''}`,
-        share: (r.parts / baseParts) * 100,
         weight,
         running,
       };
@@ -201,7 +199,7 @@ export default defineFormula({
       outputs: {
         baseParts: 8,
         factor: 25,
-        sheet: [{ share: 50, weight: 100 }, { share: 25 }, { share: 12.5 }, { weight: 25 }],
+        sheet: [{ weight: 100 }, { weight: 50 }, { weight: 25 }, { weight: 25 }],
       },
     },
   ],

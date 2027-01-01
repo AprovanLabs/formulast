@@ -104,9 +104,9 @@ export default defineFormula({
       label: 'Cost by quantity',
       columns: {
         run: f.integer({ label: 'Quantity' }),
-        each: f.money({ label: 'Price per piece', decimals: 3 }),
-        eachCost: f.money({ label: 'Cost per piece', decimals: 3 }),
-        job: f.money({ label: 'Job price' }),
+        each: f.money({ label: 'Each', decimals: 3 }),
+        eachCost: f.money({ label: 'Cost each', decimals: 3 }),
+        job: f.money({ label: 'Job total' }),
       },
     }),
   },

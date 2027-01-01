@@ -41,6 +41,7 @@ export default defineFormula({
       label: 'Inks',
       min: 1,
       max: 16,
+      help: 'Leave own laydown blank unless one ink needs a different rate from the stock’s.',
       columns: {
         name: f.text({ label: 'Ink', maxLength: 40, default: '' }),
         coverage: f.percent({ label: 'Coverage', min: 0, max: 100 }),

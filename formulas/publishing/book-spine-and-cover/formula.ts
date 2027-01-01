@@ -157,6 +157,11 @@ export default defineFormula({
       outputs: { spine: 0.6, coverWidth: 12.85 },
     },
     {
+      title: 'Trade paperback by caliper',
+      inputs: { pages: 300, paper: 'caliper', caliper: 0.005 },
+      outputs: { spine: 0.75, coverWidth: 13 },
+    },
+    {
       title: 'A5 in millimeters by caliper',
       inputs: {
         units: 'metric',

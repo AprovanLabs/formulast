@@ -55,13 +55,13 @@ export default defineFormula({
       label: 'Oils',
       min: 1,
       max: 20,
-      help: 'A supplier value, in mg KOH per g, replaces the built-in one for that row and is required for a custom oil.',
+      help: 'Optional supplier SAP in mg KOH per g (needed for a custom oil). Multiply a KOH value like 0.190 by 1000, or a NaOH value like 0.135 by 1403.',
       columns: {
         oil: f.choice({ label: 'Oil', options: choices(OILS, 'Custom oil') }),
         weight: u.num('Weight', { metric: ['g', 1, 100000], imperial: ['oz', 0.1, 3500] }),
         sap: f.optional(
           f.number({
-            label: 'Supplier SAP',
+            label: 'SAP',
             unit: 'mg KOH/g',
             min: 40,
             max: 400,
