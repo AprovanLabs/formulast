@@ -6,6 +6,7 @@ import {
   ML_PER_FLOZ,
   ML_PER_TBSP,
   ML_PER_TSP,
+  unitBy,
 } from '../_shared/units';
 import data from './ingredients.json';
 
@@ -50,7 +51,24 @@ export default defineFormula({
       label: 'Ingredient',
       options: Object.fromEntries(Object.entries(FOODS).map(([k, v]) => [k, v[0]])),
     }),
-    amount: f.number({ label: 'Amount', min: 0.01, max: 100000, step: 0.25 }),
+    amount: f.number({
+      label: 'Amount',
+      ...unitBy('unit', {
+        cup: 'cups',
+        metricCup: 'cups',
+        tbsp: 'tbsp',
+        tsp: 'tsp',
+        floz: 'fl oz',
+        ml: 'ml',
+        g: 'g',
+        kg: 'kg',
+        oz: 'oz',
+        lb: 'lb',
+      }),
+      min: 0.01,
+      max: 100000,
+      step: 0.25,
+    }),
     unit: f.choice({
       label: 'Unit',
       default: 'cup',
@@ -76,7 +94,9 @@ export default defineFormula({
     teaspoons: f.number({ label: 'Teaspoons', unit: 'tsp', decimals: 1 }),
     milliliters: f.number({ label: 'Volume', unit: 'ml', decimals: 0 }),
     perCup: f.number({ label: 'One US cup weighs', unit: 'g', decimals: 0 }),
+    lead: f.text({ label: 'Main result', help: 'The name of the most useful output.' }),
   },
+  headline: 'lead',
   compute: ({ ingredient, amount, unit }) => {
     if (!Object.hasOwn(FOODS, ingredient)) refuse('Choose an ingredient.', 'ingredient');
     const perCup = FOODS[ingredient][1];
@@ -91,13 +111,14 @@ export default defineFormula({
       teaspoons: cups * 48,
       milliliters: cups * ML_PER_CUP,
       perCup,
+      lead: !(unit in MASS) ? 'grams' : cups >= 0.25 ? 'cups' : 'tablespoons',
     };
   },
   examples: [
     {
       title: 'Two cups of flour',
       inputs: { ingredient: 'flour', amount: 2 },
-      outputs: { grams: 250, ounces: 8.818, tablespoons: 32 },
+      outputs: { lead: 'grams', grams: 250, ounces: 8.818, tablespoons: 32 },
       tolerance: 0.001,
     },
     {
@@ -108,7 +129,12 @@ export default defineFormula({
     {
       title: '500 g of sugar in cups',
       inputs: { ingredient: 'sugar', amount: 500, unit: 'g' },
-      outputs: { cups: 2.5 },
+      outputs: { lead: 'cups', cups: 2.5 },
+    },
+    {
+      title: '9 g of salt in spoons',
+      inputs: { ingredient: 'salt', amount: 9, unit: 'g' },
+      outputs: { lead: 'tablespoons', tablespoons: 0.5 },
     },
     {
       title: 'A tablespoon of salt',

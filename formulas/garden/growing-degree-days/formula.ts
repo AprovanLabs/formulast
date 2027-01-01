@@ -1,5 +1,13 @@
 import { check, clamp, defineFormula, f } from 'formulast';
 
+const temp = { unit: '°C', follows: { scale: { f: { unit: '°F' } } } };
+const dd = { unit: '°C-days', follows: { scale: { f: { unit: '°F-days' } } } };
+const blank = (c: number, fahr: number) => ({
+  unit: '°C',
+  help: `Leave blank for ${c} °C.`,
+  follows: { scale: { f: { unit: '°F', help: `Leave blank for ${fahr} °F.` } } },
+});
+
 export default defineFormula({
   title: 'Growing degree days',
   summary:
@@ -48,8 +56,8 @@ export default defineFormula({
       min: 1,
       max: 366,
       columns: {
-        high: f.number({ label: 'High', min: -80, max: 140 }),
-        low: f.number({ label: 'Low', min: -80, max: 140 }),
+        high: f.number({ label: 'High', ...temp, min: -80, max: 140 }),
+        low: f.number({ label: 'Low', ...temp, min: -80, max: 140 }),
       },
     }),
     method: f.choice({
@@ -62,7 +70,7 @@ export default defineFormula({
         label: 'Base temperature',
         min: -20,
         max: 100,
-        help: 'Leave blank for 10 °C or 50 °F.',
+        ...blank(10, 50),
       }),
     ),
     cutoff: f.optional(
@@ -70,12 +78,13 @@ export default defineFormula({
         label: 'Upper cutoff',
         min: -20,
         max: 140,
-        advanced: true,
-        help: 'Modified method only. Leave blank for 30 °C or 86 °F.',
+        ...blank(30, 86),
+        when: { method: 'modified' },
       }),
     ),
     previous: f.number({
       label: 'Degree days already accumulated',
+      ...dd,
       min: 0,
       max: 50000,
       default: 0,
@@ -84,6 +93,7 @@ export default defineFormula({
     target: f.optional(
       f.number({
         label: 'Target degree days',
+        ...dd,
         min: 1,
         max: 50000,
         help: 'Optional, for a growth stage or maturity.',
@@ -91,10 +101,10 @@ export default defineFormula({
     ),
   },
   outputs: {
-    total: f.number({ label: 'Total growing degree days', decimals: 1 }),
-    added: f.number({ label: 'Added over these days', decimals: 1 }),
-    perDay: f.number({ label: 'Average per day', decimals: 1 }),
-    remaining: f.optional(f.number({ label: 'Still needed', decimals: 1 })),
+    total: f.number({ label: 'Total growing degree days', ...dd, decimals: 1 }),
+    added: f.number({ label: 'Added over these days', ...dd, decimals: 1 }),
+    perDay: f.number({ label: 'Average per day', ...dd, decimals: 1 }),
+    remaining: f.optional(f.number({ label: 'Still needed', ...dd, decimals: 1 })),
     progress: f.optional(f.percent({ label: 'Progress to target', decimals: 0 })),
     daysToGo: f.optional(f.integer({ label: 'Days to go at this rate' })),
     daily: f.table({
@@ -102,8 +112,8 @@ export default defineFormula({
       max: 366,
       columns: {
         day: f.integer({ label: 'Day' }),
-        gdd: f.number({ label: 'Degree days', decimals: 1 }),
-        cumulative: f.number({ label: 'Total', decimals: 1 }),
+        gdd: f.number({ label: 'Degree days', ...dd, decimals: 1 }),
+        cumulative: f.number({ label: 'Total', ...dd, decimals: 1 }),
       },
     }),
   },

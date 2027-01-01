@@ -10,12 +10,15 @@ export default function View({ inputs, outputs: o, spec }: ViewProps) {
     o.far !== null && o.far - o.near < s * 0.3 ? Math.max(0, o.near - (o.far - o.near) * 0.6) : 0;
   const x = (v: number) => 10 + ((v - start) / (end - start)) * 400;
   const right = o.far === null ? 410 : x(o.far);
-  const patch: Record<string, Record<string, unknown>> = {};
   for (const k of ['near', 'far', 'inFront', 'behind', 'hyperfocal'])
-    patch[k] = { unit, help: undefined, decimals: o[k] !== null && o[k] < 1 ? 3 : 2 };
+    shown[k] = {
+      ...shown[k],
+      help: undefined,
+      decimals: o[k] !== null && o[k] < 1 ? 3 : 2,
+    };
   return (
     <>
-      <Shown spec={{ ...spec, outputs: shown }} outputs={o} patch={patch} />
+      <Shown spec={{ ...spec, outputs: shown }} outputs={o} />
       <svg
         viewBox="0 0 420 70"
         role="img"

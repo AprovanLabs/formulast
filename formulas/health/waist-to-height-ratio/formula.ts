@@ -31,12 +31,19 @@ export default defineFormula({
       default: 'cm',
       options: { cm: 'Centimeters', in: 'Inches' },
     }),
-    waist: f.number({ label: 'Waist', min: 15, max: 250 }),
+    waist: f.number({
+      label: 'Waist',
+      unit: 'cm',
+      min: 15,
+      max: 250,
+      follows: { units: { in: { unit: 'in' } } },
+    }),
     height: f.number({
       label: 'Height',
       min: 40,
       max: 250,
-      help: 'In the same units. For inches, give the total.',
+      unit: 'cm',
+      follows: { units: { in: { unit: 'in', help: 'Total inches: 5 ft 10 in is 70.' } } },
     }),
   },
   outputs: {

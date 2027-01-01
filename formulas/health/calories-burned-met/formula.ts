@@ -65,19 +65,19 @@ export default defineFormula({
     'A rough average for adults. Your own energy use during exercise may be noticeably higher or lower.',
   inputs: {
     activity: f.choice({ label: 'Activity', options, default: 'run5' }),
-    minutes: f.number({ label: 'Duration', unit: 'min', min: 1, max: 1440 }),
-    units: massUnits(),
-    weight: weightField(),
     customMet: f.optional(
       f.number({
         label: 'Custom MET value',
+        unit: 'MET',
         min: 1,
         max: 25,
         step: 0.1,
-        advanced: true,
-        help: 'Used when “Other” is chosen.',
+        when: { activity: 'custom' },
       }),
     ),
+    minutes: f.number({ label: 'Duration', unit: 'min', min: 1, max: 1440 }),
+    units: massUnits(),
+    weight: weightField('lb'),
   },
   outputs: {
     calories: f.number({ label: 'Calories burned', unit: 'kcal', decimals: 0 }),

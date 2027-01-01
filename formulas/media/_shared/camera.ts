@@ -23,10 +23,22 @@ export const sensorFields = () => ({
     } as Record<string, string>,
   }),
   sensorWidth: f.optional(
-    f.number({ label: 'Custom sensor width', unit: 'mm', min: 1, max: 300, advanced: true }),
+    f.number({
+      label: 'Custom sensor width',
+      unit: 'mm',
+      min: 1,
+      max: 300,
+      when: { sensor: 'custom' },
+    }),
   ),
   sensorHeight: f.optional(
-    f.number({ label: 'Custom sensor height', unit: 'mm', min: 1, max: 300, advanced: true }),
+    f.number({
+      label: 'Custom sensor height',
+      unit: 'mm',
+      min: 1,
+      max: 300,
+      when: { sensor: 'custom' },
+    }),
   ),
 });
 
@@ -41,14 +53,16 @@ export function sensorSize(i: {
   }
   check(
     i.sensorWidth !== null && i.sensorHeight !== null,
-    'Enter the custom sensor width and height under More options.',
-    'sensor',
+    'Enter the custom sensor width and height.',
+    i.sensorWidth === null ? 'sensorWidth' : 'sensorHeight',
   );
   return { w: i.sensorWidth, h: i.sensorHeight, d: Math.hypot(i.sensorWidth, i.sensorHeight) };
 }
 
 export const distanceUnit = () =>
   f.choice({ label: 'Distance unit', default: 'm', options: { m: 'Meters', ft: 'Feet' } });
+/** Meters, or feet when `unit` says so. */
+export const dist = { unit: 'm', follows: { unit: { ft: { unit: 'ft' } } } };
 export const MM_PER: Record<string, number> = { m: 1000, ft: 304.8 };
 
 /** Reads "1/250", "0.5", "2s", or "30\"" as seconds. */
