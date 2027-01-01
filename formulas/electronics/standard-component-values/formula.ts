@@ -77,11 +77,11 @@ export default defineFormula({
     error: f.percent({ label: 'Error of the single part', decimals: 2 }),
     below: f.number({ label: 'Next value down', unit: 'kΩ', follows: units }),
     above: f.number({ label: 'Next value up', unit: 'kΩ', follows: units }),
-    first: f.optional(f.number({ label: 'Best pair, first part', unit: 'kΩ', follows: units })),
-    second: f.optional(f.number({ label: 'Best pair, second part', unit: 'kΩ', follows: units })),
+    first: f.number({ label: 'Best pair, first part', unit: 'kΩ', follows: units }),
+    second: f.number({ label: 'Best pair, second part', unit: 'kΩ', follows: units }),
     how: f.text({ label: 'Connect the pair' }),
-    combined: f.optional(f.number({ label: 'Combined value', unit: 'kΩ', follows: units })),
-    pairError: f.optional(f.percent({ label: 'Error of the pair', decimals: 3 })),
+    combined: f.number({ label: 'Combined value', unit: 'kΩ', follows: units }),
+    pairError: f.percent({ label: 'Error of the pair', decimals: 3 }),
     pairs: f.table({
       label: 'Closest pairs',
       columns: {
@@ -114,47 +114,47 @@ export default defineFormula({
     const [i, j] = bracket(series, target);
 
     const n = MANTISSAS[series].length;
-    const span = Math.ceil(n * Math.log10(ratio + 2)) + 2;
+    // Coarse series get a wider look so the list of alternatives fills up.
+    const pad = n <= 24 ? 3 : 1;
+    const reach = Math.ceil(n * Math.log10(ratio + 1)) + 1;
+    const base = i - reach - pad - 1;
     const vals: number[] = [];
-    for (let k = -span; k <= span; k++) vals.push(seriesValue(series, i + k));
-    // Index of the last value at or below v.
-    const floor = (v: number) => {
-      let lo = 0;
-      let hi = vals.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (vals[mid] <= v) lo = mid;
-        else hi = mid - 1;
-      }
-      return lo;
-    };
+    for (let k = base; k <= i + reach + pad + 2; k++) vals.push(seriesValue(series, k));
+    const limit = ratio * (1 + 1e-9);
 
     const found: Pair[] = [];
     for (const parallel of [false, true]) {
       if (wiring === (parallel ? 'series' : 'parallel')) continue;
       const adds = parallel === isCap(part);
-      // Walk the dominant part and look up the partner that completes it.
-      for (let k = 0; k < vals.length; k++) {
-        const a = vals[k];
-        let want: number;
-        if (adds) {
-          if (a >= target || a * 2 < target) continue;
-          want = target - a;
-        } else {
-          if (a <= target || a > target * 2) continue;
-          want = (a * target) / (a - target);
+      // Walk the larger part over every value that could bracket the target.
+      const from = bracket(series, adds ? target / 2 : target * 2)[0] - base - pad + 1;
+      const to =
+        bracket(series, adds ? (target * ratio) / (ratio + 1) : target * (ratio + 1))[1] -
+        base +
+        pad -
+        1;
+      let low = 0;
+      for (let k = from; k <= to; k++) {
+        const b = vals[k];
+        while (b / vals[low] > limit) low++;
+        // The ideal smaller partner, which may lie outside the allowed range.
+        const want = adds ? target - b : b > target ? (b * target) / (b - target) : b;
+        let lo = low;
+        let hi = k;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          if (vals[mid] <= want) lo = mid;
+          else hi = mid - 1;
         }
-        const m = floor(want);
-        for (let q = m; q <= m + 1; q++) {
-          if (q >= vals.length) continue;
-          const b = vals[q];
-          if (adds ? q > k : q < k) continue;
-          const spread = adds ? a / b : b / a;
-          if (spread > ratio * (1 + 1e-9)) continue;
+        // The total only grows with the partner, so its two neighbors hold the best.
+        const start = Math.max(low, Math.min(lo, k - 1) - pad + 1);
+        const end = Math.min(k, Math.max(lo, low + 1) + pad);
+        for (let q = start; q <= end; q++) {
+          const a = vals[q];
           const total = adds ? a + b : (a * b) / (a + b);
           found.push({
-            a: Math.min(a, b),
-            b: Math.max(a, b),
+            a,
+            b,
             total: Number(total.toPrecision(12)),
             parallel,
             err: Math.round((Math.abs(total - target) / target) * 1e10),
@@ -163,22 +163,18 @@ export default defineFormula({
       }
     }
     found.sort((p, q) => p.err - q.err || p.b / p.a - q.b / q.a);
-    const best: Pair | undefined = found[0];
+    const best = found[0];
     const single = choose(series);
     return {
       single,
       error: off(single),
       below: seriesValue(series, i === j ? i - 1 : i),
       above: seriesValue(series, i === j ? j + 1 : j),
-      first: best ? best.a : null,
-      second: best ? best.b : null,
-      how: best
-        ? best.parallel
-          ? 'In parallel'
-          : 'In series'
-        : 'No pair fits. Allow a larger ratio or both wirings.',
-      combined: best ? best.total : null,
-      pairError: best ? off(best.total) : null,
+      first: best.a,
+      second: best.b,
+      how: best.parallel ? 'In parallel' : 'In series',
+      combined: best.total,
+      pairError: off(best.total),
       pairs: found.slice(0, 8).map((p) => ({
         one: p.a,
         two: p.b,
@@ -218,19 +214,19 @@ export default defineFormula({
       outputs: { single: 12, below: 10, above: 15, first: 3.9, second: 8.2, combined: 12.1 },
     },
     {
-      title: 'Round 713 Ω up in E96',
-      inputs: { part: 'ohm', target: 713, series: 'e96', pick: 'up' },
+      title: 'Round 713 mH up in E96',
+      inputs: { part: 'mh', target: 713, series: 'e96', pick: 'up' },
       outputs: { single: 715 },
     },
     {
-      title: 'E192 oddity at 920',
+      title: 'E192 oddity at 920 µH',
       inputs: { part: 'uh', target: 925, series: 'e192', pick: 'down' },
       outputs: { single: 920, above: 931 },
     },
     {
-      title: '2.5 MΩ in E6',
-      inputs: { part: 'mohm', target: 2.5, series: 'e6' },
-      outputs: { single: 2.2 },
+      title: '96 kΩ from two equal E6 parts',
+      inputs: { target: 96, series: 'e6' },
+      outputs: { single: 100, first: 47, second: 47, how: 'In series', combined: 94 },
     },
     {
       title: '50 pF in E12',
@@ -238,13 +234,13 @@ export default defineFormula({
       outputs: { single: 47 },
     },
     {
-      title: '6 µF in E3',
-      inputs: { part: 'uf', target: 6, series: 'e3' },
-      outputs: { single: 4.7 },
+      title: '20.5 µF from two E3 capacitors',
+      inputs: { part: 'uf', target: 20.5, series: 'e3', wiring: 'parallel' },
+      outputs: { single: 22, first: 10, second: 10, combined: 20 },
     },
     {
-      title: '1.6 mH in E48',
-      inputs: { part: 'mh', target: 1.6, series: 'e48' },
+      title: '1.6 MΩ in E48',
+      inputs: { part: 'mohm', target: 1.6, series: 'e48' },
       outputs: { single: 1.62 },
     },
   ],

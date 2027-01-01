@@ -23,7 +23,13 @@ export default defineFormula({
       title: 'Water Well Journal, Tank Selection by the Numbers',
       url: 'https://waterwelljournal.com/tank-selection-by-the-numbers/',
     },
+    {
+      title: 'Amtrol, Well-X-Trol Installation & Operation Instructions',
+      url: 'https://www.amtrol.com/wp-content/uploads/2025/08/9015-868-MC10185-07_25-WXT-IO-manual.pdf',
+    },
   ],
+  caution:
+    'An overpressured tank can rupture. Stay within the tank’s working pressure, keep a working relief valve at the tank, and confirm the size and precharge with the maker’s data.',
   inputs: {
     units: unitsInput('L, bar', 'gal, psi'),
     flow: M.flow.need('Pump flow rate', 1, 10000),
@@ -53,6 +59,7 @@ export default defineFormula({
     factor: f.percent({ label: 'Usable share of the tank', decimals: 1 }),
     have: M.liters.outOpt('Drawdown of that tank', 1),
     haveRun: f.optional(f.number({ label: 'Run time with that tank', unit: 'min', decimals: 1 })),
+    note: f.optional(f.text({ label: 'Note' })),
   },
   compute: (i) => {
     const u = i.units;
@@ -68,6 +75,10 @@ export default defineFormula({
       factor: k * 100,
       have: i.existing === null ? null : i.existing * k,
       haveRun: i.existing === null ? null : (i.existing * k) / i.flow,
+      note:
+        M.bar.show(off, 'imperial') > 150 + 1e-6
+          ? 'Above 150 psi (about 10 bar), the working limit of many residential tanks. Use a tank rated for this pressure.'
+          : null,
     };
   },
   examples: [
@@ -88,6 +99,15 @@ export default defineFormula({
       inputs: { flow: 50 },
       outputs: { tank: 150.4417, drawdown: 50, factor: 33.2355 },
       tolerance: 0.0001,
+    },
+    {
+      title: 'Pressure beyond common household tanks',
+      inputs: { units: 'imperial', flow: 10, cutIn: 150, cutOut: 200 },
+      outputs: {
+        tank: 42.93919,
+        factor: 23.288749,
+        note: 'Above 150 psi (about 10 bar), the working limit of many residential tanks. Use a tank rated for this pressure.',
+      },
     },
   ],
   refusals: [{ inputs: { flow: 50, cutIn: 3, cutOut: 2 }, message: 'higher' }],

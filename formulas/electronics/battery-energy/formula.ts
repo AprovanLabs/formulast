@@ -30,6 +30,8 @@ export default defineFormula({
       url: 'https://www.faa.gov/hazmat/packsafe/lithium-batteries',
     },
   ],
+  caution:
+    'Spare lithium batteries and power banks must travel in carry-on bags only, and airlines may set stricter limits. Charge only within the rate the battery maker allows.',
   inputs: {
     voltage: f.number({
       label: 'Nominal voltage',
@@ -70,6 +72,7 @@ export default defineFormula({
     chargeTime: f.optional(f.text({ label: 'Charging time' })),
     hours: f.optional(f.number({ label: 'Charging time in hours', unit: 'h', decimals: 2 })),
     cRate: f.optional(f.number({ label: 'Charge rate', unit: 'C', decimals: 2 })),
+    note: f.optional(f.text({ label: 'Note' })),
     travel: f.text({ label: 'Air travel, if lithium-ion' }),
     solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
@@ -100,11 +103,15 @@ export default defineFormula({
       chargeTime,
       hours,
       cRate: charger === null ? null : charger / ah,
+      note:
+        charger !== null && charger / ah > 1
+          ? 'Above 1 C, which is faster than many batteries accept. Check the maker’s maximum charge rate.'
+          : null,
       travel:
         wh <= 100
-          ? 'Within the usual 100 Wh limit'
+          ? 'Within the usual 100 Wh limit. Spares and power banks go in carry-on only.'
           : wh <= 160
-            ? 'Needs airline approval (over 100 Wh, up to 160 Wh)'
+            ? 'Needs airline approval (over 100 Wh, up to 160 Wh). At most two spares per person, in carry-on only.'
             : 'Over the 160 Wh limit for passengers',
       solved: capacity === null ? 'milliampHours' : 'wattHours',
     };
@@ -129,6 +136,34 @@ export default defineFormula({
       title: '12.8 V 100 Ah storage battery',
       inputs: { voltage: 12.8, capacity: 100000 },
       outputs: { wattHours: 1280, travel: 'Over the 160 Wh limit for passengers' },
+    },
+    {
+      title: 'Power bank with no charger given',
+      inputs: { voltage: 3.7, capacity: 20000 },
+      outputs: {
+        wattHours: 74,
+        note: null,
+        travel: 'Within the usual 100 Wh limit. Spares and power banks go in carry-on only.',
+      },
+    },
+    {
+      title: '150 Wh spare battery',
+      inputs: { voltage: 15, capacity: 10000 },
+      outputs: {
+        wattHours: 150,
+        travel:
+          'Needs airline approval (over 100 Wh, up to 160 Wh). At most two spares per person, in carry-on only.',
+      },
+    },
+    {
+      title: 'Charging far too fast',
+      inputs: { voltage: 3.7, capacity: 3000, charger: 30 },
+      outputs: {
+        cRate: 10,
+        hours: 0.111111111,
+        chargeTime: '7 min',
+        note: 'Above 1 C, which is faster than many batteries accept. Check the maker’s maximum charge rate.',
+      },
     },
   ],
   refusals: [
