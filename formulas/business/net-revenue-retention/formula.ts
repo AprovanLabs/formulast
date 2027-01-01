@@ -1,12 +1,12 @@
 import { check, defineFormula, f } from 'formulast';
-import { extra, money, owed, pct } from '../_shared/fields';
+import { extra, MAX, money, owed, pct } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Net revenue retention',
   summary:
     'Measures how recurring revenue from existing customers changed through upgrades, downgrades, and churn.',
   about:
-    'Net revenue retention (NRR), also called net dollar retention, follows the customers you had at the start of a period and ignores anyone new. Above 100% means expansion from those customers outweighs losses. Gross revenue retention leaves expansion out and cannot exceed 100%. Use the same basis, monthly or annual recurring revenue, for every input. The figure is usually reported over twelve months.',
+    'Net revenue retention (NRR), also called net dollar retention, follows the customers you had at the start of a period and ignores anyone new. Above 100% means expansion from those customers outweighs losses. Gross revenue retention leaves expansion out and cannot exceed 100%. Use the same basis, monthly or annual recurring revenue, for every input. The figure is usually reported over twelve months. Add revenue from new customers to see the SaaS quick ratio as well.',
   tags: [
     'nrr',
     'ndr',
@@ -26,9 +26,13 @@ export default defineFormula({
     expansion: extra('Expansion'),
     contraction: extra('Contraction'),
     churned: extra('Churned'),
-    added: extra(
-      'New customer revenue',
-      'Excluded from retention; used only for the SaaS quick ratio.',
+    added: f.optional(
+      f.money({
+        label: 'New customer revenue',
+        help: 'Excluded from retention. Enter it, even as 0, to see the SaaS quick ratio.',
+        min: 0,
+        max: MAX,
+      }),
     ),
   },
   outputs: {
@@ -49,7 +53,7 @@ export default defineFormula({
       end,
       change: end - start,
       churnRate: (lost / start) * 100,
-      quick: lost > 0 ? (added + expansion) / lost : null,
+      quick: added !== null && lost > 0 ? (added + expansion) / lost : null,
     };
   },
   examples: [
@@ -66,8 +70,24 @@ export default defineFormula({
     },
     {
       title: 'Shrinking base',
-      inputs: { start: 50000, expansion: 2000, churned: 7000, contraction: 0, added: 0 },
-      outputs: { nrr: 90, grr: 86, change: -5000 },
+      inputs: { start: 50000, expansion: 2000, churned: 7000, contraction: 0, added: null },
+      outputs: { nrr: 90, grr: 86, change: -5000, quick: null },
+    },
+    {
+      title: 'Retention only',
+      inputs: {
+        start: 1000000,
+        expansion: 250000,
+        contraction: 50000,
+        churned: 80000,
+        added: null,
+      },
+      outputs: { nrr: 112, grr: 87, quick: null },
+    },
+    {
+      title: 'No new customers',
+      inputs: { start: 100000, expansion: 4000, contraction: 0, churned: 8000, added: 0 },
+      outputs: { nrr: 96, quick: 0.5 },
     },
   ],
   refusals: [{ inputs: { start: 100, churned: 150 }, message: 'cannot exceed' }],

@@ -5,7 +5,7 @@ export default defineFormula({
   title: 'Monthly recurring revenue',
   summary: 'Totals subscription plans into monthly and annual recurring revenue.',
   about:
-    'Monthly recurring revenue (MRR) is the predictable subscription revenue a business earns each month. List each plan with its monthly price and number of subscribers. For a plan billed annually, enter one twelfth of the annual price. Leave out one-time fees and setup charges. The optional growth rate projects MRR twelve months ahead at a constant pace.',
+    'Monthly recurring revenue (MRR) is the predictable subscription revenue a business earns each month. List each plan with its monthly price and number of subscribers. For a plan billed annually, enter one twelfth of the annual price. Leave out one-time fees and setup charges. Plans priced at zero add nothing, and their users are left out of the subscriber count and the average per account. The optional growth rate projects MRR twelve months ahead at a constant pace.',
   tags: [
     'mrr',
     'arr',
@@ -17,7 +17,7 @@ export default defineFormula({
     'run rate',
     'how much recurring revenue',
   ],
-  equation: 'MRR = Σ monthly price × subscribers\nARR = MRR × 12\nARPA = MRR ÷ subscribers',
+  equation: 'MRR = Σ monthly price × subscribers\nARR = MRR × 12\nARPA = MRR ÷ paying subscribers',
   inputs: {
     plans: f.table({
       label: 'Plans',
@@ -40,8 +40,8 @@ export default defineFormula({
   outputs: {
     mrr: money('Monthly recurring revenue'),
     arr: money('Annual recurring revenue'),
-    subscribers: f.integer({ label: 'Total subscribers' }),
-    arpa: money('Average monthly revenue per account'),
+    subscribers: f.integer({ label: 'Paying subscribers' }),
+    arpa: money('Average revenue per paying account'),
     projected: money('MRR in 12 months'),
     breakdown: f.table({
       label: 'MRR by plan',
@@ -55,7 +55,7 @@ export default defineFormula({
     }));
     const mrr = sum(rows.map((r) => r.monthly));
     check(mrr > 0, 'Add at least one paid plan with subscribers.', 'plans');
-    const subscribers = sum(plans.map((p) => p.subscribers));
+    const subscribers = sum(plans.map((p) => (p.price > 0 ? p.subscribers : 0)));
     return {
       mrr,
       arr: mrr * 12,
@@ -91,6 +91,17 @@ export default defineFormula({
         growth: 0,
       },
       outputs: { mrr: 3000, arr: 36000 },
+    },
+    {
+      title: 'With a free plan',
+      inputs: {
+        plans: [
+          { name: 'Pro', price: 50, subscribers: 100 },
+          { name: 'Free', price: 0, subscribers: 900 },
+        ],
+        growth: 0,
+      },
+      outputs: { mrr: 5000, subscribers: 100, arpa: 50 },
     },
   ],
   refusals: [

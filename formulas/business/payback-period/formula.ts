@@ -15,7 +15,7 @@ export default defineFormula({
   summary:
     'Finds how long an investment takes to earn back its cost, with and without discounting.',
   about:
-    'The payback period is the time until cumulative cash inflows repay the upfront cost. Cash is assumed to arrive evenly within each period, so the result can fall partway through one. The discounted version first reduces later flows to today’s value. If you expect the same flow every period, enter it once and set how many times the list repeats. Payback ignores everything earned afterward, so pair it with net present value.',
+    'The payback period is the time until cumulative cash inflows repay the upfront cost. Cash is assumed to arrive evenly within each period, so the result can fall partway through one. The discounted version first reduces later flows to today’s value. If you expect the same flow every period, enter it once and set how many times the list repeats. Payback stops at the first recovery and ignores everything earned or spent afterward, so pair it with net present value. The reading warns when later outflows push the total back below zero.',
   tags: [
     'payback',
     'payback period',
@@ -83,15 +83,21 @@ export default defineFormula({
     });
     const period = payback(cost, all);
     const discounted = payback(cost, pv);
+    // Ignore rounding dust when cumulative cash ends exactly at zero.
+    const dust = -1e-9 * (cost + all.reduce((t, x) => t + Math.abs(x), 0));
     return {
       period,
       discounted,
       status:
         period === null
           ? `Not recovered within ${all.length} periods.`
-          : discounted === null
-            ? 'Recovered, but not after discounting.'
-            : 'Recovered even after discounting.',
+          : c < dust
+            ? 'Recovered at first, but later outflows leave cumulative cash negative.'
+            : discounted === null
+              ? 'Recovered, but not after discounting.'
+              : d < dust
+                ? 'Recovered at first, but later outflows leave discounted cash negative.'
+                : 'Recovered even after discounting.',
       net: c,
       npv: d,
       schedule,
@@ -112,6 +118,28 @@ export default defineFormula({
       title: 'Never recovered',
       inputs: { cost: 1000, flows: [200, 300] },
       outputs: { period: null, discounted: null, net: -500 },
+    },
+    {
+      title: 'Later costs erase the recovery',
+      inputs: { cost: 10000, flows: [6000, 6000, -4000], rate: 8 },
+      outputs: {
+        period: 1.666666667,
+        discounted: 1.864,
+        net: -2000,
+        npv: -2475.740487,
+        status: 'Recovered at first, but later outflows leave cumulative cash negative.',
+      },
+    },
+    {
+      title: 'Thin gain after a later cost',
+      inputs: { cost: 1000, flows: [1100, -50], rate: 8 },
+      outputs: {
+        period: 0.909090909,
+        discounted: 0.981818182,
+        net: 50,
+        npv: -24.3484225,
+        status: 'Recovered at first, but later outflows leave discounted cash negative.',
+      },
     },
   ],
 });

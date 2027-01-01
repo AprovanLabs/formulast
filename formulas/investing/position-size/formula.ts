@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { ADVICE, money, num, pct, times } from '../_shared/fields';
+import { ADVICE, money, pct, times } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Position size',
@@ -37,7 +37,7 @@ export default defineFormula({
     fractional: f.boolean({ label: 'Allow fractional shares', default: false, advanced: true }),
   },
   outputs: {
-    shares: num('Shares or units', 2),
+    shares: f.number({ label: 'Shares or units' }),
     direction: f.text({ label: 'Direction' }),
     size: money('Position value'),
     weight: pct('Share of account', 1),
@@ -104,6 +104,18 @@ export default defineFormula({
       title: 'Fractional units',
       inputs: { account: 5000, risk: 1, entry: 60000, stop: 56000, fractional: true, target: null },
       outputs: { shares: 0.0125 },
+    },
+    {
+      title: 'A very small fraction',
+      inputs: {
+        account: 2000,
+        risk: 1,
+        entry: 100000,
+        stop: 95000,
+        fractional: true,
+        target: null,
+      },
+      outputs: { shares: 0.004, size: 400, atRisk: 20 },
     },
   ],
   refusals: [

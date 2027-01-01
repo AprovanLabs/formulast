@@ -21,8 +21,12 @@ export default function View(view: ViewProps) {
     <>
       <Summary
         view={view}
-        hide={['upside', 'forecastValue', 'terminalValue', 'terminalShare']}
-        note={o.upside === null ? undefined : `${show(view, 'upside')} versus the current price`}
+        hide={['upside', 'note', 'forecastValue', 'terminalValue', 'terminalShare']}
+        note={
+          [o.upside === null ? null : `${show(view, 'upside')} versus the current price`, o.note]
+            .filter(Boolean)
+            .join('. ') || undefined
+        }
       >
         <Section title="Where the value comes from">
           <Shares

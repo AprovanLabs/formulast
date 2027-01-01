@@ -6,7 +6,7 @@ export default defineFormula({
   summary:
     'Estimates what a company and each of its shares are worth from projected free cash flow.',
   about:
-    'A two-stage discounted cash flow (DCF) model grows free cash flow for a few forecast years, then values everything after that as a perpetuity growing at a slower, steady rate. Discounting both parts gives enterprise value; subtracting net debt gives equity value. Use cash flow to the whole firm with the weighted average cost of capital. Cash arrives at each year end. Small changes in the discount rate or terminal growth move the result a lot, so check the sensitivity table, which leaves out combinations where the two are too close.',
+    'A two-stage discounted cash flow (DCF) model grows free cash flow for a few forecast years, then values everything after that as a perpetuity growing at a slower, steady rate. Discounting both parts gives enterprise value; subtracting net debt gives equity value. Shareholders cannot owe more than they invested, so equity stops at zero when net debt exceeds enterprise value. Use cash flow to the whole firm with the weighted average cost of capital. Cash arrives at each year end. Small changes in the discount rate or terminal growth move the result a lot, so check the sensitivity table, which leaves out combinations where the two are too close.',
   tags: [
     'dcf',
     'valuation',
@@ -19,7 +19,7 @@ export default defineFormula({
     'what is a company worth',
   ],
   equation:
-    'FCFₜ = FCFₜ₋₁ × (1 + g)\nterminal value = FCFₙ × (1 + g∞) ÷ (r − g∞)\nenterprise value = Σ FCFₜ ÷ (1 + r)^t + terminal value ÷ (1 + r)^n\nvalue per share = (enterprise value − net debt) ÷ shares',
+    'FCFₜ = FCFₜ₋₁ × (1 + g)\nterminal value = FCFₙ × (1 + g∞) ÷ (r − g∞)\nenterprise value = Σ FCFₜ ÷ (1 + r)^t + terminal value ÷ (1 + r)^n\nvalue per share = max(0, enterprise value − net debt) ÷ shares',
   sources: [
     { title: 'Aswath Damodaran, Investment Valuation (free cash flow to the firm models)' },
   ],
@@ -53,6 +53,7 @@ export default defineFormula({
   outputs: {
     perShare: money('Value per share'),
     upside: f.optional(pct('Upside from current price', 1)),
+    note: f.optional(f.text({ label: 'Reading' })),
     enterprise: money('Enterprise value'),
     equity: money('Equity value'),
     forecastValue: money('Present value of forecast years'),
@@ -106,8 +107,10 @@ export default defineFormula({
       return { pv, tv, rows, ev: pv + tv };
     };
     const v = value(r, t);
-    const perShare = (v.ev - i.netDebt) / i.shares;
-    const cell = (rate: number, term: number) => (value(rate, term).ev - i.netDebt) / i.shares;
+    const equityAt = (ev: number) => Math.max(0, ev - i.netDebt);
+    const equity = equityAt(v.ev);
+    const perShare = equity / i.shares;
+    const cell = (rate: number, term: number) => equityAt(value(rate, term).ev) / i.shares;
     const sensitivity = [-0.02, -0.01, 0, 0.01, 0.02]
       .map((d) => r + d)
       .filter((rate) => rate - (t + 0.005) >= 0.005 - 1e-12)
@@ -120,8 +123,12 @@ export default defineFormula({
     return {
       perShare,
       upside: i.price === null ? null : (perShare / i.price - 1) * 100,
+      note:
+        equity > 0
+          ? null
+          : 'Net debt is at least as large as enterprise value, so equity is worth nothing here.',
       enterprise: v.ev,
-      equity: v.ev - i.netDebt,
+      equity,
       forecastValue: v.pv,
       terminalValue: v.tv,
       terminalShare: (v.tv / v.ev) * 100,
@@ -144,6 +151,7 @@ export default defineFormula({
       },
       outputs: {
         perShare: 44.80770034,
+        note: null,
         upside: 17.9150009,
         enterprise: 9961540.068,
         equity: 8961540.068,
@@ -186,6 +194,33 @@ export default defineFormula({
         forecastValue: 23196367.71,
         terminalValue: 29814181.28,
         terminalShare: 56.24197796,
+      },
+    },
+    {
+      title: 'Debt exceeds enterprise value',
+      inputs: {
+        cashFlow: 500000,
+        growth: 8,
+        years: 5,
+        discount: 9,
+        terminal: 2.5,
+        netDebt: 12000000,
+        shares: 200000,
+        price: 10,
+      },
+      outputs: {
+        perShare: 0,
+        upside: -100,
+        enterprise: 9961540.068,
+        equity: 0,
+        note: 'Net debt is at least as large as enterprise value, so equity is worth nothing here.',
+        sensitivity: [
+          { lower: 6.283006415, base: 12.5104695, higher: 20.29479835 },
+          { lower: 0, base: 0, higher: 4 },
+          { lower: 0, base: 0, higher: 0 },
+          { lower: 0, base: 0, higher: 0 },
+          { lower: 0, base: 0, higher: 0 },
+        ],
       },
     },
   ],
