@@ -377,6 +377,7 @@ function scan(s: string, vars: string[] = [], whole = false, left = { n: 3000 })
         t === '%' &&
         !isN(i + 1) &&
         next !== '(' &&
+        !(gap[i] && gap[i + 1] && /^[-+]$/.test(next) && !gap[i + 2] && at(i + 2)) &&
         (!isW(i + 1) || /^(of|to|per|in|as|and|or)$/.test(next))
       ) {
         out += at(i++);
@@ -783,7 +784,7 @@ function call(f: string, args: Node[], xs: Q[]): Q {
   }
   if (has(KEEP, f)) {
     const ys = alike(args, xs, `combine @ and # in ${f === '_r' ? '%' : f}`);
-    const l = ys.find((x) => x.spin && !isTemp(x)) ?? lead(ys);
+    const l = ys.find((x) => x.spin) ?? lead(ys);
     const r = apply(
       f,
       ys.map((x) => x.v),
@@ -859,9 +860,8 @@ function evaluate(n: Node, vars: Map<string, Q>): Q {
     case '/':
       noAbs(a);
       if (pb) {
-        if (!b.spin || pa) return keep(a, a.v / (pa ? onto(a, b).v : b.v));
-        const r = built(keep(a, a.v / onto(a, b).v), a, b);
-        return r;
+        const r = keep(a, a.v / onto(a, b).v);
+        return b.spin && !pa ? built(r, a, b) : r;
       }
       noAbs(b);
       return product(isOne(n.a) ? { ...a, bare: true } : a, b, -1);

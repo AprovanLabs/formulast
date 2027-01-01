@@ -1,5 +1,6 @@
 import { check, defineFormula, f, formatNumber, refuse } from 'formulast';
 import { parseUnit, sameDims, spinFactor, spinOf } from 'formulast/lib/units';
+import data from './content.json';
 import {
   baseName,
   clip,
@@ -16,7 +17,6 @@ import {
   type Shown,
   siOf,
 } from './engine';
-import data from './examples.json';
 
 const BANNED = ' __proto__ constructor prototype and or not if of to in per as into _p _m ';
 const tidy = (x: number) => Number(x.toPrecision(13)) + 0;
@@ -77,19 +77,8 @@ export default defineFormula({
   title: 'Unit-aware expression',
   summary:
     'Evaluates arithmetic that mixes units, names the kind of quantity, and catches mismatches.',
-  about:
-    'Type a calculation with units attached, such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Each quantity is tracked through the arithmetic, so adding a length to a time or converting a mass to a volume is refused with an explanation. End with "to" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, 8 L/100 km, or 3 (m/s)^2. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference that stays one through later steps and conversions; adding to a temperature shifts it. Percentages add to each other and scale other amounts. rpm is an angular speed, so torque times rpm is power, and one cycle in Hz is one turn. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.',
-  tags: [
-    'unit calculator',
-    'dimensional analysis',
-    'convert mixed units',
-    'calculate with units',
-    'unit conversion',
-    'what is the dimension of',
-    'how to convert compound units',
-    'si units',
-    'physics calculator',
-  ],
+  about: data.about,
+  tags: data.tags,
   equation: 'value in unit = (SI value − offset) ÷ unit factor',
   sources: data.sources,
   inputs: {

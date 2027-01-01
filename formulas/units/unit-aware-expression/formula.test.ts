@@ -502,3 +502,10 @@ describe('angular speed', () => {
     expect(ev('1 / 2 s').unit).toBe('Hz');
   });
 });
+
+it('tells remainders from percentages', () => {
+  expect(ev('10 % (3 + 1)').result).toBe('2');
+  expect(ev('10 % -3').result).toBe('1');
+  expect(ev('10% + 5%').result).toBe('15%');
+  expect(ev('200 m - 10%').result).toBe('180 m');
+});
