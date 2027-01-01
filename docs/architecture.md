@@ -27,9 +27,9 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 
 `whatIf` in `packages/kit/src/runtime/whatif/` (`formulast/whatif`) runs one formula many times to compare scenarios, sweep inputs, seek a goal, or run a batch. It works from the field descriptions alone, so every formula gets it without changes. Each run goes through `runFormula`.
 
-`meter.ts` holds one budget for the whole request. The sandbox doesn't report what a run used, so runs get a rising allowance and are charged all of it. That keeps where a request stops the same everywhere. `scale.ts` puts numbers, dates, and times on a number line, and `seek.ts` searches it.
+`meter.ts` holds one budget for the whole request. The sandbox doesn't report what a run used, so runs get a rising allowance and are charged all of it. That keeps where a request stops the same everywhere. `scale.ts` puts numbers, dates, and times on a number line, and `seek.ts` searches it. `measure.ts` tells whether two results are measured alike and can be subtracted.
 
-The formula page shows the analysis in `apps/web/src/whatif/`, below the frame and loaded on first use. It reuses the widget's inputs and chart inside a shadow root and runs on the page's worker. `apps/server/src/whatif.ts` offers the same analysis as `what_if` on `call_tool`.
+The formula page shows the analysis in `apps/web/src/whatif/`, below the frame and loaded on first use. It reuses the widget's inputs and chart inside a shadow root and runs on the page's worker. `apps/server/src/whatif.ts` offers the same analysis as `what_if` on `call_tool`. The page lets inputs that follow a varied one move as they do in the form, while the server keeps shared inputs as given.
 
 ## Frames
 

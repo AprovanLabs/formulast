@@ -19,6 +19,7 @@ import {
   type Props,
   same,
   Trouble,
+  titled,
   useAnalysis,
   useSoon,
   wrong,
@@ -105,16 +106,39 @@ export function Compare({ f, now, outs, load, active }: Props) {
 
   const cols = { '--n': list.length } as CSSProperties;
   const exportCols: Record<string, Spec> = { what: { kind: 'text', label: '' } };
-  for (const s of list) exportCols[s.id] = { kind: 'text', label: `Scenario ${s.id}` };
+  list.forEach((s, i) => {
+    exportCols[s.id] = { kind: 'text', label: `Scenario ${s.id}` };
+    if (i) exportCols[`${s.id}-`] = { kind: 'text', label: `${s.id} minus ${list[0].id}` };
+  });
+  const exportRow = (each: Spec[], values: (Value | undefined)[], k?: string) => {
+    const heads = each.map(titled);
+    const mixed = heads.some((h) => h !== heads[0]);
+    const row: Record<string, Value | undefined> = { what: mixed ? each[0].label : heads[0] };
+    list.forEach((s, i) => {
+      const v = values[i];
+      row[s.id] = mixed && v !== null && v !== undefined ? `${v} (${heads[i]})` : v;
+      if (i && k) row[`${s.id}-`] = got[i]?.change?.[k];
+    });
+    return row;
+  };
   const exportRows = [
-    ...rows.map((k) => ({
-      what: forms[0].specs[k].label,
-      ...Object.fromEntries(list.map((s, i) => [s.id, list[i].inputs[k]])),
-    })),
-    ...present.map((k) => ({
-      what: specs[0][k].label,
-      ...Object.fromEntries(list.map((s, i) => [s.id, got[i]?.outputs?.[k] ?? null])),
-    })),
+    ...rows.map((k) =>
+      exportRow(
+        forms.map((m) => m.specs[k]),
+        list.map((s) => s.inputs[k]),
+      ),
+    ),
+    ...present.map((k) => {
+      const row = exportRow(
+        specs.map((s) => s[k]),
+        got.map((g) => g?.outputs?.[k] ?? null),
+        k,
+      );
+      const kind = specs[0][k].kind;
+      if (kind === 'date') row.what += ' (differences in days)';
+      if (kind === 'time' || kind === 'datetime') row.what += ' (differences in s)';
+      return row;
+    }),
   ];
 
   return (
@@ -270,9 +294,18 @@ export function Compare({ f, now, outs, load, active }: Props) {
                     {i > 0 && g?.changed && (
                       <span
                         className="wi-delta"
-                        data-same={!changed || text === 'No change' || undefined}
+                        data-same={
+                          (!changed && !g.unlike?.includes(k)) || text === 'No change' || undefined
+                        }
                       >
-                        {text ?? (changed ? 'Changed' : 'No change')}
+                        {text ??
+                          (g.unlike?.includes(k)
+                            ? specs[i][k].label === specs[0][k].label
+                              ? 'Different measure'
+                              : specs[i][k].label
+                            : changed
+                              ? 'Changed'
+                              : 'No change')}
                         {text &&
                         text !== 'No change' &&
                         p !== undefined &&

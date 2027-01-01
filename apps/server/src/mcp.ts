@@ -12,7 +12,7 @@ import {
 } from 'formulast/runtime';
 import { BUDGET } from './config';
 import type { Store } from './store';
-import { analyse, WHAT_IF_HELP, WHAT_IF_SCHEMA } from './whatif';
+import { analyse, unitsFor, WHAT_IF_HELP, WHAT_IF_SCHEMA } from './whatif';
 
 const STATUS = {
   invalid_argument: 400,
@@ -243,7 +243,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
           const shown: Values =
             r.type === 'seek' && r.status === 'found' ? { ...args, [r.input]: r.value! } : args;
           const q = runQuery(f, shown);
-          const units = unitsOf(resolved(f, withDefaults(f.inputs, shown)).outputs);
+          const units = unitsFor(f, args, r, w.used, unitsOf);
           return {
             data: r,
             meta: {

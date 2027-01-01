@@ -139,6 +139,12 @@ export function guessFor(f: Subject, k: string, s: Spec): number {
   return snap(sc, Math.max(usual, sc.lo > 0 ? sc.lo * 10 : 0));
 }
 
+interface Range {
+  from: number;
+  to: number;
+  step: number;
+}
+
 /** A sensible range around the current value, with a round step between `count` points. */
 export function rangeFor(
   f: Subject,
@@ -146,7 +152,41 @@ export function rangeFor(
   s: Spec,
   now: Value | undefined,
   count: number,
-): { from: number; to: number; step: number } {
+): Range {
+  const r = roundRange(f, k, s, now, count);
+  const sc = inputScale(s, now)!;
+  const x = sc.at(now);
+  if (x === null || x < sc.lo || x > sc.hi || (r.from <= x && x <= r.to)) return r;
+  // Rounding left the current value out. Try finer steps, then anchor on the nearer bound.
+  const gaps = Math.max(1, count - 1);
+  const up = x > r.to;
+  const end = up ? sc.hi : sc.lo;
+  const room = sc.hi - sc.lo;
+  if (sc.grain) {
+    const step = Math.max(
+      sc.grain,
+      Math.floor(Math.min(r.step, room / gaps) / sc.grain) * sc.grain,
+    );
+    const n = Math.max(1, Math.min(gaps, Math.floor(room / step)));
+    return up ? { from: end - n * step, to: end, step } : { from: end, to: end + n * step, step };
+  }
+  if (s.kind === 'number')
+    for (let d = decade(r.step); d > r.step / 1000; d /= 10)
+      for (const m of [5, 2.5, 2, 1]) {
+        const step = tidy(m * d);
+        if (step >= r.step) continue;
+        const n = up ? Math.floor(end / step + 1e-9) - gaps : Math.ceil(end / step - 1e-9);
+        const [from, to] = [tidy(n * step), tidy((n + gaps) * step)];
+        if (from >= sc.lo && to <= sc.hi && from <= x && x <= to) return { from, to, step };
+      }
+  const width = Math.min(room, Math.max(r.to - r.from, 2 * Math.abs(end - x)));
+  const step = width / gaps;
+  return up
+    ? { from: Math.max(sc.lo, tidy(end - width, 14)), to: end, step }
+    : { from: end, to: Math.min(sc.hi, tidy(end + width, 14)), step };
+}
+
+function roundRange(f: Subject, k: string, s: Spec, now: Value | undefined, count: number): Range {
   const sc = inputScale(s, now)!;
   const x = sc.at(now);
   const gaps = Math.max(1, count - 1);

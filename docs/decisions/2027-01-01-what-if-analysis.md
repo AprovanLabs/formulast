@@ -8,11 +8,13 @@ One engine in `packages/kit/src/runtime/whatif/` compares scenarios, sweeps inpu
 
 Each request has one budget, counted in runs and in work granted. The sandbox doesn't report what a run used, so each run gets an allowance that rises only when needed and is charged in full. When the budget runs out, the result holds what finished and says why it stopped.
 
-Goal seek reports `found`, `none`, `jump`, or `limit` as an ordinary result.
+Goal seek reports `found`, `none`, `jump`, or `limit` as an ordinary result. `found` means the result is within one part in ten million of the target, or within the caller's tolerance. Only a target of zero gets an allowance, taken from the output's movement near the answer.
+
+Over MCP each run equals a single call with the merged inputs. Only the page moves inputs that follow a varied one. Results measured differently get no difference, and units that vary between runs travel with each run.
 
 ## Why
 
-These questions apply across the catalog, and the field descriptions already say enough to answer them. An optional argument keeps the four tools fixed. Counting work granted keeps results deterministic. Finding no answer, or an output that steps over the target, is a fact about the formula that callers need in detail.
+These questions apply across the catalog, and the field descriptions already say enough to answer them. An optional argument keeps the four tools fixed. Counting work granted keeps results deterministic. Finding no answer, or an output that steps over the target, is a fact about the formula that callers need in detail. A tolerance tied to the target keeps one enormous sample from making a wrong answer look close. Keeping shared inputs over MCP means a caller never gets a result computed from an input they didn't send.
 
 ## Consequences
 

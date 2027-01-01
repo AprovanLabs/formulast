@@ -16,6 +16,7 @@ import {
   overlay,
   rangeFor,
   type Stopped,
+  shared,
   sweepable,
   targets,
   type WhatIf,
@@ -24,11 +25,14 @@ import { Chart, FieldInput, Table } from 'formulast/whatif/ui';
 import { useState } from 'react';
 import {
   brief,
+  column,
   Download,
   Entry,
   full,
+  own,
   Pick,
   type Props,
+  same,
   Trouble,
   useAnalysis,
   useSoon,
@@ -48,26 +52,62 @@ interface Draft {
   steps: number;
   /** Values picked for a choice. */
   values?: string[];
+  /** How many values the default range was made for. */
+  count: number;
+  /** The calculator's value and the field's shape when this was set. */
+  was: Value;
+  shape: string;
+  unit?: string;
+  currency?: string;
+  /** Whether the person changed the range. */
+  edited?: boolean;
 }
+
+const shapeOf = (s: Spec) => JSON.stringify([s.unit, s.currency, s.min, s.max, s.label]);
 
 const LINES = 4;
 
 function draft(f: Props['f'], now: Values, input: string, count: number): Draft {
   const s = resolved(f, now).inputs[input];
   const sc = inputScale(s, now[input]);
+  const base = {
+    input,
+    count,
+    was: now[input] ?? null,
+    shape: shapeOf(s),
+    unit: s.unit,
+    currency: s.currency,
+  };
   if (sc) {
     const r = rangeFor(f, input, s, now[input], count);
     const steps = Math.max(2, Math.min(count, Math.round((r.to - r.from) / r.step) + 1));
-    return { input, from: sc.value(r.from), to: sc.value(r.to), steps };
+    return { ...base, from: sc.value(r.from), to: sc.value(r.to), steps };
   }
   if (s.kind === 'choice') {
     const all = Object.keys(s.options!);
     const most = count > 5 ? 12 : LINES;
     const cur = String(now[input] ?? all[0]);
     const values = all.length <= most ? all : [cur, ...all.filter((k) => k !== cur)].slice(0, most);
-    return { input, from: null, to: null, steps: values.length, values };
+    return { ...base, from: null, to: null, steps: values.length, values };
   }
-  return { input, from: null, to: null, steps: 2 };
+  return { ...base, from: null, to: null, steps: 2 };
+}
+
+/** The draft brought up to date with the calculator. A range the person set stays while it fits. */
+function current(f: Props['f'], now: Values, d: Draft): Draft {
+  const s = resolved(f, now).inputs[d.input];
+  const reshaped = shapeOf(s) !== d.shape;
+  if (!reshaped && (d.edited || d.values || same(d.was, now[d.input] ?? null))) return d;
+  if (
+    d.edited &&
+    !d.values &&
+    s.unit === d.unit &&
+    s.currency === d.currency &&
+    !wrong(s, d.from) &&
+    !wrong(s, d.to)
+  )
+    return d;
+  return draft(f, now, d.input, d.count);
 }
 
 const axisOf = (s: Spec, d: Draft): Axis =>
@@ -115,8 +155,18 @@ function AxisForm({
       {d && s && inputScale(s) && (
         <>
           <div className="wi-pair">
-            <Entry spec={s} label="From" value={d.from} onChange={(from) => set({ ...d, from })} />
-            <Entry spec={s} label="To" value={d.to} onChange={(to) => set({ ...d, to })} />
+            <Entry
+              spec={s}
+              label="From"
+              value={d.from}
+              onChange={(from) => set({ ...d, from, edited: true })}
+            />
+            <Entry
+              spec={s}
+              label="To"
+              value={d.to}
+              onChange={(to) => set({ ...d, to, edited: true })}
+            />
           </div>
           {d.from === d.to && <div className="fx-error">Choose two different values.</div>}
           <FieldInput
@@ -176,10 +226,34 @@ export function Sweep({ f, now, outs, load, active }: Props) {
     return !!inputScale(s) || s.kind === 'choice' || s.kind === 'boolean';
   });
   const shown = followable(f, now, outs).filter((k) => isScalar(f.outputs[k]));
-  const [one, setOne] = useState<Draft | null>(() => (can[0] ? draft(f, now, can[0], 11) : null));
-  const [two, setTwo] = useState<Draft | null>(null);
-  const [out, setOut] = useState(() => targets(f, now, outs)[0] ?? shown[0] ?? '');
+  const [oneSet, setOne] = useState<Draft | null>(() =>
+    can[0] ? draft(f, now, can[0], 11) : null,
+  );
+  const [twoSet, setTwo] = useState<Draft | null>(null);
+  const [picked, setOut] = useState<string>();
+  const out = picked ?? targets(f, now, outs)[0] ?? shown[0] ?? '';
   const a = useAnalysis<Result>(f);
+  const fresh = oneSet && current(f, now, oneSet);
+  // An untouched input that the calculator has emptied gives way to one in use.
+  const one =
+    fresh &&
+    !fresh.edited &&
+    now[fresh.input] === null &&
+    oneSet!.was !== null &&
+    can[0] &&
+    can[0] !== twoSet?.input &&
+    now[can[0]] !== null
+      ? draft(f, now, can[0], fresh.count)
+      : fresh;
+  const two = twoSet && current(f, now, twoSet);
+  // Loading a value from these results leaves the range where it is.
+  const keep = (inputs: Values) => {
+    const hold = (d: Draft | null) => d && { ...d, was: inputs[d.input] ?? null };
+    setOne(hold(one));
+    setTwo(hold(two));
+    setOut(out);
+    load(inputs);
+  };
 
   if (!one || !out)
     return (
@@ -229,7 +303,9 @@ export function Sweep({ f, now, outs, load, active }: Props) {
       setOne(
         one.values
           ? { ...one, values: one.values.slice(0, 10) }
-          : { ...one, steps: Math.min(one.steps, 10) },
+          : one.edited
+            ? { ...one, steps: Math.min(one.steps, 10) }
+            : draft(f, now, one.input, 10),
       );
   };
   const first = (k: string) => {
@@ -277,14 +353,15 @@ export function Sweep({ f, now, outs, load, active }: Props) {
           }
           stopped={a.done?.result.stopped}
         />
-        {a.done ? (
+        {a.done && (ok || same(a.done.base, now)) ? (
           <div className="fx-out" data-stale={!ok || a.error ? true : undefined}>
             <Swept
               f={f}
               r={a.done.result}
               base={a.done.base}
               out={(a.done.q as { outputs: string[] }).outputs[0]}
-              load={load}
+              load={keep}
+              differs={a.done.mixed}
             />
           </div>
         ) : (
@@ -303,17 +380,38 @@ function Swept({
   base,
   out,
   load,
+  differs,
 }: {
   f: Props['f'];
   r: Result;
   base: Values;
   out: string;
   load: Props['load'];
+  differs: string[];
 }) {
   const specs = resolved(f, base);
   const [x, z] = r.vary;
-  const xs = finer(specs.inputs[x.input], x.values);
-  const ys = specs.outputs[out];
+  const each = r.rows.map((c) => {
+    const inputs = full(f, overlay(f.inputs, base, c.inputs));
+    return resolved(f, inputs);
+  });
+  const live = r.rows.map((c, i) => (c.outputs ? i : -1)).filter((i) => i >= 0);
+  const inOf = (k: string) =>
+    shared(
+      specs.inputs[k],
+      each.map((e) => e.inputs[k]),
+    ).spec;
+  const xs = finer(inOf(x.input), x.values);
+  const outOf = (i: number) => each[i]?.outputs[out] ?? specs.outputs[out];
+  const { spec: ys, mixed: relabelled } = shared(specs.outputs[out], live.map(outOf));
+  const mixed = relabelled || differs.includes(out);
+  const named = live.some((i) => outOf(i).label !== outOf(live[0]).label);
+  const cellText = (i: number, v: Value) => own(outOf(i), named, v);
+  const unlike = mixed && (
+    <p className="fx-note">
+      These results are in different units or measures, so they aren’t charted together.
+    </p>
+  );
   const failed = r.rows.filter((c) => c.error);
   const at = (c: Cell | undefined) => c?.outputs?.[out] ?? null;
   const open = (c: { inputs: Values }) => load(full(f, overlay(f.inputs, base, c.inputs)));
@@ -328,14 +426,25 @@ function Swept({
   const ordered = !!inputScale(xs);
   const type = ordered && x.values.length > 1 ? 'line' : 'bar';
 
+  const col = column(
+    'y',
+    f.outputs[out],
+    r.rows.map((c, i) => (c.outputs ? outOf(i) : undefined)),
+  );
+
   if (!z) {
     const columns = { x: xs, y: ys };
     const rows = r.rows.map((c) => ({ x: c.inputs[x.input], y: at(c) }));
     const flat =
-      numeric && rows.length > 1 && !failed.length && rows.every((w) => w.y === rows[0].y);
+      numeric &&
+      !mixed &&
+      rows.length > 1 &&
+      !failed.length &&
+      rows.every((w) => w.y === rows[0].y);
     return (
       <>
-        {numeric && !flat && rows.filter((w) => w.y !== null).length > 1 && (
+        {numeric && unlike}
+        {numeric && !mixed && !flat && rows.filter((w) => w.y !== null).length > 1 && (
           <Chart
             chart={{
               type,
@@ -379,7 +488,7 @@ function Swept({
                   {c.error ? (
                     <td className="wi-err">{c.error}</td>
                   ) : (
-                    <td className={numeric ? 'fx-num' : 'wi-text'}>{brief(ys, at(c))}</td>
+                    <td className={numeric ? 'fx-num' : 'wi-text'}>{cellText(i, at(c))}</td>
                   )}
                   <td className="wi-end">
                     {!c.error && (
@@ -402,17 +511,19 @@ function Swept({
           <Download
             f={f}
             name="sweep"
-            columns={
-              failed.length ? { ...columns, e: { kind: 'text', label: 'Problem' } } : columns
-            }
-            rows={rows.map((w, i) => ({ ...w, e: r.rows[i].error ?? null }))}
+            columns={{
+              x: xs,
+              ...col.columns,
+              ...(failed.length ? { e: { kind: 'text', label: 'Problem' } as Spec } : {}),
+            }}
+            rows={rows.map((w, i) => ({ x: w.x, ...col.cell(i, w.y), e: r.rows[i].error ?? null }))}
           />
         </div>
       </>
     );
   }
 
-  const zs = finer(specs.inputs[z.input], z.values);
+  const zs = finer(inOf(z.input), z.values);
   const w = z.values.length;
   const columns: Record<string, Spec> = { x: xs };
   z.values.forEach((v, j) => {
@@ -430,13 +541,14 @@ function Swept({
   const nums = r.rows.map(at).filter((v): v is number => typeof v === 'number');
   const [lo, hi] = [Math.min(...nums), Math.max(...nums)];
   const shade = (v: Value) =>
-    typeof v === 'number' && hi > lo
+    !mixed && typeof v === 'number' && hi > lo
       ? Math.min(4, Math.floor(((v - lo) / (hi - lo)) * 5))
       : undefined;
   const unit = ys.format === 'duration' ? '' : ys.unit ? ` (${ys.unit})` : '';
   return (
     <>
-      {numeric && w <= LINES && (
+      {numeric && unlike}
+      {numeric && !mixed && w <= LINES && (
         <Chart
           chart={{
             type,
@@ -486,14 +598,21 @@ function Swept({
                       const c = r.rows[i * w + j];
                       const y = row[`c${j}`];
                       return (
-                        <td key={j} className="fx-num" data-shade={shade(y)} title={c?.error}>
+                        <td
+                          key={j}
+                          className="fx-num"
+                          data-shade={mixed ? 0 : shade(y)}
+                          title={c?.error}
+                        >
                           {c?.outputs ? (
                             <button
                               type="button"
-                              aria-label={`${brief(ys, y)} at ${brief(xs, row.x)} and ${brief(zs, v)}. Load`}
+                              aria-label={`${cellText(i * w + j, y)} at ${brief(xs, row.x)} and ${brief(zs, v)}. Load`}
                               onClick={() => open(c)}
                             >
-                              {brief({ ...ys, unit: undefined }, y)}
+                              {mixed
+                                ? cellText(i * w + j, y)
+                                : brief({ ...ys, unit: undefined }, y)}
                             </button>
                           ) : (
                             '—'
@@ -511,20 +630,33 @@ function Swept({
         )}
       </div>
       <div className="wi-acts">
-        <Download
-          f={f}
-          name="sweep"
-          columns={{
-            x: xs,
-            ...Object.fromEntries(
-              z.values.map((_, j) => [
-                `c${j}`,
-                { ...ys, label: `${zs.label} ${columns[`c${j}`].label}` },
-              ]),
-            ),
-          }}
-          rows={rows}
-        />
+        {mixed ? (
+          <Download
+            f={f}
+            name="sweep"
+            columns={{ x: xs, z: zs, ...col.columns }}
+            rows={r.rows.map((c, i) => ({
+              x: c.inputs[x.input],
+              z: c.inputs[z.input],
+              ...col.cell(i, at(c)),
+            }))}
+          />
+        ) : (
+          <Download
+            f={f}
+            name="sweep"
+            columns={{
+              x: xs,
+              ...Object.fromEntries(
+                z.values.map((_, j) => [
+                  `c${j}`,
+                  { ...ys, label: `${ys.label} at ${zs.label} ${columns[`c${j}`].label}` },
+                ]),
+              ),
+            }}
+            rows={rows}
+          />
+        )}
       </div>
     </>
   );

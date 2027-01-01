@@ -32,7 +32,7 @@ When an input applies only in some cases, or its unit, bounds, or default depend
 
 ## What-if analysis
 
-`what_if` on `call_tool` runs one formula many times in a single call. `arguments` holds the inputs every run shares, and each scenario, sweep value, or row replaces some of them. An input that follows a replaced one moves to its new default, as it does in the form.
+`what_if` on `call_tool` runs one formula many times in a single call. `arguments` holds the inputs every run shares, and each scenario, sweep value, or row replaces some of them. Each run is the same as a single call with those inputs merged. Inputs given in `arguments` stay as given, and inputs left out take their defaults for that run.
 
 ```json
 {
@@ -49,25 +49,28 @@ When an input applies only in some cases, or its unit, bounds, or default depend
 | `seek`    | `input`, `target`, `output?`, `from?`, `to?`, `tolerance?`                    | `status`, `message`, `input`, `output`, `target`, `range`, and the fields below                               |
 | `batch`   | `rows`: up to 100 objects of inputs; `outputs?`                               | `rows` in the same order, `succeeded`, `failed`                                                               |
 
-- **Compare** measures each later scenario against the first. `change` is the difference for numbers, dates (in days), and times (in seconds), `percent` is that difference relative to the first value, and `changed` lists every output that differs.
-- **Sweep** varies one input, or two for every combination. Without a range it picks one around the current value, with 11 values (5 each for two inputs). `step` sets the distance between values, in days for dates and seconds for times. Choices and booleans try all their values, and `values` lists exact ones. A sweep returns only the leading output unless `outputs` names more.
+- **Compare** measures each later scenario against the first. `change` is the difference for numbers, dates (in days), and times (in seconds), `percent` is that difference relative to the first value, and `changed` lists every output that differs. `unlike` lists outputs left without a `change` because the two scenarios measure them differently, such as miles and meters or a price per square foot and per square meter.
+- **Sweep** varies one input, or two for every combination. Without a range it picks one around the current value, with 11 values (5 each for two inputs). `step` sets the distance between values, in days for dates and seconds for times. Choices and booleans try all their values, and `values` lists exact ones. A sweep returns only the leading output of the run nearest the shared inputs unless `outputs` names more.
 - **Batch** and the other types report a failed run in its place as `{ error, field? }` and carry on.
+- `meta.units` holds the units every run shares. When a unit differs between runs, each row or scenario carries its own `units`.
 - `meta.runs` counts the runs made. For a successful seek, `meta.url` opens the answer on the site.
 
 ### Goal seek
 
-Goal seek adjusts one number, date, or time input until an output of one of those kinds reaches `target`. `output` defaults to the leading number. Without `from` and `to` the search widens outward from the current value and returns the nearest answer. With a range it samples across it. `tolerance` is how far from the target still counts, in the output's units (days for dates, seconds for times). By default dates and times must match exactly and numbers to about one part in ten million.
+Goal seek adjusts one number, date, or time input until an output of one of those kinds reaches `target`. `output` defaults to the leading number that has a value for these inputs. The search widens outward from the current value and returns the nearest answer, looking past jumps and resets such as the turn of a year. `from` and `to` limit it, and either may be given alone. A narrow range with both ends is sampled evenly.
+
+`tolerance` is how far from the target still counts, in the output's units (days for dates, seconds for times). It must be above 0 when the input and output are both continuous numbers. By default dates and times must match exactly and numbers to one part in ten million of the target. For a target of zero, a small allowance based on how much the output moves near the answer applies instead.
 
 Every outcome is a successful call. Read `status`:
 
-| `status` | Meaning                                                                                             | Fields                                                                                 |
-| -------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `found`  | A value gives the target.                                                                           | `value`, `result`, `outputs`, and `others` when the target is also crossed elsewhere   |
-| `jump`   | The output steps over the target between neighbouring values, as with whole-number inputs or tiers. | `jump: { before, after }` and `closest`, each `{ value, result }`                      |
-| `none`   | No value tried gives the target.                                                                    | `reason` (`out_of_reach`, `flat`, or `no_result`), `closest`, `reached: { low, high }` |
-| `limit`  | The work limit ran out first. Try a narrower range.                                                 | `closest`, `reached`                                                                   |
+| `status` | Meaning                                                                                             | Fields                                                                                            |
+| -------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `found`  | A value gives the target.                                                                           | `value`, `result`, `outputs`, and `others` when the target is also crossed elsewhere              |
+| `jump`   | The output steps over the target between neighbouring values, as with whole-number inputs or tiers. | `jump: { before, after }` and `closest`, each `{ value, result }`                                 |
+| `none`   | No value tried gives the target.                                                                    | `reason` (`out_of_reach`, `between`, `flat`, or `no_result`), `closest`, `reached: { low, high }` |
+| `limit`  | The work limit ran out first. Try a narrower range.                                                 | `closest`, `reached`                                                                              |
 
-`message` says the same in a sentence. The search samples the range, so it can miss a narrow peak between samples.
+`message` says the same in a sentence. The reason `between` means results lie on both sides of the target but the stretch between them has no result, or the tolerance is finer than the output can be computed. The search samples the range, so it can miss a narrow peak between samples.
 
 ### Work limits
 

@@ -14,6 +14,7 @@ import {
   LIMITS,
   type Values,
 } from '../../core';
+import { timeSeconds, writeTime } from '../../core/clock';
 import { RUN_LIMITS } from '../run';
 import { rangeFor, whatIf } from './index';
 
@@ -138,13 +139,40 @@ describe('sweep', () => {
     expect(free.rows[1]).toMatchObject({ error: 'Thirteen is unlucky.' });
   });
 
-  it('moves inputs that follow a varied one', async () => {
-    const r = await ok(
-      trip,
-      { speed: 50, hours: 2, stops: true, rest: 10 },
-      { type: 'sweep', vary: [{ input: 'units' }], outputs: ['restTotal'] },
-    );
-    expect(r.rows.map((x: any) => x.outputs.restTotal)).toEqual([10, 90]);
+  it('keeps shared inputs unless asked to move those that follow', async () => {
+    const base = { speed: 50, hours: 2, stops: true, rest: 10 };
+    const q = { type: 'sweep', vary: [{ input: 'units' }], outputs: ['restTotal'] };
+    const rest = (r: any) => r.rows.map((x: any) => x.outputs.restTotal);
+    expect(rest(await ok(trip, base, q))).toEqual([10, 10]);
+    const b = await ok(trip, base, { type: 'batch', rows: [{ units: 'us' }] });
+    expect(b.rows[0].outputs.restTotal).toBe(10);
+    const r: any = await whatIf(fake(trip).exec, { ...trip.spec, program: '' }, base, q, {
+      follow: true,
+    });
+    expect(rest(r.result)).toEqual([10, 90]);
+    expect(r.used[1].rest).toBe(90);
+  });
+
+  it('keeps a current value near a bound inside the default range', async () => {
+    for (const [min, max, now] of [
+      [50, 99.999, 99.9],
+      [0.001, 100, 0.002],
+      [1, 100, 99.5],
+      [-10, 37, 36.9],
+    ])
+      for (const count of [4, 5, 10, 11]) {
+        const s = { kind: 'number' as const, label: 'N', min, max };
+        const r = rangeFor(growth.spec, 'balance', s, now, count);
+        expect(r.from).toBeLessThanOrEqual(now);
+        expect(r.to).toBeGreaterThanOrEqual(now);
+        expect(r.from).toBeGreaterThanOrEqual(min);
+        expect(r.to).toBeLessThanOrEqual(max);
+      }
+    const g = curve((x) => x, { min: 50, max: 99.999 });
+    const r = await ok(g, { x: 99.9 }, { type: 'sweep', vary: [{ input: 'x' }] });
+    const v = r.vary[0].values;
+    expect(v[0]).toBeLessThanOrEqual(99.9);
+    expect(v[v.length - 1]).toBeGreaterThanOrEqual(99.9);
   });
 
   it('refuses too many runs and bad ranges', async () => {
@@ -429,5 +457,223 @@ describe('seek', () => {
     expect((await bad(trip, base, { ...q, output: 'solved' })).error).toContain('aims at');
     expect((await bad(trip, base, { ...q, input: 'rest' })).error).toContain("doesn't apply");
     expect((await bad(trip, base, { ...q, from: 5, to: 1 })).error).toContain('less than');
+  });
+});
+
+describe('measures and defaults', () => {
+  const units = { m: 'Meters', km: 'Kilometers' };
+  const convert = defineFormula({
+    ...meta,
+    inputs: {
+      x: f.number({ label: 'X', default: 2 }),
+      to: f.choice({ label: 'To', options: units, default: 'm' }),
+    },
+    outputs: {
+      result: f.number({ label: 'Result' }),
+      unit: f.text({ label: 'Target unit' }),
+      fixed: f.number({ label: 'Fixed', unit: 'kg' }),
+    },
+    compute: ({ x, to }) => ({ result: to === 'm' ? x : x / 1000, unit: to, fixed: x }),
+  });
+  const pair = (formula: Formula, a: object, b: object) =>
+    ok(formula, a, { type: 'compare', scenarios: [{ arguments: {} }, { arguments: b }] }).then(
+      (r) => r.scenarios[1],
+    );
+
+  it('does not subtract results measured differently', async () => {
+    const b = await pair(convert, {}, { to: 'km' });
+    expect(b.change).toEqual({ fixed: 0 });
+    expect(b.unlike).toEqual(['result']);
+    expect((await pair(convert, {}, { x: 5 })).change.result).toBe(3);
+    const r: any = await ask(convert, {}, { type: 'sweep', vary: [{ input: 'to' }] });
+    expect(r.mixed).toEqual(['result']);
+
+    const bare = defineFormula({
+      ...meta,
+      inputs: {
+        from: f.choice({ label: 'From', options: units, default: 'm' }),
+        to: f.choice({ label: 'To', options: units, default: 'm' }),
+      },
+      outputs: { result: f.number({ label: 'Result' }) },
+      compute: ({ to }) => ({ result: to === 'm' ? 1000 : 1 }),
+    });
+    expect((await pair(bare, {}, { to: 'km' })).unlike).toEqual(['result']);
+    expect((await pair(bare, {}, { from: 'km' })).change).toEqual({ result: 0 });
+
+    const priced = defineFormula({
+      ...meta,
+      inputs: { area: f.choice({ label: 'Area', options: { ft: 'Feet', m: 'Meters' } }) },
+      outputs: {
+        price: f.money({
+          label: 'Price per square foot',
+          follows: { area: { m: { label: 'Price per square meter' } } },
+        }),
+        total: f.money({
+          label: 'Total',
+          follows: { area: { m: { label: 'Grand total' } } },
+        }),
+      },
+      compute: ({ area }) => ({ price: area === 'm' ? 10 : 1, total: 5 }),
+    });
+    const c = await pair(priced, { area: 'ft' }, { area: 'm' });
+    expect(c.unlike).toEqual(['price']);
+    expect(c.change).toEqual({ total: 0 });
+  });
+
+  it('chooses a default output that has a value', async () => {
+    const g = defineFormula({
+      ...meta,
+      inputs: { x: f.number({ label: 'X', min: 0, max: 100 }) },
+      outputs: { empty: f.optional(f.number({ label: 'Empty' })), y: f.number({ label: 'Y' }) },
+      compute: ({ x }) => ({ empty: null, y: x * 2 }),
+    });
+    const r: any = await ask(
+      g,
+      { x: 10 },
+      { type: 'sweep', vary: [{ input: 'x', values: [1, 2] }] },
+    );
+    expect(r.result.rows[1].outputs).toEqual({ y: 4 });
+    expect(r.runs).toBe(2);
+    expect(await seek(g, 10, 50)).toMatchObject({ status: 'found', output: 'y', value: 25 });
+    const t = await ok(
+      trip,
+      { distance: 100, hours: 2 },
+      { type: 'sweep', vary: [{ input: 'hours' }] },
+    );
+    expect(Object.keys(t.rows[0].outputs)).toEqual(['outSpeed']);
+  });
+});
+
+describe('seek over hard ranges', () => {
+  const huge = { min: 0, max: 1e12 };
+
+  it('never calls a far-off value found', async () => {
+    const cases: [(x: number) => number, number, number, object][] = [
+      [(x) => 60684.23 - x, 50000, 0, { from: 0 }],
+      [(x) => x ** 64, 2, 1000, {}],
+      [(x) => (x * x) / 0.648, 54, 4950, { from: 0, to: 1e6 }],
+      [(x) => x / 1.609344, 5, 10, { from: 0 }],
+      [(x) => x / 1.609344, 5, 10, { to: 1e12 }],
+      [(x) => (x - 7.77) * 1e9, 5, 0, { from: 0, to: 1e12 }],
+      [(x) => Math.exp(-x), 5, 1e-40, { from: 0 }],
+    ];
+    for (const [g, x, target, more] of cases) {
+      const r = await seek(curve(g, huge), x, target, more);
+      expect(r.status, r.message).toBe('found');
+      const room = target ? 1.0001e-7 * Math.abs(target) : 1e-7 * Math.abs(g(x));
+      expect(Math.abs(g(r.value) - target)).toBeLessThanOrEqual(room);
+      expect(r.result).toBe(g(r.value));
+      expect(r.others).toBeUndefined();
+    }
+    // Rounding can keep a smooth curve from a target far below its scale.
+    const noisy = await seek(
+      curve((x) => (x - 7.77) * 1e9, huge),
+      5,
+      1e-3,
+    );
+    expect(noisy).toMatchObject({ status: 'none', reason: 'between' });
+    expect(noisy.closest.value).toBeCloseTo(7.77, 6);
+    // A tiny target on whole numbers still needs its own answer.
+    const tail = (x: number) => 0.5 ** x;
+    const r = await seek(curve(tail, { integer: true, min: 0, max: 1000 }), 8, tail(130));
+    expect(r).toMatchObject({ status: 'found', value: 130 });
+  });
+
+  it('finds answers inside wide and one-sided ranges', async () => {
+    const pay = curve((x) => {
+      check(x <= 400000, 'Too much.');
+      return 3300 - x * 0.007;
+    }, huge);
+    const log = curve(Math.log10, { min: 1e-9, max: 1e15 });
+    const ranges = [{ from: 0 }, { to: 1e12 }, { from: 0, to: 1e12 }];
+    for (const more of ranges) {
+      const r = await seek(pay, 40000, 2900, more);
+      expect(r.status, r.message).toBe('found');
+      expect(r.value).toBeCloseTo(400 / 0.007, 0);
+    }
+    for (const more of [{ from: 1 }, { to: 1e15 }, { from: 1e-9, to: 1e15 }]) {
+      const r = await seek(log, 500, 3, more);
+      expect(r.status, r.message).toBe('found');
+      expect(r.value).toBeCloseTo(1000, 2);
+    }
+    const far = await seek(log, 500, 9, { from: 1e6, to: 1e15 });
+    expect(far.status, far.message).toBe('found');
+  });
+
+  it('looks past a reset for a real answer', async () => {
+    const days = defineFormula({
+      ...meta,
+      inputs: { d: f.date({ label: 'Day' }) },
+      outputs: { n: f.integer({ label: 'N' }) },
+      compute: ({ d }) => ({ n: daysBetween(`${d.slice(0, 4)}-01-01`, d) + 1 }),
+    });
+    const q = { type: 'seek', input: 'd' };
+    expect((await ok(days, { d: '2027-12-25' }, { ...q, target: 100 })).value).toBe('2028-04-09');
+    const mid = await ok(days, { d: '2027-06-10' }, { ...q, target: 300 });
+    expect(mid.value).toBe('2027-10-27');
+    for (const o of mid.others ?? []) expect(o.from.slice(0, 4)).toBe(o.to.slice(0, 4));
+
+    const clock = defineFormula({
+      ...meta,
+      inputs: { t: f.time({ label: 'Start' }) },
+      outputs: { end: f.time({ label: 'End' }) },
+      compute: ({ t }) => ({ end: writeTime((timeSeconds(t) + 3600) % 86400) }),
+    });
+    const c = await ok(clock, { t: '22:00' }, { type: 'seek', input: 't', target: '00:30' });
+    expect(c).toMatchObject({ status: 'found', value: '23:30' });
+
+    const moon = await seek(
+      curve((x) => x % 29.53, { min: 0, max: 1e5 }),
+      2900 + 25,
+      17.3,
+    );
+    expect(moon.status, moon.message).toBe('found');
+    expect(Math.abs((moon.value % 29.53) - 17.3)).toBeLessThan(1e-4);
+
+    // A step nearby and a smooth crossing further off.
+    const odd = curve((x) => (x >= 36 ? 2000 : x >= 20 ? 100 * x - 1300 : 700), {
+      integer: true,
+      min: 1,
+      max: 120,
+    });
+    expect((await seek(odd, 34, 1200)).value).toBe(25);
+  });
+
+  it('searches inputs accepted only at fixed intervals', async () => {
+    const price = (x: number) => 1000 - 7 * x + 0.01 * x * x;
+    for (const every of [0.5, 0.25, 1 / 12]) {
+      const g = curve(
+        (x) => {
+          check(Math.abs(x / every - Math.round(x / every)) < 1e-8, 'Whole periods only.');
+          return price(x);
+        },
+        { min: 0.25, max: 100 },
+      );
+      const r = await seek(g, 10, price(13), { tolerance: 0.01 });
+      expect(r.status, r.message).toBe('found');
+      expect(r.value).toBeCloseTo(13, 6);
+      const miss = await seek(g, 10, price(13) - 3.3 * every);
+      expect(miss.status, miss.message).toBe('jump');
+    }
+    const hole = curve(
+      (x) => {
+        check(x < 10 || x > 20, 'Not between 10 and 20.');
+        return x;
+      },
+      { min: 0, max: 100 },
+    );
+    const h = await seek(hole, 5, 15);
+    expect(h).toMatchObject({ status: 'none', reason: 'between' });
+    expect(h.message).not.toContain('only reaches');
+  });
+
+  it('refuses a zero tolerance for continuous values', async () => {
+    const g = curve((x) => x / 3);
+    const e = await bad(g, { x: 5 }, { type: 'seek', input: 'x', target: 1.1, tolerance: 0 });
+    expect(e.error).toContain('tolerance must be above 0');
+    const whole = curve((x) => x * 2, { integer: true });
+    expect((await seek(whole, 5, 20, { tolerance: 0 })).value).toBe(10);
+    const fine = await seek(g, 5, 1.1, { tolerance: 1e-30 });
+    expect(fine.status).not.toBe('jump');
   });
 });

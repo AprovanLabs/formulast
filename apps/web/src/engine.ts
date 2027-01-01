@@ -17,6 +17,6 @@ export const analyse = async (
   inputs: Values,
   q: WhatIf,
   o: { signal?: AbortSignal; trace?: Point[] },
-) => (await import('formulast/whatif')).whatIf(worker, f, inputs, q, o);
+) => (await import('formulast/whatif')).whatIf(worker, f, inputs, q, { ...o, follow: true });
 /** Starts loading the engine before the first run. */
 export const warm = () => void worker.run('(x) => x', [0]).catch(() => {});

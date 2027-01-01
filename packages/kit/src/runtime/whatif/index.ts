@@ -15,6 +15,7 @@ import {
   type Values,
 } from '../../core/fields';
 import type { RunFailure, RunResult } from '../run';
+import { measures, unlike } from './measure';
 import { invalid, type Meter, meter, Spent, Stop } from './meter';
 import {
   followable,
@@ -30,6 +31,7 @@ import {
 } from './scale';
 import { type Point, type Sought, seek } from './seek';
 
+export * from './measure';
 export * from './scale';
 export { apart, type Point, type SeekStatus, type Sought } from './seek';
 
@@ -84,6 +86,8 @@ export type Compared = Cell & {
   percent?: Record<string, number>;
   /** Outputs that differ from the first scenario's. */
   changed?: string[];
+  /** Outputs left without a change because the two scenarios measure them differently. */
+  unlike?: string[];
 };
 
 export type WhatIfResult =
@@ -98,7 +102,16 @@ export type WhatIfResult =
   | { type: 'batch'; rows: Cell[]; succeeded: number; failed: number; stopped?: Stopped };
 
 export type WhatIfOutcome =
-  | { ok: true; result: WhatIfResult; runs: number; work: number }
+  | {
+      ok: true;
+      result: WhatIfResult;
+      runs: number;
+      work: number;
+      /** The full inputs of each scenario or row, in order. */
+      used: Values[];
+      /** Outputs whose measure differs between the runs. */
+      mixed: string[];
+    }
   | { ok: false; error: string; field?: string; kind: RunFailure };
 
 const KEYS: Record<WhatIf['type'], string[]> = {
@@ -157,6 +170,25 @@ export function overlay(specs: Record<string, Spec>, base: Values, over: Partial
   return out;
 }
 
+type Lay = (over: Partial<Values>) => Values;
+
+/** Runs `inputs`, remembering them and what each output was measured in. */
+async function runKept({ f, m, used, measure, seen, mixed }: Job, inputs: Values) {
+  const full = withDefaults(f.inputs, inputs);
+  used.push(full);
+  const r = await m.run(inputs);
+  if (r.ok) {
+    const specs = resolveAll(f.outputs, full);
+    for (const k of Object.keys(specs)) {
+      if (!scaleOf(specs[k]) || r.outputs[k] === null || r.outputs[k] === undefined) continue;
+      const is = measure(k, specs[k], full, r.outputs);
+      if (!seen.has(k)) seen.set(k, is);
+      else if (unlike(seen.get(k)!, is)) mixed.add(k);
+    }
+  }
+  return r;
+}
+
 const cellOf = (r: RunResult, pick?: string[]): Cell => {
   if (!r.ok) return r.field ? { error: r.error, field: r.field } : { error: r.error };
   if (!pick) return { outputs: r.outputs };
@@ -195,9 +227,20 @@ async function each<T, R>(
   return { rows };
 }
 
-const unitKey = (s: Spec) => `${s.unit ?? ''}|${s.currency ?? ''}`;
+interface Job {
+  f: Subject;
+  m: Meter;
+  base: Values;
+  lay: Lay;
+  used: Values[];
+  measure: ReturnType<typeof measures>;
+  seen: Map<string, string>;
+  mixed: Set<string>;
+  pick?: string[];
+}
 
-async function compare(f: Subject, m: Meter, base: Values, q: any, pick?: string[]) {
+async function compare(job: Job, q: any) {
+  const { f, m, lay, pick, measure } = job;
   const given = list(q.scenarios, 'scenarios', 2, LIMITS.repeatScenarios).map((s, i) => {
     if (!isRecord(s)) return invalid(`Scenario ${i + 1} must be an object with arguments.`);
     only(s, ['name', 'arguments'], 'A scenario');
@@ -205,7 +248,7 @@ async function compare(f: Subject, m: Meter, base: Values, q: any, pick?: string
       invalid(`A scenario's name must be text of at most ${LIMITS.repeatName} characters.`);
     const over = s.arguments ?? {};
     if (!isRecord(over)) invalid(`Scenario ${i + 1}: arguments must be an object.`);
-    const inputs = overlay(f.inputs, base, over);
+    const inputs = lay(over);
     const ready = prepare(f.inputs, inputs);
     return {
       name: (s.name as string | undefined)?.trim() || `Scenario ${i + 1}`,
@@ -219,15 +262,16 @@ async function compare(f: Subject, m: Meter, base: Values, q: any, pick?: string
   let first: Values | undefined;
   const firstSpecs = resolveAll(f.outputs, given[0].full);
   const { rows, stopped } = await each(m, given, async (g, i): Promise<Compared> => {
-    const cell = cellOf(await m.run(g.inputs), pick);
+    const r = await runKept(job, g.inputs);
+    const cell = cellOf(r, pick);
     const row: Compared = {
       name: g.name,
       inputs: Object.fromEntries(differs.map((k) => [k, g.full[k]])),
       ...cell,
     };
-    if (!cell.outputs) return row;
+    if (!cell.outputs || !r.ok) return row;
     if (i === 0) {
-      first = cell.outputs;
+      first = r.outputs;
       return row;
     }
     if (!first) return row;
@@ -235,29 +279,40 @@ async function compare(f: Subject, m: Meter, base: Values, q: any, pick?: string
     const change: Record<string, number> = {};
     const percent: Record<string, number> = {};
     const changed: string[] = [];
+    const apart: string[] = [];
     for (const k of Object.keys(cell.outputs)) {
       const [a, b] = [first[k], cell.outputs[k]];
       if (!same(a, b)) changed.push(k);
       const sc = scaleOf(specs[k]);
-      if (!sc || unitKey(specs[k]) !== unitKey(firstSpecs[k])) continue;
+      if (!sc) continue;
       const [x, y] = [sc.at(a), sc.at(b)];
       if (x === null || y === null || !Number.isFinite(y - x)) continue;
+      if (
+        unlike(
+          measure(k, specs[k], g.full, r.outputs),
+          measure(k, firstSpecs[k], given[0].full, first),
+        )
+      ) {
+        apart.push(k);
+        continue;
+      }
       change[k] = y - x + 0;
       if (specs[k].kind === 'number' && x !== 0 && Number.isFinite(((y - x) / Math.abs(x)) * 100))
         percent[k] = ((y - x) / Math.abs(x)) * 100 + 0;
     }
-    return { ...row, change, percent, changed };
+    return { ...row, change, percent, changed, ...(apart.length ? { unlike: apart } : {}) };
   });
   return { type: 'compare' as const, differs, scenarios: rows, ...(stopped ? { stopped } : {}) };
 }
 
-async function batch(f: Subject, m: Meter, base: Values, q: any, pick?: string[]) {
+async function batch(job: Job, q: any) {
+  const { m, lay, used, pick } = job;
   const given = list(q.rows, 'rows', 1, LIMITS.repeatRuns);
-  const { rows, stopped } = await each(m, given, async (over) =>
-    isRecord(over)
-      ? cellOf(await m.run(overlay(f.inputs, base, over)), pick)
-      : ({ error: 'Each row must be an object of inputs.' } as Cell),
-  );
+  const { rows, stopped } = await each(m, given, async (over) => {
+    if (isRecord(over)) return cellOf(await runKept(job, lay(over)), pick);
+    used.push({});
+    return { error: 'Each row must be an object of inputs.' } as Cell;
+  });
   const succeeded = rows.filter((r) => r.outputs).length;
   return {
     type: 'batch' as const,
@@ -378,7 +433,22 @@ function ready(f: Subject, base: Values, free: string[]): Values {
   return r.ok ? r.inputs : invalid(r.error, r.field);
 }
 
-async function sweep(f: Subject, m: Meter, base: Values, q: any, pick?: string[]) {
+/** The outputs of one run, to choose a default from. */
+async function sample(m: Meter, tries: Values[]): Promise<Values> {
+  for (const t of tries.slice(0, 3)) {
+    try {
+      const r = await m.run(t);
+      if (r.ok) return r.outputs;
+    } catch (e) {
+      if (e instanceof Spent) break;
+      throw e;
+    }
+  }
+  return {};
+}
+
+async function sweep(job: Job, q: any) {
+  const { f, m, base, lay, pick } = job;
   const axes = list(q.vary, 'vary', 1, 2);
   for (const a of axes) {
     if (!isRecord(a)) invalid('Each entry of vary must be an object with an input.');
@@ -401,14 +471,36 @@ async function sweep(f: Subject, m: Meter, base: Values, q: any, pick?: string[]
     invalid(
       `That sweep takes ${total} runs; the most is ${LIMITS.repeatRuns}. Use fewer steps or list fewer values.`,
     );
-  const follow = pick ?? [
-    targets(f, full)[0] ?? followable(f, full)[0] ?? Object.keys(f.outputs)[0],
-  ];
   let sets: Values[] = [{}];
   for (const a of vary) sets = sets.flatMap((s) => a.values.map((v) => ({ ...s, [a.input]: v })));
+  let follow = pick;
+  if (!follow) {
+    // Look at the sweep's own run nearest the current inputs, which costs nothing extra.
+    const off = (s: Values) =>
+      vary.reduce((t, a) => {
+        const [u, v] = [s[a.input], full[a.input]];
+        return (
+          t +
+          (u === v
+            ? 0
+            : typeof u === 'number' && typeof v === 'number'
+              ? Math.abs(u - v) / (Math.abs(v) || 1)
+              : 1)
+        );
+      }, 0);
+    const near = sets.reduce((p, s) => (off(s) < off(p) ? s : p));
+    const seen = await sample(m, [near, sets[0], sets[sets.length - 1]].map(lay));
+    follow = [
+      targets(f, full, seen)[0] ??
+        followable(f, full, seen).find((k) => seen[k] !== null) ??
+        targets(f, full)[0] ??
+        followable(f, full, seen)[0] ??
+        Object.keys(f.outputs)[0],
+    ];
+  }
   const { rows, stopped } = await each(m, sets, async (inputs) => ({
     inputs,
-    ...cellOf(await m.run(overlay(f.inputs, base, inputs)), follow),
+    ...cellOf(await runKept(job, lay(inputs)), follow),
   }));
   return { type: 'sweep' as const, vary, rows, ...(stopped ? { stopped } : {}) };
 }
@@ -426,7 +518,9 @@ async function search(f: Subject, m: Meter, base: Values, q: any, trace?: Point[
     );
   const output =
     q.output === undefined
-      ? (targets(f, full)[0] ?? invalid('This formula has no number to aim at.'))
+      ? (targets(f, full, await sample(m, [full]))[0] ??
+        targets(f, full)[0] ??
+        invalid('This formula has no number to aim at.'))
       : named(f.outputs, q.output, 'output');
   const outSpec = resolve(f.outputs[output], full);
   const ys = scaleOf(outSpec);
@@ -443,6 +537,10 @@ async function search(f: Subject, m: Meter, base: Values, q: any, trace?: Point[
     !(typeof q.tolerance === 'number' && Number.isFinite(q.tolerance) && q.tolerance >= 0)
   )
     invalid('tolerance must be a number of 0 or more.');
+  if (q.tolerance === 0 && !xs.grain && !ys.grain && !outSpec.integer)
+    invalid(
+      `tolerance must be above 0 for ${outSpec.label} (${output}), which can take any value. Leave it out for about one part in ten million, or give a small amount such as ${tidy(Math.abs(target) * 1e-6, 1) || 0.001}.`,
+    );
   const size = guessFor(f, input, inSpec);
   const start = xs.at(full[input]) ?? snap(xs, size);
   return seek({
@@ -467,14 +565,15 @@ async function search(f: Subject, m: Meter, base: Values, q: any, trace?: Point[
 
 /**
  * Runs one what-if request over shared inputs. The same request always gives the same
- * result. Never rejects. `trace` collects the points a goal seek tries.
+ * result. Never rejects. `trace` collects the points a goal seek tries. Shared inputs stay
+ * as given unless `follow` is set, which lets them move as `overlay` describes.
  */
 export async function whatIf(
   exec: Executor,
   f: Subject & { program: string },
   inputs: unknown,
   request: unknown,
-  o: { signal?: AbortSignal; trace?: Point[] } = {},
+  o: { signal?: AbortSignal; trace?: Point[]; follow?: boolean } = {},
 ): Promise<WhatIfOutcome> {
   try {
     if (!isRecord(inputs)) return invalid('Inputs must be an object.');
@@ -493,15 +592,29 @@ export async function whatIf(
     }
     const m = meter(exec, f, o.signal);
     const base = inputs as Values;
+    const lay: Lay = o.follow
+      ? (over) => overlay(f.inputs, base, over)
+      : (over) => ({ ...base, ...(over as Values) });
+    const job: Job = {
+      f,
+      m,
+      base,
+      lay,
+      used: [],
+      measure: measures(f),
+      seen: new Map(),
+      mixed: new Set(),
+      pick,
+    };
     const result: WhatIfResult =
       type === 'compare'
-        ? await compare(f, m, base, request, pick)
+        ? await compare(job, request)
         : type === 'sweep'
-          ? await sweep(f, m, base, request, pick)
+          ? await sweep(job, request)
           : type === 'seek'
             ? await search(f, m, base, request, o.trace)
-            : await batch(f, m, base, request, pick);
-    return { ok: true, result, runs: m.runs, work: m.work };
+            : await batch(job, request);
+    return { ok: true, result, runs: m.runs, work: m.work, used: job.used, mixed: [...job.mixed] };
   } catch (e) {
     if (e instanceof Stop)
       return { ok: false, kind: e.kind, error: e.message, ...(e.field ? { field: e.field } : {}) };

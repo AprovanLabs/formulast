@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const widget = (page: Page) => page.frameLocator('.frame iframe');
 const out = (page: Page, name: string) => widget(page).locator(`[data-output="${name}"]`);
@@ -20,6 +20,17 @@ async function open(page: Page, id: string, mode: string) {
   await expect(panel.locator('.wi')).toBeVisible();
   return panel;
 }
+
+async function csv(page: Page, panel: Locator) {
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    panel.getByRole('button', { name: 'Download CSV' }).click(),
+  ]);
+  return readFileSync(await file.path(), 'utf8')
+    .trim()
+    .split(/\r?\n/);
+}
+const num = async (l: Locator) => Number((await l.inputValue()).replace(/[^\d.-]/g, ''));
 
 test('compares scenarios @phone', async ({ page }) => {
   const errors: string[] = [];
@@ -169,4 +180,141 @@ test('answers what-if requests over MCP', async ({ baseURL }) => {
   expect(b.data.rows[1].outputs.payment).toBeCloseTo(1687.71, 2);
   expect(b.meta.runs).toBe(2);
   await c.close();
+});
+
+test('exports units, differences, and inherited inputs', async ({ page }) => {
+  const panel = await open(page, 'loan-payment', 'Compare');
+  await panel.getByLabel('Loan amount, scenario B').fill('200000');
+  await expect(panel.locator('[data-out="payment"]')).toContainText('$1,199.10');
+  const c = await csv(page, panel);
+  expect(c[0]).toBe(',Scenario A,Scenario B,B minus A');
+  expect(c).toContain('Loan amount,300000,200000,');
+  expect(c.some((l) => l.startsWith('Term (years),30,30'))).toBe(true);
+  expect(c.some((l) => l.startsWith('Annual interest rate (%),6,6'))).toBe(true);
+  expect(c.find((l) => l.startsWith('Monthly payment,'))).toMatch(/,-599\.5/);
+
+  await panel.getByRole('button', { name: 'Vary inputs', exact: true }).click();
+  await panel.getByLabel('And vary').selectOption({ label: 'Term' });
+  await expect(panel.locator('.wi-heat')).toBeVisible();
+  expect((await csv(page, panel))[0]).toMatch(/^Loan amount,Monthly payment at Term \d+ years/);
+
+  await panel.getByRole('button', { name: 'Batch', exact: true }).click();
+  await panel.getByRole('button', { name: 'Edit as JSON' }).click();
+  await panel.getByLabel('Rows as JSON').fill('[{"principal":100000},{}]');
+  await panel.getByRole('button', { name: 'Run 2 rows' }).click();
+  await expect(panel.getByRole('status')).toContainText('2 results');
+  const b = await csv(page, panel);
+  expect(b[1]).toMatch(/^100000,/);
+  expect(b[2]).toMatch(/^300000,/);
+});
+
+test('carries JSON rows into the batch table', async ({ page }) => {
+  const panel = await open(page, 'loan-payment', 'Batch');
+  const json = panel.getByLabel('Rows as JSON');
+  const toJson = panel.getByRole('button', { name: 'Edit as JSON' });
+  const toTable = panel.getByRole('button', { name: 'Edit as a table' });
+  await toJson.click();
+  const rows = [
+    { principal: 100000, rate: 5, years: 10 },
+    { principal: 200000, rate: 5, years: 10 },
+  ];
+  await json.fill(JSON.stringify(rows));
+  await toTable.click();
+  expect(await num(panel.getByLabel('Loan amount, row 2'))).toBe(200000);
+  await toJson.click();
+  expect(JSON.parse(await json.inputValue())).toEqual(rows);
+
+  // Rows a table can't hold stay put until the person agrees to drop them.
+  await json.fill('[{"nope":1}]');
+  await toTable.click();
+  await expect(panel.getByRole('alert')).toContainText('nope');
+  await expect(json).toHaveValue('[{"nope":1}]');
+  await panel.getByRole('button', { name: /Discard JSON/ }).click();
+  expect(await num(panel.getByLabel('Loan amount, row 2'))).toBe(200000);
+});
+
+test('moves an untouched range with the calculator', async ({ page }) => {
+  const panel = await open(page, 'loan-payment', 'Vary inputs');
+  const from = panel.getByLabel('From');
+  const to = panel.getByLabel('To', { exact: true });
+  await expect(panel.getByRole('row').nth(1)).toBeVisible();
+  const before = await from.inputValue();
+  // Loading from the results keeps the range.
+  await panel
+    .getByRole('button', { name: /^Load Loan amount/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/principal=/);
+  await expect(from).toHaveValue(before);
+
+  await page.getByRole('button', { name: 'Car loan with extra', exact: true }).click();
+  await expect.poll(() => num(to)).toBeLessThan(100000);
+  expect(await num(from)).toBeLessThanOrEqual(25000);
+  expect(await num(to)).toBeGreaterThanOrEqual(25000);
+  await expect(panel.getByRole('row').nth(1)).not.toContainText('$175,000');
+});
+
+test('works backward with only a lowest value', async ({ page }) => {
+  const panel = await open(page, 'net-present-value', 'Work backward');
+  await panel.getByLabel('By changing').selectOption({ label: 'Initial cost today' });
+  await panel.getByLabel('Target').fill('0');
+  await panel.getByText('Limit the range').click();
+  await panel.getByLabel('Lowest').fill('0');
+  await panel.getByRole('button', { name: 'Find value' }).click();
+  await expect(panel.locator('.fx-headline')).toContainText('$60,684');
+});
+
+test('keeps results in different units apart', async ({ page }) => {
+  const panel = await open(page, 'length-conversion', 'Compare');
+  await panel
+    .getByLabel('Fill scenario B from an example')
+    .selectOption({ label: 'A foot in centimeters' });
+  await expect(panel.locator('[data-out="result"]')).toContainText('Different measure');
+  await panel.getByRole('button', { name: 'Vary inputs', exact: true }).click();
+  await panel.getByLabel('Vary', { exact: true }).selectOption({ label: 'To' });
+  await expect(panel.getByText('aren’t charted together')).toBeVisible();
+  await expect(panel.getByRole('img')).toHaveCount(0);
+});
+
+test.describe('with units that follow an input', () => {
+  test.use({ baseURL: 'http://127.0.0.1:3894' });
+
+  test('shows each row in its own unit @phone', async ({ page }) => {
+    const panel = await open(page, 'rota', 'Vary inputs');
+    await panel.getByLabel('Vary', { exact: true }).selectOption({ label: 'Units' });
+    await expect(panel.getByRole('row').nth(1)).toContainText('20 km');
+    await expect(panel.getByRole('row').nth(2)).toContainText('12.42 mi');
+    await expect(panel.getByText('aren’t charted together')).toBeVisible();
+    await expect(panel.getByRole('img')).toHaveCount(0);
+    expect(await fits(page)).toBe(true);
+    const s = await csv(page, panel);
+    expect(s[0]).toBe('Units,There and back,There and back: unit');
+    expect(s[1]).toBe('metric,20,km');
+    expect(s[2]).toMatch(/^us,12\.42.*,mi$/);
+
+    await panel.getByLabel('Vary', { exact: true }).selectOption({ label: 'Walk' });
+    await panel.getByLabel('And vary').selectOption({ label: 'Units' });
+    await expect(panel.locator('.wi-heat')).toContainText('mi');
+    expect((await csv(page, panel))[0]).toContain('There and back: unit');
+
+    await panel.getByRole('button', { name: 'Batch', exact: true }).click();
+    await panel.getByRole('button', { name: 'Edit as JSON' }).click();
+    await panel.getByLabel('Rows as JSON').fill('[{"units":"us"},{}]');
+    await panel.getByRole('button', { name: 'Run 2 rows' }).click();
+    await expect(panel.getByRole('table')).toContainText('12.42 mi');
+    const b = await csv(page, panel);
+    expect(b[0]).toBe('Units,There and back,There and back: unit');
+    expect(b[2]).toBe('metric,20,km');
+  });
+
+  test('resets a range that no longer fits', async ({ page }) => {
+    const panel = await open(page, 'rota', 'Vary inputs');
+    const to = panel.getByLabel('To', { exact: true });
+    await to.fill('90');
+    await expect(panel.getByRole('row').last()).toContainText('90 km');
+    await page.getByRole('button', { name: 'Miles', exact: true }).click();
+    await expect(panel.getByRole('row').last()).toContainText('mi');
+    expect(await num(to)).toBeLessThan(63);
+    await expect(panel.getByText(/Must be at most/)).toHaveCount(0);
+  });
 });

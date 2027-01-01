@@ -95,3 +95,39 @@ it('limits how many analyses run at once', async () => {
   expect(all.filter((r) => r.status === 'rejected')).toHaveLength(1);
   await expect(run(args)).resolves.toBeDefined();
 });
+
+it('gives units per row when they differ between rows', async () => {
+  const base = { speed: 10, hours: 1, stops: true, rest: 10 };
+  const s = await call(
+    { type: 'sweep', vary: [{ input: 'units' }], outputs: ['outDistance', 'outHours'] },
+    base,
+    'physics.trip',
+  );
+  const { data, meta } = s.structuredContent;
+  expect(meta.units.outDistance).toBeUndefined();
+  expect(meta.units.outHours).toBe('h');
+  expect(data.rows.map((r: any) => r.units)).toEqual([
+    { outDistance: 'km' },
+    { outDistance: 'mi' },
+  ]);
+
+  const b = await call({ type: 'batch', rows: [{ units: 'us' }, {}] }, base, 'physics.trip');
+  expect(b.structuredContent.data.rows[0].units).toMatchObject({
+    outDistance: 'mi',
+    'path.gone': 'mi',
+  });
+  // A shared input stays as given.
+  expect(b.structuredContent.data.rows[0].outputs.restTotal).toBe(10);
+
+  const one = await call({ type: 'batch', rows: [{ units: 'us' }] }, base, 'physics.trip');
+  expect(one.structuredContent.meta.units.outDistance).toBe('mi');
+  expect(one.structuredContent.data.rows[0].units).toBeUndefined();
+
+  const c = await call(
+    { type: 'compare', scenarios: [{ arguments: {} }, { arguments: { units: 'us' } }] },
+    base,
+    'physics.trip',
+  );
+  expect(c.structuredContent.data.scenarios[1].units.outDistance).toBe('mi');
+  expect(c.structuredContent.data.scenarios[1].unlike).toContain('outDistance');
+});

@@ -12,7 +12,7 @@ import {
   writeDuration,
 } from 'formulast';
 import { fileOf, type Loaded } from 'formulast/runtime';
-import type { Point, Stopped, WhatIf } from 'formulast/whatif';
+import { type Point, type Stopped, shared, unitName, type WhatIf } from 'formulast/whatif';
 import { Action, FieldInput } from 'formulast/whatif/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { analyse, run } from '../engine';
@@ -52,6 +52,7 @@ export interface Done<T> {
   q: WhatIf;
   base: Values;
   trace: Point[];
+  mixed: string[];
 }
 
 /** Runs one analysis at a time. A newer one replaces the one under way. */
@@ -69,7 +70,7 @@ export function useAnalysis<T>(f: Loaded) {
     const trace: Point[] = [];
     const r = await analyse(f, base, q, { signal: c.signal, trace });
     if (c.signal.aborted) return;
-    if (r.ok) set({ busy: false, done: { result: r.result as T, q, base, trace } });
+    if (r.ok) set({ busy: false, done: { result: r.result as T, q, base, trace, mixed: r.mixed } });
     else set((s) => ({ ...s, busy: false, error: r.error }));
   };
   const stop = () => {
@@ -217,6 +218,56 @@ export function Trouble({ error, stopped }: { error?: string; stopped?: Stopped 
       )}
     </>
   );
+}
+
+/** A field's label with its unit, as a CSV header writes it. */
+export const titled = (s: Spec) => {
+  const u = unitName(s);
+  return u ? `${s.label} (${u})` : s.label;
+};
+
+/** A value in its own row's field, naming that field when labels vary down the column. */
+export function own(s: Spec, named: boolean, v: Value | undefined): string {
+  const t = brief(s, v);
+  return named && v !== null && v !== undefined ? `${t} (${s.label})` : t;
+}
+export const relabelled = (all: (Spec | undefined)[]) =>
+  new Set(all.filter((s) => !!s).map((s) => s.label)).size > 1;
+
+/**
+ * CSV columns for one field across rows. When its unit or label varies, a second
+ * column beside the values names it.
+ */
+export function column(
+  key: string,
+  base: Spec,
+  each: (Spec | undefined)[],
+): {
+  columns: Record<string, Spec>;
+  cell: (i: number, v: Value | undefined) => Record<string, Value | undefined>;
+} {
+  const { spec, mixed } = shared(
+    base,
+    each.filter((s) => !!s),
+  );
+  if (!mixed) return { columns: { [key]: spec }, cell: (_, v) => ({ [key]: v }) };
+  const live = each.filter((s) => !!s);
+  const relabel = live.some((s) => s.label !== live[0].label);
+  const tag = `${key}#`;
+  return {
+    columns: {
+      [key]: relabel ? { ...spec, format: undefined, unit: undefined, currency: undefined } : spec,
+      [tag]: { kind: 'text', label: `${spec.label}: ${relabel ? 'measure' : 'unit'}` },
+    },
+    cell: (i, v) => {
+      const s = each[i];
+      return {
+        [key]: v,
+        [tag]:
+          !s || v === null || v === undefined ? null : relabel ? titled(s) : (unitName(s) ?? null),
+      };
+    },
+  };
 }
 
 /** Saves rows as a CSV file. */

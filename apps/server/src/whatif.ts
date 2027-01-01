@@ -1,8 +1,8 @@
 // The optional `what_if` argument of call_tool.
 import type { Executor } from '@aprovan/rules-sandbox/host';
-import { LIMITS, type Values } from 'formulast';
+import { dependsOn, LIMITS, resolved, type Spec, type Values, withDefaults } from 'formulast';
 import type { Loaded } from 'formulast/runtime';
-import { type WhatIfOutcome, whatIf } from 'formulast/whatif';
+import { type Cell, type WhatIfOutcome, type WhatIfResult, whatIf } from 'formulast/whatif';
 import { BUDGET } from './config';
 
 const obj = (properties: object, required: string[], description?: string) => ({
@@ -75,13 +75,14 @@ export const WHAT_IF_SCHEMA = obj(
     output: name('seek: the output to aim at. Defaults to the leading number.'),
     target: place('seek: the wanted value of the output.'),
     from: place(
-      'seek: lowest input to try. Without a range the search widens from the current value.',
+      'seek: lowest input to try. Either end may be left out. The search starts from the current value.',
     ),
     to: place('seek: highest input to try.'),
     tolerance: {
       type: 'number',
       minimum: 0,
-      description: 'seek: how far from the target still counts. Days for dates, seconds for times.',
+      description:
+        'seek: how far from the target still counts. Days for dates, seconds for times. Must be above 0 when input and output are both continuous numbers.',
     },
     rows: {
       type: 'array',
@@ -120,4 +121,44 @@ export async function analyse(
   } finally {
     active--;
   }
+}
+
+type Units = Record<string, string>;
+
+/**
+ * The units of an analysis. Units every run shares are returned; those that differ
+ * between runs are written onto each run as `units`.
+ */
+export function unitsFor(
+  f: Loaded,
+  args: Values,
+  r: WhatIfResult,
+  used: Values[],
+  unitsOf: (outputs: Record<string, Spec>) => Units,
+): Units {
+  const at = (inputs: Values) => unitsOf(resolved(f, withDefaults(f.inputs, inputs)).outputs);
+  if (r.type === 'seek') return at(r.status === 'found' ? { ...args, [r.input]: r.value! } : args);
+  if (!Object.values(f.outputs).some((s) => dependsOn(s).length)) return at(args);
+  const rows: (Cell & { units?: Units })[] = r.type === 'compare' ? r.scenarios : r.rows;
+  const each = rows.map((c, i) => (c.outputs ? at(used[i] ?? args) : undefined));
+  const live = each.filter((u) => !!u);
+  if (!live.length) return at(args);
+  const common: Units = {};
+  const varying = new Set<string>();
+  for (const k of new Set(live.flatMap((u) => Object.keys(u)))) {
+    if (live.every((u) => u[k] === live[0][k])) common[k] = live[0][k];
+    else varying.add(k);
+  }
+  if (varying.size)
+    rows.forEach((c, i) => {
+      const u = each[i];
+      if (!u) return;
+      const own = Object.fromEntries(
+        Object.entries(u).filter(
+          ([k]) => varying.has(k) && Object.hasOwn(c.outputs!, k.split('.')[0]),
+        ),
+      );
+      if (Object.keys(own).length) c.units = own;
+    });
+  return common;
 }
