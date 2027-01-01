@@ -196,6 +196,71 @@ export function best(a: Axis, ph: Phases, goal: Goal, least: number): Score {
   return top!;
 }
 
+const cutEnds = (r: Run) => (r.headCut ? 1 : 0) + (r.count > 1 && r.tailCut ? 1 : 0);
+
+/** The pair of offsets with the fewest cut pieces on the whole surface, or null when no pair
+ * keeps every piece above `share` of its side. Ties keep the answer found one axis at a time. */
+export function fewestCuts(
+  ax: Axis,
+  ay: Axis,
+  cycle: number,
+  share: number,
+): { ox: number; oy: number } | null {
+  const fits = (a: Axis, s: Score) => s.least >= share * a.tile - dust(a) * 10;
+  const py = phases(ay, 1, 1);
+  const y0 = best(ay, py, 'fewest', share * ay.tile);
+  if (!fits(ay, y0)) return null;
+  const x0 = best(ax, phases(ax, cycle, rowsIn(ay, y0.offset)), 'fewest', share * ax.tile);
+
+  // Per number of rows, the best offset across for each pattern of cut end rows.
+  const cache = new Map<string, { x: Score; cuts: number } | null>();
+  const across = (rows: number, head: boolean, tail: boolean) => {
+    const key = `${rows}${head}${tail}`;
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    const ph = phases(ax, cycle, rows);
+    const whole = ph.weight.slice();
+    if (head) whole[0]--;
+    if (tail && rows > 1) whole[(rows - 1) % cycle]--;
+    let top: { x: Score; cuts: number } | null = null;
+    for (const c of candidates(ax, ph)) {
+      const x = score(ax, ph, c);
+      if (!fits(ax, x)) continue;
+      let cuts = 0;
+      ph.shift.forEach((s, i) => {
+        const r = run(ax, wrap(c + s, ax));
+        cuts += (ph.weight[i] - whole[i]) * r.count + whole[i] * cutEnds(r);
+      });
+      const ranked = { ...x, cuts };
+      if (!top || better(ax, 'fewest', share * ax.tile, ranked, top.x)) top = { x: ranked, cuts };
+    }
+    cache.set(key, top);
+    return top;
+  };
+
+  let found: { ox: number; oy: number; cuts: number; y: Score } | null = null;
+  if (fits(ax, x0)) {
+    const tiles = lay(ax, ay, cycle, x0.offset, y0.offset);
+    found = {
+      ox: x0.offset,
+      oy: y0.offset,
+      cuts: tiles.filter((t) => t.cutX || t.cutY).length,
+      y: y0,
+    };
+  }
+  for (const c of candidates(ay, py)) {
+    const y = score(ay, py, c);
+    if (!fits(ay, y)) continue;
+    const r = run(ay, c);
+    const a = across(r.count, r.headCut, r.tailCut);
+    if (!a) continue;
+    const tie = found && a.cuts === found.cuts && found.oy !== y0.offset;
+    if (!found || a.cuts < found.cuts || (tie && better(ay, 'fewest', 0, y, found!.y)))
+      found = { ox: a.x.offset, oy: c, cuts: a.cuts, y };
+  }
+  return found && { ox: found.ox, oy: found.oy };
+}
+
 export interface Tile {
   x: number;
   y: number;

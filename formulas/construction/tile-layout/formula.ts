@@ -21,6 +21,7 @@ import {
   CYCLE,
   candidates,
   FILL,
+  fewestCuts,
   isSliver,
   lay,
   MOST,
@@ -76,7 +77,7 @@ export default defineFormula({
   title: 'Tile layout',
   summary: 'Finds where to start a tile layout to avoid thin cuts, draws it, and lists every cut.',
   about:
-    'Plans a rectangular floor or wall in a straight grid or a staggered bond. "Avoid slivers" picks the offset that makes the smallest edge piece as large as possible, preferring a mirrored layout and then fewer cuts when tied. "Fewest cuts" picks the layout with the fewest cut pieces that keeps every piece above the sliver limit, and falls back to avoiding slivers when none does. Both search every offset exactly, one direction at a time: down the surface first, then across it for that number of rows. An offset is the distance from the left or top edge of the tiled area to the start of a tile in the first row. Each cut piece takes a whole tile unless you share tiles between identical strips. Up to 1,000 pieces; diagonal and herringbone patterns are not covered.',
+    'Plans a rectangular floor or wall in a straight grid or a staggered bond. "Avoid slivers" picks the offset that makes the smallest edge piece as large as possible, preferring a mirrored layout and then fewer cuts when tied. "Fewest cuts" picks the layout with the fewest cut pieces that keeps every piece above the sliver limit, searching both directions together, and falls back to avoiding slivers when none does. Avoiding slivers searches every offset exactly, one direction at a time: down the surface first, then across it for that number of rows. An offset is the distance from the left or top edge of the tiled area to the start of a tile in the first row. Each cut piece takes a whole tile unless you share tiles between identical strips. Up to 1,000 pieces; diagonal and herringbone patterns are not covered.',
   tags: [
     'tile',
     'tiling',
@@ -234,17 +235,22 @@ export default defineFormula({
     const auto = i.mode === 'avoid' || i.mode === 'fewest';
     const goal = i.mode === 'fewest' ? 'fewest' : 'avoid';
     const py = phases(ay, 1, 1);
-    const oy = auto
-      ? best(ay, py, goal, share * ay.tile).offset
-      : i.mode === 'manual'
-        ? wrap(i.offsetY, ay)
-        : 0;
+    const joint = goal === 'fewest' ? fewestCuts(ax, ay, cycle, share) : null;
+    const oy = joint
+      ? joint.oy
+      : auto
+        ? best(ay, py, goal, share * ay.tile).offset
+        : i.mode === 'manual'
+          ? wrap(i.offsetY, ay)
+          : 0;
     const ph = phases(ax, cycle, rowsIn(ay, oy));
-    const ox = auto
-      ? best(ax, ph, goal, share * ax.tile).offset
-      : i.mode === 'manual'
-        ? wrap(i.offsetX, ax)
-        : 0;
+    const ox = joint
+      ? joint.ox
+      : auto
+        ? best(ax, ph, goal, share * ax.tile).offset
+        : i.mode === 'manual'
+          ? wrap(i.offsetX, ax)
+          : 0;
     const [sx, sy] = [score(ax, ph, ox), score(ay, py, oy)];
 
     const tiles = lay(ax, ay, cycle, ox, oy);

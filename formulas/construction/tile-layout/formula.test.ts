@@ -1,7 +1,7 @@
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
 import formula from './formula';
-import { best, phases } from './tiles';
+import { best, fewestCuts, phases } from './tiles';
 
 /** Every piece of one row, found by clipping a long run of tiles. */
 function row(span: number, tile: number, joint: number, o: number): number[] {
@@ -56,6 +56,51 @@ describe('tile search', () => {
         expect(few.cuts).toBeLessThanOrEqual(Math.min(...ok.map((s) => s.cuts)));
         expect(scan(span, tile, joint, cycle, rows, few.offset).cuts).toBe(few.cuts);
       } else if (top < tile * 0.3 - 0.1) expect(few.least).toBeCloseTo(got.least, 6);
+    }
+  });
+
+  it('finds the fewest cut pieces over the whole surface', () => {
+    const count = (
+      w: number,
+      h: number,
+      tw: number,
+      th: number,
+      j: number,
+      c: number,
+      ox: number,
+      oy: number,
+    ) => {
+      let [cuts, ok] = [0, true];
+      row(h, th, j, oy).forEach((v, r) => {
+        if (v < th / 5 - 1e-6) ok = false;
+        for (const u of row(w, tw, j, ox + ((r % c) * (tw + j)) / c)) {
+          if (u < tw / 5 - 1e-6) ok = false;
+          if (u < tw - 1e-6 || v < th - 1e-6) cuts++;
+        }
+      });
+      return ok ? cuts : Number.POSITIVE_INFINITY;
+    };
+    const cases = [
+      [379, 187, 56, 29, 0, 2],
+      [392, 223, 22, 15, 0, 2],
+      [168, 155, 43, 17, 0.5, 3],
+      [160, 160, 40, 17, 0, 4],
+    ];
+    for (const [w, h, tw, th, j, c] of cases) {
+      const got = fewestCuts(
+        { span: w, tile: tw, joint: j },
+        { span: h, tile: th, joint: j },
+        c,
+        0.2,
+      )!;
+      let least = Number.POSITIVE_INFINITY;
+      for (let a = 0; a < 40; a++)
+        for (let b = 0; b < 40; b++)
+          least = Math.min(
+            least,
+            count(w, h, tw, th, j, c, (a * (tw + j)) / 40, (b * (th + j)) / 40),
+          );
+      expect(count(w, h, tw, th, j, c, got.ox, got.oy)).toBeLessThanOrEqual(least);
     }
   });
 
