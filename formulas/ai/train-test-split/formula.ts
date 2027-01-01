@@ -24,19 +24,20 @@ export default defineFormula({
   inputs: {
     samples: f.integer({ label: 'Samples', min: 2, max: 1e12 }),
     test: f.percent({ label: 'Test share', min: 0, max: 90, default: 20 }),
-    validation: f.percent({
-      label: 'Validation share',
-      min: 0,
-      max: 90,
-      default: 10,
-      help: 'Share of the whole dataset.',
-    }),
     folds: f.integer({
       label: 'Cross-validation folds',
       min: 0,
       max: 100,
       default: 0,
       help: '0 for a single split.',
+    }),
+    validation: f.percent({
+      label: 'Validation share',
+      min: 0,
+      max: 90,
+      default: 10,
+      help: 'Share of the whole dataset.',
+      when: { folds: 0 },
     }),
     batch: f.integer({ label: 'Batch size', min: 1, max: 1e9, default: 32 }),
     epochs: f.integer({ label: 'Epochs', min: 1, max: 1e6, default: 10 }),

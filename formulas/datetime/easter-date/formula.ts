@@ -83,7 +83,10 @@ export default defineFormula({
     }),
   },
   outputs: {
-    easter: f.date({ label: 'Easter Sunday' }),
+    easter: f.date({
+      label: 'Easter Sunday',
+      follows: { tradition: { orthodox: { label: 'Orthodox Easter Sunday' } } },
+    }),
     westernEaster: f.date({ label: 'Western Easter' }),
     orthodoxEaster: f.date({ label: 'Orthodox Easter' }),
     gap: f.integer({ label: 'Days between them', unit: 'days' }),

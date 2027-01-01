@@ -33,7 +33,7 @@ export default defineFormula({
       1e9,
       'Leave blank to size it for a target cutoff.',
     ),
-    target: given('Target cutoff', 'Hz', 0.001, 1e10, 'Used only when capacitance is blank.'),
+    target: given('Target cutoff', 'Hz', 0.001, 1e10, undefined, { capacitance: null }),
     signal: f.number({
       label: 'Frequency to check',
       unit: 'Hz',
@@ -56,6 +56,7 @@ export default defineFormula({
         db: f.number({ label: 'Gain', unit: 'dB', decimals: 2 }),
       },
     }),
+    solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
   chart: {
     type: 'line',
@@ -64,6 +65,7 @@ export default defineFormula({
     y: ['db'],
     title: 'Gain across frequency',
   },
+  headline: 'solved',
   compute: ({ kind, resistance, capacitance, target, signal }) => {
     const r = resistance * 1000;
     let c: number;
@@ -81,6 +83,7 @@ export default defineFormula({
     const lag = (Math.atan(signal / cutoff) * 180) / Math.PI;
     const mid = Math.log10(cutoff);
     return {
+      solved: capacitance === null ? 'capacitor' : 'cutoff',
       cutoff,
       capacitor: c * 1e9,
       gainDb: db(signal),

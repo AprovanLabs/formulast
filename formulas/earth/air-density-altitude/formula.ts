@@ -29,31 +29,50 @@ export default defineFormula({
   ],
   caution:
     'For learning and rough planning. Pilots should use approved performance charts and official weather.',
+  headline: { units: { us: 'densityAltFt' } },
   inputs: {
     units: f.choice({
       label: 'Units',
       default: 'metric',
       options: { metric: 'Metric (m, °C, hPa)', us: 'US (ft, °F, inHg)' },
     }),
-    elevation: f.number({ label: 'Elevation', min: -1500, max: 30000 }),
-    temperature: f.number({ label: 'Air temperature', min: -80, max: 140 }),
+    elevation: f.number({
+      label: 'Elevation',
+      unit: 'm',
+      follows: { units: { us: { unit: 'ft' } } },
+      min: -1500,
+      max: 30000,
+    }),
+    temperature: f.number({
+      label: 'Air temperature',
+      unit: '°C',
+      follows: { units: { us: { unit: '°F' } } },
+      min: -80,
+      max: 140,
+    }),
     setting: f.optional(
       f.number({
         label: 'Altimeter setting',
+        unit: 'hPa',
+        follows: {
+          units: {
+            us: { unit: 'inHg', help: 'Sea-level pressure. Blank means standard: 29.92 inHg.' },
+          },
+        },
         min: 25,
         max: 1100,
-        help: 'Sea-level pressure. Blank means standard: 1013.25 hPa or 29.92 inHg.',
+        help: 'Sea-level pressure. Blank means standard: 1013.25 hPa.',
       }),
     ),
     humidity: f.percent({ label: 'Relative humidity', min: 0, max: 100, default: 0 }),
   },
   outputs: {
     densityAltM: f.number({ label: 'Density altitude', unit: 'm', decimals: 0 }),
-    densityAltFt: f.number({ label: 'Density altitude (US)', unit: 'ft', decimals: 0 }),
+    densityAltFt: f.number({ label: 'Density altitude', unit: 'ft', decimals: 0 }),
     density: f.number({ label: 'Air density', unit: 'kg/m³', decimals: 3 }),
     relative: f.percent({ label: 'Compared with standard sea level', decimals: 1 }),
     pressureAltM: f.number({ label: 'Pressure altitude', unit: 'm', decimals: 0 }),
-    pressureAltFt: f.number({ label: 'Pressure altitude (US)', unit: 'ft', decimals: 0 }),
+    pressureAltFt: f.number({ label: 'Pressure altitude', unit: 'ft', decimals: 0 }),
     station: f.number({ label: 'Station pressure', unit: 'hPa', decimals: 1 }),
     dew: f.optional(f.number({ label: 'Dew point', unit: '°C', decimals: 1 })),
   },

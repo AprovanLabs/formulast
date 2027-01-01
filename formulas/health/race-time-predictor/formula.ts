@@ -1,16 +1,8 @@
 import { check, defineFormula, f } from 'formulast';
-import { clock, KM_PER_MILE, RACES, raceField, raceKm, readTime } from '../_shared/time';
+import { clock, KM_PER_MILE, length, RACES, raceField, raceKm, readTime } from '../_shared/time';
 
-const custom = (label: string) =>
-  f.optional(
-    f.number({
-      label,
-      min: 0.8,
-      max: 100,
-      advanced: true,
-      help: 'Used when “Other distance” is chosen.',
-    }),
-  );
+const custom = (label: string, race: string) =>
+  f.optional(f.number({ label, ...length, min: 0.8, max: 100, when: { [race]: 'custom' } }));
 
 export default defineFormula({
   title: 'Race time prediction',
@@ -39,15 +31,15 @@ export default defineFormula({
     'A rough guide that assumes adequate training for the distance. Conditions and fitness on the day matter.',
   inputs: {
     known: raceField('Race you ran', 'k10'),
+    knownDistance: custom('Distance you ran', 'known'),
     time: f.text({ label: 'Your time', maxLength: 12, help: 'h:mm:ss or mm:ss.' }),
     target: raceField('Race to predict', 'half'),
+    targetDistance: custom('Distance to predict', 'target'),
     units: f.choice({
       label: 'Units for pace and other distances',
       default: 'km',
       options: { km: 'Kilometers', mi: 'Miles' },
     }),
-    knownDistance: custom('Distance you ran'),
-    targetDistance: custom('Distance to predict'),
     exponent: f.number({
       label: 'Fatigue exponent',
       min: 1,
@@ -111,6 +103,17 @@ export default defineFormula({
       title: 'Cautious exponent',
       inputs: { known: 'half', time: '1:50:00', target: 'marathon', exponent: 1.08 },
       outputs: { predicted: '3:52:33', predictedPace: '5:31 /km' },
+    },
+    {
+      title: 'From 8 km to 16 km',
+      inputs: {
+        known: 'custom',
+        knownDistance: 8,
+        time: '40:00',
+        target: 'custom',
+        targetDistance: 16,
+      },
+      outputs: { predicted: '1:23:24', knownPace: '5:00 /km' },
     },
   ],
   refusals: [{ inputs: { time: '45:00', target: 'custom' }, message: 'Enter the distance' }],

@@ -1,4 +1,4 @@
-import { check, defineFormula, f } from 'formulast';
+import { defineFormula, f } from 'formulast';
 import { money, pct } from '../_shared/fields';
 
 export default defineFormula({
@@ -27,7 +27,12 @@ export default defineFormula({
       default: 'margin',
       options: { margin: 'Margin (% of price)', markup: 'Markup (% of cost)' },
     }),
-    target: f.percent({ label: 'Target', min: 0, max: 10000 }),
+    target: f.percent({
+      label: 'Target margin',
+      min: 0,
+      max: 99.99,
+      follows: { basis: { markup: { label: 'Target markup', max: 10000 } } },
+    }),
   },
   outputs: {
     price: money('Selling price'),
@@ -41,7 +46,6 @@ export default defineFormula({
   },
   compute: ({ cost, basis, target }) => {
     const t = target / 100;
-    check(basis === 'markup' || t < 1, 'A margin must be below 100%.', 'target');
     const price = basis === 'markup' ? cost * (1 + t) : cost / (1 - t);
     const profit = price - cost;
     return {
@@ -73,5 +77,5 @@ export default defineFormula({
       outputs: { price: 50, margin: 50 },
     },
   ],
-  refusals: [{ inputs: { cost: 10, target: 100 }, message: 'below 100%' }],
+  refusals: [{ inputs: { cost: 10, target: 100 }, message: 'Target margin must be at most 99.99' }],
 });

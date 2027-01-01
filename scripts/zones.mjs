@@ -6,12 +6,28 @@ import { join } from 'node:path';
 const dir = process.argv[2] ?? '/usr/share/zoneinfo';
 const FROM = Date.UTC(2025, 0, 1) / 1000 - 2 * 86400;
 const TO = Date.UTC(2036, 0, 1) / 1000 + 2 * 86400;
-const version = /^# version (\S+)/.exec(readFileSync(join(dir, 'tzdata.zi'), 'utf8'))[1];
+const zi = readFileSync(join(dir, 'tzdata.zi'), 'utf8');
+const version = /^# version (\S+)/.exec(zi)[1];
 const names = readFileSync(join(dir, 'zone.tab'), 'utf8')
   .split('\n')
   .filter((l) => l && !l.startsWith('#'))
   .map((l) => l.split('\t')[2])
   .sort();
+// Zones tied to no place, such as `Etc/GMT+5` and `EST5EDT`, and older names for zones.
+const entries = zi.split('\n').map((l) => l.split(' '));
+const placed = new Set(names);
+const others = entries
+  .filter(([k, n]) => k === 'Z' && !placed.has(n) && !['Factory', 'Etc/UTC', 'Etc/GMT'].includes(n))
+  .map(([, n]) => n)
+  .sort();
+const links = entries
+  .filter(([k, , n]) => k === 'L' && !placed.has(n) && n !== 'UTC')
+  .map(([, to, n]) => [n, to === 'Etc/UTC' || to === 'Etc/GMT' ? 'UTC' : to])
+  .concat([
+    ['Etc/UTC', 'UTC'],
+    ['Etc/GMT', 'UTC'],
+  ])
+  .sort((a, b) => (a[0] < b[0] ? -1 : 1));
 
 function tzif(b) {
   const counts = (o) => [20, 24, 28, 32, 36, 40].map((k) => b.readUInt32BE(o + k));
@@ -44,7 +60,7 @@ function posix(src) {
   const O = '([+-]?[\\d:]+)';
   const m = new RegExp(`^${N}${O}(?:${N}${O}?)?$`).exec(head);
   const std = -clock(m[2]) || 0;
-  if (!m[3]) return () => std;
+  if (!m[3]) return Object.assign(() => std, { at: () => [] });
   const dst = m[4] ? -clock(m[4]) || 0 : std + 3600;
   const when = (t, y) => {
     const [d, at = '2'] = t.split('/');
@@ -54,25 +70,37 @@ function posix(src) {
     if (day > new Date(Date.UTC(y, mo, 0)).getUTCDate()) day -= 7;
     return Date.UTC(y, mo - 1, day) / 1000 + clock(at);
   };
-  return (u) => {
+  const at = (y) => [when(a, y) - std, when(b, y) - dst];
+  const f = (u) => {
     const y = new Date((u + std) * 1000).getUTCFullYear();
-    const [s, e] = [when(a, y) - std, when(b, y) - dst];
+    const [s, e] = at(y);
     return (s < e ? u >= s && u < e : u >= s || u < e) ? dst : std;
   };
+  return Object.assign(f, { at });
 }
 
 const byRule = new Map();
+const otherRules = [];
 const history = new Map();
-for (const n of names) {
+for (const n of [...names, ...others]) {
   const { rule, list } = tzif(readFileSync(join(dir, n)));
   if (!rule) throw new Error(`No rule for ${n}`);
-  byRule.set(rule, [...(byRule.get(rule) ?? []), n]);
+  if (placed.has(n)) byRule.set(rule, [...(byRule.get(rule) ?? []), n]);
+  else otherRules.push(`${n} ${rule}`);
   const f = posix(rule);
   const start = list.findLast((x) => x.at <= FROM);
   const inside = list.filter((x) => x.at > FROM && x.at < TO);
+  // The listed changes hold up to the last of them. A change the rule makes before then
+  // that the list leaves out is a mismatch too.
+  const last = list.length ? list[list.length - 1].at : FROM;
+  const listed = (u) => list.findLast((x) => x.at <= u)?.off;
+  const invented = [];
+  for (let y = 2024; y <= 2036; y++)
+    for (const u of f.at(y)) if (u > FROM && u < Math.min(TO, last)) invented.push(u);
   const off =
     (start && f(FROM) !== start.off) ||
-    inside.some((x, i) => f(x.at) !== x.off || f(x.at - 1) !== (i ? inside[i - 1] : start).off);
+    inside.some((x, i) => f(x.at) !== x.off || f(x.at - 1) !== (i ? inside[i - 1] : start).off) ||
+    invented.some((u) => f(u) !== listed(u));
   if (!off) continue;
   const key = [start, ...inside]
     .map((x, i) => `${i ? Math.round(x.at / 60) : 0}:${x.off / 60}:${x.name}`)
@@ -101,6 +129,12 @@ export const TZ_VERSION = '${version}';
 export const TZ_RULES = ${JSON.stringify(lines.join('\n'))};
 // Explicit changes, in minutes, for zones the rules above don't describe throughout.
 export const TZ_CHANGES = ${JSON.stringify(past.join('\n'))};
+// Zones tied to no place: "name rule".
+export const TZ_OTHERS = ${JSON.stringify(otherRules.join('\n'))};
+// Other names for the zones above: "name=zone".
+export const TZ_LINKS = ${JSON.stringify(links.map((l) => l.join('=')).join(' '))};
 `,
 );
-console.log(`${names.length} zones, ${lines.length} rules, ${past.length} with explicit changes`);
+console.log(
+  `${names.length} zones, ${others.length} others, ${links.length} links, ${lines.length} rules, ${past.length} with explicit changes`,
+);

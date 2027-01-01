@@ -63,11 +63,11 @@ export default defineFormula({
       min: 2,
       max: 20,
       columns: {
-        name: f.text({ label: 'Product', maxLength: 60 }),
+        name: f.text({ label: 'Product', maxLength: 60, default: '' }),
         price: f.money({ label: 'Price', min: 0, max: 1e7 }),
         size: f.number({ label: 'Size', min: 0.001, max: 1e7 }),
         unit: f.choice({ label: 'Unit', options: LABELS }),
-        packs: f.integer({ label: 'Packs', min: 1, max: 10000 }),
+        packs: f.integer({ label: 'Packs', min: 1, max: 10000, default: 1 }),
       },
     }),
     per: f.optional(
@@ -154,7 +154,7 @@ export default defineFormula({
       inputs: {
         per: 'kg',
         products: [
-          { name: 'Bag', price: 3, size: 500, unit: 'g', packs: 1 },
+          { name: 'Bag', price: 3, size: 500, unit: 'g' },
           { name: 'Sack', price: 10, size: 5, unit: 'lb', packs: 1 },
         ],
       },
@@ -178,8 +178,8 @@ export default defineFormula({
       title: 'Grams priced per kilogram',
       inputs: {
         products: [
-          { name: 'Small bag', price: 1.1, size: 500, unit: 'g', packs: 1 },
-          { name: 'Large bag', price: 2.19, size: 1000, unit: 'g', packs: 1 },
+          { name: 'Small bag', price: 1.1, size: 500, unit: 'g' },
+          { name: 'Large bag', price: 2.19, size: 1000, unit: 'g' },
         ],
       },
       outputs: {

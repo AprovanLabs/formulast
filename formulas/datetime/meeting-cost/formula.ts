@@ -24,7 +24,7 @@ export default defineFormula({
       min: 1,
       max: 30,
       columns: {
-        group: f.text({ label: 'Group', maxLength: 40 }),
+        group: f.text({ label: 'Group', maxLength: 40, default: '' }),
         people: f.integer({ label: 'People', min: 1, max: 10000 }),
         salary: f.money({ label: 'Annual salary', min: 0, max: 1e8 }),
       },
@@ -53,6 +53,7 @@ export default defineFormula({
     }),
     weeksPerYear: f.integer({
       label: 'Meeting weeks per year',
+      when: { frequency: ['daily', 'weekly', 'biweekly'] },
       min: 1,
       max: 52,
       default: 48,
@@ -116,6 +117,17 @@ export default defineFormula({
         attendees: [{ group: 'Team', people: 5, salary: 80000 }],
       },
       outputs: { cost: 50, yearly: 12500, personHours: 1.25 },
+    },
+    {
+      title: 'Monthly review',
+      inputs: {
+        minutes: 30,
+        frequency: 'monthly',
+        overhead: 0,
+        hoursPerYear: 2000,
+        attendees: [{ people: 4, salary: 100000 }],
+      },
+      outputs: { cost: 100, sessions: 12, yearly: 1200 },
     },
   ],
 });

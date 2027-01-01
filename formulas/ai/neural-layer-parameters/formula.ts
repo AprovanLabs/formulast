@@ -53,7 +53,8 @@ export default defineFormula({
         input: f.integer({ label: 'In', min: 1, max: 1e8 }),
         output: f.integer({ label: 'Out', min: 1, max: 1e8 }),
         kernel: f.optional(f.integer({ label: 'Kernel', min: 1, max: 1000 })),
-        repeat: f.optional(f.integer({ label: 'Repeat', min: 1, max: 10000 })),
+        // Still optional, so callers that send null keep working.
+        repeat: f.optional(f.integer({ label: 'Repeat', min: 1, max: 10000, default: 1 })),
       },
     }),
     bias: f.boolean({ label: 'Include biases', default: true }),
@@ -127,10 +128,10 @@ export default defineFormula({
       title: 'GPT-2 small',
       inputs: {
         layers: [
-          { type: 'embedding', input: 50257, output: 768, kernel: null, repeat: null },
-          { type: 'embedding', input: 1024, output: 768, kernel: null, repeat: null },
-          { type: 'transformer', input: 768, output: 3072, repeat: 12, kernel: null },
-          { type: 'norm', input: 768, output: 768, kernel: null, repeat: null },
+          { type: 'embedding', input: 50257, output: 768 },
+          { type: 'embedding', input: 1024, output: 768 },
+          { type: 'transformer', input: 768, output: 3072, repeat: 12 },
+          { type: 'norm', input: 768, output: 768 },
         ],
       },
       outputs: {
@@ -148,10 +149,10 @@ export default defineFormula({
       title: 'LeNet-style CNN',
       inputs: {
         layers: [
-          { type: 'conv2d', input: 1, output: 6, kernel: 5, repeat: null },
-          { type: 'conv2d', input: 6, output: 16, kernel: 5, repeat: null },
-          { type: 'dense', input: 256, output: 120, kernel: null, repeat: null },
-          { type: 'dense', input: 120, output: 10, kernel: null, repeat: null },
+          { type: 'conv2d', input: 1, output: 6, kernel: 5 },
+          { type: 'conv2d', input: 6, output: 16, kernel: 5 },
+          { type: 'dense', input: 256, output: 120 },
+          { type: 'dense', input: 120, output: 10 },
         ],
       },
       outputs: {
@@ -163,9 +164,9 @@ export default defineFormula({
       title: 'Recurrent layers',
       inputs: {
         layers: [
-          { type: 'lstm', input: 10, output: 20, kernel: null, repeat: null },
-          { type: 'gru', input: 10, output: 20, kernel: null, repeat: null },
-          { type: 'rnn', input: 10, output: 20, kernel: null, repeat: null },
+          { type: 'lstm', input: 10, output: 20 },
+          { type: 'gru', input: 10, output: 20 },
+          { type: 'rnn', input: 10, output: 20 },
         ],
       },
       outputs: { breakdown: [{ params: 2560 }, { params: 1920 }, { params: 640 }] },
@@ -174,8 +175,8 @@ export default defineFormula({
       title: 'No biases, half precision',
       inputs: {
         layers: [
-          { type: 'dense', input: 1024, output: 1024, kernel: null, repeat: null },
-          { type: 'depthwise', input: 32, output: 32, kernel: 3, repeat: null },
+          { type: 'dense', input: 1024, output: 1024 },
+          { type: 'depthwise', input: 32, output: 32, kernel: 3 },
         ],
         bias: false,
         bytes: 'fp16',
@@ -185,7 +186,7 @@ export default defineFormula({
   ],
   refusals: [
     {
-      inputs: { layers: [{ type: 'conv2d', input: 3, output: 8, kernel: null, repeat: null }] },
+      inputs: { layers: [{ type: 'conv2d', input: 3, output: 8 }] },
       message: 'kernel size',
     },
   ],

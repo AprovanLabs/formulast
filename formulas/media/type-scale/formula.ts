@@ -43,7 +43,7 @@ export default defineFormula({
         label: 'Custom ratio',
         min: 1.01,
         max: 3,
-        help: 'Used when the ratio is set to Custom.',
+        when: { scale: 'custom' },
       }),
     ),
     above: f.integer({ label: 'Steps above base', min: 1, max: 10, default: 5 }),

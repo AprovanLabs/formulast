@@ -1,5 +1,5 @@
 import { defineFormula, degrees, f } from 'formulast';
-import { distanceUnit, sensorFields, sensorSize } from '../_shared/camera';
+import { dist, distanceUnit, sensorFields, sensorSize } from '../_shared/camera';
 
 const angle = (d: number, fl: number) => degrees(2 * Math.atan(d / 2 / fl));
 
@@ -26,17 +26,17 @@ export default defineFormula({
   inputs: {
     focalLength: f.number({ label: 'Focal length', unit: 'mm', min: 1, max: 5000 }),
     ...sensorFields(),
-    distance: f.optional(f.number({ label: 'Distance to subject', min: 0.01, max: 100000 })),
+    distance: f.optional(
+      f.number({ label: 'Distance to subject', ...dist, min: 0.01, max: 100000 }),
+    ),
     unit: distanceUnit(),
   },
   outputs: {
     horizontal: f.number({ label: 'Horizontal angle of view', unit: '°', decimals: 1 }),
     vertical: f.number({ label: 'Vertical angle of view', unit: '°', decimals: 1 }),
     diagonal: f.number({ label: 'Diagonal angle of view', unit: '°', decimals: 1 }),
-    frameWidth: f.optional(
-      f.number({ label: 'Framed width', decimals: 2, help: 'In the distance unit you chose.' }),
-    ),
-    frameHeight: f.optional(f.number({ label: 'Framed height', decimals: 2 })),
+    frameWidth: f.optional(f.number({ label: 'Framed width', ...dist, decimals: 2 })),
+    frameHeight: f.optional(f.number({ label: 'Framed height', ...dist, decimals: 2 })),
   },
   compute: (i) => {
     const { w, h, d } = sensorSize(i);
@@ -73,6 +73,19 @@ export default defineFormula({
       inputs: { focalLength: 35, sensor: 'apsc', distance: 3 },
       outputs: { horizontal: 37.115, vertical: 25.127, frameWidth: 2.014 },
       tolerance: 0.001,
+    },
+    {
+      title: 'Custom 40 × 30 mm sensor in feet',
+      inputs: {
+        focalLength: 50,
+        sensor: 'custom',
+        sensorWidth: 40,
+        sensorHeight: 30,
+        distance: 10,
+        unit: 'ft',
+      },
+      outputs: { diagonal: 53.1301, frameWidth: 8, frameHeight: 6 },
+      tolerance: 0.0001,
     },
   ],
   refusals: [{ inputs: { focalLength: 50, sensor: 'custom' }, message: 'custom sensor' }],

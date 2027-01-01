@@ -8,8 +8,11 @@ import {
   mixDims,
   noDims,
   powDims,
+  type Spin,
   sameDims,
   siName,
+  spinFactor,
+  spinOf,
   type Unit,
   unitNamed,
 } from './units';
@@ -48,6 +51,10 @@ export interface Quantity {
   dims: Dims;
   /** The unit it was written in or converted to. */
   unit?: Unit & { name: string };
+  /** Whether it counts cycles or turns, once its unit no longer says. */
+  spin?: Spin;
+  /** Set for the difference between two temperatures, which converts without an offset. */
+  gap?: true;
 }
 
 export interface ExprFunction {
@@ -67,7 +74,7 @@ export interface ExprOptions {
   units?: boolean;
   /** Allow comparisons and logic, which give 1 or 0. On unless `false`. */
   logic?: boolean;
-  /** Trigonometry in degrees. */
+  /** Trigonometry in degrees for plain numbers. Angles with a unit keep their meaning. */
   degrees?: boolean;
   /** Steps shared by every evaluation of this expression. */
   budget?: { left: number };
@@ -87,11 +94,11 @@ export interface Expr {
 export const budget = (steps = LIMITS.exprSteps) => ({ left: Math.min(steps, LIMITS.exprSteps) });
 
 const CONSTS: Record<string, number> = { pi: Math.PI, π: Math.PI, e: Math.E, tau: 2 * Math.PI };
+const facts = [1];
 const fact = (n: number) => {
   if (!Number.isInteger(n) || n < 0 || n > 170) return NaN;
-  let r = 1;
-  for (let i = 2; i <= n; i++) r *= i;
-  return r;
+  while (facts.length <= n) facts.push(facts[facts.length - 1] * facts.length);
+  return facts[n];
 };
 const one = (fn: (x: number) => number): ExprFunction => ({ args: [1, 1], fn });
 const two = (fn: (x: number, y: number) => number): ExprFunction => ({ args: [2, 2], fn });
@@ -167,6 +174,23 @@ const has = (o: object, k: string) => Object.hasOwn(o, k);
 
 type Tok = { t: 'num' | 'id' | 'op' | 'end'; v: string; at: number; gap: boolean };
 
+const below = (n: Node): Node[] =>
+  n.op === 'call'
+    ? n.args
+    : n.op === 'if'
+      ? [n.c, n.a, n.b]
+      : 'b' in n
+        ? [n.a, n.b]
+        : 'a' in n
+          ? [n.a]
+          : [];
+
+/** Whether a tree is made of units alone, as `m/s^2` is. */
+const unitOnly = (n: Node): boolean =>
+  n.op === 'unit' ||
+  ((n.op === '*' || n.op === '/') && unitOnly(n.a) && unitOnly(n.b)) ||
+  (n.op === '^' && unitOnly(n.a) && (n.b.op === 'num' || (n.b.op === 'neg' && n.b.a.op === 'num')));
+
 const ALIAS: Record<string, string> = {
   '×': '*',
   '·': '*',
@@ -220,22 +244,16 @@ function tokenize(src: string, fail: (m: string) => never): Tok[] {
   return out;
 }
 
+const COMPARES = ['<', '<=', '>', '>=', '==', '!='];
+
 /** How deep a tree goes. */
 function height(n: Node): number {
-  const below: Node[] =
-    n.op === 'call'
-      ? n.args
-      : n.op === 'if'
-        ? [n.c, n.a, n.b]
-        : 'b' in n
-          ? [n.a, n.b]
-          : 'a' in n
-            ? [n.a]
-            : [];
   let h = 0;
-  for (const c of below) h = Math.max(h, height(c));
+  for (const c of below(n)) h = Math.max(h, height(c));
   return h + 1;
 }
+
+const size = (n: Node): number => below(n).reduce((t, c) => t + size(c), 1);
 
 /** Parses an expression, refusing with a readable message when it can't. */
 export function parse(src: string, o: ExprOptions = {}): Expr {
@@ -295,10 +313,18 @@ function build(src: string, o: ExprOptions): Expr {
     if (t.t === 'num' || is('(') || is('√')) return true;
     return t.t === 'id' && !(o.units && (t.v === 'to' || (t.v === 'in' && converts())));
   };
+  const isUnitAt = (k: number) => {
+    const t = peek(k);
+    return t.t === 'id' && !has(CONSTS, t.v) && !!unitNode(t.v);
+  };
   // "5 km in miles" converts; "20 in" is inches.
   const converts = () => {
     const n = peek(1);
-    return n.t === 'id' && n.v !== 'to' && n.v !== 'in' && n.v !== 'per' && !!unitNode(n.v);
+    if (n.t !== 'id' || n.v === 'to' || n.v === 'per' || !unitNode(n.v)) return false;
+    if (n.v !== 'in') return true;
+    // "1 m in in" converts to inches.
+    const before = toks[i - 1];
+    return !!before && !(before.t === 'num' && toks[i - 2]?.v !== '^');
   };
 
   const level =
@@ -329,7 +355,7 @@ function build(src: string, o: ExprOptions): Expr {
         (peek().v === 'to' || (peek().v === 'in' && converts()))
       ) {
         i++;
-        a = { op: 'to', a, b: product() };
+        a = { op: 'to', a, b: target() };
       }
       return a;
     });
@@ -350,6 +376,8 @@ function build(src: string, o: ExprOptions): Expr {
     i++;
     const n = t.v;
     if (o.units && n === '$') {
+      // "100 $" and "$/h" name the unit itself.
+      if (!(peek().t === 'num' || is('(') || is('-'))) return { op: 'unit', name: '$' };
       const amount = unary();
       return { op: '*', a: amount, b: { op: 'unit', name: '$' } };
     }
@@ -391,10 +419,19 @@ function build(src: string, o: ExprOptions): Expr {
     for (;;) {
       if (is('%')) {
         const n = peek(1);
-        // "10 % 3" is a remainder; "10% + 5" and "10% of 50" are percentages.
+        // "10 % 3" and "a % (b + 1)" are remainders; "10% + 5" and "10% of 50" are percentages.
+        // A sign after it starts a remainder only when spaced like "a % -3".
+        const signedNext =
+          peek().gap &&
+          n.gap &&
+          (opAt(1, '-') || opAt(1, '+')) &&
+          !peek(2).gap &&
+          peek(2).t !== 'end';
         if (
           n.t === 'num' ||
-          is('(') ||
+          opAt(1, '(') ||
+          opAt(1, '√') ||
+          signedNext ||
           (n.t === 'id' && n.v !== 'of' && !(o.units && n.v === 'to'))
         )
           return a;
@@ -412,13 +449,101 @@ function build(src: string, o: ExprOptions): Expr {
   };
   const power = (): Node => {
     const a = postfix();
-    return eat('^') ? { op: '^', a, b: deeper(unary) } : a;
+    return eat('^') ? { op: '^', a, b: deeper(exponent) } : a;
   };
-  const unary = (): Node => {
-    if (eat('-')) return { op: 'neg', a: deeper(unary) };
-    if (eat('+')) return deeper(unary);
-    return power();
+  const signed = (next: () => Node): Node => {
+    if (eat('-')) return { op: 'neg', a: deeper(() => signed(next)) };
+    if (eat('+')) return deeper(() => signed(next));
+    return next();
   };
+  const exponent = () => signed(power);
+  const unary = () => signed(() => (o.units && measured()) || power());
+
+  const whole = (k: number) => peek(k).t === 'num' && /^\d+$/.test(peek(k).v);
+  const opAt = (k: number, v: string) => peek(k).t === 'op' && peek(k).v === v;
+  /** Whether a tight fraction such as `1/3` starts at `k`. */
+  const fractionAt = (k: number) =>
+    whole(k) && opAt(k + 1, '/') && !peek(k + 1).gap && whole(k + 2) && !peek(k + 2).gap;
+  const fraction = (): Node => {
+    const a: Node = { op: 'num', value: Number(peek().v) };
+    const b: Node = { op: 'num', value: Number(peek(2).v) };
+    i += 3;
+    return { op: '/', a, b };
+  };
+  /** A unit that continues a group of units. */
+  const joins = (k: number) => {
+    if (!isUnitAt(k) || opAt(k + 1, '(')) return false;
+    const w = peek(k).v;
+    return w !== 'to' && w !== 'per' && !(w === 'in' && isUnitAt(k + 1));
+  };
+  const dot = () => is('*') && src[peek().at] === '·' && !peek().gap && !peek(1).gap;
+  /** The index after a parenthesized group of units, or -1. */
+  const groupEnd = (k: number) => {
+    if (!opAt(k, '(')) return -1;
+    let any = false;
+    for (let j = k + 1; j < k + 40; j++) {
+      const t = peek(j);
+      if (opAt(j, ')')) return any ? j + 1 : -1;
+      if (isUnitAt(j)) any = true;
+      else if (!(t.t === 'num' || (t.t === 'op' && '*/^-'.includes(t.v)))) return -1;
+    }
+    return -1;
+  };
+  const part = (): Node => {
+    if (!eat('(')) return power();
+    let u = power();
+    for (;;) {
+      if (eat('*')) u = { op: '*', a: u, b: power() };
+      else if (eat('/')) u = { op: '/', a: u, b: power() };
+      else if (isUnitAt(0)) u = { op: '*', a: u, b: power() };
+      else break;
+    }
+    need(')');
+    return u;
+  };
+  /** The units after an amount: `m/s^2`, `J/kg·K`, `N m`, `W/(m K)`. */
+  const unitGroup = (): Node => {
+    let u = power();
+    for (;;) {
+      const tight = is('/') && !peek().gap && !peek(1).gap;
+      if (tight && (joins(1) || groupEnd(1) > 0)) {
+        i++;
+        let d = part();
+        // "J/kg·K" divides by both.
+        while (dot() && joins(1)) {
+          i++;
+          d = { op: '*', a: d, b: power() };
+        }
+        u = { op: '/', a: u, b: d };
+      } else if (is('*') && !peek().gap && !peek(1).gap && joins(1)) {
+        i++;
+        u = { op: '*', a: u, b: power() };
+      } else if (joins(0) && peek().v !== '$') u = { op: '*', a: u, b: power() };
+      else return u;
+    }
+  };
+  const amountAt = (k: number) =>
+    (peek(k).t === 'num' && isUnitAt(k + 1) && !opAt(k + 2, '(') && peek(k + 1).v !== 'to') ||
+    (fractionAt(k) && joins(k + 3)) ||
+    (whole(k) && peek(k + 1).gap && fractionAt(k + 1) && joins(k + 4));
+  /** An amount with its units, such as `9.81 m/s^2`, `1/3 cup`, or `5 ft 3 in`. */
+  const measured = (): Node | null => {
+    if (!amountAt(0)) return null;
+    const single = (): Node => {
+      let a: Node;
+      if (fractionAt(0)) a = fraction();
+      else if (peek(1).t === 'num') {
+        const w: Node = { op: 'num', value: Number(peek().v) };
+        i++;
+        a = { op: '+', a: w, b: fraction() };
+      } else a = primary();
+      return { op: '*', a, b: unitGroup() };
+    };
+    let a = single();
+    while (peek().gap && amountAt(0)) a = { op: '+', a, b: single() };
+    return a;
+  };
+
   // "100 km / 2 h" divides by two hours.
   const divisor = (): Node => {
     const counted = o.units && peek().t === 'num' && peek(1).t === 'id' && !!unitNode(peek(1).v);
@@ -436,15 +561,46 @@ function build(src: string, o: ExprOptions): Expr {
         a = { op: '/', a, b: divisor() };
       } else if (startsValue() && peek().t !== 'num') a = { op: '*', a, b: power() };
       else if (o.units && peek().t === 'num' && peek().gap && a.op === '*') {
-        // "5 ft 3 in"
-        const b = power();
+        // "x m 3 in"
+        const b = (o.units && measured()) || power();
         const c = startsValue() ? { op: '*' as const, a: b, b: power() } : b;
         a = { op: '+', a, b: c };
       } else return a;
     }
   };
+  /** What follows `to`: a group of units, or any expression. */
+  const target = (): Node => {
+    if (!joins(0) && groupEnd(0) < 0) return product();
+    const from = i;
+    let u = is('(') ? part() : unitGroup();
+    if (is('(') || is('/') || is('*') || is('^') || startsValue()) {
+      i = from;
+      u = product();
+    }
+    return u;
+  };
   const sumOf = level(['+', '-'], product);
-  const compare = level(['<', '<=', '>', '>=', '==', '!='], sumOf, true);
+  /** `a < b < c` means `a < b and b < c`. */
+  const compare = (): Node => {
+    let a = sumOf();
+    let all: Node | undefined;
+    let grown = 0;
+    for (;;) {
+      const t = peek();
+      if (t.t !== 'op' || !COMPARES.includes(t.v)) return all ?? a;
+      logic();
+      i++;
+      const b = sumOf();
+      const one: Node = { op: t.v as '<', a, b };
+      if (all) {
+        // The shared middle is counted again, so nested chains can't grow without bound.
+        grown += size(a);
+        if (grown > LIMITS.exprChars) fail('The expression is too long. Split it into parts.');
+      }
+      all = all ? { op: 'and', a: all, b: one } : one;
+      a = b;
+    }
+  };
   const not = (): Node => {
     if (eat('not')) {
       logic();
@@ -461,16 +617,20 @@ function build(src: string, o: ExprOptions): Expr {
     fail('The expression is too long. Split it into parts.');
 
   const work = o.budget ?? budget();
-  const spend = () => {
-    if (--work.left < 0)
+  const spend = (cost = 1) => {
+    work.left -= cost;
+    if (work.left < 0)
       fail('This expression takes too much work. Simplify it or use fewer samples.');
   };
   const rad = o.degrees ? Math.PI / 180 : 1;
-  const apply = (n: string, xs: number[]) => {
+  const custom = (n: string) => !!o.functions && has(o.functions, n);
+  const apply = (n: string, xs: number[], k = rad) => {
     const fn = func(n)!;
-    if (rad !== 1 && !(o.functions && has(o.functions, n))) {
-      if (n === 'sin' || n === 'cos' || n === 'tan') return fn.fn(xs[0] * rad);
-      if (n === 'asin' || n === 'acos' || n === 'atan' || n === 'atan2') return fn.fn(...xs) / rad;
+    if (n === 'gcd' || n === 'lcm') spend(2);
+    else if (n === 'median' || n === 'stdev') spend(xs.length);
+    if (k !== 1 && !custom(n)) {
+      if (n === 'sin' || n === 'cos' || n === 'tan') return fn.fn(xs[0] * k);
+      if (n === 'asin' || n === 'acos' || n === 'atan' || n === 'atan2') return fn.fn(...xs) / k;
     }
     return fn.fn(...xs);
   };
@@ -527,8 +687,37 @@ function build(src: string, o: ExprOptions): Expr {
   const si = (value: number, dims: Dims): Quantity =>
     dims.every((d) => Math.abs(d) < 1e-9) ? plain(value) : { value, dims };
 
+  const shift = (q: Quantity) => q.unit?.offset ?? 0;
+  /** `b` on the scale of `a`, so that °C and °F line up. */
+  const onto = (a: Quantity, b: Quantity) => b.value + (shift(b) - shift(a));
+  const spin = (q: Quantity) => q.spin ?? (q.unit ? spinOf(q.unit.name) : undefined);
+  const turning = (a: Quantity, b: Quantity) => spinFactor(spin(b), spin(a));
+  const spun = (q: Quantity, how: Quantity['spin']): Quantity => {
+    if (!how || (q.unit && spinOf(q.unit.name) === how)) return q;
+    return { ...q, spin: how };
+  };
+  const mixed = (a: Quantity, b: Quantity) => {
+    const [x, y] = [spin(a), spin(b)];
+    return x && y ? undefined : (x ?? y);
+  };
+  const thermal = (q: Quantity) => sameDims(q.dims, unitNamed('K')!.dims);
+  const unshifted = (u: Unit & { name: string }) => ({
+    factor: u.factor,
+    dims: u.dims,
+    name: u.name,
+  });
+  /** A difference between temperatures, which has no offset. */
+  const apart = (q: Quantity): Quantity =>
+    thermal(q) ? { ...q, ...(q.unit && { unit: unshifted(q.unit) }), gap: true } : q;
+  const near = (x: number, y: number) =>
+    Math.abs(x - y) <= 1e-12 * Math.max(1, Math.abs(x), Math.abs(y)) ? x : y;
+
+  const inverse = (n: string, r: Quantity): Quantity =>
+    o.degrees && !custom(n) ? { ...r, spin: 'degrees' } : r;
+
   const qty = (n: Node, v: Record<string, number | Quantity>): Quantity => {
-    spend();
+    // Quantities cost several plain steps each.
+    spend(4);
     switch (n.op) {
       case 'num':
         return plain(n.value);
@@ -558,36 +747,54 @@ function build(src: string, o: ExprOptions): Expr {
       case 'call': {
         const args = n.args.map((x) => qty(x, v));
         const a = args[0];
-        if (args.every(isPlain))
-          return plain(
+        if (args.every(isPlain)) {
+          // An angle written with a unit is already in radians.
+          const angled =
+            (n.name === 'sin' || n.name === 'cos' || n.name === 'tan') && spin(a) === 'angle';
+          const r = plain(
             apply(
               n.name,
               args.map((x) => x.value),
+              angled ? 1 : rad,
             ),
           );
+          if (/^a(sin|cos|tan2?)$/.test(n.name)) return inverse(n.name, r);
+          return a && spin(a) && SAME.has(n.name) ? spun(r, spin(a)) : r;
+        }
         if (n.name === 'sqrt' || n.name === 'cbrt')
           return si(apply(n.name, [a.value]), powDims(a.dims, n.name === 'sqrt' ? 0.5 : 1 / 3));
         if (n.name === 'sign') return plain(Math.sign(a.value));
         if (n.name === 'pow') return raise(a, bare(args[1], 'An exponent'));
         if (n.name === 'atan2') {
           match(a, args[1], 'compare');
-          return plain(apply(n.name, [a.value, args[1].value]));
+          return inverse(n.name, plain(apply(n.name, [a.value, args[1].value])));
         }
-        if (!SAME.has(n.name) || (o.functions && has(o.functions, n.name)))
-          return fail(`${n.name} needs plain numbers.`);
+        if (!SAME.has(n.name) || custom(n.name)) return fail(`${n.name} needs plain numbers.`);
         if (n.name === 'round' || n.name === 'floor' || n.name === 'ceil' || n.name === 'trunc') {
           const k = a.unit?.factor ?? 1;
           const rest = args.slice(1).map((x) => bare(x, n.name));
           return { ...a, value: apply(n.name, [a.value / k, ...rest]) * k };
         }
         for (const x of args) match(a, x, 'combine');
-        return {
+        const scales = args.some((x) => shift(x) !== shift(a));
+        if (n.name === 'sum' || n.name === 'hypot' || n.name === 'mod' || !scales) {
+          const r = {
+            ...a,
+            value: apply(
+              n.name,
+              args.map((x) => x.value * turning(a, x)),
+            ),
+          };
+          return n.name === 'stdev' ? apart(r) : r;
+        }
+        const r = {
           ...a,
           value: apply(
             n.name,
-            args.map((x) => x.value),
+            args.map((x) => onto(a, x)),
           ),
         };
+        return n.name === 'stdev' ? apart(r) : r;
       }
       default:
         break;
@@ -601,19 +808,28 @@ function build(src: string, o: ExprOptions): Expr {
         if (n.b.op === 'pct') return { ...a, value: a.value * (1 + k * b.value) };
         if (a.value === 0 && isPlain(a)) return { ...b, value: k * b.value };
         match(a, b, n.op === '+' ? 'add' : 'subtract');
-        return { ...a, value: a.value + k * b.value };
+        if (thermal(a) && (a.gap || b.gap || k < 0)) {
+          // Subtracting two temperatures gives the gap between them.
+          if (!a.gap && !b.gap) return apart({ ...a, value: a.value - onto(a, b) });
+          if (a.gap && !b.gap) {
+            if (k < 0) fail('Put the temperature first when subtracting a difference from it.');
+            return { ...b, value: a.value + b.value };
+          }
+          return { ...a, value: a.value + k * b.value };
+        }
+        return { ...a, value: a.value + k * b.value * turning(a, b) };
       }
       case '*': {
         if (isPlain(a) && b.unit) return { ...b, value: a.value * b.value };
         if (isPlain(b) && a.unit) return { ...a, value: a.value * b.value };
-        const r = si(a.value * b.value, mixDims(a.dims, b.dims));
-        return n.a.op === 'unit' && n.b.op === 'unit'
-          ? { ...r, unit: { factor: r.value, dims: r.dims, name: `${n.a.name}·${n.b.name}` } }
+        const r = spun(si(a.value * b.value, mixDims(a.dims, b.dims)), mixed(a, b));
+        return unitOnly(n)
+          ? { ...r, unit: { factor: r.value, dims: r.dims, name: unitText(n) } }
           : r;
       }
       case '/': {
         if (isPlain(b)) return { ...a, value: a.value / b.value };
-        const r = si(a.value / b.value, mixDims(a.dims, b.dims, -1));
+        const r = spun(si(a.value / b.value, mixDims(a.dims, b.dims, -1)), mixed(a, b));
         if (isPlain(r) || !b.unit || b.value !== b.unit.factor) return r;
         if (a.unit) {
           const under = /[·/]/.test(b.unit.name) ? `(${b.unit.name})` : b.unit.name;
@@ -639,26 +855,49 @@ function build(src: string, o: ExprOptions): Expr {
         match(a, b, 'convert between');
         const u = b.unit ?? { factor: b.value, dims: b.dims, name: print(n.b) };
         if (!(u.factor > 0)) fail('Convert to a unit.');
-        const shift = (a.unit?.offset ?? 0) - (u.offset ?? 0);
-        return { value: a.value + shift, dims: b.dims, unit: u };
+        const into = spinOf(unitText(n.b));
+        const from = spin(a);
+        const turn = spinFactor(from, into);
+        if (a.gap) return { value: a.value, dims: b.dims, unit: unshifted(u), gap: true };
+        const moved = shift(a) - (u.offset ?? 0);
+        // In degree mode, inverse trigonometry answers in degrees.
+        if (from === 'degrees') return spun({ value: a.value * rad, dims: b.dims, unit: u }, into);
+        return spun({ value: a.value * turn + moved, dims: b.dims, unit: u }, into);
       }
       case '%':
         match(a, b, 'combine');
         return { ...a, value: a.value % b.value };
-      default:
+      default: {
         match(a, b, 'compare');
-        return plain(binary(n.op, a.value, b.value));
+        const y = onto(a, b) * turning(a, b);
+        return plain(binary(n.op, a.value, y === b.value ? y : near(a.value, y)));
+      }
     }
   };
   const raise = (a: Quantity, k: number) =>
     isPlain(a) ? plain(a.value ** k) : si(a.value ** k, powDims(a.dims, k));
 
-  return {
+  const e: Expr = {
     ast,
     variables: vars,
     evaluate: (v = {}) => (o.units ? qty(ast, v).value : num(ast, v)),
     quantity: (v = {}) => qty(ast, v),
   };
+  parts.set(e, (n) => (o.units ? qty(n, {}).value : num(n, {})));
+  return e;
+}
+
+/** Evaluates one part of a parsed expression. */
+const parts = new WeakMap<Expr, (n: Node) => number>();
+
+/** Units written out, as `kg·m/s^2`. */
+function unitText(n: Node): string {
+  if (n.op === 'unit') return n.name;
+  if (n.op === '^') return `${unitText(n.a)}^${print(n.b)}`;
+  if (n.op === '*') return `${unitText(n.a)}·${unitText(n.b)}`;
+  if (n.op === '/')
+    return `${unitText(n.a)}/${n.b.op === '*' || n.b.op === '/' ? `(${unitText(n.b)})` : unitText(n.b)}`;
+  return print(n);
 }
 
 function binary(op: string, a: number, b: number): number {
@@ -744,25 +983,76 @@ export function relation(src: string, o: ExprOptions = {}) {
   };
 }
 
+type Terms = { c: number; k: Map<string, number> };
+
 /**
  * Coefficients of a linear expression, such as `3x + 2y - 4`. Refuses anything nonlinear.
+ * Parts without variables may use any function.
  */
 export function linear(
   e: Expr,
   field?: string,
 ): { constant: number; terms: Record<string, number> } {
-  const at = (k: Record<string, number>) =>
-    e.evaluate(Object.fromEntries(e.variables.map((v) => [v, k[v] ?? 0])));
-  const constant = at({});
+  const no = (): never => refuse('Only linear expressions like 3x + 2y work here.', field);
+  const value = parts.get(e) ?? ((n: Node) => parse(print(n), { field }).evaluate());
+  const free = new Map<Node, boolean>();
+  const varies = (n: Node): boolean => {
+    let r = free.get(n);
+    if (r === undefined) {
+      r = n.op === 'var' || below(n).some(varies);
+      free.set(n, r);
+    }
+    return r;
+  };
+  const scale = (t: Terms, s: number): Terms => ({
+    c: t.c * s,
+    k: new Map([...t.k].map(([v, x]) => [v, x * s])),
+  });
+  const add = (a: Terms, b: Terms): Terms => {
+    const k = new Map(a.k);
+    for (const [v, x] of b.k) k.set(v, (k.get(v) ?? 0) + x);
+    return { c: a.c + b.c, k };
+  };
+  const fixed = (n: Node) => (varies(n) ? no() : value(n));
+  const times = (a: Node, b: Node) =>
+    varies(a) ? scale(walk(a), fixed(b)) : scale(walk(b), fixed(a));
+  const walk = (n: Node): Terms => {
+    if (!varies(n)) return { c: value(n), k: new Map() };
+    switch (n.op) {
+      case 'var':
+        return { c: 0, k: new Map([[n.name, 1]]) };
+      case 'neg':
+        return scale(walk(n.a), -1);
+      case 'pct':
+        return scale(walk(n.a), 0.01);
+      case '+':
+      case '-': {
+        const a = walk(n.a);
+        const s = n.op === '+' ? 1 : -1;
+        return add(a, n.b.op === 'pct' ? scale(a, s * fixed(n.b)) : scale(walk(n.b), s));
+      }
+      case '*':
+        return times(n.a, n.b);
+      case '/':
+        return scale(walk(n.a), 1 / fixed(n.b));
+      case '^':
+        return fixed(n.b) === 1 ? walk(n.a) : no();
+      case 'call':
+        if (n.name === 'sum') return n.args.map(walk).reduce(add);
+        if (n.name === 'avg' || n.name === 'mean')
+          return scale(n.args.map(walk).reduce(add), 1 / n.args.length);
+        if (n.name === 'pow' && fixed(n.args[1]) === 1) return walk(n.args[0]);
+        return no();
+      default:
+        return no();
+    }
+  };
+  const t = walk(e.ast);
   const terms: Record<string, number> = {};
-  for (const v of e.variables) terms[v] = at({ [v]: 1 }) - constant;
-  for (const s of [2.5, -1.75]) {
-    const probe = Object.fromEntries(e.variables.map((v, i) => [v, s + i * 0.37]));
-    const want = e.variables.reduce((t, v) => t + terms[v] * probe[v], constant);
-    if (!(Math.abs(at(probe) - want) <= 1e-8 * Math.max(1, Math.abs(want))))
-      refuse('Only linear expressions like 3x + 2y work here.', field);
-  }
-  return { constant, terms };
+  for (const v of e.variables) terms[v] = t.k.get(v) ?? 0;
+  if (!Number.isFinite(t.c) || !Object.values(terms).every(Number.isFinite))
+    refuse('That expression has no finite result.', field);
+  return { constant: t.c + 0, terms };
 }
 
 export interface NoteLine {
@@ -782,7 +1072,10 @@ export function notepad(text: string, o: ExprOptions = {}): NoteLine[] {
   const shared = { ...o, budget: o.budget ?? budget() };
   const out: NoteLine[] = [];
   let total: Quantity | undefined;
-  text.split(/\r?\n/).forEach((raw, i) => {
+  const lines = text.split(/\r?\n/);
+  if (lines.filter((l) => l.trim()).length > LIMITS.noteLines)
+    refuse(`Keep the notes to ${LIMITS.noteLines} lines.`, o.field);
+  lines.forEach((raw, i) => {
     const line = raw.replace(/(#|\/\/).*$/, '').trim();
     if (!line) {
       if (!raw.trim()) total = undefined;
@@ -791,13 +1084,24 @@ export function notepad(text: string, o: ExprOptions = {}): NoteLine[] {
     const row: NoteLine = { line: i + 1, text: line };
     out.push(row);
     try {
+      // Reading a line costs about as much as evaluating a long one.
+      shared.budget.left -= 40 + line.length;
+      if (shared.budget.left < 0) refuse('These notes take too much work. Shorten them.');
       const m = /^([A-Za-z_][A-Za-z0-9_]*)\s*:?=(?!=)\s*(.*)$/.exec(line);
       if (m && (m[1] === '__proto__' || m[1] === 'constructor'))
         refuse(`"${m[1]}" can't be used as a name.`);
-      const scope = { ...vars };
-      if (total) scope.total = total;
-      const e = parse(m ? m[2] : line, { ...shared, variables: Object.keys(scope) });
-      const q = e.quantity(scope);
+      const own = has(vars, 'total') ? vars.total : undefined;
+      if (total) vars.total = total;
+      let q: Quantity;
+      let sums: boolean;
+      try {
+        const e = parse(m ? m[2] : line, { ...shared, variables: Object.keys(vars) });
+        sums = e.variables.includes('total');
+        q = e.quantity(vars);
+      } finally {
+        if (own) vars.total = own;
+        else delete vars.total;
+      }
       if (!Number.isFinite(q.value)) refuse('No finite result.');
       row.result = q;
       vars.prev = q;
@@ -805,7 +1109,7 @@ export function notepad(text: string, o: ExprOptions = {}): NoteLine[] {
         row.name = m[1];
         vars[m[1]] = q;
       } else if (!total) total = q;
-      else if (sameDims(total.dims, q.dims) && !e.variables.includes('total'))
+      else if (sameDims(total.dims, q.dims) && !sums)
         total = { ...total, value: total.value + q.value };
     } catch (err) {
       row.error = (err as Error).message;

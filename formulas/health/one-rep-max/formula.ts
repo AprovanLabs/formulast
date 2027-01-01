@@ -1,5 +1,5 @@
 import { defineFormula, f, mean, round } from 'formulast';
-import { massUnits } from '../_shared/body';
+import { mass, massUnits } from '../_shared/body';
 
 const METHODS = {
   epley: ['Epley', (w: number, r: number) => w * (1 + r / 30)],
@@ -46,7 +46,7 @@ export default defineFormula({
     'An estimate for planning training. Use a spotter or safety bars and build up gradually before attempting heavy lifts.',
   inputs: {
     units: massUnits(),
-    weight: f.number({ label: 'Weight lifted', min: 1, max: 1500 }),
+    weight: f.number({ label: 'Weight lifted', ...mass, min: 1, max: 1500 }),
     reps: f.integer({ label: 'Reps completed', min: 1, max: 20 }),
     method: f.choice({
       label: 'Equation',
@@ -62,19 +62,19 @@ export default defineFormula({
   },
   outputs: {
     oneRepMax: f.text({ label: 'Estimated one-rep max' }),
-    estimateValue: f.number({ label: 'Exact estimate', decimals: 1 }),
+    estimateValue: f.number({ label: 'Exact estimate', ...mass, decimals: 1 }),
     byMethod: f.table({
       label: 'By equation',
       columns: {
         equation: f.text({ label: 'Equation' }),
-        value: f.number({ label: 'One-rep max', decimals: 1 }),
+        value: f.number({ label: 'One-rep max', ...mass, decimals: 1 }),
       },
     }),
     loads: f.table({
       label: 'Working weights',
       columns: {
         share: f.percent({ label: 'Share of max', decimals: 0 }),
-        load: f.number({ label: 'Weight', decimals: 1 }),
+        load: f.number({ label: 'Weight', ...mass, decimals: 1 }),
         expectedReps: f.optional(f.integer({ label: 'Typical reps' })),
       },
     }),

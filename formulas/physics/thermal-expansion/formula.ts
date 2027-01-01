@@ -76,5 +76,10 @@ export default defineFormula({
       inputs: { length: 10, change: -20, material: 'copper' },
       outputs: { growth: -3.4 },
     },
+    {
+      title: 'Custom material',
+      inputs: { length: 2, change: 50, material: 'custom', custom: 30 },
+      outputs: { growth: 3, linear: 0.15 },
+    },
   ],
 });

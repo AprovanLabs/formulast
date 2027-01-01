@@ -42,10 +42,10 @@ export default defineFormula({
       max: 62,
       help: 'Times such as 08:30, 17:45, or 5:45 pm.',
       columns: {
-        day: f.text({ label: 'Day', maxLength: 30 }),
+        day: f.text({ label: 'Day', maxLength: 30, default: '' }),
         start: f.text({ label: 'Start', maxLength: 12 }),
         end: f.text({ label: 'End', maxLength: 12 }),
-        breakMinutes: f.integer({ label: 'Break (min)', min: 0, max: 1440 }),
+        breakMinutes: f.integer({ label: 'Break', unit: 'min', min: 0, max: 1440, default: 0 }),
       },
     }),
     rate: f.optional(f.money({ label: 'Hourly rate', min: 0, max: 1e5 })),
@@ -117,7 +117,7 @@ export default defineFormula({
     },
     {
       title: 'Evening shift ending at 24:00',
-      inputs: { shifts: [{ day: 'Fri', start: '18:00', end: '24:00', breakMinutes: 0 }] },
+      inputs: { shifts: [{ start: '18:00', end: '24:00' }] },
       outputs: { totalHours: 6 },
     },
     {

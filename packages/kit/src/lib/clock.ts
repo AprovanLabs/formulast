@@ -19,6 +19,7 @@ import {
   writeDay,
 } from '../core/dates';
 import { refuse } from '../core/formula';
+import { zoneBlocks } from '../core/zoneblocks';
 import { utf8 } from './bytes';
 
 export * from '../core/clock';
@@ -186,6 +187,8 @@ export interface CalendarEvent {
   location?: string;
   /** An iCalendar recurrence rule, such as `FREQ=WEEKLY;COUNT=10`. */
   rrule?: string;
+  /** A stable, unique ID. Without one, it comes from the calendar's name and the event. */
+  uid?: string;
 }
 
 const esc = (t: string) =>
@@ -216,9 +219,23 @@ const stamp = (t: string) => {
   return s.length === 13 ? `${s}00` : s;
 };
 
+/** 64 bits of FNV-style hash in 13 characters. */
+function digest(t: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+    b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(36).padStart(7, '0') + (b >>> 0).toString(36).padStart(7, '0').slice(1);
+}
+
 /**
  * An iCalendar file for `f.code({ syntax: 'ics' })`. Date-times float in local time unless
- * `zone` names a time zone or `utc` is set.
+ * `zone` names a time zone or `utc` is set. Formulas that import `formulast/lib/zones` or
+ * have an `f.zone` field also get the VTIMEZONE block that describes `zone`.
  */
 export function ics(
   events: readonly CalendarEvent[],
@@ -226,19 +243,40 @@ export function ics(
 ): string {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Formulast//EN', 'CALSCALE:GREGORIAN'];
   if (o.name) lines.push(`X-WR-CALNAME:${esc(o.name)}`);
+  // Parameter values may hold anything but quotes and control characters.
+  const tzid = o.zone && !o.utc ? o.zone.replace(/["\p{Cc}]/gu, '') : '';
+  const param = /[:;,]/.test(tzid) ? `"${tzid}"` : tzid;
+  if (tzid && events.some((e) => !readDay(e.start))) lines.push(...zoneBlocks.write(tzid));
+  const seen = new Map<string, number>();
   const when = (key: string, t: string) =>
     readDay(t)
       ? `${key};VALUE=DATE:${stamp(t)}`
       : o.utc
         ? `${key}:${stamp(t)}Z`
-        : `${key}${o.zone ? `;TZID=${o.zone.replace(/[^\w/+-]/g, '')}` : ''}:${stamp(t)}`;
-  events.forEach((e, i) => {
+        : `${key}${tzid ? `;TZID=${param}` : ''}:${stamp(t)}`;
+  for (const e of events) {
     const allDay = !!readDay(e.start);
     const at = allDay ? dayNumber(e.start) * DAY : dateTimeSeconds(e.start);
     const end = e.end ?? (allDay ? dateAt(at / DAY + 1) : writeDateTime(at + HOUR));
+    const id = digest(
+      JSON.stringify([
+        o.name,
+        tzid,
+        !!o.utc,
+        e.title,
+        e.start,
+        end,
+        e.location,
+        e.description,
+        e.rrule,
+      ]),
+    );
+    // Identical events in one file still need IDs of their own.
+    const n = (seen.get(id) ?? 0) + 1;
+    seen.set(id, n);
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${stamp(e.start)}-${i + 1}@formulast`,
+      `UID:${e.uid ? esc(e.uid) : `${id}${n > 1 ? `.${n}` : ''}@formulast`}`,
       `DTSTAMP:${stamp(writeDateTime(at))}Z`,
       when('DTSTART', e.start),
       when('DTEND', end),
@@ -248,7 +286,7 @@ export function ics(
     if (e.location) lines.push(`LOCATION:${esc(e.location)}`);
     if (e.rrule) lines.push(`RRULE:${e.rrule.replace(/[\r\n]/g, '')}`);
     lines.push('END:VEVENT');
-  });
+  }
   lines.push('END:VCALENDAR');
   return `${lines.map(fold).join('\r\n')}\r\n`;
 }

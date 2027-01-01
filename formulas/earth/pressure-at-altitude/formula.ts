@@ -23,16 +23,25 @@ export default defineFormula({
   equation:
     'Below 11 km: T = 288.15 − 0.0065·h\nP = 101325·(T ÷ 288.15)^5.2559\nρ = P ÷ (287.05·T)\nboiling point: log₁₀ P(mmHg) = 8.07131 − 1730.63 ÷ (233.426 + T)',
   sources: [ISA, { title: 'Dortmund Data Bank, Antoine constants for water' }],
+  headline: 'solved',
+  solve: { inputs: ['altitude', 'pressure'], count: 1 },
   inputs: {
-    altitude: f.optional(f.number({ label: 'Altitude', min: -2000, max: 160000 })),
     unit: f.choice({ label: 'Altitude unit', default: 'm', options: { m: 'Meters', ft: 'Feet' } }),
+    altitude: f.optional(
+      f.number({
+        label: 'Altitude',
+        unit: 'm',
+        follows: { unit: { ft: { unit: 'ft' } } },
+        min: -2000,
+        max: 160000,
+      }),
+    ),
     pressure: f.optional(
       f.number({
         label: 'Measured station pressure',
         unit: 'hPa',
         min: 1,
         max: 1080,
-        help: 'Fill in altitude or pressure, not both.',
       }),
     ),
   },
@@ -46,6 +55,7 @@ export default defineFormula({
     temperature: f.number({ label: 'Standard temperature', unit: '°C', decimals: 1 }),
     density: f.number({ label: 'Air density', unit: 'kg/m³', decimals: 3 }),
     boil: f.optional(f.number({ label: 'Boiling point of water', unit: '°C', decimals: 1 })),
+    solved: f.text({ label: 'Solved for' }),
     profile: f.table({
       label: 'Pressure profile',
       columns: {
@@ -77,6 +87,7 @@ export default defineFormula({
       temperature: t - 273.15,
       density: p / (R_AIR * t),
       boil: h <= 11000 ? boiling(p) : null,
+      solved: altitude !== null ? 'hpa' : unit === 'ft' ? 'feet' : 'meters',
       profile: steps(0, Math.max(5, Math.ceil((h * 1.25) / 1000)), 26).map((km) => ({
         km,
         hpa: standard(Math.min(km, 50) * 1000).p / 100,
@@ -110,8 +121,8 @@ export default defineFormula({
     },
     {
       title: 'Altitude from pressure',
-      inputs: { pressure: 540.2, altitude: null },
-      outputs: { meters: 5000 },
+      inputs: { pressure: 540.2 },
+      outputs: { meters: 5000, solved: 'meters' },
       tolerance: 1,
     },
     {

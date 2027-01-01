@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { extra, money, pct, rate } from '../_shared/money';
+import { extra, money, pct } from '../_shared/money';
 
 const PERIODS: Record<string, number> = {
   annually: 1,
@@ -52,11 +52,17 @@ export default defineFormula({
     },
   ],
   inputs: {
-    rate: rate('Interest rate', { max: 500 }),
     given: f.choice({
       label: 'This rate is',
       default: 'nominal',
       options: { nominal: 'Nominal (APR)', effective: 'Effective (APY)' },
+    }),
+    rate: f.percent({
+      label: 'Nominal rate (APR)',
+      min: 0,
+      max: 500,
+      step: 0.25,
+      follows: { given: { effective: { label: 'Effective rate (APY)' } } },
     }),
     compounding: f.choice({ label: 'Compounding', default: 'monthly', options: OPTIONS }),
     balance: extra('Balance', { help: 'Optional. Shows one year of interest.', max: 1e10 }),
@@ -76,6 +82,7 @@ export default defineFormula({
       },
     }),
   },
+  headline: { given: { effective: 'nominal' } },
   compute: ({ rate, given, compounding, balance }) => {
     const x = rate / 100;
     const pair = (k: string) =>

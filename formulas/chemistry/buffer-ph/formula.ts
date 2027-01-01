@@ -47,6 +47,7 @@ export default defineFormula({
     table: 'curve',
     x: 'share',
     y: ['ph'],
+    scale: 'fit',
     title: 'pH across the buffer’s range',
   },
   compute: ({ pka, acid, base, target }) => {
@@ -76,7 +77,7 @@ export default defineFormula({
     },
     {
       title: 'Equal parts near neutral',
-      inputs: { pka: 7.2, acid: 0.05, base: 0.05, target: null },
+      inputs: { pka: 7.2, acid: 0.05, base: 0.05 },
       outputs: { ph: 7.2, range: 'pH 6.2 to 8.2', targetRatio: null },
     },
   ],

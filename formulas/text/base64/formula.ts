@@ -82,7 +82,8 @@ export default defineFormula({
       options: { text: 'UTF-8 text', hex: 'Hex bytes' },
     }),
     variant: f.choice({
-      label: 'Alphabet when encoding',
+      label: 'Alphabet',
+      when: { direction: 'encode' },
       default: 'standard',
       options: {
         standard: 'Standard, padded',

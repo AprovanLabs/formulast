@@ -24,10 +24,10 @@ export default defineFormula({
       min: 1,
       max: 8,
       columns: {
-        name: f.text({ label: 'Name', maxLength: 40 }),
-        coefficient: f.number({ label: 'Coefficient', min: 0.01, max: 1000 }),
-        mass: f.number({ label: 'Mass (g)', min: 1e-9, max: 1e12 }),
-        molarMass: f.number({ label: 'g/mol', min: 1, max: 1e7 }),
+        name: f.text({ label: 'Name', maxLength: 40, default: '' }),
+        coefficient: f.number({ label: 'Coefficient', min: 0.01, max: 1000, default: 1 }),
+        mass: f.number({ label: 'Mass', unit: 'g', min: 1e-9, max: 1e12 }),
+        molarMass: f.number({ label: 'Molar mass', unit: 'g/mol', min: 1, max: 1e7 }),
       },
     }),
     productCoefficient: f.number({
@@ -115,10 +115,19 @@ export default defineFormula({
           { name: 'B', coefficient: 1, mass: 20, molarMass: 40 },
         ],
         productMolarMass: 100,
-        productCoefficient: 1,
-        actual: null,
       },
       outputs: { theoretical: 50, limiting: 'A and B', percentYield: null },
+    },
+    {
+      title: 'Unnamed reactants, one to one',
+      inputs: {
+        reactants: [
+          { mass: 10, molarMass: 20 },
+          { mass: 10, molarMass: 40 },
+        ],
+        productMolarMass: 60,
+      },
+      outputs: { theoretical: 15, limiting: 'Reactant 2' },
     },
   ],
 });

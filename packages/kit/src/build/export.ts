@@ -44,7 +44,7 @@ function port(given: Spec, input: boolean) {
     };
     p.additionalProperties = false;
   } else if (s.kind === 'json') {
-    p.type = s.shape ?? ['object', 'array', 'string', 'number', 'boolean'];
+    p.type = s.shape ?? ['object', 'array', 'string', 'number', 'boolean', 'null'];
   } else {
     const t = s.integer ? 'integer' : typeOf(s);
     p.type = s.optional ? [t, 'null'] : t;

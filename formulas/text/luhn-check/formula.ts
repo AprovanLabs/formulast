@@ -39,13 +39,25 @@ export default defineFormula({
     },
   ],
   inputs: {
-    number: f.text({ label: 'Number', maxLength: 100, help: 'Spaces and dashes are ignored.' }),
     mode: f.choice({
       label: 'Task',
       default: 'validate',
       options: {
         validate: 'Validate the whole number',
         generate: 'Compute a check digit to append',
+      },
+    }),
+    number: f.text({
+      label: 'Number',
+      maxLength: 100,
+      help: 'Spaces and dashes are ignored.',
+      follows: {
+        mode: {
+          generate: {
+            label: 'Number without its check digit',
+            help: 'The check digit is appended to these. Spaces and dashes are ignored.',
+          },
+        },
       },
     }),
   },

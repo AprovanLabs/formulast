@@ -31,10 +31,31 @@ export default defineFormula({
       min: 1,
       max: 50,
       columns: {
-        thickness: f.number({ label: 'Thickness (in or mm)', min: 0.1, max: 2000, step: 0.25 }),
-        width: f.number({ label: 'Width (in or mm)', min: 0.1, max: 5000, step: 0.25 }),
-        length: f.number({ label: 'Length (ft or m)', min: 0.1, max: 100, step: 0.5 }),
-        count: f.integer({ label: 'Quantity', min: 1, max: 100000 }),
+        thickness: f.number({
+          label: 'Thickness',
+          unit: 'in',
+          min: 0.1,
+          max: 2000,
+          step: 0.25,
+          follows: { units: { metric: { unit: 'mm', step: 1 } } },
+        }),
+        width: f.number({
+          label: 'Width',
+          unit: 'in',
+          min: 0.1,
+          max: 5000,
+          step: 0.25,
+          follows: { units: { metric: { unit: 'mm', step: 1 } } },
+        }),
+        length: f.number({
+          label: 'Length',
+          unit: 'ft',
+          min: 0.1,
+          max: 100,
+          step: 0.5,
+          follows: { units: { metric: { unit: 'm', step: 0.1 } } },
+        }),
+        count: f.integer({ default: 1, label: 'Quantity', min: 1, max: 100000 }),
       },
     }),
     extra: waste(0, 'Extra for defects and offcuts. Woodworkers often add 15 to 30%.'),
@@ -55,6 +76,7 @@ export default defineFormula({
       },
     }),
   },
+  headline: { units: { metric: 'm3' } },
   compute: ({ units, boards, extra, priceEach }) => {
     const s = scale(units);
     const perBf = CUFT / 12;

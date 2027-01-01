@@ -159,6 +159,8 @@ export const LIMITS = {
   gridColumns: 24,
   gridColumnsMax: 60,
   gridCells: 10_000,
+  /** Most cells `csvGrid` builds. */
+  csvCells: 50_000,
   gridName: 80,
   jsonDepth: 16,
   jsonOut: 150_000,
@@ -175,6 +177,8 @@ export const LIMITS = {
   /** Deepest tree, counting chains such as `1 + 2 + 3`. */
   exprHeight: 100,
   exprSteps: 50_000,
+  /** Most lines `notepad` reads. */
+  noteLines: 500,
 };
 
 const make = <T>(spec: Spec): Field<T> => {
@@ -273,7 +277,7 @@ export const f = {
       square?: boolean;
     },
   ) => make<Grid<C>>({ kind: 'grid', ...o, of: o.of?.spec } as Spec),
-  /** Nested JSON. `shape` limits the top level to an object or an array. */
+  /** Nested JSON, `null` included. `shape` limits the top level to an object or an array. */
   json: <S extends 'object' | 'array' | undefined = undefined>(
     o: Common<JsonOf<S>> & { shape?: S; maxLength?: number },
   ) => make<JsonOf<S>>({ kind: 'json', ...o } as Spec),
@@ -295,6 +299,8 @@ export const maxColumns = (s: Spec) => s.maxColumns ?? LIMITS.gridColumns;
 export const maxText = (s: Spec) =>
   s.maxLength ??
   (s.kind === 'json' ? LIMITS.bulk : s.syntax !== undefined ? LIMITS.textMax : LIMITS.text);
+/** Whether `null` is a value of this field in its own right, as it is in JSON. @internal */
+export const holdsNull = (s: Spec) => s.kind === 'json' && !s.shape && !s.optional;
 /** Whether a caller must supply this input. */
 export const isRequired = (s: Spec) => s.default === undefined && !s.optional;
 

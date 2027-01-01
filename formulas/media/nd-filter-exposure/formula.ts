@@ -29,7 +29,18 @@ export default defineFormula({
       maxLength: 16,
       help: 'Such as 1/125 or 0.5.',
     }),
-    strength: f.number({ label: 'Filter strength', min: 0.1, max: 1e6 }),
+    strength: f.number({
+      label: 'Filter strength',
+      unit: 'stops',
+      min: 0.1,
+      max: 1e6,
+      follows: {
+        marking: {
+          density: { label: 'Optical density', unit: 'OD', step: 0.3 },
+          factor: { label: 'Filter factor', unit: '×' },
+        },
+      },
+    }),
     marking: f.choice({
       label: 'Marked as',
       default: 'stops',

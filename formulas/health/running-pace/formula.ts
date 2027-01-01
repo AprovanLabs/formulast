@@ -1,5 +1,5 @@
 import { check, defineFormula, f, round } from 'formulast';
-import { clock, KM_PER_MILE, readTime } from '../_shared/time';
+import { clock, KM_PER_MILE, length, readTime } from '../_shared/time';
 
 export default defineFormula({
   title: 'Running pace',
@@ -26,18 +26,19 @@ export default defineFormula({
       default: 'km',
       options: { km: 'Kilometers', mi: 'Miles' },
     }),
-    distance: f.optional(f.number({ label: 'Distance', min: 0.1, max: 500 })),
+    distance: f.optional(f.number({ label: 'Distance', ...length, min: 0.1, max: 500 })),
     time: f.optional(f.text({ label: 'Time', maxLength: 12, help: 'h:mm:ss or mm:ss.' })),
     pace: f.optional(
       f.text({
-        label: 'Pace per km or mile',
+        label: 'Pace per km',
         maxLength: 12,
-        help: 'mm:ss. Leave one of the three blank.',
+        help: 'mm:ss.',
+        follows: { units: { mi: { label: 'Pace per mile' } } },
       }),
     ),
   },
   outputs: {
-    answer: f.text({ label: 'Result' }),
+    solved: f.text({ label: 'Solved for', help: 'The name of the output worked out.' }),
     pacePerKm: f.text({ label: 'Pace per km' }),
     pacePerMile: f.text({ label: 'Pace per mile' }),
     finishTime: f.text({ label: 'Time' }),
@@ -53,6 +54,8 @@ export default defineFormula({
       },
     }),
   },
+  headline: 'solved',
+  solve: { inputs: ['distance', 'time', 'pace'], count: 2 },
   compute: ({ units, distance, time, pace }) => {
     const t = time?.trim() ? readTime(time, 'time', 'the time') : null;
     const p = pace?.trim() ? readTime(pace, 'pace', 'the pace') : null;
@@ -74,12 +77,16 @@ export default defineFormula({
       splits.push({ at: `${round(i * step, 2)} ${units}`, elapsed: clock(i * step * per) });
     splits.push({ at: `${round(d, 2)} ${units}`, elapsed: clock(secs) });
     return {
-      answer:
+      solved:
         p === null
-          ? `${clock(per)} /${units}`
+          ? units === 'km'
+            ? 'pacePerKm'
+            : 'pacePerMile'
           : t === null
-            ? clock(secs)
-            : `${round(d, 2)} ${units}`,
+            ? 'finishTime'
+            : units === 'km'
+              ? 'distanceKm'
+              : 'distanceMiles',
       pacePerKm: clock(perKm),
       pacePerMile: clock(perKm * KM_PER_MILE),
       finishTime: clock(secs),
@@ -95,7 +102,8 @@ export default defineFormula({
       title: '5K in 25 minutes',
       inputs: { distance: 5, time: '25:00' },
       outputs: {
-        answer: '5:00 /km',
+        solved: 'pacePerKm',
+        pacePerKm: '5:00',
         pacePerMile: '8:03',
         kmh: 12,
         mph: 7.456,
@@ -106,13 +114,13 @@ export default defineFormula({
     {
       title: 'Marathon at 8:00 per mile',
       inputs: { units: 'mi', distance: 26.2188, pace: '8:00' },
-      outputs: { answer: '3:29:45', pacePerKm: '4:58', mph: 7.5 },
+      outputs: { solved: 'finishTime', finishTime: '3:29:45', pacePerKm: '4:58', mph: 7.5 },
       tolerance: 0.001,
     },
     {
       title: 'One hour at 5:30 per km',
       inputs: { time: '1:00:00', pace: '5:30' },
-      outputs: { answer: '10.91 km', distanceKm: 10.909 },
+      outputs: { solved: 'distanceKm', distanceKm: 10.909 },
       tolerance: 0.001,
     },
   ],

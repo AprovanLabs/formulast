@@ -5,7 +5,7 @@ export default defineFormula({
   title: 'SAFE conversion',
   summary: 'Converts post-money SAFEs into shares at a priced round using each cap or discount.',
   about:
-    'A SAFE turns into equity when the company raises a priced round. This follows the Y Combinator post-money SAFE: the cap price divides the valuation cap by the capitalization that includes every converting SAFE but excludes the new money and any new option pool. Before the round, a capped SAFE therefore owns its amount divided by its cap. If a discount gives a lower price, that price is used. Enter 0 for no cap or no discount. Share counts are unrounded, and pro rata rights and MFN clauses are left out.',
+    'A SAFE turns into equity when the company raises a priced round. This follows the Y Combinator post-money SAFE: the cap price divides the valuation cap by the capitalization that includes every converting SAFE but excludes the new money and any new option pool. Before the round, a capped SAFE therefore owns its amount divided by its cap. If a discount gives a lower price, that price is used. Leave the cap or discount at 0 when a SAFE has none. Share counts are unrounded, and pro rata rights and MFN clauses are left out.',
   tags: [
     'safe',
     'post-money safe',
@@ -37,13 +37,14 @@ export default defineFormula({
     }),
     safes: f.table({
       label: 'SAFEs',
-      help: 'Enter 0 for no cap or no discount.',
+      help: 'Leave the cap or discount at 0 when a SAFE has none.',
       min: 1,
       max: 30,
       columns: {
-        amount: f.number({ label: 'Amount ($)', min: 1, max: MAX }),
-        cap: f.number({ label: 'Cap ($)', min: 0, max: MAX }),
-        discount: f.percent({ label: 'Discount', min: 0, max: 90 }),
+        investor: f.text({ label: 'Investor', maxLength: 60, default: '' }),
+        amount: f.money({ label: 'Amount', min: 1, max: MAX }),
+        cap: f.money({ label: 'Cap', min: 0, max: MAX, default: 0 }),
+        discount: f.percent({ label: 'Discount', min: 0, max: 90, default: 0 }),
       },
     }),
     preMoney: owed('Round pre-money valuation'),
@@ -103,7 +104,7 @@ export default defineFormula({
       raised: sum(safes.map((s) => s.amount)),
       total,
       conversions: legs.map((l, i) => ({
-        name: `SAFE ${i + 1}`,
+        name: l.s.investor.trim() || `SAFE ${i + 1}`,
         basis: l.basis,
         at: l.value / cap,
         count: l.frac * cap,
@@ -117,8 +118,8 @@ export default defineFormula({
       inputs: {
         shares: 8000000,
         safes: [
-          { amount: 500000, cap: 5000000, discount: 0 },
-          { amount: 1000000, cap: 10000000, discount: 0 },
+          { investor: 'Angel group', amount: 500000, cap: 5000000 },
+          { investor: 'Seed fund', amount: 1000000, cap: 10000000 },
         ],
         preMoney: 20000000,
         investment: 5000000,
@@ -130,8 +131,8 @@ export default defineFormula({
         investorShare: 20,
         price: 1.75,
         conversions: [
-          { basis: 'Cap', at: 0.5, count: 1000000, share: 7 },
-          { basis: 'Cap', at: 1, count: 1000000, share: 7 },
+          { name: 'Angel group', basis: 'Cap', at: 0.5, count: 1000000, share: 7 },
+          { name: 'Seed fund', basis: 'Cap', at: 1, count: 1000000, share: 7 },
         ],
       },
       tolerance: 0.001,
@@ -153,7 +154,7 @@ export default defineFormula({
         shares: 10000000,
         safes: [
           { amount: 200000, cap: 8000000, discount: 20 },
-          { amount: 100000, cap: 0, discount: 20 },
+          { amount: 100000, discount: 20 },
         ],
         preMoney: 6000000,
         investment: 1500000,
@@ -166,7 +167,7 @@ export default defineFormula({
         price: 0.5625,
         conversions: [
           { basis: 'Discount', at: 0.45, count: 444444.4444, share: 3.333333333 },
-          { basis: 'Discount', at: 0.45, count: 222222.2222, share: 1.666666667 },
+          { name: 'SAFE 2', basis: 'Discount', at: 0.45, count: 222222.2222, share: 1.666666667 },
         ],
       },
       tolerance: 0.001,

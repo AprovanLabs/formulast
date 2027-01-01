@@ -60,7 +60,14 @@ export default defineFormula({
       default: 0,
     }),
     replicas: f.integer({ label: 'Copies stored', min: 1, max: 100, default: 1 }),
-    links: f.integer({ label: 'HNSW links (M)', min: 2, max: 512, default: 16, advanced: true }),
+    links: f.integer({
+      label: 'HNSW links (M)',
+      min: 2,
+      max: 512,
+      default: 16,
+      advanced: true,
+      when: { index: 'hnsw' },
+    }),
     overhead: f.percent({ label: 'Overhead', min: 0, max: 500, default: 0, advanced: true }),
   },
   outputs: {

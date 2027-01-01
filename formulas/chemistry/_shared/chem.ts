@@ -127,3 +127,11 @@ export const pressureUnit = () =>
     default: 'atm',
     options: { atm: 'atm', kpa: 'kPa', bar: 'bar', mmhg: 'mmHg', psi: 'psi' },
   });
+export const byPressureUnit = {
+  unit: {
+    kpa: { unit: 'kPa' },
+    bar: { unit: 'bar' },
+    mmhg: { unit: 'mmHg' },
+    psi: { unit: 'psi' },
+  },
+};

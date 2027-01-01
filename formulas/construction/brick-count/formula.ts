@@ -2,11 +2,14 @@ import { check, defineFormula, f } from 'formulast';
 import {
   areaOut,
   areas,
+  byUnits,
   CUFT,
   cost,
   costOf,
   dim,
+  dimWhen,
   IN,
+  inUs,
   price,
   SQFT,
   scale,
@@ -34,10 +37,7 @@ const BRICKS = {
 // CMHA TEK 03-11: 8.5 ft³ per 100 ft² of wall including 10% waste, as net m³ per m².
 const CMU_MORTAR = (8.5 * CUFT) / 1.1 / (100 * SQFT);
 
-const custom = (label: string, min = 0.5) =>
-  f.optional(
-    f.number({ label, min, max: 2000, advanced: true, help: 'In mm or in. For a custom size.' }),
-  );
+const custom = (label: string) => dimWhen({ brick: 'custom' }, label, 'mm', 'in', 0.5, 2000);
 
 export default defineFormula({
   title: 'Brick count',
@@ -73,17 +73,30 @@ export default defineFormula({
     length: dim('Wall length', 'm', 'ft', 0.1, 10000),
     height: dim('Wall height', 'm', 'ft', 0.1, 1000),
     openings: f.number({
+      ...byUnits('m²', 'ft²'),
       label: 'Area of openings',
       min: 0,
       max: 1e6,
       default: 0,
-      help: 'Doors and windows, in m² or ft².',
+      help: 'Doors and windows.',
     }),
     brick: f.choice({
       label: 'Brick or block',
       default: 'auto',
       help: 'Typical means UK standard or US modular.',
       options: Object.fromEntries(Object.entries(BRICKS).map(([k, v]) => [k, v[0]])),
+    }),
+    unitLength: custom('Custom length'),
+    unitHeight: custom('Custom height'),
+    unitDepth: custom('Custom depth'),
+    joint: f.number({
+      label: 'Custom joint',
+      unit: 'mm',
+      min: 0,
+      max: 2000,
+      default: 10,
+      when: { brick: 'custom' },
+      follows: inUs({ unit: 'in', default: 0.375 }),
     }),
     layers: f.integer({
       label: 'Layers thick',
@@ -100,10 +113,6 @@ export default defineFormula({
       default: 20,
       advanced: true,
     }),
-    unitLength: custom('Custom length'),
-    unitHeight: custom('Custom height'),
-    unitDepth: custom('Custom depth'),
-    joint: custom('Custom joint', 0),
     priceEach: price('Price per brick or block'),
   },
   outputs: {
@@ -127,7 +136,7 @@ export default defineFormula({
       check(i.unitLength !== null, 'Enter the custom length.', 'unitLength');
       check(i.unitHeight !== null, 'Enter the custom height.', 'unitHeight');
       check(i.unitDepth !== null, 'Enter the custom depth.', 'unitDepth');
-      size = [i.unitLength, i.unitHeight, i.unitDepth, s.pick(i.joint, 10, 0.375)].map(s.small);
+      size = [i.unitLength, i.unitHeight, i.unitDepth, i.joint].map(s.small);
     }
     const [l, h, d, j] = size;
     const face = (l + j) * (h + j);
@@ -199,6 +208,20 @@ export default defineFormula({
       // BIA Table 4 (2 × 5.5 ft³) plus Table 5 (3.13 ft³)
       outputs: { bricks: 1350, mortarFt3: 14.1 },
       tolerance: 0.1,
+    },
+    {
+      title: 'Custom block in inches',
+      inputs: {
+        units: 'imperial',
+        length: 10,
+        height: 10,
+        brick: 'custom',
+        unitLength: 11.625,
+        unitHeight: 11.625,
+        unitDepth: 4,
+        extra: 0,
+      },
+      outputs: { perFt2: 1, bricks: 100 },
     },
   ],
   refusals: [{ inputs: { length: 2, height: 2, openings: 5 }, message: 'smaller than the wall' }],

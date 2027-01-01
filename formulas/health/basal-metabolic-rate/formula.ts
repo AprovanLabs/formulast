@@ -45,7 +45,7 @@ export default defineFormula({
     height: heightField(),
     weight: weightField(),
     method: methodField(),
-    bodyFat: bodyFatField(),
+    bodyFat: bodyFatField(true),
   },
   outputs: {
     bmr: f.number({ label: 'Energy used at rest', unit: 'kcal/day', decimals: 0 }),

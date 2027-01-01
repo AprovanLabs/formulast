@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { down, qty, unitSystem, up } from '../_shared/units';
+import { down, qty, unitOf, unitSystem, up } from '../_shared/units';
 
 /** Plants in each row for a layout. */
 export function layout(
@@ -40,13 +40,13 @@ export default defineFormula({
     'plants per row = floor(length ÷ spacing)\nrows = floor(width ÷ row spacing)\nstaggered row spacing = spacing × √3 ÷ 2\nseeds = ceil(plants ÷ germination rate)',
   inputs: {
     units: unitSystem('m, cm', 'ft, in'),
-    length: f.number({ label: 'Bed length', min: 0.1, max: 1000, help: 'Meters or feet.' }),
-    width: f.number({ label: 'Bed width', min: 0.1, max: 1000, help: 'Meters or feet.' }),
+    length: f.number({ label: 'Bed length', ...unitOf('m', 'ft'), min: 0.1, max: 1000 }),
+    width: f.number({ label: 'Bed width', ...unitOf('m', 'ft'), min: 0.1, max: 1000 }),
     spacing: f.number({
       label: 'Spacing between plants',
       min: 1,
       max: 2000,
-      help: 'Centimeters or inches.',
+      ...unitOf('cm', 'in'),
     }),
     pattern: f.choice({
       label: 'Layout',
@@ -58,7 +58,9 @@ export default defineFormula({
         label: 'Spacing between rows',
         min: 1,
         max: 2000,
-        help: 'Centimeters or inches. Leave blank for a square grid. Ignored for staggered layouts.',
+        ...unitOf('cm', 'in'),
+        when: { pattern: 'grid' },
+        help: 'Leave blank for a square grid.',
       }),
     ),
     germination: f.percent({ label: 'Germination rate', min: 1, max: 100, default: 85 }),

@@ -28,28 +28,47 @@ export default defineFormula({
   ],
   caution:
     'Roof runoff needs proper treatment before anyone drinks it. Check local rules on collection.',
+  headline: { units: { us: 'gallons' } },
   inputs: {
     units: f.choice({
       label: 'Units',
       default: 'metric',
       options: { metric: 'Metric (m², mm, liters)', us: 'US (ft², inches, gallons)' },
     }),
-    area: f.number({ label: 'Roof footprint area', min: 0.1, max: 1e8 }),
-    rainfall: f.number({ label: 'Rainfall', min: 0, max: 20000 }),
+    area: f.number({
+      label: 'Roof footprint area',
+      unit: 'm²',
+      follows: { units: { us: { unit: 'ft²' } } },
+      min: 0.1,
+      max: 1e8,
+    }),
+    rainfall: f.number({
+      label: 'Rainfall',
+      unit: 'mm',
+      follows: { units: { us: { unit: 'in' } } },
+      min: 0,
+      max: 20000,
+    }),
     efficiency: f.percent({ label: 'Collection efficiency', min: 1, max: 100, default: 85 }),
     tank: f.optional(
-      f.number({ label: 'Tank capacity', min: 0.1, max: 1e10, help: 'Liters, or US gallons.' }),
+      f.number({
+        label: 'Tank capacity',
+        unit: 'L',
+        follows: { units: { us: { unit: 'gal' } } },
+        min: 0.1,
+        max: 1e10,
+      }),
     ),
   },
   outputs: {
     liters: f.number({ label: 'Water collected', unit: 'L', decimals: 0 }),
-    gallons: f.number({ label: 'Water collected (US)', unit: 'gal', decimals: 0 }),
+    gallons: f.number({ label: 'Water collected', unit: 'gal', decimals: 0 }),
     cubic: f.number({ label: 'In cubic meters', unit: 'm³', decimals: 2 }),
     lostL: f.number({ label: 'Lost to runoff and splash', unit: 'L', decimals: 0 }),
-    lostGal: f.number({ label: 'Lost to runoff and splash (US)', unit: 'gal', decimals: 0 }),
+    lostGal: f.number({ label: 'Lost to runoff and splash', unit: 'gal', decimals: 0 }),
     filled: f.optional(f.percent({ label: 'Tank filled', decimals: 0 })),
     overflowL: f.optional(f.number({ label: 'Overflow', unit: 'L', decimals: 0 })),
-    overflowGal: f.optional(f.number({ label: 'Overflow (US)', unit: 'gal', decimals: 0 })),
+    overflowGal: f.optional(f.number({ label: 'Overflow', unit: 'gal', decimals: 0 })),
   },
   compute: ({ units, area, rainfall, efficiency, tank }) => {
     const us = units === 'us';
@@ -76,7 +95,7 @@ export default defineFormula({
     },
     {
       title: 'One inch on 1,000 ft²',
-      inputs: { units: 'us', area: 1000, rainfall: 1, efficiency: 100, tank: null },
+      inputs: { units: 'us', area: 1000, rainfall: 1, efficiency: 100 },
       outputs: { gallons: 623.4 },
       tolerance: 0.1,
     },

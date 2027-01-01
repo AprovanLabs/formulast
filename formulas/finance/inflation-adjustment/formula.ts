@@ -38,7 +38,7 @@ export default defineFormula({
       },
     }),
   },
-  chart: { type: 'line', table: 'path', x: 'year', y: ['cost', 'worth'] },
+  chart: { type: 'line', table: 'path', x: 'year', y: ['cost', 'worth'], scale: 'fit' },
   compute: ({ amount, rate, years }) => {
     const i = rate / 100;
     const total = growth(i, years);

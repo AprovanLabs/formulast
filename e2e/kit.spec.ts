@@ -193,3 +193,55 @@ test('draws scatter charts and calendars', async ({ page }) => {
   await w.getByLabel('Units').selectOption('us');
   await expect(out(page, 'twice')).toContainText('mi');
 });
+
+test('refuses pasted and opened tables that are too big', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/rota');
+  const zone = w.getByLabel('Zone, row 1');
+  await paste(zone, Array(6).fill('UTC').join('\n'));
+  await expect(w.getByRole('alert')).toContainText('room for 5. Nothing was pasted.');
+  await expect(zone).toHaveValue('Europe/London');
+  await paste(zone, 'UTC\nAsia/Tokyo');
+  await expect(w.getByRole('alert')).toHaveCount(0);
+  await expect(zone).toHaveValue('UTC');
+
+  await page.goto('/formulas/sheet');
+  const big = ['a', 'b'].join(',') + '\n1,2'.repeat(501);
+  await paste(w.getByLabel('Region, row 1'), big);
+  await expect(w.getByRole('alert')).toContainText('Nothing was pasted.');
+  await expect(out(page, 'result')).toHaveText('100');
+  await open(page, 'Sheet', 'big.csv', big);
+  await expect(w.getByRole('alert').last()).toContainText('501 rows');
+  const sheet = w.getByRole('group', { name: 'Sheet' });
+  await sheet.getByRole('button', { name: 'Edit as text' }).click();
+  await w.getByLabel('Sheet as text').fill(big);
+  await expect(sheet.getByRole('alert')).toContainText('keeps its last values');
+  await sheet.getByRole('button', { name: 'Edit as grid' }).click();
+  await expect(w.getByLabel('Region, row 1')).toBeVisible();
+});
+
+test('gives date and time cells room @phone', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/rota');
+  const cell = w.getByLabel('Since, row 1');
+  await cell.fill('2027-03-08T09:30');
+  await expect(cell).toHaveValue('2027-03-08T09:30');
+  await expect.poll(async () => (await cell.boundingBox())!.width).toBeGreaterThan(200);
+  expect(await fits(page)).toBe(true);
+});
+
+test('takes null as a JSON value', async ({ page }) => {
+  const w = widget(page);
+  await page.goto('/formulas/echo');
+  await expect(out(page, 'kind')).toHaveText('object');
+  await w.getByLabel('Document', { exact: true }).fill('null');
+  await expect(out(page, 'kind')).toHaveText('nothing');
+  await expect(block(page, 'copy')).toContainText('null');
+  expect(
+    (await download(page, block(page, 'copy').getByRole('button', { name: /Download/ }))).text,
+  ).toBe('null\n');
+  await expect(page).toHaveURL(/doc=null/);
+  await page.reload();
+  await expect(out(page, 'kind')).toHaveText('nothing');
+  await expect(w.getByLabel('Document', { exact: true })).toHaveValue('null');
+});

@@ -34,6 +34,7 @@ export default defineFormula({
     sampleRate: f.choice({
       label: 'Sample rate',
       default: 'r48000',
+      when: { format: 'pcm' },
       options: {
         r22050: '22.05 kHz',
         r44100: '44.1 kHz',
@@ -46,6 +47,7 @@ export default defineFormula({
     bitDepth: f.choice({
       label: 'Bit depth',
       default: 'b24',
+      when: { format: 'pcm' },
       options: { b8: '8-bit', b16: '16-bit', b24: '24-bit', b32: '32-bit' },
     }),
     channels: f.integer({
@@ -54,6 +56,7 @@ export default defineFormula({
       max: 64,
       default: 2,
       help: '1 for mono, 2 for stereo.',
+      when: { format: 'pcm' },
     }),
     bitrate: f.number({
       label: 'Compressed bitrate',
@@ -61,7 +64,7 @@ export default defineFormula({
       min: 6,
       max: 10000,
       default: 192,
-      help: 'Used for compressed audio.',
+      when: { format: 'compressed' },
     }),
     tracks: f.integer({ label: 'Number of tracks', min: 1, max: 1000, default: 1, advanced: true }),
   },

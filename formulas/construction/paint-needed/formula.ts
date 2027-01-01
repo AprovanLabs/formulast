@@ -42,7 +42,7 @@ export default defineFormula({
     coats: f.integer({ label: 'Coats', min: 1, max: 10, default: 2 }),
     ceiling: f.boolean({ label: 'Include the ceiling', default: false }),
     coverage: sized('Coverage per coat', 'm²/L', 'ft²/gal', 10, 350, 1, 5000),
-    priceEach: price('Price per liter or gallon'),
+    priceEach: price('Price per liter', 'Price per gallon'),
   },
   outputs: {
     buy: f.text({ label: 'Paint to buy' }),
@@ -53,7 +53,7 @@ export default defineFormula({
   },
   compute: (i) => {
     const s = scale(i.units);
-    const [l, w, h] = [s.long(i.length), s.long(i.width), s.long(s.pick(i.height, 2.5, 8))];
+    const [l, w, h] = [s.long(i.length), s.long(i.width), s.long(i.height)];
     const walls = 2 * (l + w) * h - (i.doors * 21 + i.windows * 15) * SQFT;
     check(
       walls > 0,
@@ -61,7 +61,7 @@ export default defineFormula({
       'doors',
     );
     const area = walls + (i.ceiling ? l * w : 0);
-    const cov = s.pick(i.coverage, 10, 350);
+    const cov = i.coverage;
     const perLiter = s.us ? (cov * SQFT) / GAL : cov;
     const liters = (area * i.coats) / perLiter;
     const gallons = liters / GAL;

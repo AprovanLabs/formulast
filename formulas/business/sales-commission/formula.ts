@@ -24,6 +24,12 @@ export default defineFormula({
     sales: amount('Total sales'),
     tiers: f.table({
       label: 'Tiers',
+      help: 'Each rate applies only to sales inside its band.',
+      follows: {
+        method: {
+          retroactive: { help: 'The rate of the highest tier reached applies to all sales.' },
+        },
+      },
       min: 1,
       max: 20,
       columns: {

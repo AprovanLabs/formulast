@@ -2,6 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import {
   areaOut,
   areas,
+  byUnits,
   cost,
   costOf,
   dim,
@@ -42,12 +43,12 @@ export default defineFormula({
     perBox: f.optional(f.integer({ label: 'Tiles per box', min: 1, max: 10000 })),
     extra: waste(10),
     deduct: f.number({
+      ...byUnits('m²', 'ft²'),
       label: 'Area to leave out',
       min: 0,
       max: 1e7,
       default: 0,
       advanced: true,
-      help: 'In m² or ft².',
     }),
     priceEach: price('Price per tile'),
   },
@@ -62,7 +63,7 @@ export default defineFormula({
     const s = scale(i.units);
     const area = s.long(i.length) * s.long(i.width) - s.area(i.deduct);
     check(area > 0, 'The area left out is as large as the surface.', 'deduct');
-    const j = s.small(s.pick(i.joint, 3, 0.125));
+    const j = s.small(i.joint);
     const exact = area / ((s.small(i.tileLength) + j) * (s.small(i.tileWidth) + j));
     const tiles = up(exact * (1 + i.extra / 100));
     const boxes = i.perBox === null ? null : up(tiles / i.perBox);
