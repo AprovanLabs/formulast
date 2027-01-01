@@ -14,6 +14,17 @@ export function toQuery(specs: Record<string, Spec>, inputs: Values): string {
   return q.toString();
 }
 
+/** A query for the inputs that differ from what a formula opens with. */
+export function changedQuery(spec: Parameters<typeof initialInputs>[0], now: Values): string {
+  const start = initialInputs(spec);
+  return toQuery(
+    spec.inputs,
+    Object.fromEntries(
+      Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(start[k])),
+    ),
+  );
+}
+
 /**
  * A query for the inputs of one run. The site fills gaps from the first example,
  * so an input left out is written when its default differs from that.

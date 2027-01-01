@@ -28,22 +28,22 @@ Code shared within a category goes in `formulas/<category>/_shared/`. A formula 
 
 ## Definition
 
-| Property            | Rule                                                                                                                                                                                                  |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`             | Sentence case, up to 60 characters, such as "Compound interest". Titles can't end in "calculator".                                                                                                    |
-| `summary`           | One sentence of 20 to 140 characters ending with a period. Start with a verb, as in "Works out…".                                                                                                     |
-| `about`             | 60 to 900 characters in your own words: when to use it, what it assumes, and its limits.                                                                                                              |
-| `tags`              | 2 to 10 lowercase search terms and synonyms of up to 32 characters, closest first. Search also reads the labels of fields and options. Shared tags decide related formulas.                           |
-| `equation`          | Optional. The math in plain Unicode text, one relation per line, up to 800 characters.                                                                                                                |
-| `sources`           | Optional `{ title, url? }` with an https URL. Cite the standard, paper, or agency behind any non-obvious method.                                                                                      |
-| `caution`           | Up to 240 characters shown under results. Add one for health, safety, legal, tax, and investing.                                                                                                      |
-| `chart`             | Optional `{ type: 'line' \| 'bar', table, x, y: [...], title?, scale? }` over a table output, with 1 to 4 number columns in `y`. Line charts take `scale: 'fit'` to leave out zero or `scale: 'log'`. |
-| `headline`          | Optional. Which output leads when that varies. See [Fields that depend on others](#fields-that-depend-on-others).                                                                                     |
-| `solve`             | Optional `{ inputs: [...], count }` for "fill in any two" formulas.                                                                                                                                   |
-| `inputs`, `outputs` | Up to 32 and 16 fields. A single value in the first output becomes the headline. Outputs that are `null` or empty are hidden.                                                                         |
-| `compute`           | A pure, synchronous function from inputs to outputs.                                                                                                                                                  |
-| `examples`          | 2 to 10 cases with expected outputs. The widget opens with the first.                                                                                                                                 |
-| `refusals`          | Optional cases that must be refused: `{ inputs, message? }`.                                                                                                                                          |
+| Property            | Rule                                                                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`             | Sentence case, up to 60 characters, such as "Compound interest". Titles can't end in "calculator".                                                                                                                  |
+| `summary`           | One sentence of 20 to 140 characters ending with a period. Start with a verb, as in "Works out…".                                                                                                                   |
+| `about`             | 60 to 900 characters in your own words: when to use it, what it assumes, and its limits.                                                                                                                            |
+| `tags`              | 2 to 10 lowercase search terms and synonyms of up to 32 characters, closest first. Search also reads the labels of fields and options. Shared tags decide related formulas and the topic filters on category pages. |
+| `equation`          | Optional. The math in plain Unicode text, one relation per line, up to 800 characters.                                                                                                                              |
+| `sources`           | Optional `{ title, url? }` with an https URL. Cite the standard, paper, or agency behind any non-obvious method.                                                                                                    |
+| `caution`           | Up to 240 characters shown under results. Add one for health, safety, legal, tax, and investing.                                                                                                                    |
+| `chart`             | Optional `{ type: 'line' \| 'bar', table, x, y: [...], title?, scale? }` over a table output, with 1 to 4 number columns in `y`. Line charts take `scale: 'fit'` to leave out zero or `scale: 'log'`.               |
+| `headline`          | Optional. Which output leads when that varies. See [Fields that depend on others](#fields-that-depend-on-others).                                                                                                   |
+| `solve`             | Optional `{ inputs: [...], count }` for "fill in any two" formulas.                                                                                                                                                 |
+| `inputs`, `outputs` | Up to 32 and 16 fields. A single value in the first output becomes the headline. Outputs that are `null` or empty are hidden.                                                                                       |
+| `compute`           | A pure, synchronous function from inputs to outputs.                                                                                                                                                                |
+| `examples`          | 2 to 10 cases with expected outputs. The widget opens with the first.                                                                                                                                               |
+| `refusals`          | Optional cases that must be refused: `{ inputs, message? }`.                                                                                                                                                        |
 
 ## Fields
 
@@ -96,7 +96,7 @@ headline: { tolls: { true: 'cost' } },
 
 - `when` shows an input only while every named input has the given value. A list accepts any of its values and `null` means left out. The input needs a `default` or `f.optional`, and `compute` receives that whenever the condition fails, whatever the caller sent.
 - `follows` changes `label`, `help`, `unit`, `min`, `max`, `step`, `decimals`, or `default` by the value of one choice or boolean input. It works on inputs, outputs, list items, and table columns. Cases you leave out keep the field as written. A case can set `default` only when the field has one. In the form, a value still at the old default moves to the new one.
-- `headline` takes a map from the value of one input or output to the output that leads. Or give the name of a text or choice output whose value names the leading output; that output is hidden on the site. Without a match, the first output present leads.
+- `headline` takes a map from the value of one input or output to the output that leads. Or give the name of a text or choice output whose value names the leading output; that output is hidden on the site. Without a match, the first output present leads. The leading result of the first example also previews the formula in lists when it is short.
 - `solve: { inputs: ['a', 'b', 'c'], count: 2 }` marks optional inputs of which callers give exactly `count`. Typing into one more clears the one touched longest ago. `compute` must still refuse other counts.
 
 Schemas for agents can't vary, so they carry the widest bounds and describe the cases in words. Give at least one example for each branch of `when` and `follows`; the checks try bounds in each.
@@ -180,7 +180,7 @@ export default function View({ outputs, standard }: ViewProps) {
 }
 ```
 
-Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, and `Results`. `standard` holds the default rendering and `set(name, value)` changes an input. The caution is shown for you. Style with inline styles or SVG; separate CSS files aren't supported. Everything an agent needs must still be in the outputs.
+Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, and `Results`. `standard` holds the default rendering and `set(name, value)` changes an input. The caution is shown for you. Style with inline styles or SVG; separate CSS files aren't supported. Results sit on white, and the colors in `packages/kit/src/ui/tokens.css`, such as `var(--ink)` and `var(--brand)`, are available. Everything an agent needs must still be in the outputs.
 
 `spec` arrives with `follows` already applied. Views sit beside the form on wide screens, so let them fit a column of about 500 pixels. Views run in an isolated frame without network, storage, or clipboard access. Look at a custom view in the browser at phone width before you finish.
 
@@ -193,38 +193,60 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 
 ## Categories
 
-| Folder | Category |
-| ------ | -------- |
+The site and MCP list a category once it holds a formula.
 
-| `everyday` | Everyday math |
-| `units` | Unit conversion |
-| `datetime` | Dates and time |
-| `finance` | Personal finance |
-| `investing` | Investing |
-| `housing` | Housing and real estate |
-| `business` | Business and accounting |
-| `tax` | Tax and payroll |
-| `projects` | Project management |
-| `workforce` | Workforce and safety |
-| `hospitality` | Hospitality and events |
-| `math` | Algebra and arithmetic |
-| `geometry` | Geometry and trigonometry |
-| `stats` | Statistics and probability |
-| `physics` | Physics |
-| `chemistry` | Chemistry |
-| `electronics` | Electronics and electrical |
-| `engineering` | Mechanical and civil engineering |
-| `construction` | Home and construction |
-| `computing` | Computing and networking |
-| `ai` | AI and machine learning |
-| `health` | Health and fitness |
-| `cooking` | Cooking and food |
-| `garden` | Garden, outdoors, and pets |
-| `travel` | Travel and automotive |
-| `earth` | Earth, weather, and astronomy |
-| `media` | Photo, audio, video, and design |
-| `games` | Games, sports, and hobbies |
-| `text` | Text and encoding |
+| Folder          | Category                         |
+| --------------- | -------------------------------- |
+| `everyday`      | Everyday math                    |
+| `units`         | Unit conversion                  |
+| `datetime`      | Dates and time                   |
+| `finance`       | Personal finance                 |
+| `investing`     | Investing                        |
+| `housing`       | Housing and real estate          |
+| `business`      | Business and accounting          |
+| `tax`           | Tax and payroll                  |
+| `math`          | Algebra and arithmetic           |
+| `geometry`      | Geometry and trigonometry        |
+| `stats`         | Statistics and probability       |
+| `physics`       | Physics                          |
+| `chemistry`     | Chemistry                        |
+| `electronics`   | Electronics and electrical       |
+| `engineering`   | Mechanical and civil engineering |
+| `construction`  | Home and construction            |
+| `computing`     | Computing and networking         |
+| `ai`            | AI and machine learning          |
+| `health`        | Health and fitness               |
+| `cooking`       | Cooking and food                 |
+| `garden`        | Garden, outdoors, and pets       |
+| `travel`        | Travel and automotive            |
+| `earth`         | Earth, weather, and astronomy    |
+| `media`         | Photo, audio, video, and design  |
+| `games`         | Games, sports, and hobbies       |
+| `text`          | Text and encoding                |
+| `logistics`     | Freight and logistics            |
+| `retail`        | Retail and e-commerce            |
+| `manufacturing` | Manufacturing and quality        |
+| `projects`      | Project management               |
+| `workforce`     | Workforce and safety             |
+| `hospitality`   | Hospitality and events           |
+| `farming`       | Farming and livestock            |
+| `forestry`      | Forestry and trees               |
+| `biology`       | Ecology and genetics             |
+| `sewing`        | Sewing, quilting, and fiber      |
+| `woodworking`   | Woodworking                      |
+| `crafts`        | Studio crafts and making         |
+| `publishing`    | Print and publishing             |
+| `aviation`      | Aviation and spaceflight         |
+| `marine`        | Boating, sailing, and diving     |
+| `radio`         | Radio and RF                     |
+| `music`         | Music                            |
+| `acoustics`     | Acoustics and sound systems      |
+| `fabrication`   | Machining and metal fabrication  |
+| `economics`     | Economics                        |
+| `insurance`     | Insurance and risk               |
+| `society`       | Elections and demography         |
+| `data`          | Data and tables                  |
+| `planning`      | Scheduling and planning          |
 
 ## Reference formulas
 
