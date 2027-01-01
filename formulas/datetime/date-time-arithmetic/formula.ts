@@ -97,7 +97,7 @@ export default defineFormula({
     if (mode === 'between') {
       check(endDate, 'Enter the end date.', 'endDate');
       check(endTime?.trim(), 'Enter the end time.', 'endTime');
-      end = moment(endDate, endTime, 'endTime') - o2;
+      end = moment(endDate, endTime!, 'endTime') - o2;
       elapsed = end - start;
       check(elapsed >= 0, 'The end must come after the start.', 'endDate');
     } else {

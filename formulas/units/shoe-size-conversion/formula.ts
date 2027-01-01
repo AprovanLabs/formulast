@@ -1,57 +1,31 @@
-import { check, defineFormula, f, round } from 'formulast';
+import { defineFormula, f } from 'formulast';
+import { allUnits, everyUnit, unitInputs, unitOutputs } from '../_shared/convert';
 
-type Group = 'men' | 'women' | 'kids' | 'youth';
-type Sys = 'us' | 'uk' | 'eu' | 'cm' | 'in';
+const BARLEY = 2.54 / 3;
+// [name, symbol, cm per size, offset added to reach foot length, typical range]
+const UNITS = {
+  usMen: ['US men', 'US M', BARLEY, 22, [4, 18]],
+  eu: ['European', 'EU', 2 / 3, -2, [15, 52]],
+  uk: ['UK adult', 'UK', BARLEY, 23, [1, 17]],
+  usWomen: ['US women', 'US W', BARLEY, 21, [4, 15]],
+  usWomenCommon: ['US women, common scale', 'US W+', BARLEY, 20.5, [4, 15]],
+  cm: ['Foot length or Japan size', 'cm', 1, 0, [8, 36]],
+  inch: ['Foot length in inches', 'in', 2.54, 0, [3, 14]],
+  mondo: ['Mondopoint', 'mm', 0.1, 0, [80, 360]],
+  usChild: ['US little kids', 'US C', BARLEY, 9.75, [0, 13.5]],
+  usYouth: ['US big kids', 'US Y', BARLEY, 22.75, [1, 7]],
+  ukChild: ['UK child', 'UK C', BARLEY, 10, [0, 13.5]],
+} as const;
+type U = keyof typeof UNITS;
 
-// Offset subtracted from foot length in barleycorns (thirds of an inch).
-const OFFSET: Record<Group, { us: number; uk: number; range: [number, number]; name: string }> = {
-  men: { us: 22, uk: 23, range: [21, 36], name: 'men’s' },
-  women: { us: 21, uk: 23, range: [19.5, 31], name: 'women’s' },
-  kids: { us: 9.75, uk: 10, range: [8.5, 20.2], name: 'little kids’' },
-  youth: { us: 22.75, uk: 23, range: [19.5, 26], name: 'big kids’' },
-};
-
-const toCm = (g: Group, s: Sys, v: number) =>
-  s === 'cm'
-    ? v
-    : s === 'in'
-      ? v * 2.54
-      : s === 'eu'
-        ? ((v - 2) * 2) / 3
-        : ((v + OFFSET[g][s]) / 3) * 2.54;
-const fromCm = (g: Group, s: Sys, cm: number) =>
-  s === 'cm'
-    ? cm
-    : s === 'in'
-      ? cm / 2.54
-      : s === 'eu'
-        ? cm * 1.5 + 2
-        : (cm / 2.54) * 3 - OFFSET[g][s];
-const half = (x: number) => Math.round(x * 2 + 1e-9) / 2;
-
-const sizes = (g: Group, cm: number) => {
-  // The quarter-size US–UK gap for children lands on ties; break them downward.
-  let uk = half(fromCm(g, 'uk', cm) - 2e-9);
-  // The UK scale rolls over from child 13.5 to adult 1.
-  let ukText = String(uk);
-  if (g === 'kids' && uk > 13.5) ukText = String(uk - 13);
-  if (g === 'youth' && uk < 1) {
-    uk += 13;
-    ukText = `${uk} (child)`;
-  }
-  return {
-    us: half(fromCm(g, 'us', cm)),
-    uk: ukText,
-    eu: half(fromCm(g, 'eu', cm)),
-    cm: half(cm),
-  };
-};
+const toCm = (u: U, v: number) => (v + UNITS[u][3]) * UNITS[u][2];
+const fromCm = (u: U, cm: number) => cm / UNITS[u][2] - UNITS[u][3];
 
 export default defineFormula({
   title: 'Shoe size conversion',
-  summary: 'Converts approximate shoe sizes among US, UK, European, and centimeter scales.',
+  summary: 'Converts approximate shoe sizes among US, UK, European, and foot-length scales.',
   about:
-    'Each system is tied to foot length, which lets one scale translate into another. US and UK sizes step by a third of an inch and European sizes by two thirds of a centimeter, with an allowance of two sizes between foot and shoe. Japanese and Mondopoint sizes state the foot length itself. US women’s sizes here run one above men’s; many athletic brands use 1.5. US children’s sizes here sit a quarter size above UK sizes, while many brands use a half or full size, so children’s charts vary more. Treat every result as a starting point and check the maker’s own chart.',
+    'Each scale is tied to foot length, which lets one translate into another. US and UK sizes step by a third of an inch and European sizes by two thirds of a centimeter, with two sizes of allowance between foot and shoe. Japanese and Mondopoint sizes state the foot length itself. US women’s sizes run one above men’s on the standard scale and 1.5 above on the common scale many athletic brands use. US children’s sizes here sit a quarter size above UK sizes, while many brands use a half or full size. Results are exact conversions; buy the nearest half size and check the maker’s chart.',
   tags: [
     'shoe size',
     'us to eu shoe size',
@@ -65,155 +39,82 @@ export default defineFormula({
     'cm to shoe size',
   ],
   equation:
-    'L = foot length\nUS men ≈ 3 × L (in) − 22; US women ≈ 3 × L (in) − 21\nUS little kids ≈ 3 × L (in) − 9.75; big kids ≈ 3 × L (in) − 22.75\nUK adult ≈ 3 × L (in) − 23; UK child ≈ 3 × L (in) − 10\nEU ≈ 1.5 × L (cm) + 2',
+    'L = foot length\nUS men ≈ 3 × L (in) − 22\nUS women ≈ 3 × L (in) − 21 (common scale − 20.5)\nUK adult ≈ 3 × L (in) − 23\nEU ≈ 1.5 × L (cm) + 2\nUS little kids ≈ 3 × L (in) − 9.75; big kids ≈ 3 × L (in) − 22.75\nUK child ≈ 3 × L (in) − 10',
   sources: [
     {
       title: 'Shoe size: customary US, UK, and Paris point formulas (Wikipedia)',
       url: 'https://en.wikipedia.org/wiki/Shoe_size',
     },
   ],
-  inputs: {
-    group: f.choice({
-      label: 'Sizing',
-      default: 'men',
-      options: {
-        men: 'Men’s',
-        women: 'Women’s',
-        kids: 'Little kids’ (US up to 13.5)',
-        youth: 'Big kids’ (US 1 to 7)',
-      },
-    }),
-    system: f.choice({
-      label: 'I know my',
-      default: 'us',
-      options: {
-        us: 'US size',
-        uk: 'UK size',
-        eu: 'EU size',
-        cm: 'Foot length in cm (Japan)',
-        in: 'Foot length in inches',
-      },
-    }),
-    size: f.number({
-      label: 'US size',
-      min: 0,
-      max: 60,
-      step: 0.5,
-      follows: {
-        system: {
-          uk: { label: 'UK size' },
-          eu: { label: 'EU size' },
-          cm: { label: 'Foot length', unit: 'cm', step: 0.1 },
-          in: { label: 'Foot length', unit: 'in', step: 0.1 },
-        },
-      },
-    }),
-    ukScale: f.choice({
-      label: 'UK scale',
-      default: 'adult',
-      when: { group: 'youth', system: 'uk' },
-      options: { adult: 'Adult scale (1 and up)', child: 'Child scale (up to 13.5)' },
-    }),
-  },
+  inputs: unitInputs<U>(UNITS, 'Size', -50, 1000),
   outputs: {
-    summary: f.text({ label: 'Approximate size' }),
-    us: f.number({ label: 'US' }),
-    uk: f.text({ label: 'UK' }),
-    eu: f.number({ label: 'EU' }),
-    japan: f.number({ label: 'Japan (cm size)', unit: 'cm' }),
-    mondopoint: f.number({ label: 'Mondopoint', unit: 'mm' }),
-    footCm: f.number({ label: 'Foot length', unit: 'cm', decimals: 1 }),
-    footIn: f.number({ label: 'Foot length in inches', unit: 'in', decimals: 2 }),
-    nearby: f.table({
-      label: 'Nearby sizes',
-      columns: {
-        us: f.number({ label: 'US' }),
-        uk: f.text({ label: 'UK' }),
-        eu: f.number({ label: 'EU' }),
-        cm: f.number({ label: 'cm' }),
-      },
-    }),
+    ...unitOutputs,
+    nearest: f.number({ label: 'Nearest size' }),
+    note: f.optional(f.text({ label: 'Note' })),
+    all: allUnits,
   },
-  compute: ({ group, system, size, ukScale }) => {
-    const src: Group = group === 'youth' && system === 'uk' && ukScale === 'child' ? 'kids' : group;
-    const cm = toCm(src, system, size);
-    const [lo, hi] = OFFSET[group].range;
-    const show = (c: number) => round(fromCm(src, system, c), 1);
-    check(
-      cm >= lo - 0.05 && cm <= hi + 0.05,
-      `For ${OFFSET[group].name} sizing, enter a value from about ${show(lo)} to ${show(hi)}.`,
-      'size',
-    );
-    const s = sizes(group, cm);
-    const nearby = [];
-    for (let i = -3; i <= 3; i++) {
-      const c = toCm(group, 'us', s.us + i / 2);
-      if (c >= lo - 0.05 && c <= hi + 0.05) nearby.push(sizes(group, c));
-    }
+  compute: ({ value, from, to }) => {
+    const cm = toCm(from, value);
+    const into = (u: U) => (u === from ? value : fromCm(u, cm));
+    const result = into(to);
+    const step = to === 'mondo' ? 5 : to === 'inch' ? 0.1 : 0.5;
+    const outside = (u: U, v: number) => v < UNITS[u][4][0] - 0.25 || v > UNITS[u][4][1] + 0.25;
+    const odd = outside(from, value) ? from : outside(to, result) ? to : null;
     return {
-      summary: `US ${s.us} · UK ${s.uk} · EU ${s.eu}`,
-      us: s.us,
-      uk: s.uk,
-      eu: s.eu,
-      japan: s.cm,
-      mondopoint: Math.round(cm * 2) * 5,
-      footCm: cm,
-      footIn: cm / 2.54,
-      nearby,
+      result,
+      unit: UNITS[to][1],
+      nearest: Math.round(result / step + 1e-9) * step,
+      note: odd
+        ? `Outside the usual ${UNITS[odd][0]} range of ${UNITS[odd][4][0]} to ${UNITS[odd][4][1]}.`
+        : null,
+      all: everyUnit<U>(UNITS, into),
     };
   },
   examples: [
     {
-      title: 'US men’s 10',
-      inputs: { group: 'men', system: 'us', size: 10 },
-      outputs: { uk: '9', eu: 42.5, japan: 27, footCm: 27.0933, mondopoint: 270 },
-      tolerance: 0.001,
+      title: 'US men’s 10 to EU',
+      inputs: { value: 10, from: 'usMen', to: 'eu' },
+      outputs: { result: 42.64, nearest: 42.5 },
     },
     {
-      title: 'US women’s 8',
-      inputs: { group: 'women', system: 'us', size: 8 },
-      outputs: { uk: '6', eu: 39, footCm: 24.5533 },
-      tolerance: 0.001,
+      title: 'US women’s 8 to UK',
+      inputs: { value: 8, from: 'usWomen', to: 'uk' },
+      outputs: { result: 6, nearest: 6 },
     },
     {
-      title: 'EU 42 for men',
-      inputs: { group: 'men', system: 'eu', size: 42 },
-      outputs: { us: 9.5, uk: '8.5', footCm: 26.6667 },
-      tolerance: 0.001,
+      title: 'EU 42 to US men’s',
+      inputs: { value: 42, from: 'eu', to: 'usMen' },
+      outputs: { result: 9.496062992, nearest: 9.5 },
     },
     {
-      title: 'A 25.4 cm foot',
-      inputs: { group: 'women', system: 'cm', size: 25.4 },
-      outputs: { us: 9, uk: '7', eu: 40 },
+      title: 'A 25.4 cm foot in US women’s',
+      inputs: { value: 25.4, from: 'cm', to: 'usWomen' },
+      outputs: { result: 9 },
     },
     {
-      title: 'UK men’s 8',
-      inputs: { group: 'men', system: 'uk', size: 8 },
-      outputs: { us: 9, footIn: 10.3333 },
-      tolerance: 0.001,
+      title: 'US men’s to the common women’s scale',
+      inputs: { value: 7, from: 'usMen', to: 'usWomenCommon' },
+      outputs: { result: 8.5 },
     },
     {
-      title: 'Little kids’ US 10',
-      inputs: { group: 'kids', system: 'us', size: 10 },
-      outputs: { uk: '9.5', eu: 27, footCm: 16.7217 },
-      tolerance: 0.001,
+      title: 'UK 8 as foot length',
+      inputs: { value: 8, from: 'uk', to: 'inch' },
+      outputs: { result: 10.33333333 },
     },
     {
-      title: 'Big kids’ US 4',
-      inputs: { group: 'youth', system: 'us', size: 4 },
-      outputs: { uk: '3.5', eu: 36, footCm: 22.6483 },
-      tolerance: 0.001,
+      title: 'Mondopoint 270 to EU',
+      inputs: { value: 270, from: 'mondo', to: 'eu' },
+      outputs: { result: 42.5 },
     },
     {
-      title: 'UK child 13.5 as a big kids’ size',
-      inputs: { group: 'youth', system: 'uk', ukScale: 'child', size: 13.5 },
-      outputs: { us: 1, uk: '13.5 (child)' },
+      title: 'Little kids’ US 10 to EU',
+      inputs: { value: 10, from: 'usChild', to: 'eu' },
+      outputs: { result: 27.0825, nearest: 27 },
     },
     {
-      title: 'A 6-inch child’s foot',
-      inputs: { group: 'kids', system: 'in', size: 6 },
-      outputs: { us: 8.5, uk: '8', eu: 25 },
+      title: 'Big kids’ US 1 to UK child',
+      inputs: { value: 1, from: 'usYouth', to: 'ukChild' },
+      outputs: { result: 13.75 },
     },
   ],
-  refusals: [{ inputs: { group: 'men', system: 'us', size: 42 }, message: 'men’s sizing' }],
 });
