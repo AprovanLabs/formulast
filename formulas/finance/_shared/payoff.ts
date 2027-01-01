@@ -1,23 +1,4 @@
-import { f, type When } from 'formulast';
-import { MAX } from './money';
-
-interface Extra {
-  help?: string;
-  min?: number;
-  max?: number;
-  step?: number;
-  default?: number;
-  advanced?: boolean;
-  when?: When;
-}
-
-/** An amount that may be zero and defaults to it, and may depend on another input. */
-export const extraIf = (label: string, o: Extra = {}) =>
-  f.money({ label, min: 0, max: MAX, default: 0, ...o });
-
-/** A percentage input that may depend on another input. */
-export const rateIf = (label: string, o: Extra = {}) =>
-  f.percent({ label, min: 0, max: 100, step: 0.25, ...o });
+import { f } from 'formulast';
 
 /** An amount that is hidden when absent. */
 export const maybe = (label: string, help?: string) => f.optional(f.money({ label, help }));
