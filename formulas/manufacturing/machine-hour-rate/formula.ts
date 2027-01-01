@@ -18,7 +18,6 @@ export default defineFormula({
   ],
   equation:
     'productive hours = scheduled hours × utilization\ndepreciation = (price − salvage) ÷ life\ncost of capital = (price + salvage) ÷ 2 × interest rate\nrate = yearly fixed costs ÷ productive hours + kW × load × energy price + other hourly costs',
-  chart: { type: 'bar', table: 'parts', x: 'item', y: ['cost'], title: 'Cost per hour' },
   inputs: {
     price: f.money({ label: 'Installed cost of the machine', min: 0, max: 1e10 }),
     life: f.number({ label: 'Useful life', unit: 'years', min: 0.5, max: 100, default: 10 }),

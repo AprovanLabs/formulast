@@ -21,7 +21,7 @@ export default defineFormula({
     'how to calculate cbm',
   ],
   equation:
-    'CBM = length × width × height (cm) ÷ 1,000,000 × pieces\nvolumetric weight = CBM × kg per m³\nchargeable weight = max(actual, volumetric)\nrevenue tons = max(CBM, actual weight in tonnes)',
+    'CBM = length × width × height (cm) ÷ 1,000,000 × pieces\nvolumetric weight = CBM × kg per m³\nchargeable weight = max(actual, volumetric)\nrevenue tons = max(CBM, actual weight in tonnes, minimum charge)',
   sources: [
     {
       title: 'IATA: Air cargo tariffs and rules',
@@ -115,7 +115,7 @@ export default defineFormula({
     const tons = chargeable / 1000;
     const revenueTons = sea ? Math.max(tons, minimum) : null;
     return {
-      chargeable: c.mass(chargeable),
+      chargeable: c.mass(revenueTons === null ? chargeable : revenueTons * 1000),
       revenueTons,
       volume,
       volumeFt3: volume / M3_PER_FT3,
@@ -164,7 +164,8 @@ export default defineFormula({
       outputs: {
         revenueTons: 1,
         volume: 0.393289536,
-        chargeable: 867.055008,
+        chargeable: 2204.622622,
+        volumetric: 867.055008,
         basis: 'Minimum charge',
       },
     },

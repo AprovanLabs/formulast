@@ -61,7 +61,7 @@ export default defineFormula({
   },
   examples: [
     {
-      title: 'Textbook month in thousands',
+      title: 'Textbook month',
       inputs: {
         sales: 33750,
         markdowns: 5940,

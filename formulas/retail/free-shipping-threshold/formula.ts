@@ -50,7 +50,10 @@ export default defineFormula({
     breakEven: cash('Break-even order value'),
     profitAt: cash('Profit on an order at the threshold'),
     aboveAov: f.optional(
-      pct('Threshold above average order', 'Negative when the threshold is below the average.'),
+      pct(
+        'Threshold compared with average order',
+        'Negative when the threshold is below the average.',
+      ),
     ),
     profitAov: f.optional(cash('Profit if an average order shipped free')),
     ladder: f.table({

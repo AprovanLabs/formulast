@@ -39,7 +39,7 @@ export default defineFormula({
     marginBefore: pct('Margin before'),
     marginAfter: pct('Margin after'),
     profitBefore: cash('Gross profit before'),
-    change: f.optional(cash('Change in gross profit if expected')),
+    change: f.optional(cash('Change in gross profit at the expected rise')),
     ladder: f.table({
       label: 'Other discounts',
       columns: { off: pct('Discount'), price: cash('Price'), lift: f.optional(pct('Rise needed')) },

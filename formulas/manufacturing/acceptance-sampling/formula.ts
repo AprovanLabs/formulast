@@ -114,7 +114,7 @@ export default defineFormula({
     aoql: f.optional(pct('Worst average outgoing quality (AOQL)', 3)),
     ati: f.optional(f.number({ label: 'Average items inspected per lot at AQL', decimals: 0 })),
     curve: f.table({
-      label: 'OC curve',
+      label: 'Curve data',
       columns: { defective: pct('Lot defective', 2), accept: pct('Chance of acceptance', 1) },
     }),
   },

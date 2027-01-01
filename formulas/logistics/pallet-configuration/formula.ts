@@ -161,7 +161,7 @@ export default defineFormula({
       },
     },
     {
-      title: 'Mixed pattern on a GMA pallet',
+      title: 'Limited to four layers',
       inputs: { length: 14, width: 10, height: 8, weight: 12, maxLayers: 4 },
       outputs: { ti: 12, hi: 4, perPallet: 48, limit: 'Layer limit' },
     },

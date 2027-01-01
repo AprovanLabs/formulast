@@ -35,7 +35,15 @@ export default defineFormula({
       help: 'Uptime only, added across all units.',
     }),
     failures: f.integer({ label: 'Failures', min: 0, max: 100000 }),
-    repair: f.number({ label: 'Total repair time', unit: 'h', min: 0, max: 1e10, default: 0 }),
+    repair: f.optional(
+      f.number({
+        label: 'Total repair time',
+        unit: 'h',
+        min: 0,
+        max: 1e10,
+        help: 'Optional. Adds MTTR and availability.',
+      }),
+    ),
     mission: f.optional(
       f.number({
         label: 'Mission length',
@@ -76,11 +84,11 @@ export default defineFormula({
         reliability: null,
       };
     const mtbf = hours / r;
-    const mttr = repair / r;
+    const mttr = repair === null ? null : repair / r;
     return {
       mtbf,
       mttr,
-      availability: (100 * mtbf) / (mtbf + mttr),
+      availability: mttr === null ? null : (100 * mtbf) / (mtbf + mttr),
       lower,
       upper: (2 * hours) / chi2Isf(1 - a, 2 * r),
       rate: 1000 / mtbf,
@@ -102,9 +110,9 @@ export default defineFormula({
     },
     {
       title: 'NIST factors for 10 failures at 95%',
-      inputs: { hours: 10, failures: 10, level: 95 },
-      outputs: { lower: 0.5438, upper: 2.0853 },
-      tolerance: 0.0001,
+      inputs: { hours: 1000, failures: 10, level: 95 },
+      outputs: { lower: 54.38, upper: 208.53, mttr: null },
+      tolerance: 0.01,
     },
     {
       title: 'No failures observed',

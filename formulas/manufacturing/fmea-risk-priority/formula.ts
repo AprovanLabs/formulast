@@ -18,6 +18,7 @@ export default defineFormula({
   ],
   equation: 'RPN = severity × occurrence × detection\ncriticality = severity × occurrence',
   sources: [{ title: 'IEC 60812:2018, Failure modes and effects analysis (FMEA and FMECA)' }],
+  headline: { order: { criticality: 'topCriticality' } },
   inputs: {
     modes: f.table({
       label: 'Failure modes',
@@ -48,6 +49,7 @@ export default defineFormula({
   },
   outputs: {
     top: f.integer({ label: 'Highest RPN' }),
+    topCriticality: f.optional(f.integer({ label: 'Highest criticality (S × O)' })),
     first: f.text({ label: 'Top-ranked failure mode' }),
     actions: f.integer({ label: 'Failure modes needing action' }),
     ranked: f.table({
@@ -80,6 +82,7 @@ export default defineFormula({
     rows.sort((a, b) => b[order] - a[order] || b.s - a.s || b.o - a.o || a.i - b.i);
     return {
       top: Math.max(...rows.map((r) => r.rpn)),
+      topCriticality: order === 'criticality' ? rows[0].criticality : null,
       first: rows[0].mode,
       actions: rows.filter((r) => r.action !== 'Monitor').length,
       ranked: rows.map(({ i: _, ...r }, k) => ({ rank: k + 1, ...r })),
@@ -88,6 +91,7 @@ export default defineFormula({
   examples: [
     {
       title: 'Pump assembly process',
+      headline: { order: { criticality: 'topCriticality' } },
       inputs: {
         modes: [
           { mode: 'Under-torqued bolt', s: 8, o: 4, d: 5 },
@@ -110,6 +114,7 @@ export default defineFormula({
     },
     {
       title: 'Ranked by criticality',
+      headline: { order: { criticality: 'topCriticality' } },
       inputs: {
         order: 'criticality',
         limit: 150,
@@ -120,6 +125,7 @@ export default defineFormula({
       },
       outputs: {
         top: 160,
+        topCriticality: 40,
         first: 'Overheating',
         actions: 1,
         ranked: [{ criticality: 40, rpn: 120 }, { criticality: 20 }],

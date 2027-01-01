@@ -133,7 +133,7 @@ export default defineFormula({
       ['Maintenance', i.upkeep * i.distance],
       ['Insurance', i.insurance],
       ['Other fixed', i.overhead],
-      ['Other running', i.otherVar * i.distance],
+      ['Other', i.otherVar * i.distance],
     ];
     const total = sum(items.map((x) => x[1]));
     return {

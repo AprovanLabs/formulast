@@ -37,7 +37,6 @@ export default defineFormula({
         'Helgeson and Birnie, “Assembly line balancing using the ranked positional weight technique,” Journal of Industrial Engineering 12(6), 1961',
     },
   ],
-  chart: { type: 'bar', table: 'layout', x: 'station', y: ['load'], title: 'Load per station' },
   inputs: {
     tasks: f.table({
       label: 'Tasks',
@@ -69,10 +68,10 @@ export default defineFormula({
     delay: pct('Balance delay'),
     total: f.number({ label: 'Total work time' }),
     idle: f.number({ label: 'Idle time per cycle' }),
-    bottleneck: f.number({ label: 'Busiest station' }),
+    bottleneck: f.number({ label: 'Load on the busiest station' }),
     used: f.text({ label: 'Rule used' }),
     layout: f.table({
-      label: 'Stations',
+      label: 'Tasks by station',
       columns: {
         station: f.integer({ label: 'Station' }),
         tasks: f.text({ label: 'Tasks' }),
