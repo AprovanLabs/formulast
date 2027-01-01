@@ -102,7 +102,7 @@ describe('unit expressions', () => {
     ['10% of $20', '2 $'],
     ['10 m/(s)^2', '10 m/s^2'],
     ['3 kg/(m*s)^2', '3 kg/(m·s)^2'],
-    ['5 W/(m K)^2 to W/(m K)^2', '5 W/((m·K)^2)'],
+    ['5 W/(m K)^2 to W/(m K)^2', '5 W/(m·K)^2'],
     ['1/20 ms to Hz', '50 Hz'],
     ['10 km/h·h to km', '10 km'],
     ['cbrt(-8 m^3)', '-2 m'],
