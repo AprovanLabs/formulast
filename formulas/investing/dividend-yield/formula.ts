@@ -47,10 +47,25 @@ export default defineFormula({
     yield: pct('Dividend yield'),
     onCost: f.optional(pct('Yield on cost')),
     income: money('Annual income now, before tax'),
-    payment: money('Each payment now, before tax'),
-    endValue: money('Projected value'),
+    payment: f.money({
+      label: 'Each quarterly payment, before tax',
+      follows: {
+        frequency: {
+          monthly: { label: 'Each monthly payment, before tax' },
+          semiannually: { label: 'Each half-yearly payment, before tax' },
+          annually: { label: 'Each yearly payment, before tax' },
+        },
+      },
+    }),
+    endValue: f.money({
+      label: 'Projected value with reinvestment',
+      follows: { reinvest: { false: { label: 'Projected value including cash' } } },
+    }),
     endIncome: money('Final-year income after tax'),
-    collected: money('Total dividends after tax'),
+    collected: f.money({
+      label: 'Total dividends reinvested',
+      follows: { reinvest: { false: { label: 'Total dividends taken as cash' } } },
+    }),
     endShares: num('Shares at the end', 2),
     projection: f.table({
       label: 'Yearly projection',

@@ -1,11 +1,13 @@
 import { check, defineFormula, f, sum } from 'formulast';
 import { money, pct } from '../_shared/fields';
 
+const MONTHS = { monthly: 1, quarterly: 3, annually: 12 };
+
 export default defineFormula({
   title: 'Monthly recurring revenue',
   summary: 'Totals subscription plans into monthly and annual recurring revenue.',
   about:
-    'Monthly recurring revenue (MRR) is the predictable subscription revenue a business earns each month. List each plan with its monthly price and number of subscribers. For a plan billed annually, enter one twelfth of the annual price. Leave out one-time fees and setup charges. Plans priced at zero add nothing, and their users are left out of the subscriber count and the average per account. The optional growth rate projects MRR twelve months ahead at a constant pace.',
+    'Monthly recurring revenue (MRR) is the predictable subscription revenue a business earns each month. List each plan with its price, how often it is billed, and its number of subscribers. Quarterly and annual prices are spread evenly over the months they cover. Leave out one-time fees and setup charges. Plans priced at zero add nothing, and their users are left out of the subscriber count and the average per account. The optional growth rate projects MRR twelve months ahead at a constant pace.',
   tags: [
     'mrr',
     'arr',
@@ -17,15 +19,21 @@ export default defineFormula({
     'run rate',
     'how much recurring revenue',
   ],
-  equation: 'MRR = Σ monthly price × subscribers\nARR = MRR × 12\nARPA = MRR ÷ paying subscribers',
+  equation:
+    'MRR = Σ price ÷ months billed × subscribers\nARR = MRR × 12\nARPA = MRR ÷ paying subscribers',
   inputs: {
     plans: f.table({
       label: 'Plans',
       min: 1,
       max: 50,
       columns: {
-        name: f.text({ label: 'Plan', maxLength: 60 }),
-        price: f.money({ label: 'Per month', min: 0, max: 1e9 }),
+        name: f.text({ label: 'Plan', maxLength: 60, default: '' }),
+        price: f.money({ label: 'Price', min: 0, max: 1e9 }),
+        billing: f.choice({
+          label: 'Billed',
+          default: 'monthly',
+          options: { monthly: 'Monthly', quarterly: 'Quarterly', annually: 'Annually' },
+        }),
         subscribers: f.integer({ label: 'Subscribers', min: 0, max: 1e9 }),
       },
     }),
@@ -51,7 +59,7 @@ export default defineFormula({
   compute: ({ plans, growth }) => {
     const rows = plans.map((p, i) => ({
       plan: p.name.trim() || `Plan ${i + 1}`,
-      monthly: p.price * p.subscribers,
+      monthly: (p.price / MONTHS[p.billing]) * p.subscribers,
     }));
     const mrr = sum(rows.map((r) => r.monthly));
     check(mrr > 0, 'Add at least one paid plan with subscribers.', 'plans');
@@ -72,7 +80,7 @@ export default defineFormula({
         plans: [
           { name: 'Starter', price: 29, subscribers: 400 },
           { name: 'Pro', price: 99, subscribers: 150 },
-          { name: 'Pro annual', price: 82.5, subscribers: 120 },
+          { name: 'Pro annual', price: 990, billing: 'annually', subscribers: 120 },
         ],
         growth: 5,
       },
@@ -102,6 +110,25 @@ export default defineFormula({
         growth: 0,
       },
       outputs: { mrr: 5000, subscribers: 100, arpa: 50 },
+    },
+    {
+      title: 'Quarterly and annual contracts',
+      inputs: {
+        plans: [
+          { name: 'Business', price: 1500, billing: 'quarterly', subscribers: 8 },
+          { name: 'Enterprise', price: 24000, billing: 'annually', subscribers: 3 },
+        ],
+      },
+      outputs: {
+        mrr: 10000,
+        arr: 120000,
+        subscribers: 11,
+        arpa: 909.0909091,
+        breakdown: [
+          { monthly: 4000, share: 40 },
+          { monthly: 6000, share: 60 },
+        ],
+      },
     },
   ],
   refusals: [

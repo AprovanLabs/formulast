@@ -23,7 +23,7 @@ export default defineFormula({
     cost: f.money({ label: 'Initial cost today', min: 0, max: MAX }),
     flows: f.list({
       label: 'Cash flows per period',
-      help: 'One amount per period in order, without thousands separators: 3000, 4200, 6800.',
+      help: 'One amount per period in order, such as 3000, 4200, 6800.',
       of: f.money({ label: 'Cash flow', min: -MAX, max: MAX }),
       min: 1,
       max: 200,

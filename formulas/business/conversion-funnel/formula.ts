@@ -26,7 +26,7 @@ export default defineFormula({
       min: 2,
       max: 15,
       columns: {
-        name: f.text({ label: 'Stage', maxLength: 60 }),
+        name: f.text({ label: 'Stage', maxLength: 60, default: '' }),
         count: f.integer({ label: 'Count', min: 0, max: 1e12 }),
       },
     }),
