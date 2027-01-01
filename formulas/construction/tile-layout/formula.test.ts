@@ -1,0 +1,104 @@
+import { refusal, run } from 'formulast/test';
+import { describe, expect, it } from 'vitest';
+import formula from './formula';
+import { best, phases } from './tiles';
+
+/** Every piece of one row, found by clipping a long run of tiles. */
+function row(span: number, tile: number, joint: number, o: number): number[] {
+  const p = tile + joint;
+  const out: number[] = [];
+  for (let s = o - 2 * p; s < span; s += p) {
+    const len = Math.min(s + tile, span) - Math.max(s, 0);
+    if (len > p * 1e-6) out.push(len);
+  }
+  return out;
+}
+function scan(span: number, tile: number, joint: number, cycle: number, rows: number, o: number) {
+  let [least, cuts] = [tile, 0];
+  for (let r = 0; r < rows; r++)
+    for (const len of row(span, tile, joint, o + ((r % cycle) * (tile + joint)) / cycle)) {
+      least = Math.min(least, len);
+      if (len < tile - 1e-5) cuts++;
+    }
+  return { least, cuts };
+}
+
+let seed = 7;
+const rnd = () => {
+  seed = (seed * 16807) % 2147483647;
+  return seed / 2147483647;
+};
+
+describe('tile search', () => {
+  it('matches a brute-force scan', () => {
+    for (let n = 0; n < 24; n++) {
+      const tile = 10 + Math.round(rnd() * 30);
+      const joint = [0, 0.3, 2][n % 3];
+      const span = Math.round(tile * (0.6 + rnd() * 6) * 10) / 10;
+      const cycle = 1 + (n % 4);
+      const rows = 5;
+      const a = { span, tile, joint };
+      const ph = phases(a, cycle, rows);
+      const N = 1500;
+      const samples = Array.from({ length: N }, (_, k) =>
+        scan(span, tile, joint, cycle, rows, (k * (tile + joint)) / N),
+      );
+      const top = Math.max(...samples.map((s) => s.least));
+      const got = best(a, ph, 'avoid', 0);
+      expect(got.least).toBeGreaterThanOrEqual(top - 1e-4 * tile);
+      expect(
+        Math.abs(scan(span, tile, joint, cycle, rows, got.offset).least - got.least),
+      ).toBeLessThan(1e-4 * tile);
+      const few = best(a, ph, 'fewest', tile * 0.3);
+      const ok = samples.filter((s) => s.least >= tile * 0.3);
+      if (ok.length) {
+        expect(few.least).toBeGreaterThanOrEqual(tile * 0.3 - 1e-4 * tile);
+        expect(few.cuts).toBeLessThanOrEqual(Math.min(...ok.map((s) => s.cuts)));
+        expect(scan(span, tile, joint, cycle, rows, few.offset).cuts).toBe(few.cuts);
+      } else if (top < tile * 0.3 - 0.1) expect(few.least).toBeCloseTo(got.least, 6);
+    }
+  });
+
+  const base = { width: 200, height: 150, tileWidth: 40, tileHeight: 40, joint: 0 };
+
+  it('handles a tile larger than the surface', () => {
+    const o = run(formula, { ...base, width: 20, height: 20, pattern: 'third' });
+    expect(o.pieces).toHaveLength(1);
+    expect(o.pieces[0].width).toBeCloseTo(20);
+    expect(o.offcut).toBeCloseTo(75);
+  });
+
+  it('wraps manual offsets and treats a hair under whole as whole', () => {
+    const o = run(formula, { ...base, height: 160, mode: 'manual', offsetX: 120, offsetY: 0 });
+    expect(o.cut).toBe(0);
+    expect(o.startX).toBe(0);
+    expect(o.smallest).toBeNull();
+    expect(o.boxes).toBeNull();
+  });
+
+  it('falls back to the widest cut when no offset avoids slivers', () => {
+    const o = run(formula, { ...base, width: 100, height: 40, mode: 'fewest', limit: 75 });
+    // 100 = 30 + 40 + 30
+    expect(o.smallest).toBeCloseTo(75);
+    const q = run(formula, { ...base, width: 90, height: 40, mode: 'fewest', limit: 75 });
+    expect(q.smallest).toBeCloseTo(62.5);
+    expect(q.advice).toContain('No offset');
+  });
+
+  it('keeps the largest layout inside limits', () => {
+    const o = run(formula, {
+      width: 300,
+      height: 300,
+      tileWidth: 10,
+      tileHeight: 10,
+      pattern: 'quarter',
+    });
+    expect(o.pieces.length).toBeLessThanOrEqual(1000);
+    expect(o.svg.length).toBeLessThan(50000);
+  });
+
+  it('refuses impossible layouts', () => {
+    expect(refusal(formula, { ...base, width: 10, gap: 5 })).toContain('no room');
+    expect(refusal(formula, { ...base, tileWidth: 5, tileHeight: 5 })).toContain('limit is 1,000');
+  });
+});
