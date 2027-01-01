@@ -19,16 +19,17 @@ export function FormulaFrame(props: {
   inputs: Values;
   revision?: number;
   embed?: boolean;
+  compact?: boolean;
   onChange?: (inputs: Values, result: RunResult) => void;
 }) {
-  const { formula, origin, embed } = props;
+  const { formula, origin, embed, compact } = props;
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<Frame | null>(null);
   const now = useRef(props);
   now.current = props;
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const copy = !embed && !!navigator.clipboard;
+  const copy = !embed && !compact && !!navigator.clipboard;
 
   const inputsNow = (): FrameInputs => ({
     spec: shownOf(formula),
@@ -36,6 +37,7 @@ export function FormulaFrame(props: {
     revision: now.current.revision ?? 0,
     titled: !!embed,
     copy,
+    compact: compact || undefined,
   });
 
   useEffect(() => {

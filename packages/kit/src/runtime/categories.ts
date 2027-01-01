@@ -134,3 +134,57 @@ export const CATEGORIES: Category[] = [
 ];
 
 export const categoryOf = (id: string) => CATEGORIES.find((x) => x.id === id);
+
+/** A broad subject that gathers related categories for browsing. */
+export interface Subject {
+  id: string;
+  title: string;
+  summary: string;
+  categories: string[];
+}
+
+const s = (id: string, title: string, summary: string, categories: string): Subject => ({
+  id,
+  title,
+  summary,
+  categories: categories.split(' '),
+});
+
+export const SUBJECTS: Subject[] = [
+  s(
+    'daily',
+    'Everyday',
+    'Tips, grades, dates, conversions, and trips.',
+    'everyday units datetime travel',
+  ),
+  s(
+    'money',
+    'Money and work',
+    'Loans, savings, pay, homes, and business.',
+    'finance housing tax investing business',
+  ),
+  s(
+    'living',
+    'Home and life',
+    'Fitness, cooking, projects, gardens, and games.',
+    'health cooking construction garden games',
+  ),
+  s('numbers', 'Math', 'Algebra, shapes, statistics, and odds.', 'math geometry stats'),
+  s(
+    'science',
+    'Science and engineering',
+    'Motion, matter, weather, circuits, and machines.',
+    'physics chemistry earth electronics engineering',
+  ),
+  s(
+    'digital',
+    'Tech and media',
+    'Networks, AI, text, photos, and sound.',
+    'computing ai text media',
+  ),
+];
+
+const OTHER = s('other', 'More', 'Everything else.', '');
+
+export const subjectOf = (category: string) =>
+  SUBJECTS.find((x) => x.categories.includes(category)) ?? OTHER;
