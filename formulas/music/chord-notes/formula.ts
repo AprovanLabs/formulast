@@ -125,7 +125,7 @@ export default defineFormula({
         tone: f.text({ label: 'Note' }),
         degree: f.text({ label: 'Degree' }),
         interval: f.text({ label: 'Interval' }),
-        semitones: f.integer({ label: 'Semitones above root' }),
+        semitones: f.integer({ label: 'Semitones' }),
       },
     }),
     bassNote: f.optional(f.text({ label: 'Bass note' })),

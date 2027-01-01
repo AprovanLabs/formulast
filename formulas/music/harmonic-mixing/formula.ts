@@ -39,8 +39,8 @@ function relation(a: Slot, b: Slot) {
   const d = mod(b.n - a.n);
   if (a.minor === b.minor) {
     if (d === 0) return 'Same key';
-    if (d === 1) return 'One step up, lifts energy';
-    if (d === 11) return 'One step down, lowers energy';
+    if (d === 1) return 'Up one, lifts energy';
+    if (d === 11) return 'Down one, calmer';
     if (d === 2) return 'Energy boost (+2)';
     if (d === 7) return 'Semitone boost (+7)';
   } else {
@@ -212,7 +212,7 @@ export default defineFormula({
         code: '11A (F♯m)',
         pitchShift: 0,
         tempoChange: 3.2258,
-        match: '11A (F♯m) → 12A (D♭m): One step up, lifts energy',
+        match: '11A (F♯m) → 12A (D♭m): Up one, lifts energy',
       },
       tolerance: 0.0001,
     },
