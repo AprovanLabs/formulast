@@ -21,7 +21,7 @@ A formula's name is `<category>.<camelCaseSlug>`, such as `finance.loanPayment`.
 
 Percentages are in points, so `rate: 6` means 6%. Durations are in seconds, times are `HH:MM`, date-times are `YYYY-MM-DDTHH:MM` without an offset, and time zones are IANA names such as `Europe/Paris`. Grids are `{ columns, rows, labels? }`. Unknown arguments are refused.
 
-When an input applies only in some cases, or its unit, bounds, or default depend on another input, its `description` says so and the schema carries the widest bounds. Inputs that don't apply are ignored.
+When an input applies only in some cases, or its unit, bounds, or default depend on another input, its `description` says so and the schema carries the widest bounds. That includes inputs required only in some cases. Inputs that don't apply are ignored. When a formula has a `solve` group or is arranged in steps, the schema's own `description` says so.
 
 ## Results
 

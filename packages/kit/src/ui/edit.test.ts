@@ -12,7 +12,8 @@ import {
   withDefaults,
 } from '../core';
 import { createSearch, entryOf, fromQuery, objectSchema, runQuery } from '../runtime';
-import { edit, formOf, readNumber, readNumbers } from './edit';
+import { edit, formOf } from '../runtime/follow';
+import { readNumber, readNumbers } from './edit';
 
 const { spec } = trip;
 const start = initialInputs(spec);

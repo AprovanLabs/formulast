@@ -2,6 +2,7 @@
 import { resolved } from '../core/evaluate';
 import {
   type Grid,
+  holdsNull,
   LIMITS,
   maxText,
   type Row,
@@ -109,8 +110,9 @@ export function downloadKind(
 ): Syntax | undefined {
   if (!Object.hasOwn(spec.outputs, name) || !Object.hasOwn(outputs, name)) return undefined;
   const v = outputs[name];
-  if (v === null || v === undefined || v === '') return undefined;
-  return fileKind(resolved(spec, inputs).outputs[name]);
+  if (v === undefined || v === '' || (v === null && !holdsNull(spec.outputs[name])))
+    return undefined;
+  return fileKind(resolved(spec, inputs, outputs).outputs[name]);
 }
 
 /** The file for one output of a run, or null when there is none. */
@@ -122,7 +124,7 @@ export function fileOf(
 ): FileOut | null {
   const kind = downloadKind(spec, inputs, outputs, name);
   if (!kind) return null;
-  const s = resolved(spec, inputs).outputs[name];
+  const s = resolved(spec, inputs, outputs).outputs[name];
   const v = outputs[name];
   const [ext, type] = FILE_TYPES[kind];
   const part = name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();

@@ -1,12 +1,17 @@
 import {
   type Change,
+  type Conditions,
   changesOf,
   isRequired,
+  isSometimes,
   LIMITS,
   maxColumns,
   maxItems,
   maxText,
   type Spec,
+  setsOf,
+  type Test,
+  type When,
   widest,
 } from '../core/fields';
 
@@ -18,7 +23,11 @@ const said = (v: unknown) => (v === null ? 'left out' : String(v));
 function change(s: Spec, c: Change, input: boolean) {
   const parts: string[] = [];
   if (c.label) parts.push(`"${c.label}"`);
+  if (c.format === 'percent') parts.push('in percent');
+  if (c.format === 'money' && !c.currency) parts.push('an amount of money');
+  if (c.format === 'plain' && !c.unit) parts.push('a plain number');
   if (c.unit) parts.push(`in ${c.unit}`);
+  else if (c.unit === '' && !c.format) parts.push('without a unit');
   if (c.currency) parts.push(`in ${c.currency}`);
   if (c.syntax) parts.push(`as ${c.syntax}`);
   if (input && (c.min !== undefined || c.max !== undefined))
@@ -28,30 +37,61 @@ function change(s: Spec, c: Change, input: boolean) {
   return parts.join(', ');
 }
 
+const anyOf = (v: unknown) => [v].flat().map(said).join(' or ');
+
+function test(k: string, v: When[string]): string {
+  if (v === null) return `${k} is left out`;
+  if (typeof v !== 'object' || Array.isArray(v)) return `${k} is ${anyOf(v)}`;
+  const t = v as Test;
+  const parts = [
+    t.not !== undefined && (t.not === null ? 'is given' : `is not ${anyOf(t.not)}`),
+    t.above !== undefined && `is above ${t.above}`,
+    t.atLeast !== undefined && `is at least ${t.atLeast}`,
+    t.below !== undefined && `is below ${t.below}`,
+    t.atMost !== undefined && `is at most ${t.atMost}`,
+  ].filter(Boolean);
+  return `${k} ${parts.join(' and ')}`;
+}
+
+/** Conditions in words. */
+export function conditionText(w: Conditions): string {
+  const sets = setsOf(w).map((set) =>
+    Object.entries(set)
+      .map(([k, v]) => test(k, v))
+      .join(' and '),
+  );
+  return sets.length > 1
+    ? sets.map((t) => (t.includes(' and ') ? `(${t})` : t)).join(' or ')
+    : sets[0];
+}
+
 /** How a field depends on other inputs, in words. */
 function conditions(s: Spec, input: boolean): string[] {
   const out: string[] = [];
-  if (s.when) {
-    const all = Object.entries(s.when).map(([k, v]) =>
-      v === null ? `${k} is left out` : `${k} is ${[v].flat().map(said).join(' or ')}`,
+  if (s.when)
+    out.push(
+      `${isSometimes(s) ? 'Required' : 'Used only'} when ${conditionText(s.when)}; ignored otherwise.`,
     );
-    out.push(`Used only when ${all.join(' and ')}; ignored otherwise.`);
-  }
   const cases = changesOf(s)
-    .map(([k, v, c]) => [k, v, change(s, c, input)])
-    .filter((c) => c[2]);
+    .map(([k, v, c]) => [
+      Array.isArray(s.follows) ? conditionText(s.follows[Number(v)].when) : `${k} is ${v}`,
+      change(s, c, input),
+    ])
+    .filter((c) => c[1]);
   if (cases.length) {
     if (input && s.default !== undefined && widest(s).default === undefined)
       out.push(`Default ${JSON.stringify(s.default)}.`);
-    for (const [k, v, c] of cases) out.push(`When ${k} is ${v}: ${c}.`);
+    for (const [w, c] of cases) out.push(`When ${w}: ${c}.`);
   }
   return out;
 }
 
 function noteOf(s: Spec): string {
   if (s.format === 'percent') return 'In percent: 6 means 6%.';
-  if (s.format === 'money')
-    return s.currency ? `An amount in ${s.currency}.` : 'An amount of money.';
+  if (s.format === 'money') {
+    const per = s.unit ? ` ${s.unit[0] === '/' ? `per ${s.unit.slice(1).trim()}` : s.unit}` : '';
+    return `${s.currency ? `An amount in ${s.currency}` : 'An amount of money'}${per}.`;
+  }
   if (s.format === 'duration') return 'A duration in seconds.';
   if (s.format === 'seed') return 'The same seed always gives the same result.';
   if (s.unit) return `In ${s.unit}.`;
@@ -67,7 +107,7 @@ function noteOf(s: Spec): string {
     case 'grid':
       return `A grid: column names and rows of cells${s.labels ? ', with one label per row' : ''}${s.square ? ', with as many rows as columns' : ''}.`;
     case 'json':
-      return s.shape ? `Any JSON ${s.shape}.` : 'Any JSON value except null.';
+      return s.shape ? `Any JSON ${s.shape}.` : 'Any JSON value.';
     default:
       return s.syntax && s.syntax !== 'text' ? `Written as ${s.syntax.toUpperCase()}.` : '';
   }
@@ -143,7 +183,7 @@ export function schemaOf(given: Spec, input = true): Schema {
       break;
     }
     case 'json':
-      out.type = s.shape ?? ['object', 'array', 'string', 'number', 'boolean'];
+      out.type = s.shape ?? ['object', 'array', 'string', 'number', 'boolean', 'null'];
       if (s.shape === 'object') out.additionalProperties = true;
       if (s.shape === 'array') out.items = {};
       break;
@@ -155,7 +195,7 @@ export function schemaOf(given: Spec, input = true): Schema {
       if (input) out.maxItems = maxItems(s);
       break;
   }
-  if (s.optional) {
+  if (s.optional || (input && isSometimes(s) && s.kind !== 'list' && s.kind !== 'table')) {
     out.type = [out.type, 'null'];
     if (out.enum) out.enum = [...out.enum, null];
   }
@@ -169,7 +209,9 @@ export function objectSchema(specs: Record<string, Spec>, input = true): Schema 
   return {
     type: 'object',
     properties,
-    required: Object.keys(specs).filter((k) => !input || isRequired(specs[k])),
+    required: Object.keys(specs).filter(
+      (k) => !input || (isRequired(specs[k]) && !isSometimes(specs[k])),
+    ),
     additionalProperties: false,
   };
 }

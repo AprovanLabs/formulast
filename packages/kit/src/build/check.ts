@@ -1,24 +1,44 @@
 import { checkOutputs, prepareInputs, widgetOf } from '@aprovan/docs/widget-def';
 import type { Executor } from '@aprovan/rules-sandbox/host';
-import { initialInputs, pointerOf, prepare, problem, withDefaults } from '../core/evaluate';
+import {
+  chartsOf,
+  countOf,
+  initialInputs,
+  pointerOf,
+  prepare,
+  problem,
+  withDefaults,
+} from '../core/evaluate';
 import {
   applies,
+  type Conditions,
+  changed,
   changesOf,
+  computedReads,
   dependsOn,
+  followed,
   type Grid,
   isBlock,
   isRequired,
   isScalar,
+  isSometimes,
+  known,
   LIMITS,
   maxColumns,
   maxItems,
   maxText,
+  meets,
+  type Row,
+  readsOf,
   resolve,
   type Spec,
+  setsOf,
   type Value,
   type Values,
 } from '../core/fields';
-import type { AnyChart, RefLine, Specs } from '../core/formula';
+import { siParts } from '../core/format';
+import type { AnyChart, Chart, DragHandle, RefLine, Specs } from '../core/formula';
+import { cycles, treeLayout } from '../lib/layout';
 import { installZones } from '../lib/zones';
 import { FILE_TYPES } from '../runtime/files';
 import { RUN_LIMITS, type RunResult, runFormula } from '../runtime/run';
@@ -53,6 +73,8 @@ const CHANGES = [
   'default',
   'currency',
   'syntax',
+  'format',
+  'convert',
 ];
 const META = [
   'title',
@@ -65,6 +87,9 @@ const META = [
   'chart',
   'headline',
   'solve',
+  'moreCharts',
+  'steps',
+  'layout',
   'inputs',
   'outputs',
   'examples',
@@ -146,6 +171,20 @@ function fieldProblems(
   if (s.format === 'duration' && s.unit !== undefined && !['s', 'min', 'h', 'd'].includes(s.unit))
     bad('a duration unit is s, min, h, or d');
   if (s.hidden && (input || nested)) bad('f.hidden is for top-level outputs');
+  if (s.off !== undefined) bad('unknown property off');
+  if (s.si !== undefined) {
+    if (input) bad('si applies to outputs only');
+    else if (!s.unit || !siParts(s.unit))
+      bad(`si needs an SI unit such as W, Ω, or m, not ${s.unit}`);
+  }
+  if (s.convert !== undefined) {
+    if (!input) bad('convert applies to inputs only');
+    else if (s.kind === 'choice' || s.kind === 'boolean') {
+      if (typeof s.convert !== 'boolean' || nested)
+        bad('convert on a top-level choice or boolean is true or false');
+    } else if (s.convert !== false && s.convert !== 'difference')
+      bad("convert is false or 'difference'");
+  }
   if (s.kind === 'choice') {
     const n = Object.keys(s.options ?? {}).length;
     if (n < 2 || n > LIMITS.options) bad(`give 2 to ${LIMITS.options} options`);
@@ -179,19 +218,51 @@ function fieldProblems(
   if (s.advanced && s.default === undefined && !s.optional)
     bad('an advanced input needs a default');
   if (s.when !== undefined) {
-    if (!input || nested) bad('only top-level inputs take `when`');
-    else if (isRequired(s)) bad('an input with `when` needs a default or f.optional');
-    if (!Object.keys(s.when ?? {}).length) bad('`when` names no input');
+    if (!input || nested === 'item') bad('only inputs and their table columns take `when`');
+    else if (isRequired(s) && (s.kind === 'grid' || s.kind === 'json'))
+      bad(`a ${s.kind} input with \`when\` needs a default`);
+    const w = shapeProblem(s.when);
+    if (w) bad(w);
   }
   if (s.follows !== undefined) {
-    if (Object.keys(s.follows ?? {}).length !== 1) bad('`follows` takes exactly one input');
+    const list = Array.isArray(s.follows);
+    if (!Object.keys(s.follows ?? {}).length)
+      return [...out, `${input ? 'input' : 'output'} ${name}: \`follows\` names no input`];
+    if (list)
+      for (const [i, r] of (s.follows as any[]).entries()) {
+        const w = isRecord(r) ? shapeProblem(r.when) : 'each rule is an object';
+        if (w) bad(`rule ${i + 1}: ${w}`);
+      }
+    if (out.length && list) return out;
     for (const [k, v, c] of changesOf(s)) {
-      const at = `when ${k} is ${v}`;
+      const at = list ? `rule ${Number(v) + 1}` : `when ${k} is ${v}`;
       for (const p of Object.keys(c))
         if (!CHANGES.includes(p)) bad(`${at}: \`follows\` can't change ${p}`);
       if (c.default !== undefined && s.default === undefined)
         bad(`${at}: give the field a default of its own too`);
-      const { follows: _f, ...rest } = { ...s, ...c };
+      if (
+        c.format !== undefined &&
+        (s.kind !== 'number' ||
+          !['plain', 'money', 'percent'].includes(c.format) ||
+          !['plain', 'money', 'percent'].includes(s.format ?? 'plain'))
+      )
+        bad(`${at}: format switches a number between plain, money, and percent`);
+      if (c.convert !== undefined) {
+        const n = [c.convert].flat();
+        if (s.kind !== 'number' || (!input && c.convert !== 'difference'))
+          bad(`${at}: convert applies to number inputs, or as 'difference' to number outputs`);
+        else if (
+          c.convert !== false &&
+          c.convert !== 'difference' &&
+          !(
+            (typeof c.convert === 'number' || (Array.isArray(c.convert) && n.length === 2)) &&
+            n.every(Number.isFinite) &&
+            n[0] !== 0
+          )
+        )
+          bad(`${at}: convert is false, 'difference', a factor, or [factor, offset]`);
+      }
+      const { follows: _f, ...rest } = changed(s, c);
       for (const m of fieldProblems(name, rest, input, nested)) out.push(`${m} (${at})`);
     }
   }
@@ -200,6 +271,19 @@ function fieldProblems(
 
 const isRecord = (v: unknown): v is Record<string, any> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const TESTS = ['above', 'atLeast', 'below', 'atMost', 'not'];
+
+function shapeProblem(w: unknown): string | null {
+  const sets = Array.isArray(w) ? w : [w];
+  if (!sets.length || sets.some((x) => !isRecord(x) || !Object.keys(x).length))
+    return '`when` names no input';
+  for (const set of sets)
+    for (const [k, t] of Object.entries(set))
+      if (isRecord(t) && (!Object.keys(t).length || Object.keys(t).some((o) => !TESTS.includes(o))))
+        return `${k}: a test takes ${TESTS.join(', ')}`;
+  return null;
+}
 
 /** Problems with how fields depend on one another. */
 function linkProblems(s: Specs): string[] {
@@ -212,28 +296,60 @@ function linkProblems(s: Specs): string[] {
       : f.kind === 'boolean'
         ? ['true', 'false']
         : null;
-  const fits = (f: Spec, v: unknown) => (v === null ? !!f.optional : !problem(f, v, false));
+  const fits = (f: Spec, v: unknown) =>
+    v === null ? !!f.optional || isSometimes(f) : !problem(f, v, false);
 
-  const walk = (at: string, f: Spec) => {
-    if (f.when)
-      for (const [k, want] of Object.entries(f.when)) {
-        const c = input(k);
-        if (!c || !isScalar(c)) out.push(`${at}: \`when\` needs a single-value input, not ${k}`);
-        else
-          for (const v of [want].flat())
-            if (!fits(c, v)) out.push(`${at}: ${k} can't be ${JSON.stringify(v)}`);
+  const test = (at: string, w: Conditions | undefined, outputs: boolean) => {
+    for (const set of setsOf(w))
+      for (const [k, want] of Object.entries(set)) {
+        const c = input(k) ?? (outputs ? output(k) : undefined);
+        if (!c || !isScalar(c)) {
+          out.push(
+            `${at}: \`when\` needs a single-value input${outputs ? ' or output' : ''}, not ${k}`,
+          );
+          continue;
+        }
+        const values = isRecord(want)
+          ? (want as any).not === undefined
+            ? []
+            : [(want as any).not].flat()
+          : [want].flat();
+        for (const v of values)
+          if (!fits(c, v)) out.push(`${at}: ${k} can't be ${JSON.stringify(v)}`);
+        if (isRecord(want))
+          for (const o of TESTS.slice(0, 4)) {
+            const v = (want as any)[o];
+            if (v === undefined) continue;
+            if (!CLOCKS.includes(c.kind))
+              out.push(`${at}: ${o} needs a number, date, or time, not ${k}`);
+            else if (problem(c, v, false))
+              out.push(`${at}: ${k} ${o} ${JSON.stringify(v)} ${problem(c, v, false)}`);
+          }
       }
-    for (const [k, v] of changesOf(f)) {
-      const c = input(k);
-      const ok = c && cases(c);
-      if (!ok) out.push(`${at}: \`follows\` needs a choice or boolean input, not ${k}`);
-      else if (!ok.includes(v)) out.push(`${at}: ${k} has no value ${v}`);
-    }
-    if (f.of) walk(at, f.of);
-    for (const [c, col] of Object.entries(f.columns ?? {})) walk(`${at}.${c}`, col);
+  };
+  const late = (w: Conditions | undefined) => readsOf(w).some((k) => !input(k) && output(k));
+
+  const walk = (at: string, f: Spec, isInput: boolean) => {
+    test(at, f.when, true);
+    if (late(f.when) && isRequired(f))
+      out.push(`${at}: an input that depends on an output needs a default or f.optional`);
+    if (Array.isArray(f.follows)) {
+      for (const [i, r] of f.follows.entries()) {
+        test(`${at} rule ${i + 1}`, r.when, !isInput);
+        if (isInput && late(r.when)) out.push(`${at}: an input can't follow an output`);
+      }
+    } else
+      for (const [k, v] of changesOf(f)) {
+        const c = input(k) ?? (isInput ? undefined : output(k));
+        const ok = c && cases(c);
+        if (!ok) out.push(`${at}: \`follows\` needs a choice or boolean input, not ${k}`);
+        else if (!ok.includes(v)) out.push(`${at}: ${k} has no value ${v}`);
+      }
+    if (f.of) walk(at, f.of, isInput);
+    for (const [c, col] of Object.entries(f.columns ?? {})) walk(`${at}.${c}`, col, isInput);
   };
   for (const [k, f] of Object.entries(s.inputs)) {
-    walk(`input ${k}`, f);
+    walk(`input ${k}`, f, true);
     const seen = new Set<string>();
     const loops = (d: string): boolean => {
       if (d === k) return true;
@@ -243,7 +359,7 @@ function linkProblems(s: Specs): string[] {
     };
     if (dependsOn(f).some(loops)) out.push(`input ${k} depends on itself`);
   }
-  for (const [k, f] of Object.entries(s.outputs)) walk(`output ${k}`, f);
+  for (const [k, f] of Object.entries(s.outputs)) walk(`output ${k}`, f, false);
 
   const single = (k: unknown) =>
     typeof k === 'string' && !!output(k) && !isBlock(output(k)!) && !output(k)!.hidden;
@@ -251,9 +367,9 @@ function linkProblems(s: Specs): string[] {
   if (typeof h === 'string') {
     if (!['text', 'choice'].includes(output(h)?.kind ?? ''))
       out.push(`headline ${h} must be a text or choice output that names another output`);
-  } else if (h !== undefined) {
+  } else if (h !== undefined && h !== false) {
     if (!isRecord(h) || Object.keys(h).length !== 1)
-      out.push('headline takes one output name or a map over one field');
+      out.push('headline takes one output name, a map over one field, or false');
     else {
       const [k, map] = Object.entries(h)[0];
       const c = input(k) ?? output(k);
@@ -272,22 +388,131 @@ function linkProblems(s: Specs): string[] {
     else {
       for (const k of inputs)
         if (!input(k)?.optional) out.push(`solve input ${k} must be an optional input`);
-      if (!Number.isInteger(count) || count < 1 || count >= inputs.length)
+      const fitsCount = (n: unknown) =>
+        Number.isInteger(n) && (n as number) >= 1 && (n as number) < inputs.length;
+      if (isRecord(count) && Object.keys(count).length === 1) {
+        const [k, map] = Object.entries(count)[0];
+        const ok = input(k) && cases(input(k)!);
+        if (!ok || !isRecord(map))
+          out.push(`solve.count needs a choice or boolean input, not ${k}`);
+        else {
+          for (const v of ok)
+            if (map[v] !== 0 && !fitsCount(map[v]))
+              out.push(`solve.count for ${k} ${v} must be from 0 to below the number of inputs`);
+          for (const v of Object.keys(map))
+            if (!ok.includes(v)) out.push(`solve.count: ${k} has no value ${v}`);
+        }
+      } else if (!fitsCount(count))
         out.push('solve.count must be at least 1 and below the number of inputs');
+    }
+  }
+  for (const c of chartsOf(s))
+    if (c.when !== undefined) {
+      const w = shapeProblem(c.when);
+      if (w) out.push(`chart: ${w}`);
+      else test('chart', c.when, true);
+    }
+  if (s.layout !== undefined && s.layout !== 'canvas') out.push("layout is 'canvas'");
+  if (s.steps !== undefined) {
+    if (!Array.isArray(s.steps) || s.steps.length < 2 || s.steps.length > LIMITS.steps)
+      out.push(`give 2 to ${LIMITS.steps} steps`);
+    else {
+      const used = new Set<string>();
+      for (const [i, st] of s.steps.entries()) {
+        const at = `step ${i + 1}`;
+        if (!isRecord(st)) {
+          out.push(`${at} must be an object`);
+          continue;
+        }
+        for (const k of Object.keys(st))
+          if (!['title', 'help', 'inputs', 'outputs'].includes(k)) out.push(`${at} has no ${k}`);
+        const t = textProblem(`${at} title`, st.title, 2, 40);
+        if (t) out.push(t);
+        if (st.help !== undefined && (typeof st.help !== 'string' || st.help.length > 240))
+          out.push(`${at}: keep help to 240 characters`);
+        if (!Array.isArray(st.inputs) || !st.inputs.length) out.push(`${at} needs inputs`);
+        else
+          for (const k of st.inputs) {
+            if (!input(k)) out.push(`${at}: no input ${k}`);
+            else if (used.has(k)) out.push(`${at}: ${k} is in two steps`);
+            used.add(k);
+          }
+        if (st.outputs !== undefined && !Array.isArray(st.outputs))
+          out.push(`${at}: outputs is a list`);
+        else
+          for (const k of st.outputs ?? [])
+            if (!single(k)) out.push(`${at}: ${k} is not a single-value output`);
+      }
     }
   }
   return out;
 }
 
 const CLOCKS = ['number', 'date', 'time', 'datetime'];
+const AXES = ['x', 'y', 'scale', 'xScale', 'xRange', 'yRange', 'lines', 'handles'];
 const CHART_KEYS: Record<AnyChart['type'], string[]> = {
-  line: ['x', 'y', 'scale', 'xScale', 'lines'],
-  bar: ['x', 'y', 'scale', 'lines'],
-  scatter: ['x', 'y', 'scale', 'xScale', 'lines', 'group', 'label', 'size', 'trend'],
-  band: ['x', 'y', 'scale', 'xScale', 'lines', 'bands'],
+  line: [...AXES, 'group', 'curve', 'points'],
+  area: ['x', 'y', 'xScale', 'xRange', 'yRange', 'lines', 'handles', 'curve', 'stacked'],
+  bar: ['x', 'y', 'scale', 'lines', 'stacked'],
+  scatter: [...AXES, 'group', 'label', 'size', 'trend'],
+  band: [...AXES, 'bands', 'curve', 'points'],
   timeline: ['label', 'start', 'end', 'lane', 'group', 'lines'],
   calendar: ['date', 'label', 'value', 'group'],
+  heatmap: ['x', 'y', 'value', 'center', 'range'],
+  waterfall: ['x', 'y', 'total'],
+  flow: ['from', 'to', 'value'],
+  network: ['from', 'to', 'value', 'group'],
+  treemap: ['label', 'value', 'group'],
+  layout: [
+    'x',
+    'y',
+    'width',
+    'height',
+    'label',
+    'group',
+    'panel',
+    'cut',
+    'bounds',
+    'drag',
+    'resize',
+    'step',
+  ],
+  box: ['x', 'low', 'q1', 'median', 'q3', 'high', 'outliers', 'scale', 'lines'],
+  venn: ['sets', 'value'],
+  tree: ['label', 'parent', 'value', 'edge', 'group', 'chosen'],
 };
+const GRIDDED = ['line', 'area', 'bar', 'scatter', 'heatmap', 'flow', 'network'];
+
+const isRange = (r: unknown) =>
+  Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] < r[1];
+
+/** Problems with the rows an example gives a chart. */
+function drawnProblem(c: AnyChart, rows: Row[]): string | null {
+  if (c.type === 'flow') {
+    const links = rows
+      .filter((r) => Number(r[c.value!]) > 0)
+      .map((r) => ({ from: String(r[c.from!]), to: String(r[c.to!]) }));
+    const back = cycles(links);
+    if (back.length) {
+      const l = links[back[0]];
+      return `${l.from} → ${l.to} closes a loop; use a network chart for loops`;
+    }
+  }
+  if (c.type === 'tree') {
+    const at = new Map<unknown, number>();
+    for (const [i, r] of rows.entries()) {
+      if (at.has(r[c.label])) return `two nodes are named ${r[c.label]}`;
+      at.set(r[c.label], i);
+    }
+    const up = rows.map((r) => r[c.parent]);
+    const lost = up.find((p) => p !== null && p !== '' && !at.has(p));
+    if (lost !== undefined) return `no node is named ${lost}`;
+    const parents = up.map((p) => (p === null || p === '' ? -1 : at.get(p)!));
+    if (parents.some((p, i) => p === i) || treeLayout(parents).length < rows.length)
+      return 'parents form a loop';
+  }
+  return null;
+}
 
 /** Problems with a declared chart. */
 function chartProblems(c: AnyChart, s: Specs): string[] {
@@ -296,9 +521,59 @@ function chartProblems(c: AnyChart, s: Specs): string[] {
   if (!Object.hasOwn(CHART_KEYS, c.type))
     return [`chart type is one of ${Object.keys(CHART_KEYS).join(', ')}`];
   for (const k of Object.keys(c))
-    if (!['type', 'table', 'title', ...CHART_KEYS[c.type]].includes(k))
+    if (!['type', 'table', 'title', 'when', 'open', ...CHART_KEYS[c.type]].includes(k))
       bad(`${c.type} has no ${k}`);
-  const cols = Object.hasOwn(s.outputs, c.table) ? s.outputs[c.table].columns : undefined;
+  if (c.open !== undefined && typeof c.open !== 'boolean') bad('open is true or false');
+  const src = Object.hasOwn(s.outputs, c.table) ? s.outputs[c.table] : undefined;
+  const named = (k: unknown, both = true): Spec | undefined =>
+    typeof k !== 'string'
+      ? undefined
+      : Object.hasOwn(s.inputs, k)
+        ? s.inputs[k]
+        : both && Object.hasOwn(s.outputs, k)
+          ? s.outputs[k]
+          : undefined;
+  const step = (v: unknown) => {
+    if (v !== undefined && !(typeof v === 'number' && v > 0 && Number.isFinite(v)))
+      bad('step must be a positive number');
+  };
+  if (c.type === 'heatmap') {
+    if (c.center !== undefined && !Number.isFinite(c.center)) bad('center must be a number');
+    if (c.range !== undefined && !isRange(c.range)) bad('range is [low, high]');
+  }
+  if (src?.kind === 'grid' && GRIDDED.includes(c.type)) {
+    if (src.of && src.of.kind !== 'number' && !['line', 'area', 'bar', 'scatter'].includes(c.type))
+      bad(`${c.table} must hold numbers`);
+    const fixed = [
+      'x',
+      'y',
+      'from',
+      'to',
+      'value',
+      'group',
+      'label',
+      'size',
+      'trend',
+      'points',
+      'handles',
+    ];
+    for (const k of fixed)
+      if (k in c) bad(`over a grid takes no ${k}; its columns come from the data`);
+    const g = c as Chart;
+    if (g.scale !== undefined && (!['fit', 'log'].includes(g.scale) || g.type === 'bar'))
+      bad('scale is fit or log, on line and scatter charts');
+    if (g.xScale !== undefined && g.xScale !== 'log') bad('xScale is log');
+    if (g.curve !== undefined && g.curve !== 'step') bad("curve is 'step'");
+    if (g.stacked !== undefined && typeof g.stacked !== 'boolean') bad('stacked is true or false');
+    if (g.lines !== undefined && (!Array.isArray(g.lines) || g.lines.length > LIMITS.lines))
+      return [...out, `chart: give at most ${LIMITS.lines} lines`];
+    if (g.xRange !== undefined && !isRange(g.xRange)) bad('xRange is [low, high]');
+    if (g.yRange !== undefined && !isRange(g.yRange)) bad('yRange is [low, high]');
+    for (const l of g.lines ?? [])
+      if (typeof l?.y !== 'number') bad('lines over a grid take a fixed y');
+    return out;
+  }
+  const cols = src?.columns;
   if (!cols) return [...out, `chart table ${c.table} is not a table output`];
   const col = (what: string, k: unknown, kinds?: string[], optional = false) => {
     if (k === undefined && optional) return undefined;
@@ -362,10 +637,130 @@ function chartProblems(c: AnyChart, s: Specs): string[] {
     if (c.value !== undefined && c.group !== undefined) bad('calendar takes value or group');
     return out;
   }
+  const N = ['number'];
+  const B = ['boolean'];
+  switch (c.type) {
+    case 'heatmap':
+      col('x', c.x);
+      if (Array.isArray(c.y)) {
+        if (!c.y.length) bad('y names no columns');
+        for (const k of c.y) col('y', k, N);
+        if (c.value !== undefined) bad('value goes with a single y');
+      } else {
+        col('y', c.y);
+        col('value', c.value, N);
+      }
+      return out;
+    case 'waterfall':
+      col('x', c.x);
+      col('y', c.y, N);
+      col('total', c.total, B, true);
+      return out;
+    case 'flow':
+    case 'network':
+      col('from', c.from);
+      col('to', c.to);
+      col('value', c.value, N, c.type === 'network');
+      if (c.type === 'network') col('group', c.group, undefined, true);
+      return out;
+    case 'treemap':
+      col('label', c.label);
+      col('value', c.value, N);
+      col('group', c.group, undefined, true);
+      return out;
+    case 'layout': {
+      for (const k of ['x', 'y', 'width', 'height'] as const) col(k, c[k], N);
+      for (const k of ['label', 'group', 'panel'] as const) col(k, c[k], undefined, true);
+      col('cut', c.cut, B, true);
+      step(c.step);
+      if (c.bounds !== undefined) {
+        if (!Array.isArray(c.bounds) || c.bounds.length !== 2) bad('bounds is [width, height]');
+        else
+          for (const v of c.bounds)
+            if (typeof v === 'number' ? !(v > 0) : named(v)?.kind !== 'number')
+              bad(`bounds ${v} is not a positive number or a number field`);
+      }
+      if (c.drag !== undefined) {
+        const t = named(c.drag, false)?.columns;
+        if (!t) bad(`drag ${c.drag} is not a table input`);
+        else
+          for (const k of c.resize ? [c.x, c.y, c.width, c.height] : [c.x, c.y])
+            if (t[k]?.kind !== 'number') bad(`drag needs a number column ${k} in ${c.drag}`);
+      } else if (c.resize !== undefined) bad('resize needs drag');
+      return out;
+    }
+    case 'box':
+      col('x', c.x);
+      for (const k of ['low', 'q1', 'median', 'q3', 'high'] as const) col(k, c[k], N);
+      col('outliers', c.outliers, ['text'], true);
+      if (c.scale !== undefined && c.scale !== 'fit' && c.scale !== 'log')
+        bad('scale is fit or log');
+      lines(c.lines, undefined, true);
+      return out;
+    case 'venn':
+      if (!Array.isArray(c.sets) || c.sets.length < 2 || c.sets.length > 4)
+        bad('sets takes 2 to 4 boolean columns');
+      else for (const k of c.sets) col('set', k, B);
+      col('value', c.value, N);
+      return out;
+    case 'tree':
+      col('label', c.label);
+      col('parent', c.parent);
+      for (const k of ['value', 'edge', 'group'] as const) col(k, c[k], undefined, true);
+      col('chosen', c.chosen, B, true);
+      return out;
+  }
+  if (!('x' in c)) return [...out, `chart: ${c.type} over a table needs x and y`];
   const { type, scale } = c;
+  if (c.curve !== undefined && c.curve !== 'step') bad("curve is 'step'");
+  if (c.stacked !== undefined && typeof c.stacked !== 'boolean') bad('stacked is true or false');
+  if (c.xRange !== undefined && !isRange(c.xRange)) bad('xRange is [low, high]');
+  if (c.yRange !== undefined && !isRange(c.yRange)) bad('yRange is [low, high]');
+  if (c.points !== undefined) {
+    if (!Array.isArray(c.points) || !c.points.length || c.points.length > 2)
+      bad('points takes 1 or 2 columns');
+    else for (const k of c.points) col('points', k, N);
+  }
+  if (c.handles !== undefined) {
+    if (!Array.isArray(c.handles) || !c.handles.length || c.handles.length > LIMITS.handles)
+      bad(`handles takes 1 to ${LIMITS.handles} handles`);
+    else
+      for (const h of c.handles as DragHandle[]) {
+        if (!isRecord(h) || (h.x === undefined && h.y === undefined)) {
+          bad('a handle needs x or y');
+          continue;
+        }
+        for (const k of Object.keys(h))
+          if (!['x', 'y', 'rows', 'label', 'at', 'step'].includes(k)) bad(`handle has no ${k}`);
+        step(h.step);
+        if (h.label !== undefined && (typeof h.label !== 'string' || h.label.length > 40))
+          bad('handle labels are at most 40 characters');
+        const t = h.rows === undefined ? undefined : named(h.rows, false)?.columns;
+        if (h.rows !== undefined && !t) {
+          bad(`handle rows ${h.rows} is not a table input`);
+          continue;
+        }
+        for (const k of [h.x, h.y]) {
+          if (k === undefined) continue;
+          const f = t ? (Object.hasOwn(t, k) ? t[k] : undefined) : named(k, false);
+          if (f?.kind !== 'number')
+            bad(`handle ${k} is not a number ${t ? `column of ${h.rows}` : 'input'}`);
+        }
+        if (h.at !== undefined && typeof h.at !== 'number') {
+          if (t) col('handle at', h.at, N);
+          else if (named(h.at)?.kind !== 'number') bad(`handle at ${h.at} is not a number field`);
+        }
+      }
+  }
   if (scale !== undefined && scale !== 'fit' && scale !== 'log') bad('scale is fit or log');
   else if (scale && type === 'bar') bad('scale applies to line charts, not bars');
-  const x = col('x', c.x, type === 'scatter' ? ['number'] : undefined);
+  const x = col(
+    'x',
+    c.x,
+    type === 'scatter' || c.handles || c.xRange || (type === 'line' && c.group)
+      ? ['number']
+      : undefined,
+  );
   if (c.xScale !== undefined && (c.xScale !== 'log' || (x && x.kind !== 'number')))
     bad('xScale is log, on a number x');
   const y = Array.isArray(c.y) ? c.y : [];
@@ -380,6 +775,8 @@ function chartProblems(c: AnyChart, s: Specs): string[] {
         if (!Array.isArray(b) || b.length !== 2) bad('bands takes [low, high] pairs');
         else for (const k of b) col('band', k, ['number']);
   }
+  if (type === 'line' && col('group', c.group, undefined, true) && y.length !== 1)
+    bad('a line chart with group takes one y column');
   if (type === 'scatter') {
     col('group', c.group, undefined, true);
     col('label', c.label, undefined, true);
@@ -430,6 +827,11 @@ export function specProblems(s: Specs): string[] {
     out.push('leave at least one output visible');
   if (!out.length) out.push(...linkProblems(s));
   if (s.chart) out.push(...chartProblems(s.chart, s));
+  if (s.moreCharts !== undefined) {
+    if (!s.chart || !Array.isArray(s.moreCharts) || s.moreCharts.length >= LIMITS.charts)
+      out.push(`give 1 to ${LIMITS.charts} charts`);
+    else for (const c of s.moreCharts) out.push(...chartProblems(c, s));
+  }
   const checks = s.checks ?? [];
   if (s.checks && (!checks.length || checks.length > LIMITS.checks))
     out.push(`give 1 to ${LIMITS.checks} checks`);
@@ -505,7 +907,7 @@ function edges(s: Spec, now: Value): Value[] {
     case 'json':
       if (s.shape !== 'array') out.push({}, { a: 1, b: [null, 'x', { c: true }] });
       if (s.shape !== 'object') out.push([], [1, 2, 3], [{ a: 1 }, { a: 'x' }], [[1, [2]]]);
-      if (!s.shape) out.push(0, 'abc', true);
+      if (!s.shape) out.push(0, 'abc', true, null);
       break;
     case 'grid': {
       const g = now as Grid;
@@ -594,10 +996,19 @@ export async function checkFormula(
       )
         problems.push(`${at}: ${pointer} is "${to}", which names no single-value output`);
     }
+    const ran = withDefaults(s.inputs, e.inputs, r.outputs);
+    for (const ch of chartsOf(s)) {
+      const rows = r.outputs[ch.table];
+      if (!Array.isArray(rows) || !meets(ch.when, { ...ran, ...r.outputs })) continue;
+      const m = drawnProblem(ch, rows as Row[]);
+      if (m) problems.push(`${at}: ${ch.type} chart: ${m}`);
+    }
     if (s.solve) {
       const given = s.solve.inputs.filter((k) => (e.inputs[k] ?? null) !== null).length;
-      if (given !== s.solve.count)
-        problems.push(`${at}: gives ${given} of the solve inputs, not ${s.solve.count}`);
+      const count = countOf(s, ran);
+      const idle = s.solve.inputs.every((k) => !applies(s.inputs[k], ran));
+      if (count && !idle && given !== count)
+        problems.push(`${at}: gives ${given} of the solve inputs, not ${count}`);
     }
     const again = await runFormula(exec, c.program, e.inputs);
     if (JSON.stringify(again) !== JSON.stringify(r)) problems.push(`${at}: two runs differ`);
@@ -623,24 +1034,49 @@ export async function checkFormula(
 
   const base = initialInputs(s);
   const probes: Values[] = [];
+  const open = known(s.inputs);
+  const on = (f: Spec, v: Values) => applies(f, { ...open, ...v });
+  const runs = s.examples.map((e) => withDefaults(s.inputs, e.inputs));
+  const sometimes = Object.keys(s.inputs).filter((k) => isSometimes(s.inputs[k]));
+  /** Fills required inputs that a probe reveals, from an example that uses them. */
+  const fill = (p: Values) => {
+    for (const k of sometimes) {
+      const f = s.inputs[k];
+      if (!on(f, p)) continue;
+      const empty = p[k] === null || (Array.isArray(p[k]) && !(p[k] as any[]).length);
+      if (!empty) continue;
+      const from = runs.find((r, i) => on(f, r) && s.examples[i].inputs[k] !== undefined);
+      if (from) p[k] = from[k];
+    }
+    return p;
+  };
+  // Leaving a branch hands `compute` null for the inputs that branch required.
+  for (const r of runs)
+    for (const k of new Set(
+      sometimes.flatMap((d) => (on(s.inputs[d], r) ? readsOf(s.inputs[d].when) : [])),
+    ))
+      for (const v of edges(resolve(s.inputs[k], r), r[k]).slice(0, 12)) {
+        const p = { ...r, [k]: v };
+        if (sometimes.some((d) => on(s.inputs[d], r) && !on(s.inputs[d], p))) probes.push(fill(p));
+      }
+  const late = computedReads(s.inputs).length > 0;
   for (const [k, f] of Object.entries(s.inputs)) {
     // A field that depends on others is also tried in each example that sets it up differently.
     const starts = [base];
     if (dependsOn(f).length) {
-      const seen = new Set([JSON.stringify([applies(f, base), resolve(f, base)])]);
-      for (const e of s.examples.slice(1)) {
-        const other = withDefaults(s.inputs, e.inputs);
-        const key = JSON.stringify([applies(f, other), resolve(f, other)]);
+      const seen = new Set([JSON.stringify([on(f, base), resolve(f, base)])]);
+      for (const other of runs.slice(1)) {
+        const key = JSON.stringify([on(f, other), resolve(f, other)]);
         if (!seen.has(key)) starts.push(other);
         seen.add(key);
       }
     }
     for (const from of starts) {
-      if (!applies(f, from)) continue;
-      for (const v of edges(resolve(f, from), from[k])) {
+      if (!on(f, from)) continue;
+      for (const v of edges(resolve(f, late ? { ...open, ...from } : from), from[k])) {
         const p = { ...from, [k]: v };
         for (const [d, g] of Object.entries(s.inputs)) {
-          if (!g.follows?.[k]) continue;
+          if (!followed(g).includes(k)) continue;
           const next = resolve(g, p);
           if (
             next.default !== undefined &&
@@ -648,7 +1084,7 @@ export async function checkFormula(
           )
             p[d] = next.default;
         }
-        probes.push(p);
+        probes.push(sometimes.length ? fill(p) : p);
       }
     }
   }
@@ -656,7 +1092,7 @@ export async function checkFormula(
     const all = { ...base };
     for (const [k, f] of Object.entries(s.inputs))
       if (f.kind === 'number') all[k] = resolve(f, base)[end]!;
-    probes.push(all);
+    probes.push(sometimes.length ? fill(all) : all);
   }
   const own: Values[] = [];
   for (const [i, p] of (s.probes ?? []).entries()) {

@@ -1,6 +1,7 @@
 import {
   formatValue,
   type Grid,
+  holdsNull,
   initialInputs,
   isScalar,
   leadOf,
@@ -9,7 +10,7 @@ import {
   type Values,
   withDefaults,
 } from 'formulast';
-import { categoryOf, changedQuery, fromQuery, type Loaded, subjectOf } from 'formulast/runtime';
+import { categoryOf, changedQuery, type Loaded, linkInputs, subjectOf } from 'formulast/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { indexOf, loadFormula, type Site, useLoad } from './data';
 import { warm } from './engine';
@@ -57,7 +58,7 @@ export function FormulaPage({ site, id }: { site: Site; id: string }) {
 
 function Body({ site, f }: { site: Site; f: Loaded }) {
   const [start, setStart] = useState(() => ({
-    inputs: fromQuery(f.inputs, location.search, initialInputs(f)),
+    inputs: linkInputs(f, location.search),
     revision: 0,
   }));
   const [now, setNow] = useState<Values>(() => ({ ...initialInputs(f), ...start.inputs }));
@@ -151,7 +152,7 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
             <ul className="worked">
               {f.examples.map((e) => {
                 const given = withDefaults(f.inputs, e.inputs);
-                const s = resolved(f, given);
+                const s = resolved(f, given, e.outputs);
                 const lead = leadOf(f, given, e.outputs);
                 const ins = pairs(s.inputs, e.inputs);
                 const outs = pairs(s.outputs, e.outputs, pointerOf(f), lead);
@@ -310,7 +311,7 @@ function pairs(
   lead?: string,
 ): [string, string][] {
   const keys = Object.keys(v).filter(
-    (k) => specs[k] && k !== skip && v[k] !== null && !specs[k].hidden,
+    (k) => specs[k] && k !== skip && (v[k] !== null || holdsNull(specs[k])) && !specs[k].hidden,
   );
   if (lead && keys.includes(lead)) keys.unshift(...keys.splice(keys.indexOf(lead), 1));
   return keys.slice(0, 3).map((k) => {

@@ -1,6 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  plugins: [
+    {
+      // Formulas import `.txt` data as text, as the build reads it.
+      name: 'text-data',
+      enforce: 'pre',
+      load: (id) =>
+        id.endsWith('.txt') ? `export default ${JSON.stringify(readFileSync(id, 'utf8'))};` : null,
+    },
+  ],
   test: {
     testTimeout: 30_000,
     hookTimeout: 30_000,

@@ -12,6 +12,7 @@ export default defineFormula({
     start: f.date({ label: 'Start' }),
     units: systemInput(),
     walk: measure('Walk', 'km', 'mi', { min: 0, max: 100, default: 10 }),
+    detour: measure('Detour', 'km', 'mi', { min: 0, max: 100, default: 5 }),
     people: f.table({
       label: 'People',
       min: 1,
@@ -35,10 +36,10 @@ export default defineFormula({
     }),
   },
   chart: { type: 'calendar', table: 'rota', date: 'day', label: 'task', group: 'person' },
-  compute: ({ start, units, walk, people }) => {
+  compute: ({ start, units, walk, detour, people }) => {
     check(start < '9000-01-01', 'Pick an earlier start.', 'start');
     return {
-      twice: fromMetric(2 * toMetric(walk, units, 'km', 'mi'), units, 'km', 'mi'),
+      twice: fromMetric(2 * toMetric(walk + detour, units, 'km', 'mi'), units, 'km', 'mi'),
       rota: Array.from({ length: 10 }, (_, i) => ({
         day: addDays(start, i),
         person: people[i % people.length].person,
@@ -56,7 +57,7 @@ export default defineFormula({
           { person: 'ben', zone: 'Asia/Tokyo' },
         ],
       },
-      outputs: { twice: 20 },
+      outputs: { twice: 30 },
     },
     {
       title: 'Miles',
@@ -64,6 +65,7 @@ export default defineFormula({
         start: '2027-03-08',
         units: 'us',
         walk: 5,
+        detour: 0,
         people: [{ person: 'ben', zone: 'UTC' }],
       },
       outputs: { twice: 10 },

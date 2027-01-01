@@ -243,7 +243,9 @@ export function ics(
 ): string {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Formulast//EN', 'CALSCALE:GREGORIAN'];
   if (o.name) lines.push(`X-WR-CALNAME:${esc(o.name)}`);
-  const tzid = o.zone && !o.utc ? o.zone.replace(/[^\w/+-]/g, '') : '';
+  // Parameter values may hold anything but quotes and control characters.
+  const tzid = o.zone && !o.utc ? o.zone.replace(/["\p{Cc}]/gu, '') : '';
+  const param = /[:;,]/.test(tzid) ? `"${tzid}"` : tzid;
   if (tzid && events.some((e) => !readDay(e.start))) lines.push(...zoneBlocks.write(tzid));
   const seen = new Map<string, number>();
   const when = (key: string, t: string) =>
@@ -251,7 +253,7 @@ export function ics(
       ? `${key};VALUE=DATE:${stamp(t)}`
       : o.utc
         ? `${key}:${stamp(t)}Z`
-        : `${key}${tzid ? `;TZID=${tzid}` : ''}:${stamp(t)}`;
+        : `${key}${tzid ? `;TZID=${param}` : ''}:${stamp(t)}`;
   for (const e of events) {
     const allDay = !!readDay(e.start);
     const at = allDay ? dayNumber(e.start) * DAY : dateTimeSeconds(e.start);

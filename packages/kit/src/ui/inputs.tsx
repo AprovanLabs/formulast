@@ -103,6 +103,7 @@ function ScalarInput(p: Props) {
           onChange={(e) => onChange(e.target.value === '' && spec.optional ? null : e.target.value)}
         >
           {spec.optional && <option value="">None</option>}
+          {!spec.optional && value === null && <option value="">Choose…</option>}
           {Object.entries(spec.options!).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
@@ -191,7 +192,7 @@ const unitOf = (c: Spec) =>
   c.format === 'percent'
     ? '%'
     : c.format === 'money'
-      ? currencySign(c).trim()
+      ? currencySign(c).trim() + (c.unit ? (c.unit[0] === '/' ? c.unit : ` ${c.unit}`) : '')
       : c.format === 'duration'
         ? undefined
         : c.unit;
@@ -220,12 +221,14 @@ function room(c: Spec, rows: Record<string, Value>[], k: string) {
 
 function TableInput({ spec, value, onChange }: Props) {
   const rows = (value as Record<string, Value>[]) ?? [];
-  const cols = Object.entries(spec.columns!);
+  const every = Object.entries(spec.columns!);
+  const cols = every.filter(([, c]) => !c.off);
+  const helped = cols.filter(([, c]) => c.help);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(Infinity);
   const [refused, setRefused] = useState<string>();
   // Measured once per opening, so typing never reflows the table.
-  const [needs] = useState(() => Object.fromEntries(cols.map(([k, c]) => [k, room(c, rows, k)])));
+  const [needs] = useState(() => Object.fromEntries(every.map(([k, c]) => [k, room(c, rows, k)])));
   useLayoutEffect(() => {
     const el = box.current!;
     const fit = () => el.clientWidth && setWidth(el.clientWidth);
@@ -259,7 +262,7 @@ function TableInput({ spec, value, onChange }: Props) {
           <thead>
             <tr>
               {cols.map(([k, c]) => (
-                <th key={k} scope="col">
+                <th key={k} scope="col" title={c.help}>
                   {heading(c)}
                 </th>
               ))}
@@ -327,7 +330,7 @@ function TableInput({ spec, value, onChange }: Props) {
             ...rows,
             rows.length
               ? { ...rows[rows.length - 1] }
-              : Object.fromEntries(cols.map(([k, c]) => [k, blank(c)])),
+              : Object.fromEntries(every.map(([k, c]) => [k, blank(c)])),
           ] as Value)
         }
       >
@@ -337,6 +340,15 @@ function TableInput({ spec, value, onChange }: Props) {
         <p className="fx-error" role="alert">
           {refused}
         </p>
+      )}
+      {helped.length > 0 && (
+        <dl className="fx-help fx-colhelp">
+          {helped.map(([k, c]) => (
+            <div key={k}>
+              <dt>{c.label}:</dt> <dd>{c.help}</dd>
+            </div>
+          ))}
+        </dl>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 // Units of measure and switching between metric and US units.
 import { type Change, type Field, type Follows, f } from '../core/fields';
 import { refuse } from '../core/formula';
+import { namesGap } from '../core/gaps';
 
 export const INCH = 0.0254;
 export const FOOT = 0.3048;
@@ -206,13 +207,17 @@ export function siName(d: Dims): string {
 
 /** A compound unit such as `km/h`, `m^2`, `kg·m/s2`, or `W/(m2 K)`, or null. */
 export function parseUnit(text: string): Unit | null {
+  return compound(text, unitNamed);
+}
+
+function compound(text: string, named: (n: string) => Unit | null): Unit | null {
   const t = text
     .trim()
     .replace(/²/g, '^2')
     .replace(/³/g, '^3')
     .replace(/[·*]/g, ' ')
     .replace(/\s+per\s+/g, '/');
-  const whole = unitNamed(t);
+  const whole = named(t);
   if (whole) return whole;
   const toks = t.match(/[A-Za-zµμΩ°$]+|\^?-?\d+|[/()]|\S/g) ?? [];
   let i = 0;
@@ -223,7 +228,7 @@ export function parseUnit(text: string): Unit | null {
       u = many(depth + 1);
       if (toks[i++] !== ')') return null;
     } else if (tok === '1') u = { factor: 1, dims: noDims() };
-    else if (tok) u = unitNamed(tok);
+    else if (tok) u = named(tok);
     if (!u) return null;
     if (/^\^?-?\d+$/.test(toks[i] ?? '')) {
       const k = Number(toks[i++].replace('^', ''));
@@ -252,14 +257,27 @@ export function parseUnit(text: string): Unit | null {
 const words = (t: string) => t.match(/[A-Za-zµμΩ°$]+/g) ?? [];
 const TURN = 2 * Math.PI;
 
+const spinWord = (w: string): 'cycles' | 'angle' | undefined =>
+  w === 'hertz' || (w.endsWith('Hz') && unitNamed(w))
+    ? 'cycles'
+    : /^(rpm|rad|radians?|deg|degrees?|°|rev|turns?)$/.test(w)
+      ? 'angle'
+      : undefined;
+
 /** Whether a unit counts cycles (`Hz`) or turns (`rpm`, `rev`, `rad/s`). */
 export function spinOf(text: string): 'cycles' | 'angle' | undefined {
   let found: 'cycles' | 'angle' | undefined;
-  for (const w of words(text)) {
-    if (w === 'hertz' || (w.endsWith('Hz') && unitNamed(w))) found = 'cycles';
-    else if (/^(rpm|rad|radians?|deg|degrees?|°|rev|turns?)$/.test(w)) found = 'angle';
-  }
+  for (const w of words(text)) found = spinWord(w) ?? found;
   return found;
+}
+
+/** The power of the part of a unit that spins: 1 for `rpm`, -1 for `W/Hz`, 2 for `Hz^2`. */
+export function spinPower(text: string): number {
+  if (!spinOf(text)) return 0;
+  const u = compound(text, (n) =>
+    unitNamed(n) ? { factor: 1, dims: BASE.map((_, i) => (i === 0 && spinWord(n) ? 1 : 0)) } : null,
+  );
+  return u ? u.dims[0] : 1;
 }
 
 /** `degrees` marks a plain number of degrees from inverse trigonometry. */
@@ -267,26 +285,38 @@ export type Spin = 'cycles' | 'angle' | 'degrees';
 
 /**
  * The factor between the bases of two units. It is 1 except between cycles and angles,
- * where one cycle is a full turn.
+ * where one cycle is a full turn. `power` is the `spinPower` of the units.
  */
-export const spinFactor = (a?: Spin, b?: Spin) =>
-  !a || !b || a === b || a === 'degrees' || b === 'degrees' ? 1 : a === 'cycles' ? TURN : 1 / TURN;
+export const spinFactor = (a?: Spin, b?: Spin, power = 1) =>
+  !a || !b || a === b || a === 'degrees' || b === 'degrees'
+    ? 1
+    : TURN ** (a === 'cycles' ? power : -power);
 
 /** Converts between units written as text: `convert(5, 'mi', 'km')`. Refuses mismatches. */
 export function convert(x: number, from: string, to: string, field?: string): number {
+  return shift(x, from, to, field, false);
+}
+
+function shift(x: number, from: string, to: string, field: string | undefined, gap: boolean) {
   const a = parseUnit(from) ?? refuse(`Unknown unit "${from.slice(0, 30)}".`, field);
   const b = parseUnit(to) ?? refuse(`Unknown unit "${to.slice(0, 30)}".`, field);
   if (!sameDims(a.dims, b.dims))
     refuse(`Can't convert ${from.slice(0, 30)} to ${to.slice(0, 30)}.`, field);
-  const turn = spinFactor(spinOf(from), spinOf(to));
-  return (x * a.factor * turn + (a.offset ?? 0) - (b.offset ?? 0)) / b.factor;
+  const turn = spinFactor(spinOf(from), spinOf(to), spinPower(from));
+  const off = gap ? 0 : (a.offset ?? 0) - (b.offset ?? 0);
+  return (x * a.factor * turn + off) / b.factor;
 }
 
 export type System = 'metric' | 'us';
 
 /** A choice between metric and US units. Name the input `units`. */
-export const systemInput = (start: System = 'metric') =>
-  f.choice({ label: 'Units', options: { metric: 'Metric', us: 'US' }, default: start });
+export const systemInput = (start: System = 'metric', o: { convert?: boolean } = {}) =>
+  f.choice({
+    label: 'Units',
+    options: { metric: 'Metric', us: 'US' },
+    default: start,
+    convert: o.convert,
+  });
 
 /**
  * A number field in `metric` units that switches to `us` units with the `units` input.
@@ -304,12 +334,19 @@ export function measure(
     step?: number;
     help?: string;
     advanced?: boolean;
+    /** `'difference'` for a difference between temperatures. Labels such as "Temperature rise" imply it. */
+    convert?: 'difference';
     us?: Change<number>;
   } = {},
 ): Field<number> {
-  const { us: given = {}, ...rest } = o;
+  const { us: given = {}, convert: how, ...rest } = o;
   const c: Change<number> = { unit: us };
-  const move = (x: number, how: (y: number) => number) => how(convert(x, metric, us));
+  const [a, b] = [parseUnit(metric), parseUnit(us)];
+  const gap = !!a && !!b && !!(a.offset || b.offset) && (how === 'difference' || namesGap(label));
+  // Kept in the case, which outputs accept too.
+  if (gap) c.convert = 'difference';
+  const move = (x: number, round: (y: number) => number) =>
+    round(shift(x, metric, us, undefined, gap));
   if (rest.min !== undefined) c.min = move(rest.min, (y) => Number(y.toPrecision(6)));
   if (rest.max !== undefined) c.max = move(rest.max, (y) => Number(y.toPrecision(6)));
   if (rest.default !== undefined)
@@ -324,9 +361,12 @@ export function measure(
   return f.number({ label, unit: metric, ...rest, follows });
 }
 
+/** Pass `{ convert: 'difference' }` for a difference between temperatures. */
+type Gap = { convert?: 'difference' };
+
 /** The value in metric units, whichever system it was entered in. */
-export const toMetric = (x: number, system: System, metric: string, us: string) =>
-  system === 'us' ? convert(x, us, metric) : x;
+export const toMetric = (x: number, system: System, metric: string, us: string, o: Gap = {}) =>
+  system === 'us' ? shift(x, us, metric, undefined, o.convert === 'difference') : x;
 /** A metric value in the chosen system. */
-export const fromMetric = (x: number, system: System, metric: string, us: string) =>
-  system === 'us' ? convert(x, metric, us) : x;
+export const fromMetric = (x: number, system: System, metric: string, us: string, o: Gap = {}) =>
+  system === 'us' ? shift(x, metric, us, undefined, o.convert === 'difference') : x;

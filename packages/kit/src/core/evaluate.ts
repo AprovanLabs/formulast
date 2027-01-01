@@ -2,10 +2,13 @@ import { readDateTime, readTime, writeDuration } from './clock';
 import { readDay } from './dates';
 import {
   applies,
+  holdsNull,
   inOrder,
   isBlock,
   isRequired,
   isScalar,
+  isSometimes,
+  known,
   LIMITS,
   maxColumns,
   maxItems,
@@ -13,20 +16,28 @@ import {
   resolve,
   resolveAll,
   type Spec,
+  UNMET,
   type Value,
   type Values,
 } from './fields';
-import { type Formula, type Outcome, Refused, type Specs } from './formula';
+import { type AnyChart, type Formula, type Outcome, Refused, type Specs } from './formula';
 
 const has = (o: object, k: string) => Object.hasOwn(o, k);
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const fallback = (s: Spec): Value => (s.default === undefined ? null : s.default);
-const cellOf = (s: Spec, v: unknown) => (v === undefined && !isRequired(s) ? fallback(s) : v);
+/** What an input reads as when left out or when it doesn't apply. */
+export const fallback = (s: Spec): Value =>
+  s.default !== undefined
+    ? s.default
+    : isSometimes(s) && (s.kind === 'list' || s.kind === 'table')
+      ? []
+      : null;
+const cellOf = (s: Spec, v: unknown) =>
+  s.off ? fallback(s) : v === undefined && !isRequired(s) ? fallback(s) : v;
 
 let knownZone: (name: string) => boolean = (name) =>
-  name.length <= 40 && /^[A-Za-z]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(name);
+  name.length <= 40 && /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(name);
 /** Lets the zone rules decide which names exist. @internal */
 export const knowZones = (test: (name: string) => boolean) => {
   knownZone = test;
@@ -100,7 +111,7 @@ function jsonProblem(v: unknown, depth: number): string | null {
 
 /** What is wrong with one value, or null. Bounds apply to inputs only. */
 export function problem(s: Spec, v: unknown, bounded = true): string | null {
-  if (v === null) return s.optional ? null : 'needs a value';
+  if (v === null) return s.optional || holdsNull(s) ? null : 'needs a value';
   switch (s.kind) {
     case 'number':
       if (typeof v !== 'number' || !Number.isFinite(v)) return 'must be a number';
@@ -185,10 +196,13 @@ const copy = (s: Spec, v: any): Value => {
   return v === 0 ? 0 : v;
 };
 
-/** Fills defaults and checks every input. */
+/**
+ * Fills defaults and checks every input. Conditions on outputs hold until `outputs` are given.
+ */
 export function prepare(
   specs: Record<string, Spec>,
   raw: unknown,
+  outputs?: Partial<Values>,
 ): { ok: true; inputs: Values } | { ok: false; error: string; field?: string } {
   if (!isRecord(raw)) return { ok: false, error: 'Inputs must be an object.' };
   for (const k of Object.keys(raw))
@@ -197,13 +211,16 @@ export function prepare(
         ok: false,
         error: `Unknown input "${k.slice(0, 60)}". Inputs are: ${Object.keys(specs).join(', ')}.`,
       };
-  const got: Values = {};
+  const got: Values = known(specs, outputs);
   const order = inOrder(specs);
   for (const k of order) {
     const s = resolve(specs[k], got);
     let v = has(raw, k) ? raw[k] : undefined;
-    if (!applies(s, got)) v = fallback(s);
-    else if (v === undefined) {
+    if (!applies(s, got)) {
+      got[k] = copy(s, fallback(s));
+      continue;
+    }
+    if (v === undefined || (v === null && isSometimes(s))) {
       if (isRequired(s)) return { ok: false, error: `${s.label} (${k}) is required.`, field: k };
       v = fallback(s);
     }
@@ -216,13 +233,63 @@ export function prepare(
   return { ok: true, inputs };
 }
 
+let depth = 0;
+let calls = 0;
+/** Counts a call from one formula into another. @internal */
+export function nested<T>(call: () => T): T {
+  if (++calls > LIMITS.calls) throw new Error(`More than ${LIMITS.calls} calls to compose`);
+  depth++;
+  try {
+    return call();
+  } finally {
+    depth--;
+  }
+}
+
 /** The one way a formula runs, in the browser and on the server. */
 export function evaluate(formula: Formula, raw: unknown, debug = false): Outcome {
-  const ready = prepare(formula.spec.inputs, raw);
-  if (!ready.ok) return ready;
+  if (depth === 0) calls = 0;
+  const specs = formula.spec.inputs;
+  const ready = prepare(specs, raw);
+  const first: Outcome = ready.ok ? run(formula, ready.inputs, debug) : ready;
+  const late = Object.keys(known(specs));
+  if (!late.length) return first;
+  if (first.ok && ready.ok) return settle(formula, raw, ready.inputs, first, debug);
+  // The failure may come from an input that doesn't apply. Learn the outputs without such
+  // inputs, and keep that answer only when none of the given ones applies after all.
+  const unmet: Values = {};
+  for (const k of late) unmet[k] = UNMET;
+  const bare = prepare(specs, raw, unmet);
+  if (!bare.ok || (ready.ok && JSON.stringify(bare.inputs) === JSON.stringify(ready.inputs)))
+    return first;
+  const r = run(formula, bare.inputs, debug);
+  if (!r.ok) return first;
+  const again = prepare(specs, raw, r.outputs);
+  return again.ok && JSON.stringify(again.inputs) === JSON.stringify(bare.inputs) ? r : first;
+}
+
+/** Inputs whose computed conditions failed go back to their defaults, and the run repeats. */
+function settle(formula: Formula, raw: unknown, used: Values, r: Outcome, debug: boolean): Outcome {
+  for (let i = 0; i < 3 && r.ok; i++) {
+    const again = prepare(formula.spec.inputs, raw, r.outputs);
+    if (!again.ok) return again;
+    if (JSON.stringify(again.inputs) === JSON.stringify(used)) break;
+    used = again.inputs;
+    r = run(formula, used, debug);
+  }
+  return r;
+}
+
+/** The inputs `compute` saw for a finished run. */
+export function settled(specs: Record<string, Spec>, raw: unknown, outputs: Values): Values {
+  const r = prepare(specs, raw, outputs);
+  return r.ok ? r.inputs : {};
+}
+
+function run(formula: Formula, inputs: Values, debug: boolean): Outcome {
   let result: Values;
   try {
-    result = formula.compute(ready.inputs);
+    result = formula.compute(inputs);
   } catch (e) {
     if (e instanceof Refused)
       return e.field
@@ -257,8 +324,12 @@ export function evaluate(formula: Formula, raw: unknown, debug = false): Outcome
 }
 
 /** Every input of one run, such as an example: the values given, over the defaults. */
-export function withDefaults(specs: Record<string, Spec>, given: Partial<Values>): Values {
-  const got: Values = {};
+export function withDefaults(
+  specs: Record<string, Spec>,
+  given: Partial<Values>,
+  outputs?: Partial<Values>,
+): Values {
+  const got: Values = known(specs, outputs);
   for (const k of inOrder(specs)) {
     const s = resolve(specs[k], got);
     const v = applies(s, got) ? given[k] : undefined;
@@ -283,7 +354,8 @@ export function refollows(was: Spec, is: Spec, v: Value | undefined): boolean {
 export function filled(s: Spec, v: Value): Value {
   if (s.kind !== 'table' || !Array.isArray(v)) return v;
   const cols = Object.keys(s.columns!);
-  const gaps = (row: any) => isRecord(row) && cols.some((c) => row[c] === undefined);
+  const gaps = (row: any) =>
+    isRecord(row) && cols.some((c) => row[c] === undefined || s.columns![c].off);
   if (!v.some(gaps)) return v;
   return v.map((row: any) => {
     if (!gaps(row)) return row;
@@ -297,12 +369,27 @@ export function filled(s: Spec, v: Value): Value {
 export function resolved<S extends Pick<Specs, 'inputs' | 'outputs'>>(
   spec: S,
   inputs: Partial<Values>,
+  outputs?: Partial<Values>,
 ): S {
+  const all = { ...known(spec.inputs, outputs), ...inputs };
   return {
     ...spec,
-    inputs: resolveAll(spec.inputs, inputs),
-    outputs: resolveAll(spec.outputs, inputs),
+    inputs: resolveAll(spec.inputs, all),
+    outputs: resolveAll(spec.outputs, outputs ? { ...all, ...outputs } : all),
   };
+}
+
+/** How many of a `solve` group's inputs a caller gives. */
+export function countOf(spec: Pick<Specs, 'solve'>, inputs: Partial<Values>): number {
+  const g = spec.solve;
+  if (!g) return 0;
+  let n = typeof g.count === 'number' ? g.count : 0;
+  if (typeof g.count !== 'number')
+    for (const k of Object.keys(g.count)) {
+      const v = String(inputs[k]);
+      if (has(g.count[k], v)) n = g.count[k][v];
+    }
+  return n;
 }
 
 /** The output that names the headline, when one does. */
@@ -319,6 +406,7 @@ export function leadOf(
   outputs: Partial<Values>,
 ): string | undefined {
   const h = spec.headline;
+  if (h === false) return undefined;
   let pick: unknown;
   if (typeof h === 'string') pick = outputs[h];
   else if (h)
@@ -332,7 +420,8 @@ export function leadOf(
     !isBlock(spec.outputs[k]) &&
     !spec.outputs[k].hidden &&
     outputs[k] !== null &&
-    outputs[k] !== undefined;
+    outputs[k] !== undefined &&
+    outputs[k] !== '';
   if (there(pick)) return pick;
   const keys = Object.keys(spec.outputs).filter((k) => k !== h && !spec.outputs[k].hidden);
   if (!keys.length || isBlock(spec.outputs[keys[0]])) return undefined;
@@ -346,3 +435,7 @@ export function initialInputs(spec: {
 }): Values {
   return withDefaults(spec.inputs, spec.examples[0]?.inputs ?? {});
 }
+
+/** Every declared view of a formula, in order. */
+export const chartsOf = (spec: Pick<Specs, 'chart' | 'moreCharts'>): AnyChart[] =>
+  spec.chart ? [spec.chart, ...(spec.moreCharts ?? [])] : [];

@@ -13,6 +13,7 @@ import {
   siName,
   spinFactor,
   spinOf,
+  spinPower,
   type Unit,
   unitNamed,
 } from './units';
@@ -53,8 +54,12 @@ export interface Quantity {
   unit?: Unit & { name: string };
   /** Whether it counts cycles or turns, once its unit no longer says. */
   spin?: Spin;
+  /** The power of what spins, when it isn't 1. */
+  spinPower?: number;
   /** Set for the difference between two temperatures, which converts without an offset. */
   gap?: true;
+  /** Set for a temperature from °C or °F now shown in kelvin. */
+  absolute?: true;
 }
 
 export interface ExprFunction {
@@ -275,6 +280,10 @@ function build(src: string, o: ExprOptions): Expr {
   let i = 0;
   let depth = 0;
   const vars: string[] = [];
+  /** Numbers written as `pi` or `tau`. */
+  const pis = new WeakSet<Node>();
+  /** Amounts written as a tight fraction, such as `1/3 cup`. */
+  const fractions = new WeakSet<Node>();
   const peek = (k = 0) => toks[Math.min(i + k, toks.length - 1)];
   const is = (v: string) => peek().t === 'op' && peek().v === v;
   const eat = (v: string) => {
@@ -376,8 +385,14 @@ function build(src: string, o: ExprOptions): Expr {
     i++;
     const n = t.v;
     if (o.units && n === '$') {
-      // "100 $" and "$/h" name the unit itself.
-      if (!(peek().t === 'num' || is('(') || is('-'))) return { op: 'unit', name: '$' };
+      // "100 $", "(2 + 3) $ - 1", and "$/h" name the unit itself.
+      const prev = toks[i - 2];
+      const after =
+        !!prev &&
+        (prev.t === 'num' ||
+          (prev.t === 'op' && prev.v === ')') ||
+          (prev.t === 'id' && !['to', 'in', 'per', 'of'].includes(prev.v)));
+      if (after || !(peek().t === 'num' || is('(') || is('-'))) return { op: 'unit', name: '$' };
       const amount = unary();
       return { op: '*', a: amount, b: { op: 'unit', name: '$' } };
     }
@@ -402,7 +417,11 @@ function build(src: string, o: ExprOptions): Expr {
         );
       return { op: 'call', name: n, args };
     }
-    if (!declared(n) && has(CONSTS, n)) return { op: 'num', value: CONSTS[n] };
+    if (!declared(n) && has(CONSTS, n)) {
+      const c: Node = { op: 'num', value: CONSTS[n] };
+      if (n !== 'e') pis.add(c);
+      return c;
+    }
     const u = unitNode(n);
     if (u) return u;
     if (o.variables && !declared(n))
@@ -419,10 +438,19 @@ function build(src: string, o: ExprOptions): Expr {
     for (;;) {
       if (is('%')) {
         const n = peek(1);
-        // "10 % 3" is a remainder; "10% + 5" and "10% of 50" are percentages.
+        // "10 % 3" and "a % (b + 1)" are remainders; "10% + 5" and "10% of 50" are percentages.
+        // A sign after it starts a remainder only when spaced like "a % -3".
+        const signedNext =
+          peek().gap &&
+          n.gap &&
+          (opAt(1, '-') || opAt(1, '+')) &&
+          !peek(2).gap &&
+          peek(2).t !== 'end';
         if (
           n.t === 'num' ||
-          is('(') ||
+          opAt(1, '(') ||
+          opAt(1, '√') ||
+          signedNext ||
           (n.t === 'id' && n.v !== 'of' && !(o.units && n.v === 'to'))
         )
           return a;
@@ -472,25 +500,31 @@ function build(src: string, o: ExprOptions): Expr {
   const groupEnd = (k: number) => {
     if (!opAt(k, '(')) return -1;
     let any = false;
+    let open = 1;
     for (let j = k + 1; j < k + 40; j++) {
       const t = peek(j);
-      if (opAt(j, ')')) return any ? j + 1 : -1;
-      if (isUnitAt(j)) any = true;
+      if (opAt(j, ')')) {
+        if (--open === 0) return any ? j + 1 : -1;
+      } else if (opAt(j, '(')) open++;
+      else if (isUnitAt(j)) any = true;
       else if (!(t.t === 'num' || (t.t === 'op' && '*/^-'.includes(t.v)))) return -1;
     }
     return -1;
   };
   const part = (): Node => {
-    if (!eat('(')) return power();
-    let u = power();
-    for (;;) {
-      if (eat('*')) u = { op: '*', a: u, b: power() };
-      else if (eat('/')) u = { op: '/', a: u, b: power() };
-      else if (isUnitAt(0)) u = { op: '*', a: u, b: power() };
-      else break;
-    }
+    if (groupEnd(0) < 0) return power();
+    i++;
+    const u = deeper(() => {
+      let u = part();
+      for (;;) {
+        if (eat('*')) u = { op: '*', a: u, b: part() };
+        else if (eat('/')) u = { op: '/', a: u, b: part() };
+        else if (isUnitAt(0)) u = { op: '*', a: u, b: power() };
+        else return u;
+      }
+    });
     need(')');
-    return u;
+    return eat('^') ? { op: '^', a: u, b: deeper(exponent) } : u;
   };
   /** The units after an amount: `m/s^2`, `J/kg·K`, `N m`, `W/(m K)`. */
   const unitGroup = (): Node => {
@@ -500,15 +534,18 @@ function build(src: string, o: ExprOptions): Expr {
       if (tight && (joins(1) || groupEnd(1) > 0)) {
         i++;
         let d = part();
-        // "J/kg·K" divides by both.
+        // "J/kg·K" divides by both, but "km/h·h" multiplies by hours.
+        const under = dimsOf(d);
         while (dot() && joins(1)) {
+          const next = dimsOf(unitNode(peek(1).v)!);
+          if (under && next && sameDims(under, next)) break;
           i++;
           d = { op: '*', a: d, b: power() };
         }
         u = { op: '/', a: u, b: d };
-      } else if (is('*') && !peek().gap && !peek(1).gap && joins(1)) {
+      } else if (is('*') && !peek().gap && !peek(1).gap && (joins(1) || groupEnd(1) > 0)) {
         i++;
-        u = { op: '*', a: u, b: power() };
+        u = { op: '*', a: u, b: part() };
       } else if (joins(0) && peek().v !== '$') u = { op: '*', a: u, b: power() };
       else return u;
     }
@@ -522,13 +559,16 @@ function build(src: string, o: ExprOptions): Expr {
     if (!amountAt(0)) return null;
     const single = (): Node => {
       let a: Node;
-      if (fractionAt(0)) a = fraction();
+      const tight = fractionAt(0);
+      if (tight) a = fraction();
       else if (peek(1).t === 'num') {
         const w: Node = { op: 'num', value: Number(peek().v) };
         i++;
         a = { op: '+', a: w, b: fraction() };
       } else a = primary();
-      return { op: '*', a, b: unitGroup() };
+      const m: Node = { op: '*', a, b: unitGroup() };
+      if (tight) fractions.add(m);
+      return m;
     };
     let a = single();
     while (peek().gap && amountAt(0)) a = { op: '+', a, b: single() };
@@ -682,16 +722,72 @@ function build(src: string, o: ExprOptions): Expr {
   /** `b` on the scale of `a`, so that °C and °F line up. */
   const onto = (a: Quantity, b: Quantity) => b.value + (shift(b) - shift(a));
   const spin = (q: Quantity) => q.spin ?? (q.unit ? spinOf(q.unit.name) : undefined);
-  const turning = (a: Quantity, b: Quantity) => spinFactor(spin(b), spin(a));
-  const spun = (q: Quantity, how: Quantity['spin']): Quantity => {
-    if (!how || (q.unit && spinOf(q.unit.name) === how)) return q;
-    return { ...q, spin: how };
-  };
-  const mixed = (a: Quantity, b: Quantity) => {
+  const powerOf = (q: Quantity) =>
+    q.spinPower ?? (q.spin || !q.unit ? 1 : spinPower(q.unit.name) || 1);
+  /** The factor that puts `b` on the terms of `a`. */
+  const turning = (a: Quantity, b: Quantity) => {
     const [x, y] = [spin(a), spin(b)];
-    return x && y ? undefined : (x ?? y);
+    if (!x || !y || x === y) return 1;
+    if (x === 'degrees' || y === 'degrees') {
+      if (!isPlain(a) || !isPlain(b)) return 1;
+      return x === 'degrees' ? 1 / rad : rad;
+    }
+    return spinFactor(y, x, powerOf(a));
   };
-  const thermal = (q: Quantity) => sameDims(q.dims, unitNamed('K')!.dims);
+  const spun = (q: Quantity, how: Spin | undefined, k = 1): Quantity => {
+    const { spin: _s, spinPower: _p, ...rest } = q;
+    if (!how || Math.abs(k) < 1e-9) return rest;
+    const named = rest.unit ? spinOf(rest.unit.name) : undefined;
+    if (named === how && (spinPower(rest.unit!.name) || 1) === k) return rest;
+    return k === 1 ? { ...rest, spin: how } : { ...rest, spin: how, spinPower: k };
+  };
+  /** A product or quotient of two quantities, at least one with dimensions. */
+  const mixed = (a: Quantity, b: Quantity, sign: number): Quantity => {
+    const y = b.value * turning(a, b);
+    const r = si(sign > 0 ? a.value * y : a.value / y, mixDims(a.dims, b.dims, sign));
+    const [x, z] = [spin(a), spin(b)];
+    const how = x && x !== 'degrees' ? x : z && z !== 'degrees' ? z : undefined;
+    if (!how) return r;
+    const k =
+      (x && x !== 'degrees' ? powerOf(a) : 0) + (z && z !== 'degrees' ? sign * powerOf(b) : 0);
+    return spun(r, how, k);
+  };
+  const turns = (text: string) => /(^|[^A-Za-z])(rpm|rev|turns?)($|[^A-Za-z])/.test(text);
+  const RATE = unitNamed('Hz')!.dims;
+  const hasPi = (n: Node): boolean => pis.has(n) || below(n).some(hasPi);
+  /** `2*pi*50 Hz` is the angular frequency, so the 2π is already counted. */
+  const omega = (n: Node, k: number, q: Quantity) =>
+    Math.abs(k / (2 * Math.PI) - 1) < 1e-9 &&
+    spin(q) === 'cycles' &&
+    powerOf(q) === 1 &&
+    sameDims(q.dims, RATE) &&
+    hasPi(n);
+  /** The number already applied in `50 Hz * 2`, so that `* pi` after it still counts. */
+  const applied = (n: Node) =>
+    n.op !== '*' || unitOnly(n.b)
+      ? 1
+      : n.b.op === 'num'
+        ? n.b.value
+        : n.a.op === 'num'
+          ? n.a.value
+          : 1;
+  const scaled = (q: Quantity, value: number, n: Node, f: Quantity, sign = 1, of?: Node) => {
+    const k = sign > 0 ? f.value : 1 / f.value;
+    return omega(n, k, q) || (of && omega(n, k * applied(of), q))
+      ? spun({ value, dims: q.dims }, 'angle')
+      : { ...q, value };
+  };
+  /** A product of two plain values, keeping track of angles. */
+  const plainTimes = (a: Quantity, b: Quantity, value: number): Quantity => {
+    if (a.unit) return { ...a, value: value * turning(a, b) };
+    if (b.unit) return { ...b, value: value * turning(b, a) };
+    const s = spin(a) ?? spin(b);
+    return s ? spun(plain(value), s) : plain(value);
+  };
+
+  const TEMP = unitNamed('K')!.dims;
+  const thermal = (q: Quantity) => sameDims(q.dims, TEMP);
+  const absolute = (q: Quantity) => !q.gap && (!!q.unit?.offset || !!q.absolute);
   const unshifted = (u: Unit & { name: string }) => ({
     factor: u.factor,
     dims: u.dims,
@@ -699,12 +795,38 @@ function build(src: string, o: ExprOptions): Expr {
   });
   /** A difference between temperatures, which has no offset. */
   const apart = (q: Quantity): Quantity =>
-    thermal(q) ? { ...q, ...(q.unit && { unit: unshifted(q.unit) }), gap: true } : q;
+    thermal(q)
+      ? { value: q.value, dims: q.dims, ...(q.unit && { unit: unshifted(q.unit) }), gap: true }
+      : q;
+  /** Quantities to compare or combine, on the terms of the first. */
+  const alike = (xs: Quantity[]): Quantity[] => {
+    // Beside a difference, "5 °C" means five degrees of difference.
+    const ys = xs.some((x) => x.gap) ? xs.map(apart) : xs;
+    const lead = ys.find((x) => spin(x)) ?? ys[0];
+    const first = ys[0];
+    return ys.map((x) => {
+      const v = onto(first, x) * turning(lead, x);
+      const r = v === x.value ? x : { ...x, value: v };
+      return x === first && lead !== first ? spun(r, spin(lead), powerOf(lead)) : r;
+    });
+  };
   const near = (x: number, y: number) =>
     Math.abs(x - y) <= 1e-12 * Math.max(1, Math.abs(x), Math.abs(y)) ? x : y;
 
   const inverse = (n: string, r: Quantity): Quantity =>
     o.degrees && !custom(n) ? { ...r, spin: 'degrees' } : r;
+
+  /** Whether `q` is a speed written in turns, as `60 rpm` is. */
+  const inTurns = (q: Quantity) =>
+    !!q.unit && turns(q.unit.name) && sameDims(q.dims, RATE) && spin(q) === 'angle';
+  /** The reciprocal of a speed in turns is the time one turn takes. */
+  const period = (r: Quantity) =>
+    spun({ ...r, value: r.value * spinFactor('cycles', 'angle') }, 'cycles', -1);
+  const raise = (a: Quantity, k: number, value = a.value ** k, unit = false): Quantity => {
+    if (isPlain(a)) return spun(plain(value), spin(a));
+    const r = si(value, powDims(a.dims, k));
+    return k === -1 && !unit && inTurns(a) ? period(r) : spun(r, spin(a), powerOf(a) * k);
+  };
 
   const qty = (n: Node, v: Record<string, number | Quantity>): Quantity => {
     // Quantities cost several plain steps each.
@@ -742,23 +864,27 @@ function build(src: string, o: ExprOptions): Expr {
           // An angle written with a unit is already in radians.
           const angled =
             (n.name === 'sin' || n.name === 'cos' || n.name === 'tan') && spin(a) === 'angle';
+          const keep = !!a && SAME.has(n.name) && args.some((x) => spin(x));
+          const ys = keep && n.name !== 'round' && !custom(n.name) ? alike(args) : args;
           const r = plain(
             apply(
               n.name,
-              args.map((x) => x.value),
+              ys.map((x) => x.value),
               angled ? 1 : rad,
             ),
           );
           if (/^a(sin|cos|tan2?)$/.test(n.name)) return inverse(n.name, r);
-          return a && spin(a) && SAME.has(n.name) ? spun(r, spin(a)) : r;
+          if (n.name === 'pow' && a.spin) return spun(r, a.spin);
+          return keep ? spun(r, spin(ys[0])) : r;
         }
         if (n.name === 'sqrt' || n.name === 'cbrt')
-          return si(apply(n.name, [a.value]), powDims(a.dims, n.name === 'sqrt' ? 0.5 : 1 / 3));
+          return raise(a, n.name === 'sqrt' ? 0.5 : 1 / 3, apply(n.name, [a.value]));
         if (n.name === 'sign') return plain(Math.sign(a.value));
         if (n.name === 'pow') return raise(a, bare(args[1], 'An exponent'));
         if (n.name === 'atan2') {
           match(a, args[1], 'compare');
-          return inverse(n.name, plain(apply(n.name, [a.value, args[1].value])));
+          const [y, x] = alike(args);
+          return inverse(n.name, plain(apply(n.name, [y.value, x.value])));
         }
         if (!SAME.has(n.name) || custom(n.name)) return fail(`${n.name} needs plain numbers.`);
         if (n.name === 'round' || n.name === 'floor' || n.name === 'ceil' || n.name === 'trunc') {
@@ -767,22 +893,14 @@ function build(src: string, o: ExprOptions): Expr {
           return { ...a, value: apply(n.name, [a.value / k, ...rest]) * k };
         }
         for (const x of args) match(a, x, 'combine');
-        const scales = args.some((x) => shift(x) !== shift(a));
-        if (n.name === 'sum' || n.name === 'hypot' || n.name === 'mod' || !scales) {
-          const r = {
-            ...a,
-            value: apply(
-              n.name,
-              args.map((x) => x.value * turning(a, x)),
-            ),
-          };
-          return n.name === 'stdev' ? apart(r) : r;
-        }
+        const raw =
+          (n.name === 'sum' || n.name === 'hypot' || n.name === 'mod') && !args.some((x) => x.gap);
+        const ys = alike(args);
         const r = {
-          ...a,
+          ...ys[0],
           value: apply(
             n.name,
-            args.map((x) => onto(a, x)),
+            raw ? args.map((x) => x.value * turning(ys[0], x)) : ys.map((x) => x.value),
           ),
         };
         return n.name === 'stdev' ? apart(r) : r;
@@ -799,31 +917,52 @@ function build(src: string, o: ExprOptions): Expr {
         if (n.b.op === 'pct') return { ...a, value: a.value * (1 + k * b.value) };
         if (a.value === 0 && isPlain(a)) return { ...b, value: k * b.value };
         match(a, b, n.op === '+' ? 'add' : 'subtract');
-        if (thermal(a) && (a.gap || b.gap || k < 0)) {
-          // Subtracting two temperatures gives the gap between them.
-          if (!a.gap && !b.gap) return apart({ ...a, value: a.value - onto(a, b) });
-          if (a.gap && !b.gap) {
-            if (k < 0) fail('Put the temperature first when subtracting a difference from it.');
-            return { ...b, value: a.value + b.value };
+        if (thermal(a)) {
+          if (a.gap || b.gap) {
+            if (a.gap && !b.gap) {
+              if (k < 0) fail('Put the temperature first when subtracting a difference from it.');
+              return { ...b, value: a.value + b.value };
+            }
+            return { ...a, value: a.value + k * b.value };
           }
-          return { ...a, value: a.value + k * b.value };
+          // Subtracting two temperatures gives the gap between them. Kelvin beside °C or °F
+          // is itself a difference, and kelvin minus kelvin stays in kelvin.
+          if (absolute(a) && absolute(b) && k < 0)
+            return apart({ ...a, value: a.value - onto(a, b) });
+          if (!absolute(a) && absolute(b) && k > 0) return { ...b, value: a.value + b.value };
+          if (!absolute(a) && absolute(b))
+            fail('Put the temperature first when subtracting a difference from it.');
         }
+        if (!spin(a) && spin(b)) return { ...b, value: a.value + k * b.value };
         return { ...a, value: a.value + k * b.value * turning(a, b) };
       }
       case '*': {
-        if (isPlain(a) && b.unit) return { ...b, value: a.value * b.value };
-        if (isPlain(b) && a.unit) return { ...a, value: a.value * b.value };
-        const r = spun(si(a.value * b.value, mixDims(a.dims, b.dims)), mixed(a, b));
+        const [pa, pb] = [isPlain(a), isPlain(b)];
+        if (pa && pb) return plainTimes(a, b, a.value * b.value);
+        if (pa) return scaled(b, a.value * b.value, n.a, a, 1, n.b);
+        if (pb) return scaled(a, a.value * b.value, n.b, b, 1, n.a);
+        const r = mixed(a, b, 1);
         return unitOnly(n)
           ? { ...r, unit: { factor: r.value, dims: r.dims, name: unitText(n) } }
           : r;
       }
       case '/': {
-        if (isPlain(b)) return { ...a, value: a.value / b.value };
-        const r = spun(si(a.value / b.value, mixDims(a.dims, b.dims, -1)), mixed(a, b));
+        if (isPlain(b)) {
+          // "pi/6 rad" is an angle in radians.
+          if (isPlain(a) && !spin(a) && spin(b) === 'angle' && n.b.op === '*' && unitOnly(n.b.b))
+            return { ...b, value: a.value / b.value };
+          const t = turning(a, b);
+          // The ratio of two angles is a plain number.
+          if (t !== 1) return plain(a.value / (b.value * t));
+          return scaled(a, a.value / b.value, n.b, b, -1);
+        }
+        let r = mixed(a, b, -1);
+        if (isPlain(a) && !spin(a) && inTurns(b) && !unitOnly(n.b)) r = period(r);
         if (isPlain(r) || !b.unit || b.value !== b.unit.factor) return r;
         if (a.unit) {
-          const under = /[·/]/.test(b.unit.name) ? `(${b.unit.name})` : b.unit.name;
+          const under = /[·/]/.test(b.unit.name.replace(/\([^()]*\)\^/g, ''))
+            ? `(${b.unit.name})`
+            : b.unit.name;
           return {
             ...r,
             unit: {
@@ -837,36 +976,57 @@ function build(src: string, o: ExprOptions): Expr {
       }
       case '^': {
         const k = bare(b, 'An exponent');
-        const r = raise(a, k);
-        return n.a.op === 'unit' && Number.isInteger(k)
-          ? { ...r, unit: { factor: r.value, dims: r.dims, name: `${n.a.name}^${k}` } }
+        const unit = unitOnly(n.a);
+        const r = raise(a, k, a.value ** k, unit);
+        return unit && Number.isInteger(k)
+          ? { ...r, unit: { factor: r.value, dims: r.dims, name: unitText(n) } }
           : r;
       }
       case 'to': {
+        // "1/20 ms to Hz" can only mean one over twenty milliseconds.
+        if (
+          n.a.op === '*' &&
+          n.a.a.op === '/' &&
+          fractions.has(n.a) &&
+          !sameDims(a.dims, b.dims) &&
+          sameDims(powDims(a.dims, -1), b.dims)
+        )
+          return qty(
+            { op: 'to', a: { op: '/', a: n.a.a.a, b: { op: '*', a: n.a.a.b, b: n.a.b } }, b: n.b },
+            v,
+          );
         match(a, b, 'convert between');
         const u = b.unit ?? { factor: b.value, dims: b.dims, name: print(n.b) };
         if (!(u.factor > 0)) fail('Convert to a unit.');
-        const into = spinOf(unitText(n.b));
-        const from = spin(a);
-        const turn = spinFactor(from, into);
         if (a.gap) return { value: a.value, dims: b.dims, unit: unshifted(u), gap: true };
-        const moved = shift(a) - (u.offset ?? 0);
+        const text = unitText(n.b);
+        const into = spinOf(text);
+        const from = spin(a);
+        const k = into ? (b.spinPower ?? (spinPower(text) || 1)) : powerOf(a);
+        const out = { value: a.value, dims: b.dims, unit: u };
         // In degree mode, inverse trigonometry answers in degrees.
-        if (from === 'degrees') return spun({ value: a.value * rad, dims: b.dims, unit: u }, into);
-        return spun({ value: a.value * turn + moved, dims: b.dims, unit: u }, into);
+        if (from === 'degrees') return spun({ ...out, value: a.value * rad }, into, k);
+        if (from && !into) return spun(out, from, k);
+        // A rate with no angle in it counts cycles when asked for turns.
+        const was = from ?? (into && turns(text) && sameDims(a.dims, RATE) ? 'cycles' : undefined);
+        const moved = shift(a) - (u.offset ?? 0);
+        const r: Quantity = { ...out, value: a.value * spinFactor(was, into, k) + moved };
+        if (absolute(a) && !u.offset) r.absolute = true;
+        return into ? spun(r, into, k) : r;
       }
-      case '%':
+      case '%': {
         match(a, b, 'combine');
-        return { ...a, value: a.value % b.value };
+        const [x, y] =
+          a.gap || b.gap ? alike([a, b]) : [a, { ...b, value: b.value * turning(a, b) }];
+        return { ...x, value: x.value % y.value };
+      }
       default: {
         match(a, b, 'compare');
-        const y = onto(a, b) * turning(a, b);
-        return plain(binary(n.op, a.value, y === b.value ? y : near(a.value, y)));
+        const [x, y] = alike([a, b]);
+        return plain(binary(n.op, x.value, y.value === b.value ? y.value : near(x.value, y.value)));
       }
     }
   };
-  const raise = (a: Quantity, k: number) =>
-    isPlain(a) ? plain(a.value ** k) : si(a.value ** k, powDims(a.dims, k));
 
   const e: Expr = {
     ast,
@@ -881,10 +1041,25 @@ function build(src: string, o: ExprOptions): Expr {
 /** Evaluates one part of a parsed expression. */
 const parts = new WeakMap<Expr, (n: Node) => number>();
 
+/** The dimensions of a group of units, when they can be told without evaluating. */
+function dimsOf(n: Node): Dims | null {
+  if (n.op === 'unit') return unitNamed(n.name)!.dims;
+  if (n.op === '^') {
+    const d = dimsOf(n.a);
+    const k =
+      n.b.op === 'num' ? n.b.value : n.b.op === 'neg' && n.b.a.op === 'num' ? -n.b.a.value : NaN;
+    return d && Number.isFinite(k) ? powDims(d, k) : null;
+  }
+  if (n.op !== '*' && n.op !== '/') return null;
+  const [a, b] = [dimsOf(n.a), dimsOf(n.b)];
+  return a && b && mixDims(a, b, n.op === '*' ? 1 : -1);
+}
+
 /** Units written out, as `kg·m/s^2`. */
 function unitText(n: Node): string {
   if (n.op === 'unit') return n.name;
-  if (n.op === '^') return `${unitText(n.a)}^${print(n.b)}`;
+  if (n.op === '^')
+    return `${n.a.op === '*' || n.a.op === '/' ? `(${unitText(n.a)})` : unitText(n.a)}^${print(n.b)}`;
   if (n.op === '*') return `${unitText(n.a)}·${unitText(n.b)}`;
   if (n.op === '/')
     return `${unitText(n.a)}/${n.b.op === '*' || n.b.op === '/' ? `(${unitText(n.b)})` : unitText(n.b)}`;
