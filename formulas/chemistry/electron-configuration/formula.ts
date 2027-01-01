@@ -108,7 +108,7 @@ export default defineFormula({
   summary:
     'Writes the electron configuration of an element or ion and counts its valence and unpaired electrons.',
   about:
-    'Gives the ground-state configuration for elements 1 to 103, including the measured exceptions such as chromium and copper. Positive ions lose electrons from the outermost shell first, and negative ions gain them in the usual filling order. That rule fits most common ions, though a few, such as V⁺, rearrange. Valence electrons are counted in the neutral atom’s outer s and p subshells, plus the d subshell just inside for transition metals and the f subshell for lanthanides and actinides unless it is full. On that basis Na⁺ has none.',
+    'Gives the ground-state configuration for elements 1 to 103, including the measured exceptions such as chromium and copper. Positive ions lose electrons outside the noble-gas core first, starting with the outermost shell, and negative ions gain them in the usual filling order. In lanthanide and actinide ions of charge 3+ or more, leftover d electrons move into the f subshell. That rule fits most common ions, though some, such as V⁺, rearrange. Valence electrons are counted in the neutral atom’s outer s and p subshells, plus the d subshell just inside for transition metals and the f subshell for lanthanides and actinides unless it is full. On that basis Na⁺ has none.',
   tags: [
     'electron configuration',
     'valence electrons',
@@ -120,7 +120,7 @@ export default defineFormula({
     'how many valence electrons',
   ],
   equation:
-    'Filling order: 1s 2s 2p 3s 3p 4s 3d 4p 5s 4d 5p 6s 4f 5d 6p 7s 5f 6d 7p\nRemoval for cations: highest shell first, then p before s',
+    'Filling order: 1s 2s 2p 3s 3p 4s 3d 4p 5s 4d 5p 6s 4f 5d 6p 7s 5f 6d 7p\nRemoval for cations: outside the noble-gas core first, then highest shell, then p before s',
   sources: [
     {
       title: 'NIST Atomic Spectra Database, ground shells',
@@ -178,11 +178,20 @@ export default defineFormula({
     const m = neutral(z);
     if (q < 0) fill(-q, m);
     for (let k = 0; k < q; k++) {
-      const list = byShell(m);
+      // Empty the shells outside the noble-gas core before touching the core.
+      const core = fill(Math.max(0, ...NOBLE.filter((n) => n < z - k)));
+      const list = byShell(m).filter(([s]) => !core.has(s));
       const [s, c] = list[list.length - 1];
       m.set(s, c - 1);
     }
     const total = z - q;
+    if (q >= 3 && ((z > 57 && z < 71) || (z > 89 && z < 103))) {
+      const n = z < 80 ? 4 : 5;
+      const [fs, ds] = [`${n}f`, `${n + 1}d`];
+      const moved = Math.min(m.get(ds) ?? 0, 14 - (m.get(fs) ?? 0));
+      m.set(fs, (m.get(fs) ?? 0) + moved);
+      m.set(ds, (m.get(ds) ?? 0) - moved);
+    }
     const list = byShell(m);
     let core = 0;
     for (const n of NOBLE)
@@ -246,6 +255,11 @@ export default defineFormula({
       title: 'Iron(III) ion',
       inputs: { element: 'Fe3+' },
       outputs: { short: '[Ar] 3d⁵', unpaired: 5, electrons: 23 },
+    },
+    {
+      title: 'Neodymium(III) ion',
+      inputs: { element: 'Nd3+' },
+      outputs: { short: '[Xe] 4f³', valence: 3, unpaired: 3 },
     },
     {
       title: 'Copper',

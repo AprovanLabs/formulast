@@ -164,7 +164,7 @@ export default defineFormula({
       half,
       remaining: (100 * c) / A,
       halves: x / half,
-      rate: k * c ** n,
+      rate: c > 0 ? k * c ** n : 0,
       curve: steps(0, end, 61).map((s) => ({ t: s, c: at(k, s) })),
     };
   },
@@ -193,6 +193,11 @@ export default defineFormula({
       title: 'Zero-order reaction',
       inputs: { order: 'zero', timeUnit: 'h', initial: 2, k: 0.25, time: 3 },
       outputs: { left: 1.25, half: 4 },
+    },
+    {
+      title: 'Zero-order reaction run dry',
+      inputs: { order: 'zero', initial: 1, k: 0.1, time: 20 },
+      outputs: { left: 0, rate: 0 },
     },
     {
       title: 'Rate constant from a measurement',

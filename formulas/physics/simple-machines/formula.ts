@@ -86,7 +86,33 @@ export default defineFormula({
         follows: { machine: { wedge: { label: 'Thickness of the wedge' } } },
       }),
     ),
-    lift: f.number({ label: 'Distance to move the load', unit: 'm', min: 0, max: 1e5, default: 1 }),
+    lift: f.number({
+      label: 'Distance to move the load',
+      unit: 'm',
+      min: 0,
+      max: 1e5,
+      default: 1,
+      when: { machine: ['pulley', 'wheel', 'screw'] },
+    }),
+    climb: f.optional(
+      f.number({
+        label: 'Vertical distance to raise the load',
+        unit: 'm',
+        min: 0,
+        max: 1e5,
+        advanced: true,
+        when: { machine: ['ramp', 'wedge'] },
+        help: 'Leave blank for one trip up the whole ramp.',
+        follows: {
+          machine: {
+            wedge: {
+              label: 'Sideways distance to move the load',
+              help: 'Leave blank to drive the whole wedge in.',
+            },
+          },
+        },
+      }),
+    ),
     efficiency: f.percent({
       label: 'Efficiency',
       min: 1,
@@ -109,6 +135,7 @@ export default defineFormula({
   compute: (i) => {
     let ideal: number;
     let perTurn: number | null = null;
+    let lift = i.lift;
     if (i.machine === 'pulley') ideal = i.segments;
     else if (i.machine === 'wheel') {
       const R = need(i.wheelRadius, 'wheelRadius', 'the wheel radius');
@@ -125,16 +152,17 @@ export default defineFormula({
       const h = need(i.rise, 'rise', i.machine === 'ramp' ? 'the rise' : 'the thickness');
       check(i.machine === 'wedge' || h <= L, 'The rise can’t be longer than the ramp.', 'rise');
       ideal = L / h;
+      lift = i.climb ?? h;
     }
     const weight = i.load * i.gravity;
     const actual = (ideal * i.efficiency) / 100;
-    const workOut = weight * i.lift;
+    const workOut = weight * lift;
     return {
       effort: weight / actual,
       ideal,
       actual,
-      travel: i.lift * ideal,
-      turns: perTurn === null ? null : i.lift / perTurn,
+      travel: lift * ideal,
+      turns: perTurn === null ? null : lift / perTurn,
       weight,
       workOut,
       workIn: workOut / (i.efficiency / 100),
@@ -158,12 +186,12 @@ export default defineFormula({
     },
     {
       title: 'Loading ramp',
-      inputs: { machine: 'ramp', load: 100, length: 5, rise: 1 },
-      outputs: { ideal: 5, workOut: 980.665 },
+      inputs: { machine: 'ramp', load: 100, length: 6, rise: 0.5 },
+      outputs: { ideal: 12, travel: 6, workOut: 490.3325 },
     },
     {
       title: 'Splitting wedge',
-      inputs: { machine: 'wedge', load: 300, length: 0.2, rise: 0.04, lift: 0.04 },
+      inputs: { machine: 'wedge', load: 300, length: 0.2, rise: 0.04 },
       outputs: { ideal: 5, travel: 0.2 },
     },
   ],

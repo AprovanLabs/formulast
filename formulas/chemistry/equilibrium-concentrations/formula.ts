@@ -127,21 +127,25 @@ export default defineFormula({
       c0.map((c, i) => (i === limB ? r : Math.max(0, c - nu[i] * back + (nu[i] / nu[limB]) * r)));
     const total = fwd + back;
     const mid = fromF((total / 2) * -nu[limF]);
-    let c: number[];
-    let x: number;
-    if (excess(mid) < 0) {
+    const still = Math.abs(start) <= 1e-12;
+    const dir = start < 0 ? 1 : -1;
+    const reach = (dir > 0 ? fwd : back) / 2;
+    const moved = (d: number) => c0.map((c, i) => Math.max(0, c + dir * nu[i] * d));
+    let c = c0;
+    let x = 0;
+    if (!still && dir * excess(moved(reach)) > 0) {
+      // A short move keeps its precision when measured from the start.
+      const d = logRoot((d) => dir * excess(moved(d)), reach);
+      c = moved(d);
+      x = dir * d;
+    } else if (!still && excess(mid) < 0) {
       const r = logRoot((r) => -excess(fromF(r)), (total / 2) * -nu[limF]);
       c = fromF(r);
       x = (c0[limF] - r) / -nu[limF];
-    } else {
+    } else if (!still) {
       const r = logRoot((r) => excess(fromB(r)), (total / 2) * nu[limB]);
       c = fromB(r);
       x = (r - c0[limB]) / nu[limB];
-    }
-    const still = Math.abs(x) <= 1e-12 * total;
-    if (still) {
-      x = 0;
-      c = c0;
     }
     const dn = Math.round(nu.reduce((s, v) => s + v, 0) * 1e9) / 1e9;
     const rt = (pressureUnit === 'atm' ? R_ATM : R_BAR) * kelvin(tc);
@@ -161,7 +165,7 @@ export default defineFormula({
       ice: species.map((s, i) => ({
         name: s.name.trim() || `Species ${i + 1}`,
         initial: c0[i],
-        change: c[i] - c0[i],
+        change: nu[i] * x + 0,
         final: c[i],
       })),
     };
@@ -242,6 +246,31 @@ export default defineFormula({
       },
       outputs: { extent: 0.00133267097, converted: null },
       tolerance: 1e-10,
+    },
+    {
+      title: 'Trace of free copper from a complex',
+      inputs: {
+        k: 1.7e13,
+        gases: false,
+        species: [
+          { name: 'Cu2+', side: 'reactant', coefficient: 1, initial: 0 },
+          { name: 'NH3', side: 'reactant', coefficient: 4, initial: 0.5 },
+          { name: 'Cu(NH3)4 2+', side: 'product', coefficient: 1, initial: 0.1 },
+        ],
+      },
+      outputs: { extent: -9.41176471e-14, direction: 'Reverse, toward reactants' },
+      tolerance: 1e-20,
+    },
+    {
+      title: 'Already at equilibrium',
+      inputs: {
+        k: 4,
+        species: [
+          { name: 'A', side: 'reactant', initial: 0.5 },
+          { name: 'B', side: 'product', initial: 2 },
+        ],
+      },
+      outputs: { extent: 0, direction: 'Already at equilibrium' },
     },
   ],
   refusals: [

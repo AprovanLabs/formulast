@@ -10,7 +10,7 @@ export default defineFormula({
   summary:
     'Estimates the power in the wind and the electricity a turbine of a given rotor size can produce.',
   about:
-    'Wind power grows with the cube of wind speed, so doubling the speed gives eight times the power. No rotor can capture more than 59.3% of it, the Betz limit. Large modern turbines reach about 40 to 50% and small ones often 20 to 35%. The yearly estimate treats the entered speed as an average and spreads it over a Rayleigh distribution, the usual simple model of how wind varies. Use the speed at hub height, and prefer the maker’s power curve when you have one.',
+    'Wind power grows with the cube of wind speed, so doubling the speed gives eight times the power. No rotor can capture more than 59.3% of it, the Betz limit. Large modern turbines reach about 40 to 50% and small ones often 20 to 35%. Given a rated power, the yearly estimate treats the entered speed as an average and spreads it over a Rayleigh distribution, the usual simple model of how wind varies. Use the speed at hub height, and prefer the maker’s power curve when you have one.',
   tags: [
     'wind turbine power',
     'wind power',
@@ -52,7 +52,7 @@ export default defineFormula({
         unit: 'kW',
         min: 0.01,
         max: 1e6,
-        help: 'Optional cap on output.',
+        help: 'Caps the output. Needed for the yearly energy estimate.',
       }),
     ),
     losses: f.percent({
@@ -103,12 +103,15 @@ export default defineFormula({
     density: f.number({ label: 'Wind power density', unit: 'W/m²', decimals: 0 }),
     area: f.number({ label: 'Swept area', unit: 'm²' }),
     air: f.number({ label: 'Air density', unit: 'kg/m³', decimals: 3 }),
-    yearly: f.number({
-      label: 'Estimated yearly energy',
-      unit: 'kWh',
-      decimals: 0,
-      help: 'If the entered speed is the yearly average.',
-    }),
+    yearly: f.optional(
+      f.number({
+        label: 'Estimated yearly energy',
+        unit: 'kWh',
+        decimals: 0,
+        help: 'If the entered speed is the yearly average.',
+      }),
+    ),
+    note: f.optional(f.text({ label: 'Note' })),
     capacity: f.optional(f.percent({ label: 'Capacity factor', decimals: 1 })),
     curve: f.table({
       label: 'Power curve',
@@ -141,11 +144,15 @@ export default defineFormula({
     const h = (i.cutOut - i.cutIn) / N;
     const below = (s: number) => -Math.expm1((-Math.PI * s * s) / (4 * v * v));
     let mean = 0;
-    for (let j = 0; j < N; j++) {
+    for (let j = 0; i.rated !== null && j < N; j++) {
       const s = i.cutIn + j * h;
       mean += (below(s + h) - below(s)) * out(s + h / 2);
     }
-    const top = Math.max(i.cutOut, Math.min(v, 40));
+    // Without a rating, stop the curve near where real turbines usually reach theirs.
+    const top =
+      i.rated === null
+        ? Math.min(Math.max(i.cutOut, Math.min(v, 40)), Math.max(12, v * 1.25))
+        : Math.max(i.cutOut, Math.min(v, 40));
     return {
       output: out(v),
       state:
@@ -161,7 +168,11 @@ export default defineFormula({
       density: 0.5 * rho * v ** 3,
       area: A,
       air: rho,
-      yearly: mean * 8760,
+      yearly: i.rated === null ? null : mean * 8760,
+      note:
+        i.rated === null
+          ? 'Output is uncapped. Enter a rated power for yearly energy and the full power curve.'
+          : null,
       capacity: i.rated === null ? null : (100 * mean) / i.rated,
       curve: steps(0, top, 51).map((s) => ({ speed: s / k, output: out(s) })),
     };
@@ -181,7 +192,7 @@ export default defineFormula({
     {
       title: 'Small home turbine in mph',
       inputs: { speedUnit: 'mph', speed: 20, diameter: 5, efficiency: 30 },
-      outputs: { output: 2.32075286 },
+      outputs: { output: 2.32075286, yearly: null },
     },
     {
       title: 'High site in km/h',

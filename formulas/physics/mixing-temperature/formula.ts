@@ -88,7 +88,10 @@ export default defineFormula({
       );
       m2 = (C1 * (T - i.temp1)) / (c2 * (i.temp2 - T));
     }
-    const water = [i.first === 'water' ? i.temp1 : 50, i.second === 'water' ? i.temp2 : 50];
+    const water = [
+      ...(i.first === 'water' ? [i.temp1, T] : []),
+      ...(i.second === 'water' ? [i.temp2, T] : []),
+    ];
     const odd = water.some((t) => t < 0 || t > 100);
     return {
       final: T,
@@ -106,7 +109,7 @@ export default defineFormula({
     {
       title: 'Hot and cold water for a bath',
       inputs: { mass1: 60, temp1: 60, mass2: 40, temp2: 15 },
-      outputs: { final: 42, heat: 4520.88 },
+      outputs: { final: 42, heat: 4520.88, note: null },
     },
     {
       title: 'Hot copper dropped in water',
@@ -117,6 +120,13 @@ export default defineFormula({
       title: 'Cold water to reach 40 °C',
       inputs: { find: 'amount', mass1: 50, temp1: 65, temp2: 15, target: 40 },
       outputs: { needed: 50, total: 100 },
+    },
+    {
+      title: 'Very hot iron in a little water',
+      inputs: { mass1: 0.2, temp1: 60, second: 'iron', mass2: 2, temp2: 500 },
+      outputs: {
+        note: 'Water outside 0–100 °C would normally freeze or boil, which this result leaves out.',
+      },
     },
     {
       title: 'Custom material',

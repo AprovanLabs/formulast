@@ -115,6 +115,18 @@ it('matches the known ground states', () => {
   }
 });
 
+it('takes f electrons before core electrons in 3+ ions', () => {
+  const ion = (element: string) => run(formula, { element }).short;
+  expect(ion('Am3+')).toBe('[Rn] 5f⁶');
+  expect(ion('Gd3+')).toBe('[Xe] 4f⁷');
+  expect(ion('Yb3+')).toBe('[Xe] 4f¹³');
+  expect(ion('Th3+')).toBe('[Rn] 5f¹');
+  expect(ion('Lu3+')).toBe('[Xe] 4f¹⁴');
+  expect(ion('Al3+')).toBe('[He] 2s² 2p⁶');
+  for (let z = 58; z <= 70; z++) expect(ion(`${z}^3+`)).toMatch(/^\[Xe\] 4f[^ ]+$/);
+  for (let z = 90; z <= 102; z++) expect(ion(`${z}^3+`)).toMatch(/^\[Rn\] 5f[^ ]+$/);
+});
+
 it('reads common ion spellings', () => {
   for (const element of ['Fe3+', 'Fe+3', 'Fe^3+', 'Fe³⁺'])
     expect(run(formula, { element }).electrons).toBe(23);
