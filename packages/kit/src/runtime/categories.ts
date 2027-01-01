@@ -67,6 +67,11 @@ export const CATEGORIES: Category[] = [
   ),
   c('chemistry', 'Chemistry', 'Molar mass, dilution, pH, stoichiometry, solution prep, half-life.'),
   c(
+    'biology',
+    'Ecology and genetics',
+    'Punnett squares, Hardy-Weinberg, species diversity, mark-recapture, population growth.',
+  ),
+  c(
     'electronics',
     'Electronics and electrical',
     "Ohm's law, resistor codes, voltage divider, LED resistor, RC filter, 555 timer, battery life, wire gauge.",
@@ -105,6 +110,16 @@ export const CATEGORIES: Category[] = [
     'garden',
     'Garden, outdoors, and pets',
     'Seed spacing, soil volume, fertilizer, pet age, aquarium volume, hiking time.',
+  ),
+  c(
+    'farming',
+    'Farming and livestock',
+    'Gestation dates, grain bins, crop yield, sprayer calibration, grazing, hay, irrigation.',
+  ),
+  c(
+    'forestry',
+    'Forestry and trees',
+    'Log scale, basal area, tree height, timber value, firewood cords, tree age, maple syrup.',
   ),
   c(
     'travel',

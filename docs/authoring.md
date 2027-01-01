@@ -209,6 +209,7 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `stats` | Statistics and probability |
 | `physics` | Physics |
 | `chemistry` | Chemistry |
+| `biology` | Ecology and genetics |
 | `electronics` | Electronics and electrical |
 | `engineering` | Mechanical and civil engineering |
 | `construction` | Home and construction |
@@ -217,6 +218,8 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `health` | Health and fitness |
 | `cooking` | Cooking and food |
 | `garden` | Garden, outdoors, and pets |
+| `farming` | Farming and livestock |
+| `forestry` | Forestry and trees |
 | `travel` | Travel and automotive |
 | `earth` | Earth, weather, and astronomy |
 | `media` | Photo, audio, video, and design |
