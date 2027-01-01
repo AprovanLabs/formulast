@@ -6,7 +6,7 @@ const TAIL = { c90: 0.05, c95: 0.025, c99: 0.005 };
 /** Exact (Garwood) limits for a Poisson count. */
 function poisson(r: number, a: number): [number, number] {
   const top = 3 * r + 30;
-  const lo = r === 0 ? 0 : (solve((l) => gammaTails(r, l)[0] - a, 0, r + 1) ?? 0);
+  const lo = solve((l) => gammaTails(r, l)[0] - a, 0, r + 1) ?? 0;
   const hi = solve((l) => gammaTails(r + 1, l)[1] - a, 0, top) ?? top;
   return [lo, hi];
 }
@@ -16,7 +16,7 @@ export default defineFormula({
   summary:
     'Estimates the size of an animal population from marked and recaptured individuals, with a confidence interval.',
   about:
-    'Mark a first sample, release it, and later count how many in a second sample carry marks. Chapman’s version corrects the upward bias of the classic Lincoln-Petersen ratio and is the better choice for small samples. Both assume a closed population, lasting marks that don’t affect survival, and an equal chance of capture for every animal. The interval follows Seber’s guide as Krebs applies it: a Wilson binomial interval when more than 10% of the second sample is marked, a normal approximation above 50 recaptures, and exact Poisson limits otherwise. The lower limit never falls below the number of distinct animals seen. Fewer than 7 recaptures leaves the estimate unreliable.',
+    'Mark a first sample, release it, and later count how many in a second sample carry marks. Chapman’s version corrects the upward bias of the classic Lincoln-Petersen ratio and is the better choice for small samples. Both assume a closed population, lasting marks that don’t affect survival, and an equal chance of capture for every animal. The interval follows Seber’s guide as Krebs applies it: a Wilson binomial interval when more than 10% of the second sample is marked, a normal approximation above 50 recaptures, and exact Poisson limits otherwise. The lower limit never falls below the number of distinct animals seen. Fewer than 7 recaptures leaves the estimate unreliable, and with none there is no upper limit to give.',
   tags: [
     'mark recapture',
     'lincoln petersen',
@@ -69,8 +69,8 @@ export default defineFormula({
     check(r <= m, 'Recaptures can’t exceed the number marked.', 'recaptured');
     const chapman = method === 'chapman';
     check(
-      chapman || r > 0,
-      'Lincoln-Petersen needs at least one recapture. Try the Chapman estimator.',
+      r > 0,
+      'With no recaptures there is no reliable estimate or upper limit. Mark or catch more animals.',
       'recaptured',
     );
     const est = (x: number) => (chapman ? ((m + 1) * (c + 1)) / (x + 1) - 1 : (m * c) / x);
@@ -157,16 +157,19 @@ export default defineFormula({
       },
     },
     {
-      title: 'No recaptures at 90% confidence',
-      inputs: { marked: 40, caught: 30, recaptured: 0, level: 'c90' },
-      outputs: { population: 1270, low: 317.0893796, high: 1270, se: 873.2697178, share: 0 },
+      title: 'Poisson interval at 90% confidence',
+      inputs: { marked: 400, caught: 300, recaptured: 12, level: 'c90' },
+      outputs: {
+        population: 9283.692308,
+        low: 5903.394798,
+        high: 15230.92365,
+        se: 2387.592306,
+        share: 4,
+      },
     },
   ],
   refusals: [
     { inputs: { marked: 10, caught: 20, recaptured: 11 }, message: 'exceed' },
-    {
-      inputs: { marked: 10, caught: 20, recaptured: 0, method: 'petersen' },
-      message: 'at least one',
-    },
+    { inputs: { marked: 40, caught: 30, recaptured: 0 }, message: 'no recaptures' },
   ],
 });

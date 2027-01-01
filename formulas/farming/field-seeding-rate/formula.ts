@@ -77,8 +77,9 @@ export default defineFormula({
     const rate = i.stand / ((i.germination / 100) * (i.purity / 100) * (i.survival / 100));
     const perArea = rate / i.bagSeeds;
     const exactBags = perArea * i.area;
-    const rowLength =
-      i.units === 'us' ? (SQFT_PER_ACRE * 144) / (i.spacing ?? 1) : 1e6 / (i.spacing ?? 1);
+    // Square inches per acre, or square centimeters per hectare.
+    const plot = i.units === 'us' ? SQFT_PER_ACRE * 144 : 1e8;
+    const rowLength = plot / (i.spacing ?? 1);
     return {
       rate,
       bags: ceil(exactBags),
@@ -155,8 +156,20 @@ export default defineFormula({
         bags: 43,
         exactBags: 42.10526316,
         totalWeight: 842.1052632,
-        gap: 0.1583333333,
+        gap: 15.83333333,
       },
+    },
+    {
+      title: 'Metric spacing with every seed growing',
+      inputs: {
+        units: 'metric',
+        stand: 80000,
+        area: 10,
+        germination: 100,
+        purity: 100,
+        spacing: 75,
+      },
+      outputs: { rate: 80000, gap: 16.66666667 },
     },
   ],
 });
