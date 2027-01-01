@@ -2,7 +2,7 @@ import { seeded } from 'formulast';
 import { refusal, run } from 'formulast/test';
 import { describe, expect, it } from 'vitest';
 import formula from './formula';
-import { knapsackSearch } from './knapsack';
+import { knapsack, knapsackSearch } from './knapsack';
 
 type Item = { name: string; cost: number; value: number; required: boolean };
 
@@ -85,6 +85,28 @@ describe('budget selection', () => {
       expect(got.chosen.reduce((s, i) => s + val[i], 0)).toBe(got.value);
       expect(got.chosen.reduce((s, i) => s + cost[i], 0)).toBe(got.cost);
       expect(got.chosen.length).toBeLessThanOrEqual(k);
+    }
+  });
+
+  it('keeps the item limit and the optimum when cheap free items are mixed in', () => {
+    const over = knapsackSearch(
+      [0, 7, 7, 0, 8, 0, 7, 4, 3, 8, 0, 0, 6],
+      [38, 20, 25, 19, 37, 36, 34, 26, 21, 27, 1, 12, 22],
+      10,
+      5,
+    );
+    expect(over.chosen.length).toBeLessThanOrEqual(5);
+    expect(over.value).toBe(148);
+    const r = seeded(3);
+    for (let t = 0; t < 3000; t++) {
+      const n = 4 + Math.floor(r() * 10);
+      const k = 1 + Math.floor(r() * (n - 1));
+      const cost = Array.from({ length: n }, () => (r() < 0.25 ? 0 : 1 + Math.floor(r() * 8)));
+      const val = cost.map(() => 1 + Math.floor(r() * (t % 2 ? 500 : 40)));
+      const cap = Math.floor(r() * 15);
+      const got = knapsackSearch(cost, val, cap, k);
+      if (got.chosen.length > k || got.value !== knapsack(cost, val, cap, k).value)
+        throw new Error(`wrong selection for ${JSON.stringify([cost, val, cap, k])}`);
     }
   });
 

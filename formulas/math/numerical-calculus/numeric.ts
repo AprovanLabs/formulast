@@ -1,4 +1,4 @@
-import { type Fn, type Meter, minimize } from '../_shared/w2-expressions-numerics';
+import { brent, type Fn, type Meter, minimize } from '../_shared/w2-expressions-numerics';
 
 // Gauss–Kronrod 7–15 rule (QUADPACK qk15). Odd indices are the Gauss nodes.
 const XK = [
@@ -18,6 +18,8 @@ interface Part {
   err: number;
   abs: number;
   depth: number;
+  /** The sampled values from left to right. */
+  ys: number[];
 }
 
 export interface Integral {
@@ -31,6 +33,8 @@ export interface Integral {
   bad?: number;
   /** The hardest stretch, when it did not converge. */
   worst?: [number, number];
+  /** The slices the result was summed from. */
+  parts?: Part[];
 }
 
 /** Evaluates, stepping just aside from an isolated hole such as sin(x)/x at 0. */
@@ -84,7 +88,12 @@ function gk(f: (x: number, h: number) => number, a: number, b: number, depth: nu
   let err = Math.abs((k - g) * h);
   if (asc !== 0 && err !== 0) err = asc * Math.min(1, ((200 * err) / asc) ** 1.5);
   err = Math.max(err, 50 * Number.EPSILON * abs);
-  return { a, b, v: k * h, err, abs, depth };
+  const ys = [fc];
+  for (let i = 6; i >= 0; i--) {
+    ys.unshift(vals[2 * i + 1]);
+    ys.push(vals[2 * i + 2]);
+  }
+  return { a, b, v: k * h, err, abs, depth, ys };
 }
 
 /** Globally adaptive Gauss–Kronrod quadrature on [a, b]. */
@@ -153,7 +162,145 @@ export function adaptive(
     converged,
     method,
     worst: worst && [worst.a, worst.b],
+    parts: [...parts, ...frozen],
   };
+}
+
+const NODES = [...XK.map((t) => 0.5 - t / 2), 0.5, ...XK.map((t) => 0.5 + t / 2).reverse()];
+
+/**
+ * The integral of |f| on [a, b]. The quadrature's own estimate is rough wherever f changes
+ * sign, so slices that straddle zero are cut at the crossings and summed piece by piece.
+ */
+export function totalArea(
+  fn: Fn,
+  a: number,
+  b: number,
+  I: Integral,
+  rel: number,
+  meter: Meter,
+  reserve: number,
+): { area: number; rough: boolean } {
+  if (!(b > a) || !(I.abs > 0)) return { area: I.abs, rough: false };
+  const state: { bad?: number } = {};
+  const f = sampler(fn, state, a, b);
+  const at = (x: number) => f(x, (b - a) * 1e-3);
+  const start = [0, 0.23, 0.5, 0.77, 1].map((t) => (t === 1 ? b : a + (b - a) * t));
+  const parts = I.parts ?? start.slice(1).map((r, i) => gk(f, start[i], r, 0));
+  if (state.bad !== undefined) return { area: I.abs, rough: true };
+  const height = I.abs / (b - a);
+  const goal = Math.max(rel, 1e-12) * I.abs;
+  let rough = false;
+  let left = 200;
+  let sum = 0;
+  let touched = false;
+
+  // Sum of |∫f| over one-signed pieces.
+  const piece = (l: number, r: number, depth: number): number => {
+    if (!(r > l)) return 0;
+    const share = Math.max((goal * (r - l)) / (b - a), 1e-3 * goal);
+    if (!I.parts && depth === 0 && (l === a || r === b)) {
+      // The main result needed tanh-sinh, most likely for a blow-up at an end.
+      const T = tanhSinh((x) => fn(x), l, r, Math.max(rel, 1e-12), meter, reserve);
+      if (T && (T.converged || T.error <= Math.max(share, 1e-8 * I.abs))) return Math.abs(T.value);
+    }
+    const p = gk(f, l, r, depth);
+    const mixed = p.abs - Math.abs(p.v) > 1e-13 * p.abs + 1e-2 * goal;
+    if (!mixed && p.err <= share) return Math.abs(p.v);
+    if (left <= 0 || depth > 40 || meter.left < reserve) {
+      if (mixed || p.err > 1e-6 * I.abs) rough = true;
+      return p.abs;
+    }
+    left--;
+    if (mixed) {
+      const cut = split(p, depth + 1);
+      if (cut !== null) return cut;
+    }
+    const m = (l + r) / 2;
+    return piece(l, m, depth + 1) + piece(m, r, depth + 1);
+  };
+
+  // Area of a slice cut at its crossings, or null when it has none.
+  const split = (p: Part, depth: number): number | null => {
+    const w = p.b - p.a;
+    const xs = [p.a, ...NODES.map((t) => p.a + w * t), p.b];
+    const ys = [at(p.a), ...p.ys, at(p.b)];
+    if (state.bad !== undefined) return null;
+    const cuts: number[] = [];
+    const cross = (l: number, fl: number, r: number, fr: number) => {
+      const tol = Math.max(1e-13 * w, 1e-15 * (b - a));
+      cuts.push(brent(at, l, fl, r, fr, tol, 80).x);
+    };
+    let last = -1;
+    for (let i = 0; i < xs.length; i++) {
+      if (ys[i] === 0) continue;
+      if (last >= 0 && ys[i] > 0 !== ys[last] > 0) {
+        if (i - last === 1) cross(xs[last], ys[last], xs[i], ys[i]);
+        else cuts.push(xs[last + 1], xs[i - 1]);
+      }
+      last = i;
+    }
+    // A dip across zero between two samples.
+    for (let i = 1; i < xs.length - 1; i++) {
+      const s = Math.sign(ys[i]);
+      const [l, m, r] = [s * ys[i - 1], s * ys[i], s * ys[i + 1]];
+      if (!s || l < m || r < m || (l === m && r === m) || m > height) continue;
+      if (Math.min(l, r) - m < 0.5 * m && m > 1e-3 * height) continue;
+      if (meter.left < reserve) break;
+      const low = minimize((x) => s * at(x), xs[i - 1], xs[i + 1], 1e-10 * w, 40);
+      if (low.fx < 0) {
+        cross(xs[i - 1], ys[i - 1], low.x, s * low.fx);
+        cross(low.x, s * low.fx, xs[i + 1], ys[i + 1]);
+      }
+    }
+    if (state.bad !== undefined) return null;
+    if (!cuts.length) return null;
+    const edges = [p.a, ...cuts.sort((u, v) => u - v), p.b];
+    let total = 0;
+    for (let i = 1; i < edges.length; i++) total += piece(edges[i - 1], edges[i], depth);
+    return total;
+  };
+
+  for (const p of parts) {
+    const pos = p.ys.some((y) => y > 0);
+    const neg = p.ys.some((y) => y < 0);
+    let suspect = pos && neg;
+    if (!suspect && (pos || neg)) {
+      // Look just outside the outermost samples and around dips toward zero.
+      const s = pos ? 1 : -1;
+      const y = p.ys.map((v) => s * v);
+      if (y[0] < y[1] && y[0] < 0.2 * (y[1] - y[0])) suspect = true;
+      if (y[14] < y[13] && y[14] < 0.2 * (y[13] - y[14])) suspect = true;
+      for (let i = 1; i < 14 && !suspect; i++)
+        if (
+          y[i] <= y[i - 1] &&
+          y[i] <= y[i + 1] &&
+          y[i] <= height &&
+          Math.min(y[i - 1], y[i + 1]) - y[i] >= 0.5 * y[i]
+        )
+          suspect = y[i] < y[i - 1] || y[i] < y[i + 1];
+    }
+    let area: number | null = null;
+    if (suspect) {
+      if (left <= 0 || meter.left < reserve) {
+        if (pos && neg) rough = true;
+      } else {
+        left--;
+        area = split(p, 0);
+      }
+    }
+    if (area !== null) touched = true;
+    sum += area ?? p.abs;
+  }
+  if (state.bad !== undefined || !Number.isFinite(sum)) return { area: I.abs, rough: true };
+  if (!I.parts) {
+    if (!touched) return { area: I.abs, rough: false };
+    // The coarse slices above only located crossings; firm up the rest.
+    sum = 0;
+    for (const p of parts) sum += split(p, 0) ?? piece(p.a, p.b, 0);
+    if (state.bad !== undefined || !Number.isFinite(sum)) return { area: I.abs, rough: true };
+  }
+  return { area: Math.max(sum, Math.abs(I.value)), rough };
 }
 
 /** Whether mass per e-fold, sampled at shrinking distances, holds steady or grows. */
@@ -355,6 +502,44 @@ function ridders(est: (h: number) => number, h0: number, order: number) {
   return { value: best, error: err };
 }
 
+/**
+ * The largest step, from `top` down to `low`, at which the curve around x looks smooth:
+ * a parabola through the samples at one step predicts the samples at the next. Returns
+ * null when no step qualifies, as at a corner or a vertical tangent. `s` is 0 for samples
+ * on both sides, or the side to sample.
+ */
+function smoothStep(fn: Fn, x: number, f0: number, s: number, top: number, low: number) {
+  type Level = { h: number; u: number; v: number; a: number; b: number };
+  const level = (h: number): Level | null => {
+    const p = s ? x + s * h : x - h;
+    const q = s ? x + 2 * s * h : x + h;
+    const [u, v] = [p - x, q - x];
+    if (u === 0 || v === 0 || u === v) return null;
+    const [a, b] = [fn(p) - f0, fn(q) - f0];
+    return Number.isFinite(a) && Number.isFinite(b) ? { h, u, v, a, b } : null;
+  };
+  const fits = (c: Level, d: Level, strict: boolean) => {
+    const predict = (t: number) =>
+      (c.a * t * (t - c.v)) / (c.u * (c.u - c.v)) + (c.b * t * (t - c.u)) / (c.v * (c.v - c.u));
+    const miss = Math.max(Math.abs(predict(d.u) - d.a), Math.abs(predict(d.v) - d.b));
+    const size = Math.max(Math.abs(d.a), Math.abs(d.b));
+    const fuzz = 1e-11 * Math.abs(f0) + 1e-300;
+    // Below the first step, agreement within rounding alone proves nothing.
+    if (strict && size <= 100 * fuzz) return false;
+    return miss <= 0.25 * size + fuzz;
+  };
+  const R = 3.7;
+  let [c, d] = [level(top), level(top / R)];
+  let h = top;
+  for (let i = 0; i < 40 && h > low; i++) {
+    const e = level(h / (R * R));
+    if (c && d && e && fits(c, d, i > 0) && fits(d, e, i > 0)) return h;
+    [c, d] = [d, e];
+    h /= R;
+  }
+  return null;
+}
+
 /** The derivative of order 1 or 2 at x. `hint` is a typical length scale. */
 export function derivative(fn: Fn, x: number, order: 1 | 2, hint = 1): Slope | null {
   const f0 = fn(x);
@@ -376,29 +561,39 @@ export function derivative(fn: Fn, x: number, order: 1 | 2, hint = 1): Slope | n
     const f3 = fn(x + 3 * s * d);
     return (2 * f0 - 5 * f1 + 4 * f2 - f3) / (d * d);
   };
-  type Try = { value: number; error: number; h: number };
+  type Try = { value: number; error: number; h: number; narrowed: boolean };
   const size = (v: number, h: number) => Math.abs(v) * (order === 1 ? h : h * h);
   const noise = (r: Try) =>
     (8 * Number.EPSILON * Math.max(Math.abs(f0), size(r.value, r.h))) /
     (order === 1 ? r.h : r.h * r.h);
 
-  const attempt = (est: (h: number) => number): Try | null => {
-    const starts =
+  const attempt = (est: (h: number) => number, s = 0, scan = true): Try | null => {
+    let starts =
       ax > 0 ? [0.1 * ax, 0.01 * ax, 0.001 * ax] : [0.1 * hint, 0.01 * hint, 0.001 * hint];
     if (ax > 0 && ax < 0.1 * hint) starts.push(0.05 * hint);
     if (ax > 10 * hint) starts.push(0.5 * hint);
+    // A step that straddles a narrow feature can look settled, so begin where the curve is smooth.
+    const top = starts[0];
+    const low = ax > 0 ? Math.max(1e3 * floor, 1e-9 * Math.min(ax, hint)) : 1e-10 * hint;
+    const smooth = scan ? smoothStep(fn, x, f0, s, top, low) : null;
+    const narrowed = smooth !== null && smooth < top;
+    if (narrowed) {
+      starts = starts.filter((h) => h <= smooth);
+      if (!starts.length || starts[0] < smooth / 10)
+        starts = [order === 1 ? Math.min(top, 3 * smooth) : smooth, smooth / 3, smooth / 30];
+    }
     let best: Try | null = null;
     const score = (t: Try) => Math.max(t.error, noise(t));
     const tryAt = (h: number) => {
       if (h < 100 * floor || !Number.isFinite(est(h))) return false;
-      const r = { ...ridders(est, h, 2), h };
+      const r = { ...ridders(est, h, 2), h, narrowed };
       if (!Number.isFinite(r.value) || !Number.isFinite(r.error)) return false;
       if (!best || score(r) < score(best)) best = r;
       return r.error <= 1e-11 * Math.abs(r.value);
     };
     for (const h of starts) if (tryAt(h)) return best;
     // Close to a pole or a sharp feature, only much smaller steps behave.
-    for (let h = starts[2] / 10, i = 0; i < 5; i++, h /= 10) {
+    for (let h = (narrowed ? Math.min(...starts) : starts[2]) / 10, i = 0; i < 5; i++, h /= 10) {
       const b = best as Try | null;
       if (b && (b.error <= 1e-7 * Math.abs(b.value) || b.error <= 10 * noise(b))) break;
       if (tryAt(h)) break;
@@ -415,9 +610,16 @@ export function derivative(fn: Fn, x: number, order: 1 | 2, hint = 1): Slope | n
     return out;
   };
 
-  const c = attempt(central);
-  if (c) {
-    const out = finish(c, "Ridders' extrapolation", central);
+  let c = attempt(central);
+  let out = c && finish(c, "Ridders' extrapolation", central);
+  if (c?.narrowed && out?.vertical) {
+    // Rounding at small steps can mimic a vertical tangent; check from the usual steps.
+    const wide = attempt(central, 0, false);
+    const other = wide && finish(wide, "Ridders' extrapolation", central);
+    if (wide && other && !other.vertical && other.error <= 1e-4 * Math.abs(other.value))
+      [c, out] = [wide, other];
+  }
+  if (c && out) {
     if (order === 1) {
       // Compare one-sided slopes to catch a corner such as |x| at 0.
       const h = Math.max(c.h / 20, 1e3 * floor);
@@ -434,7 +636,7 @@ export function derivative(fn: Fn, x: number, order: 1 | 2, hint = 1): Slope | n
     return out;
   }
   for (const s of [1, -1]) {
-    const r = attempt(sided(s));
+    const r = attempt(sided(s), s);
     if (r)
       return finish(
         r,

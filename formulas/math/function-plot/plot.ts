@@ -42,6 +42,7 @@ export function trace(
   meter: Meter,
   share: number,
   extrema: boolean,
+  terms: Fn,
 ): Traced {
   const floor = Math.max(0, meter.left - share);
   const xs = grid(lo, hi, n);
@@ -53,7 +54,8 @@ export function trace(
     tol: 1e-12,
     meter,
     reserve: floor + share * 0.25,
-    noise: () => scale,
+    noise: (x) => Math.min(scale, terms(x)),
+    local: true,
   });
   const gaps: Gap[] = scan.breaks.map((b) => ({ ...b }));
   const finite = ys.filter(ok);
@@ -175,7 +177,7 @@ export function trace(
   close();
 
   const turns = extrema
-    ? findTurns(fn, xs, ys, 12, meter, floor).filter(
+    ? findTurns(fn, xs, ys, 12, meter, floor, terms).filter(
         (t) => !gaps.some((g) => Math.abs(g.x - t.x) <= 1.5 * h),
       )
     : [];

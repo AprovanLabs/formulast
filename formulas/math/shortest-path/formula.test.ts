@@ -360,6 +360,30 @@ describe('shortest path', () => {
     expect(run(formula, { edges, directed: true, end: 'b' }).total).toBe(1);
   });
 
+  it('reaches every node when all distances are zero or negative', () => {
+    const o = run(formula, { directed: true, edges: net(['a', 'b', -2], ['b', 'c', -3]) });
+    expect(o.distances.map((d: any) => [d.node, d.cost])).toEqual([
+      ['c', -5],
+      ['b', -2],
+      ['a', 0],
+    ]);
+    expect(o.total).toBe(-2);
+    expect(o.route).toEqual(['a', 'b']);
+    // The start sorts after a node at the same distance.
+    const tie = run(formula, { edges: net(['a', 'b', 0]), start: 'b' });
+    expect(tie.route).toEqual(['b', 'a']);
+    expect(tie.total).toBe(0);
+    const mixed = run(formula, {
+      directed: true,
+      start: 'b',
+      edges: net(['a', 'c', 1], ['b', 'a', 0], ['b', 'd', -1]),
+    });
+    expect(mixed.route).toEqual(['b', 'a', 'c']);
+    expect(refusal(formula, { directed: true, start: 'b', edges: net(['a', 'b', -1]) })).toContain(
+      'No connection leaves',
+    );
+  });
+
   it('accepts unusual names', () => {
     const o = run(formula, {
       edges: net(['__proto__', '<&>', 1], ['<&>', 'constructor', 1]),

@@ -18,6 +18,7 @@ import {
   type Integral,
   tailMass,
   tanhSinh,
+  totalArea,
 } from './numeric';
 
 const opt = (label: string, help?: string) => f.optional(f.number({ label, help }));
@@ -188,6 +189,8 @@ export default defineFormula({
 
     let I: Integral | null = null;
     let sign = 1;
+    let area: number | null = null;
+    let over: [Fn, number, number] | null = null;
     const [a, b] = lower <= upper ? [lower, upper] : [upper, lower];
     if (doI) {
       const rel = TOL[accuracy];
@@ -211,6 +214,7 @@ export default defineFormula({
             const T = tanhSinh((x) => fn(x), a, b, rel, meter, 6000);
             if (T && (T.converged || T.error < I.error)) I = T;
           }
+          over = [fn, a, b];
         }
       } else {
         // Map the infinite range onto a finite one.
@@ -222,6 +226,7 @@ export default defineFormula({
               : (t) =>
                   Math.abs(t) >= 1 ? 0 : tail(fn(t / (1 - t * t)), (1 + t * t) / (1 - t * t) ** 2);
         const t0 = limits === 'whole' ? -1 : 0;
+        over = [g, t0, 1];
         I = adaptive(g, t0, 1, rel, meter, 16000, 120);
         if (!I.converged && I.bad === undefined) {
           const start = limits === 'up' ? lower : limits === 'down' ? upper : 0;
@@ -293,6 +298,15 @@ export default defineFormula({
         'expression',
       );
       I.value = dust(I.value, I.abs);
+      area = I.abs;
+      if (over) {
+        const A = totalArea(over[0], over[1], over[2], I, rel, meter, 1500);
+        area = A.area;
+        if (A.rough && I.converged)
+          notes.push(
+            'The total area is approximate: the curve crosses zero in a way that was hard to follow.',
+          );
+      }
       if (!I.converged)
         notes.push(
           'The integral stopped short of the requested accuracy. Treat the last digits with care.',
@@ -369,7 +383,7 @@ export default defineFormula({
       curvature: second,
       value,
       average: I && limits === 'finite' && b > a ? I.value / (b - a) : null,
-      area: I ? I.abs : null,
+      area,
       tangent,
       method: methods.join('; '),
       note: notes.length ? clip(notes.join(' '), 600) : null,

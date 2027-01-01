@@ -187,3 +187,16 @@ describe('polynomials are solved exactly', () => {
     }
   });
 });
+
+it('evaluates constants in the chosen angle unit', () => {
+  const deg = { angles: 'degrees' };
+  near(xs(solve('sin(x)=k', 0, 100, { ...deg, constants: 'k=sin(30)' })), [30], 1e-7);
+  near(xs(solve('x = k', 0, 100, { ...deg, constants: 'k = asin(0.5)' })), [30], 1e-7);
+  near(xs(solve('x = j', 0, 100, { ...deg, constants: 'k = tan(45); j = 45 k' })), [45], 1e-7);
+  near(xs(solve('x = k', 0, 100, { ...deg, constants: 'k = atan2(1, 1), j = 2' })), [45], 1e-7);
+  near(xs(solve('x = k', 0, 2, { constants: 'k = max(asin(1), 0)' })), [Math.PI / 2], 1e-9);
+  near(xs(solve('x = b', 0, 9, { constants: 'a = max(1, 2), b = min([a], 5) * 2' })), [4]);
+  expect(refusal(formula, { equation: 'x', from: 0, to: 1, constants: 'a = (1; b = 2' })).toContain(
+    ')',
+  );
+});

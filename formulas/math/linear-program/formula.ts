@@ -46,7 +46,7 @@ export default defineFormula({
   title: 'Linear program',
   summary: 'Finds the best mix of variables for a linear objective under constraints you write.',
   about:
-    'Write an objective such as 40 chairs + 90 tables and one constraint per line, such as wood: 2 chairs + 5 tables <= 100. Use <=, >=, =, or a range like 5 <= chairs <= 20. The two-phase simplex method finds the optimum or reports that the model is infeasible or unbounded. Slack is the unused room in a constraint. A shadow price is how much the objective changes when that constraint’s limit rises by one. Reduced cost is the change from forcing one unit of an unused variable into the plan. Variables are continuous and, unless you allow otherwise, zero or more. Models can have up to 12 variables and 24 constraints.',
+    'Write an objective such as 40 chairs + 90 tables and one constraint per line, such as wood: 2 chairs + 5 tables <= 100. Use <=, >=, =, or a range like 5 <= chairs <= 20. The two-phase simplex method finds the optimum or reports that the model is infeasible or unbounded. Slack is the unused room in a constraint. A shadow price is how much the objective changes when that constraint’s limit rises by one. Reduced cost is the change from forcing one unit of an unused variable into the plan. Names such as e and tau are variables here; pi keeps its usual value. Variables are continuous and, unless you allow otherwise, zero or more. Models can have up to 12 variables and 24 constraints.',
   tags: [
     'linear programming',
     'simplex method',

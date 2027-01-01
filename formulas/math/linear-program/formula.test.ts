@@ -237,6 +237,61 @@ it('copes with very different scales', () => {
 it('accepts unusual variable names', () => {
   expect(values(lp('toString + valueOf', 'toString <= 2; valueOf <= 1'))).toEqual([2, 1]);
 });
+it('reads e and tau as variables', () => {
+  const o = lp('3d + 5e', 'd + e <= 10');
+  expect(o.best).toBe(50);
+  expect(o.solution.map((s: any) => [s.variable, s.value])).toEqual([
+    ['d', 0],
+    ['e', 10],
+  ]);
+  expect(lp('e', '1 <= e <= 4').best).toBe(4);
+  expect(lp('2(e + tau) - e/2', 'e = 2; tau ≤ 3').best).toBe(9);
+  expect(lp('e(3) + 50% of tau', 'e <= 1; tau <= 2').best).toBe(4);
+  expect(lp('pi * x', 'x <= 1').best).toBeCloseTo(Math.PI, 9);
+});
+it('tells terms with e from scientific notation', () => {
+  const c = 'e <= 10; f <= 1';
+  expect(values(lp('2e-3f', c))).toEqual([10, 0]);
+  expect(lp('2e-3f', c).best).toBe(20);
+  expect(lp('2e+3f', 'f <= 1; 2e-1f <= 19').best).toBe(23);
+  for (const t of ['2e+3f', '2e+3 f', '2e+3.0f', '2e+3(f)', '2.0e+3[f]'])
+    expect(lp(t, 'f <= 1; 10 >= e').best, t).toBe(23);
+  expect(lp('2E+3f', 'f <= 1; E <= 10').best).toBe(23);
+  expect(lp('2e+3', 'e <= 10').best).toBe(23);
+  expect(lp('2e1 + x', 'e1 <= 2; x <= 1').best).toBe(5);
+  expect(lp('2e-1*x + 1e+1', 'e: x <= 5 # e').best).toBe(11);
+  expect(lp('x', 'x <= 3e2').best).toBe(300);
+  expect(lp('x1e2', 'x1e2 <= 1.5e1').best).toBe(15);
+  expect(refusal(formula, { objective: 'e + 2e3', constraints: 'e <= 1' })).toContain('unclear');
+  expect(refusal(formula, { objective: 'e', constraints: 'e <= 2e3' })).toContain('Line 1');
+});
+it('gives the same answer whatever the variables are called', () => {
+  let s = 5;
+  const r = (n: number) => {
+    s = (s * 48271) % 2147483647;
+    return s % n;
+  };
+  for (let t = 0; t < 40; t++) {
+    const k = Array.from({ length: 9 }, () => 1 + r(9));
+    const gap = ['', ' ', '*'][t % 3];
+    const build = (v: string[]) => {
+      const sum = (o: number) => v.map((x, i) => `${k[o + i]}${gap}${x}`).join(t % 2 ? '+' : ' + ');
+      return lp(sum(0), `${sum(3)} <= 40\n${sum(6)} <= 35\n${v[0]} <= 6`);
+    };
+    const want = build(['p', 'q', 'r']);
+    const got = build(['d', 'e', 'f']);
+    expect(got.best).toBeCloseTo(want.best, 6);
+    expect(got.solution.map((x: any) => x.variable)).toEqual(['d', 'e', 'f']);
+  }
+});
+it('reads constant parts and percentages as written', () => {
+  expect(lp('x * (-2)^2', 'x <= 1').best).toBe(4);
+  expect(lp('x * max((-3)^2, 1)', 'x <= 1').best).toBe(9);
+  expect(lp('x * (7 % 4)', 'x <= 1').best).toBe(3);
+  expect(lp('50%x + 20% (y)', 'x <= 2; y <= 5').best).toBe(2);
+  expect(lp('x + y', 'x <= 3\ry <= 2').best).toBe(5);
+  expect(lp('x', 'x ≦ 3').best).toBe(3);
+});
 it('stops at the step limit', () => {
   expect(
     simplex(

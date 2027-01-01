@@ -16,6 +16,9 @@ export interface Pick {
   optimal: boolean;
 }
 
+/** Value per unit of cost. Free items come first, or the fractional bound would be too low. */
+const ratio = (v: number, c: number) => (c ? v / c : Infinity);
+
 const better = (v: number, c: number, V: number, C: number) => v > V || (v === V && c < C);
 
 /**
@@ -127,7 +130,10 @@ function search(cost: number[], val: number[], cap: number, k: number): Pick {
   const n = cost.length;
   const order = cost
     .map((_, i) => i)
-    .sort((a, b) => val[b] / (cost[b] || 0.5) - val[a] / (cost[a] || 0.5) || cost[a] - cost[b]);
+    .sort(
+      (a, b) =>
+        ratio(val[b], cost[b]) - ratio(val[a], cost[a]) || cost[a] - cost[b] || val[b] - val[a],
+    );
   const c = order.map((i) => cost[i]);
   const v = order.map((i) => val[i]);
   const limited = k < n;
@@ -165,7 +171,7 @@ function search(cost: number[], val: number[], cap: number, k: number): Pick {
       const by = c
         .map((_, i) => i)
         .filter((i) => v[i] > p)
-        .sort((a, b) => (v[b] - p) / (c[b] || 0.5) - (v[a] - p) / (c[a] || 0.5));
+        .sort((a, b) => ratio(v[b] - p, c[b]) - ratio(v[a] - p, c[a]) || v[b] - v[a]);
       let sum = p * k;
       let rest = cap;
       for (const j of by) {
@@ -268,7 +274,7 @@ function search(cost: number[], val: number[], cap: number, k: number): Pick {
     }
     const room = k - set.length;
     const b = got + bound(i, left, room);
-    if (b > best) {
+    if (b > best && room > 0) {
       // Skip items that no longer fit.
       while (i < n && c[i] > left) i++;
       if (i < n) {

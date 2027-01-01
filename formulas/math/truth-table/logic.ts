@@ -166,7 +166,12 @@ export function parseLogic(src: string, field: string): Tree {
   const level = (k: number): Tree => {
     if (k === LEVELS.length) return unary();
     let a = level(k + 1);
-    while (toks[i]?.t === 'op' && LEVELS[k].includes(toks[i].v as Sym)) {
+    for (;;) {
+      if (k === LEVELS.length - 1 && joined()) {
+        a = { op: 'and', a, b: unary() };
+        continue;
+      }
+      if (toks[i]?.t !== 'op' || !LEVELS[k].includes(toks[i].v as Sym)) break;
       const op = toks[i++].v as Bin;
       // Implication groups from the right.
       a = { op, a, b: op === 'imp' ? deeper(() => level(k)) : level(k + 1) };
@@ -184,16 +189,15 @@ export function parseLogic(src: string, field: string): Tree {
       i++;
       return { op: 'not', a: deeper(unary) };
     }
-    let a = atom();
-    // Side-by-side terms multiply when a bracket or prime separates them, as in (A+B)(C+D).
-    for (;;) {
-      const prev = toks[i - 1];
-      const next = toks[i];
-      if (!next || (next.t === 'op' && next.v !== '(' && next.v !== 'not')) return a;
-      const joined = (prev.t === 'op' && (prev.v === ')' || prev.v === 'post')) || is('(');
-      if (!joined) return oops('Expected an operator such as AND before');
-      a = { op: 'and', a, b: is('not') ? deeper(unary) : atom() };
-    }
+    return atom();
+  };
+  // Side-by-side terms mean AND when a bracket or prime separates them, as in (A+B)(C+D).
+  const joined = (): boolean => {
+    const prev = toks[i - 1];
+    const next = toks[i];
+    if (!next || (next.t === 'op' && next.v !== '(' && next.v !== 'not')) return false;
+    if ((prev.t === 'op' && (prev.v === ')' || prev.v === 'post')) || is('(')) return true;
+    return oops('Expected an operator such as AND before');
   };
   const atom = (): Tree => {
     const t = toks[i];

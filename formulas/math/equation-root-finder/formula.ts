@@ -156,11 +156,11 @@ export default defineFormula({
     checkRange(from, to, 'to');
     if (guess !== null)
       check(guess >= from && guess <= to, 'Put the starting guess inside the range.', 'guess');
-    const params = readParams(constants);
+    const deg = angles === 'degrees';
+    const params = readParams(constants, deg);
     const [l, r] = sides(equation);
     const v = unknownOf([l, r], params, 'equation');
     const meter = new Meter(42000);
-    const deg = angles === 'degrees';
     const L = curve(l, v, params, meter, 'equation', deg);
     const R = curve(r, v, params, meter, 'equation', deg);
     const fn = (x: number) => L.fn(x) - R.fn(x);

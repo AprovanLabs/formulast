@@ -336,9 +336,11 @@ export default defineFormula({
 
     let goal = t;
     if (t < 0) {
+      check(reached.length > 1, `No connection leaves "${names[s]}".`, 'start');
+      // With negative or zero costs the start itself can sort last.
       goal = reached[reached.length - 1];
-      check(goal !== s, `No connection leaves "${names[s]}".`, 'start');
-      out.note = `Showing the route to ${names[goal]}, the farthest node reached.`;
+      if (goal === s) goal = reached[reached.length - 2];
+      out.note = `Showing the route to ${names[goal]}, ${p.dist[goal] < 0 ? 'the costliest' : 'the farthest'} node reached.`;
     } else check(p.dist[t] < Infinity, `There is no route from ${names[s]} to ${names[t]}.`, 'end');
 
     let at = s;

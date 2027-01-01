@@ -19,6 +19,7 @@ import {
   stripLead,
   unknownOf,
 } from '../_shared/w2-expressions-numerics';
+import { termsOf } from './noise';
 import { type Traced, trace, windowOf } from './plot';
 
 const KINDS = {
@@ -125,7 +126,7 @@ export default defineFormula({
   compute: ({ expressions, from, to, extrema, yFrom, yTo, constants, angles }) => {
     checkRange(from, to, 'to');
     if (yFrom !== null && yTo !== null) checkRange(yFrom, yTo, 'yTo');
-    const params = readParams(constants);
+    const params = readParams(constants, angles === 'degrees');
     const field = 'expressions';
     const lines = expressions.map((e) => e.trim()).filter(Boolean);
     check(lines.length, 'Enter at least one expression, such as sin(x).', field);
@@ -170,7 +171,10 @@ export default defineFormula({
     const each = (pairs ? 32000 : 44000) / cs.length;
     const cost = Math.max(...cs.map(price));
     const n = Math.max(40, Math.min(cs.length > 2 ? 240 : 320, Math.floor((each * 0.5) / cost)));
-    const traced: Traced[] = cs.map((c) => trace(c.fn, from, to, n, meter, each, extrema));
+    const terms = cs.map((c) => termsOf(c, angles === 'degrees'));
+    const traced: Traced[] = cs.map((c, i) =>
+      trace(c.fn, from, to, n, meter, each, extrema, terms[i]),
+    );
     if (traced.every((t) => !t.ys.some(big)))
       refuse(`Nothing to draw for ${v} between ${num(from)} and ${num(to)}.`, 'from');
 
@@ -179,16 +183,41 @@ export default defineFormula({
     const notes: string[] = [];
     let cut = false;
     const inside = from <= 0 && to >= 0;
+    /** Zeroes a value that is only rounding dust left by the terms behind it. */
+    const clean = (y: number, x: number, scale: number, i: number) =>
+      dust(y, scale) === 0 && y !== 0 ? dust(y, Math.min(scale, terms[i](x))) : y;
+    const flat = (t: Traced) => t.ys.every((y) => y === t.ys[0]);
+    /** A level curve has no larger values to compare with, so only its terms tell. */
+    const level = (y: number, i: number) => {
+      if (y === 0 || Math.abs(y) > 1e-6) return y;
+      const m = terms[i](from);
+      return Number.isFinite(m) ? dust(y, m) : y;
+    };
+    const cell = (x: number) => Math.max(0, Math.min(n - 1, Math.floor(((x - from) / span) * n)));
+    const onRoot = (t: Traced, x: number, reach: number, touch = false) =>
+      t.roots.some((r) => Math.abs(r.x - x) <= reach && (!touch || r.kind === 'touching'));
     const rows = traced.map((t, i) => {
       const name = names[i];
       const scale = scaleOf(t.ys);
       const y0 = cs[i].fn(0);
-      const intercept = big(y0) ? dust(y0, scale) : null;
+      const intercept = !big(y0)
+        ? null
+        : onRoot(t, 0, 1e-9 * span) && dust(y0, scale) === 0
+          ? 0
+          : flat(t)
+            ? level(y0, i)
+            : clean(y0, 0, scale, i);
       for (const r of t.roots) marks.push({ kind: 'root', curve: name, x: r.x, y: 0, on: i });
       if (intercept !== null && inside)
         marks.push({ kind: 'intercept', curve: name, x: 0, y: intercept, on: i });
       for (const e of t.turns)
-        if (big(e.y)) marks.push({ kind: e.kind, curve: name, x: e.x, y: dust(e.y, scale), on: i });
+        if (big(e.y)) {
+          const y =
+            onRoot(t, e.x, (0.1 * span) / n, true) && Math.abs(e.y) <= 1e-9 * scale
+              ? 0
+              : clean(e.y, e.x, scale, i);
+          marks.push({ kind: e.kind, curve: name, x: e.x, y, on: i });
+        }
       for (const g of t.gaps) marks.push({ kind: g.kind, curve: name, x: g.x, y: null, on: i });
       const ys = [...t.ys.filter(big), ...t.turns.map((e) => e.y).filter(big)];
       if (!ys.length) notes.push(`${name} has no values in this range.`);
@@ -214,7 +243,14 @@ export default defineFormula({
         left--;
         if (
           diff.some(Number.isFinite) &&
-          diff.every((d) => !Number.isFinite(d) || Math.abs(d) <= 1e-12 * size)
+          diff.every(
+            (d, k) =>
+              !Number.isFinite(d) ||
+              (Math.abs(d) <= 1e-12 * size &&
+                (d === 0 ||
+                  Math.abs(d) <= 1e-12 * Math.max(Math.abs(A.ys[k]), Math.abs(B.ys[k])) ||
+                  Math.abs(d) <= 1e-12 * Math.max(terms[i](A.xs[k]), terms[j](A.xs[k])))),
+          )
         ) {
           notes.push(`(${names[i]}) and (${names[j]}) coincide in this range.`);
           continue;
@@ -225,14 +261,30 @@ export default defineFormula({
           tol: 1e-12,
           meter,
           reserve: meter.left - share + 200,
-          noise: () => size,
+          noise: (x) => Math.min(size, Math.max(terms[i](x), terms[j](x))),
+          local: true,
         });
         cut ||= scan.cut;
         for (const r of scan.roots) {
-          const y = cs[i].fn(r.x);
+          const still = flat(B) ? j : flat(A) ? i : -1;
+          const y = still >= 0 ? level(traced[still].ys[0], still) : cs[i].fn(r.x);
           if (!big(y)) continue;
           crossings++;
-          marks.push({ kind: 'crossing', curve: name, x: r.x, y: dust(y, size), on: i });
+          // A crossing that sits on a root of either curve is on the axis.
+          const k = cell(r.x);
+          const near = Math.max(
+            0,
+            ...[A.ys[k], A.ys[k + 1], B.ys[k], B.ys[k + 1]].filter(big).map(Math.abs),
+          );
+          const soft = r.kind === 'touching';
+          const reach = (soft ? 0.1 : 1e-4) * (span / n);
+          // A level curve off the axis keeps its height.
+          const axis =
+            still < 0 &&
+            (onRoot(A, r.x, reach) || onRoot(B, r.x, reach)) &&
+            Math.abs(y) <= (soft ? 1e-6 : 1e-5) * near;
+          const shown = still >= 0 ? y : axis ? 0 : clean(clean(y, r.x, size, i), r.x, size, j);
+          marks.push({ kind: 'crossing', curve: name, x: r.x, y: shown, on: i });
         }
       }
     if (cut || meter.spent) notes.push('Some points were left out. Zoom in to see them all.');
@@ -315,6 +367,11 @@ export default defineFormula({
     },
     { expressions: ['exp(x)', 'x^50'], from: -1e12, to: 1e12 },
     { expressions: ['mod(x, 0.1)', 'round(sin(40x))'], from: 0, to: 10 },
+    {
+      expressions: ['sin(x)', 'cos(x)', 'sin(2x)', 'cos(3x)'].map((s) => `${s}*1e-20+exp(x)`),
+      from: -100,
+      to: 40,
+    },
   ],
   examples: [
     {

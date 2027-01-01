@@ -58,10 +58,32 @@ export function checkRange(lo: number, hi: number, field: string) {
 const BANNED = ['__proto__', 'constructor', 'prototype', 'and', 'or', 'not', 'if', 'of'];
 const goodName = (n: string) => /^[A-Za-z_]\w{0,19}$/.test(n) && !BANNED.includes(n);
 
-export function readParams(text: string | null, field = 'constants'): Map<string, number> {
+/** Splits at semicolons, line breaks, and commas outside brackets. */
+function assignments(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    const c = text[i];
+    if (c === '(' || c === '[') depth++;
+    else if ((c === ')' || c === ']') && depth) depth--;
+    else if (c === undefined || c === ';' || c === '\n' || c === '\r' || (c === ',' && !depth)) {
+      out.push(text.slice(start, i));
+      start = i + 1;
+      depth = 0;
+    }
+  }
+  return out;
+}
+
+export function readParams(
+  text: string | null,
+  degrees: boolean,
+  field = 'constants',
+): Map<string, number> {
   const out = new Map<string, number>();
   if (!text?.trim()) return out;
-  for (const part of text.split(/[;\n,]+/)) {
+  for (const part of assignments(text)) {
     if (!part.trim()) continue;
     const m = /^\s*([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(part);
     if (!m) return refuse('Write constants like a = 2; k = 0.5.', field);
@@ -69,7 +91,7 @@ export function readParams(text: string | null, field = 'constants'): Map<string
     check(goodName(name), `"${clip(name, 20)}" can't be used as a name.`, field);
     check(!out.has(name), `${name} is given twice.`, field);
     check(out.size < 12, 'Give at most 12 constants.', field);
-    out.set(name, calc(m[2], Object.fromEntries(out), { field }));
+    out.set(name, calc(m[2], Object.fromEntries(out), { field, degrees }));
   }
   return out;
 }
@@ -199,7 +221,7 @@ export function oneCurve(
   field: string,
   degrees = false,
 ): Curve {
-  const params = readParams(constants);
+  const params = readParams(constants, degrees);
   const { body, name } = stripLead(src);
   check(body, 'Enter an expression, such as x^2 - 2.', field);
   return curve(body, unknownOf([body], params, field, name), params, meter, field, degrees);
@@ -547,6 +569,8 @@ export interface ScanOptions {
   tol?: number;
   /** Size of the terms being subtracted, to judge rounding noise. */
   noise?: (x: number) => number;
+  /** Judge touching roots against nearby values only, for curves that span many decades. */
+  local?: boolean;
   /** Look for touching roots and hidden pairs. */
   touch?: boolean;
   /** Look for roots on the edge of the domain. */
@@ -684,7 +708,7 @@ export function findRoots(fn: Fn, xs: number[], ys: number[], o: ScanOptions = {
         }
       }
       const noise = noiseAt(m.x);
-      const limit = Math.max(noise, 1e-9 * top, 1e-13 * scale);
+      const limit = Math.max(noise, 1e-9 * top, o.local ? 0 : 1e-13 * scale);
       if (Math.abs(m.fx) <= limit && top > 100 * limit) {
         const [x, fx] = center(g, m.x, m.fx, h, Math.max(1e-6 * top, 1e4 * noise));
         add({
@@ -722,6 +746,7 @@ export function findTurns(
   most = 20,
   meter?: Meter,
   reserve = 0,
+  terms?: Fn,
 ): Turn[] {
   const n = xs.length - 1;
   const scale = scaleOf(ys);
@@ -739,7 +764,12 @@ export function findTurns(
     const up = m > l && m > r;
     const down = m < l && m < r;
     if (!up && !down) continue;
-    if (Math.max(Math.abs(m - l), Math.abs(m - r)) <= 1e-12 * scale) continue;
+    const swing = Math.max(Math.abs(m - l), Math.abs(m - r));
+    if (swing <= 1e-12 * scale) {
+      // On a curve spanning many decades, small swings can still be real.
+      if (!terms || swing <= 1e-9 * Math.max(Math.abs(l), Math.abs(m), Math.abs(r))) continue;
+      if (swing <= 1e-9 * terms(xs[i])) continue;
+    }
     const kind = up ? 'max' : 'min';
     if (j > i) {
       // A plateau has no single turning point.

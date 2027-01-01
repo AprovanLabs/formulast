@@ -68,6 +68,58 @@ it('handles flat curves, partial domains, and one-sided windows', () => {
   near(xs(s, 'root'), [0]);
 });
 
+it('keeps small values on fast-growing curves', () => {
+  const o = plot(['2^x'], 0, 50);
+  expect(o.curves[0]).toMatchObject({ intercept: 1, lowest: 1 });
+  expect(of(o, 'intercept')[0].y).toBe(1);
+  expect(plot(['2^x'], 10, 60).curves[0].intercept).toBe(1);
+  expect(plot(['exp(-x)'], -40, 5).curves[0].intercept).toBe(1);
+  const c = of(plot(['2^x', '2'], -1, 50), 'crossing');
+  expect(c).toHaveLength(1);
+  expect(c[0].y).toBeCloseTo(2, 9);
+  near(
+    of(plot(['exp(x)', 'exp(x)*(1+0.5*sin(x))'], 0, 40), 'crossing')
+      .slice(0, 2)
+      .map((p: any) => p.y),
+    [1, Math.exp(Math.PI)],
+    1e-6,
+  );
+  expect(of(plot(['(x-1)^2+1e-3+exp(x-20)'], -2, 60), 'min')[0].y).toBeCloseTo(0.001, 6);
+  const dip = plot(['exp(x)*((x-1)^2-1e-4)'], -2, 40);
+  near(xs(dip, 'root'), [0.99, 1.01], 1e-6);
+  expect(of(dip, 'min')[0].y).toBeLessThan(-2e-4);
+  near(xs(plot(['exp(x)*(x-1)^2', '0'], -2, 40), 'crossing'), [1], 1e-5);
+  expect(plot(['exp(x)*((x-1)^2+0.001)', '0'], -2, 40).crossingCount).toBe(0);
+  const both = plot(['if(x<10,sin(x),exp(x))', 'if(x<10,cos(x),exp(x))'], 0, 50);
+  expect(both.crossingCount).toBe(3);
+  expect(of(plot(['x', '1e-14'], -1, 2), 'crossing')[0].y).toBe(1e-14);
+  expect(of(plot(['x', '1e-12'], -1, 2), 'crossing')[0].y).toBeCloseTo(1e-12, 18);
+});
+
+it('still drops rounding dust', () => {
+  for (const e of ['sin(x+pi)', 'cos(x+pi/2)', '0.1+0.2-0.3+x', 'sum(0.1,0.2,-0.3)*2+x'])
+    for (const from of [-3, 1]) expect(plot([e], from, 5).curves[0].intercept, e).toBe(0);
+  expect(plot(['sin(x+180)'], 10, 200, { angles: 'degrees' }).curves[0].intercept).toBe(0);
+  for (const e of ['sin(x)^2', '(x-0.3)^2', 'x^2-0.6x+0.09', '1-cos(x)'])
+    for (const p of of(plot([e], -1, 7), 'min')) expect(p.y, e).toBe(0);
+  for (const pair of [
+    ['sin(x)', '-sin(x)'],
+    ['sin(x)', '0'],
+    ['(x-0.3)^2', '-(x-0.3)^2'],
+    ['x^2-2', '2-x^2'],
+  ])
+    for (const p of of(plot(pair, -3, 7), 'crossing')) expect(p.y).toBe(0);
+  const off = plot(['sin(x)', 'sin(pi)'], -3, 7);
+  expect(off.curves[1].intercept).toBe(0);
+  for (const p of of(off, 'crossing')) expect(p.y).toBe(0);
+  expect(plot(['(x+0.1)-0.1', 'x'], -2, 9).note).toContain('coincide');
+});
+
+it('evaluates constants in the chosen angle unit', () => {
+  const o = plot(['k*x+k'], 0, 10, { constants: 'k=sin(30)', angles: 'degrees' });
+  expect(o.curves[0].intercept).toBeCloseTo(0.5, 12);
+});
+
 it('refuses bad input', () => {
   expect(refusal(formula, { expressions: ['x'], from: 1, to: 1 })).toContain('above');
   expect(refusal(formula, { expressions: ['f(x)=x', 'g(t)=t'], from: 0, to: 1 })).toContain(

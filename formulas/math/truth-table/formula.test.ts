@@ -93,6 +93,46 @@ it('applies the usual precedence', () => {
   expect(on('a -> b <-> c')).toEqual(on('(a -> b) <-> c'));
   expect(on('a or b xor c')).toEqual(on('a or (b xor c)'));
 });
+it('binds NOT tighter than side-by-side terms', () => {
+  const same = (expression: string, compare: string) =>
+    expect(run(formula, { expression, compare }).equivalent, expression).toBe(true);
+  same('!a(b|c)', '!a & (b|c)');
+  same('!(a|b)(c|d)', '!(a|b) & (c|d)');
+  same('not a [b or c]', '(not a) and (b or c)');
+  same("!a'b", "(!a') & b");
+  same('!!a(b)', '(!!a) & b');
+  same('(a)!b(c)', 'a & !b & c');
+  same("a' not b(c)", "a' & !b & c");
+  same('a nand (b)(c)', '(a nand b) & c');
+  same('(a)(b) nand c', '(a & b) nand c');
+  same('a | !b(c) ^ d', 'a | ((!b & c) ^ d)');
+  same('(!a(b))c', '(!a & b) & c');
+  expect(refusal(formula, { expression: '!a b' })).toContain('Expected an operator');
+  expect(refusal(formula, { expression: '(a)!' })).toContain('ends too soon');
+  expect(on(`${'(a)'.repeat(100)}`)).toEqual([1]);
+});
+it('reads generated side-by-side terms as AND', () => {
+  let s = 11;
+  const pick = <T>(xs: T[]) => {
+    s = (s * 48271) % 2147483647;
+    return xs[s % xs.length];
+  };
+  for (let t = 0; t < 150; t++) {
+    let loose = '';
+    let strict = '';
+    const n = 2 + pick([0, 1, 2]);
+    for (let j = 0; j < n; j++) {
+      const pre = pick(['', '!', '~', 'not ', '!!']);
+      const body = pick(['a', 'b', 'c', 'a|b', 'b^c', 'a->c']);
+      const post = pick(['', "'"]);
+      const term = `${pre}(${body})${post}`;
+      const link = j ? pick(['', ' ', '&', '|', '^', ' nand ', '->']) : '';
+      loose += link + term;
+      strict += `${j && !link.trim() ? '&' : link}(${term})`;
+    }
+    expect(run(formula, { expression: loose, compare: strict }).equivalent, loose).toBe(true);
+  }
+});
 it('reads many spellings', () => {
   for (const e of ['a and b', 'a && b', 'a & b', 'a*b', 'a ∧ b', 'a·b', '(a)(b)', 'a /\\ b'])
     expect(on(e)).toEqual([3]);
