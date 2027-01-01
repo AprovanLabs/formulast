@@ -5,7 +5,7 @@ export default defineFormula({
   title: 'Hoop stress',
   summary: 'Finds wall stresses in a thin-walled pressure vessel or pipe under internal pressure.',
   about:
-    'Membrane stresses in a cylindrical or spherical shell away from ends, nozzles, and supports. Stresses use the inside radius, the usual textbook choice; Barlow’s formula for pipe uses the outside radius and reads higher. The thin-wall model holds while the radius is at least ten times the wall thickness. Joint efficiency and corrosion allowance apply only to the required thickness. External pressure can buckle a shell and needs a different check.',
+    'Membrane stresses in a cylindrical or spherical shell away from ends, nozzles, and supports. Stresses use the inside radius, the usual textbook choice; Barlow’s formula for pipe uses the outside radius and reads higher. The thin-wall model holds while the radius is at least ten times the wall thickness. Joint efficiency and corrosion allowance apply only to the required thickness and the allowable pressure. External pressure can buckle a shell and needs a different check.',
   tags: [
     'hoop stress',
     'pressure vessel',

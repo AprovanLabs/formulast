@@ -6,7 +6,7 @@ export default defineFormula({
   title: 'Lead screw torque',
   summary: 'Finds the torque and power a lead screw or ball screw needs to move a load.',
   about:
-    'For a vertical axis the axial force is the weight of the load; for a horizontal one it is friction plus any process force. Work from a catalog efficiency, typically 85 to 95% for ball screws and 20 to 70% for sliding lead screws, or from thread friction with the power screw equations. Lead is travel per turn, which is pitch times the number of starts. A screw whose efficiency is above 50% can back-drive under load. Acceleration, preload drag, and seal friction add to this steady torque.',
+    'For a vertical axis the axial force is the weight of the load; for a horizontal one it is friction plus any process force. Work from a catalog efficiency, typically 85 to 95% for ball screws and 20 to 70% for sliding lead screws, or from thread friction with the power screw equations. Lead is travel per turn, which is pitch times the number of starts. A screw whose efficiency is above 50% can back-drive under load. From friction, a screw is self-locking when thread friction alone holds the load (μ′ > tan λ). Acceleration, preload drag, and seal friction add to this steady torque.',
   tags: [
     'lead screw',
     'ball screw',
@@ -19,7 +19,7 @@ export default defineFormula({
     'how much torque for a lead screw',
   ],
   equation:
-    'from efficiency: T = F × l ÷ (2π η)\nfrom friction: T raise = (F dm ÷ 2) × (l + πμ′dm) ÷ (πdm − μ′l)\nT lower = (F dm ÷ 2) × (πμ′dm − l) ÷ (πdm + μ′l), μ′ = μ ÷ cos α\nT collar = F μc dc ÷ 2\nη = F l ÷ (2π T)\nP = T × 2π × rpm ÷ 60',
+    'from efficiency: T = F × l ÷ (2π η)\nfrom friction: T raise = (F dm ÷ 2) × (l + πμ′dm) ÷ (πdm − μ′l)\nT lower = (F dm ÷ 2) × (πμ′dm − l) ÷ (πdm + μ′l), μ′ = μ ÷ cos α\nself-locking: πμ′dm > l\nT collar = F μc dc ÷ 2\nη = F l ÷ (2π T)\nP = T × 2π × rpm ÷ 60',
   sources: [{ title: 'Budynas and Nisbett, Shigley’s Mechanical Engineering Design, chapter 8' }],
   caution: STRUCTURAL_CAUTION,
   inputs: {
@@ -112,9 +112,15 @@ export default defineFormula({
       );
       const tc = (F * i.collarFriction * i.collar) / 2000;
       torque = ((F * dm) / 2) * ((l + mu * c) / (c - mu * l)) + tc;
-      lower = ((F * dm) / 2) * ((mu * c - l) / (c + mu * l)) + tc;
+      const thread = ((F * dm) / 2) * ((mu * c - l) / (c + mu * l));
+      lower = thread + tc;
       leadAngle = degrees(Math.atan(l / c));
-      holding = lower > 0 ? 'Self-locking' : 'Back-drives under load';
+      holding =
+        thread > 0
+          ? 'Self-locking'
+          : lower > 0
+            ? 'Thread alone back-drives; collar friction holds the load'
+            : 'Back-drives under load';
     }
     const rpm = (i.speed / i.lead) * 60;
     return {
@@ -147,7 +153,12 @@ export default defineFormula({
         collar: 40,
         collarFriction: 0.08,
       },
-      outputs: { torque: 26.18, lower: 9.77, eff: 31.1 },
+      outputs: {
+        torque: 26.18,
+        lower: 9.77,
+        eff: 31.1,
+        holding: 'Thread alone back-drives; collar friction holds the load',
+      },
       tolerance: 0.05,
     },
     {

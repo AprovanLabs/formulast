@@ -25,40 +25,84 @@ function tune(rule: string, pid: boolean, K: number, tau: number, th: number, tc
   return { kc: ti / (K * (tc + th / 2)), ti, td: (tau * th) / (2 * tau + th) };
 }
 
+/** Weights that carry a first-order lag across one step under a linear input. */
+function ramp(T: number, dt: number) {
+  const h = dt / T;
+  const moved = -Math.expm1(-h);
+  const late = h < 1e-4 ? h / 2 : 1 - moved / h;
+  return [1 - moved, moved - late, late];
+}
+
+/** Nyquist test: the loop gain must not encircle −1. */
+function stable(loop: number, tau: number, th: number, g: Gains) {
+  const at = (w: number) => {
+    let re = 1;
+    let im = -1 / (w * g.ti);
+    if (g.td > 0) {
+      const x = (w * g.td) / 10;
+      const k = 10 / (1 + x * x);
+      re += k * x * x;
+      im += k * x;
+    }
+    return [
+      (loop * Math.hypot(re, im)) / Math.hypot(1, w * tau),
+      Math.atan2(im, re) - Math.atan(w * tau) - w * th,
+    ];
+  };
+  const band = (phase: number) => Math.floor((phase + Math.PI) / (2 * Math.PI));
+  // Past this frequency the loop gain stays below one.
+  const top = Math.max((12 * loop) / tau, 10 / th);
+  let w = 1e-3 / Math.max(tau, th, g.ti);
+  let [m0, p0] = at(w);
+  let net = 0;
+  for (let i = 0; i < 6000 && w < top; i++) {
+    w = Math.min(w * 1.05, w + 0.3 / th);
+    const [m, p] = at(w);
+    const [b0, b1] = [band(p0), band(p)];
+    if (b0 !== b1) {
+      const edge = Math.max(b0, b1) * 2 * Math.PI - Math.PI;
+      if (m0 + ((edge - p0) / (p - p0)) * (m - m0) >= 1) net += b0 - b1;
+    }
+    [m0, p0] = [m, p];
+  }
+  return net === 0;
+}
+
 /** Closed-loop response to a unit setpoint step, derivative on measurement. */
-function simulate(K: number, tau: number, th: number, g: Gains, horizon: number, n: number) {
-  const dt = horizon / n;
-  const lag = Math.max(1, Math.round(th / dt));
+function simulate(K: number, tau: number, th: number, g: Gains, horizon: number) {
+  const loop = K * g.kc;
+  if (!stable(loop, tau, th, g)) return null;
+  // Resolve the dead time and the pace the loop itself sets.
+  const pace = Math.min(th, (2 * tau) / loop);
+  const want = Math.max(60, Math.ceil((40 * th) / pace));
+  const lag = Math.max(20, Math.min(want, Math.floor((30000 * th) / horizon)));
+  const dt = th / lag;
+  const n = Math.ceil(horizon / dt);
   const buf = new Float64Array(lag);
-  const decay = Math.exp(-dt / tau);
-  const ys = new Float64Array(n + 1);
+  const [d, a0, a1] = ramp(tau, dt);
+  const gainD = g.td > 0 ? 10 : 0;
+  const [fd, f0, f1] = g.td > 0 ? ramp(g.td / 10, dt) : [1, 0, 0];
+  const ki = dt / 2 / g.ti;
+  const samples = [0];
   let y = 0;
   let integral = 0;
-  let prev = 0;
   let filt = 0;
-  const alpha = g.td > 0 ? dt / (g.td / 10 + dt) : 0;
+  let peak = 0;
   for (let i = 0; i < n; i++) {
-    const e = 1 - y;
-    if (g.td > 0) filt += alpha * ((-(y - prev) / dt) * g.td - filt);
-    prev = y;
-    const u = g.kc * (e + integral / g.ti + filt);
-    integral += e * dt;
     const slot = i % lag;
-    const delayed = buf[slot];
-    buf[slot] = u;
-    y = decay * y + (1 - decay) * K * delayed;
-    if (!(Math.abs(y) < 50)) return null;
-    ys[i + 1] = y;
+    const u0 = buf[slot];
+    buf[slot] = loop * (1 - y + integral - gainD * (y - filt));
+    // The first command arrives as a jump, so nothing ramps up to it.
+    const u1 = i + 1 <= lag ? 0 : buf[(slot + 1) % lag];
+    const next = d * y + a0 * u0 + a1 * u1;
+    if (g.td > 0) filt = fd * filt + f0 * y + f1 * next;
+    integral += ki * (2 - y - next);
+    y = next;
+    if (!(Math.abs(y) < 1e3)) return null;
+    if (y > peak) peak = y;
+    while (samples.length <= 80 && (samples.length * n) / 80 <= i + 1) samples.push(y);
   }
-  // A swing that is still growing late in the run marks an unstable loop.
-  let early = 0;
-  let late = 0;
-  for (let i = Math.floor(n / 2); i < n; i++) {
-    const d = Math.abs(ys[i] - 1);
-    if (i < (3 * n) / 4) early = Math.max(early, d);
-    else late = Math.max(late, d);
-  }
-  return late > 0.5 && late > early * 1.05 ? null : ys;
+  return { peak, samples };
 }
 
 const NAMES = { imc: 'IMC', zn: 'Ziegler–Nichols', cc: 'Cohen–Coon' } as const;
@@ -174,10 +218,7 @@ export default defineFormula({
     const g = tune(rule, pid, gain, tau, dead, tc);
     const pace = rule === 'imc' ? tc + dead : tau + dead;
     const span = Math.min(400 * dead, Math.max(20 * dead, 8 * pace, 3 * g.ti));
-    const each = Math.min(100, Math.max(15, Math.ceil((10 * span) / dead / 80)));
-    const ys = simulate(gain, tau, dead, g, span, 80 * each);
-    let peak = 0;
-    if (ys) for (const y of ys) peak = Math.max(peak, y);
+    const ys = simulate(gain, tau, dead, g, span);
     const notes: string[] = [];
     if (!ys) notes.push('The simulated loop is unstable with these settings.');
     if (rule !== 'imc' && (r < 0.1 || r > 1))
@@ -191,14 +232,14 @@ export default defineFormula({
       ki: g.kc / g.ti,
       kd: pid ? g.kc * g.td : null,
       used: rule === 'imc' ? tc : null,
-      overshoot: ys ? Math.max(0, (peak - 1) * 100) : null,
+      overshoot: ys ? Math.max(0, (ys.peak - 1) * 100) : null,
       warning: notes.length ? notes.join(' ') : null,
       compare: (['imc', 'zn', 'cc'] as const).map((k) => ({
         name: NAMES[k],
         ...tune(k, pid, gain, tau, dead, tc),
       })),
       response: ys
-        ? Array.from({ length: 81 }, (_, i) => ({ t: (span * i) / 80, y: ys[i * each], sp: 1 }))
+        ? Array.from({ length: 81 }, (_, i) => ({ t: (span * i) / 80, y: ys.samples[i], sp: 1 }))
         : [],
     };
   },
@@ -227,6 +268,24 @@ export default defineFormula({
       title: 'Cohen–Coon PI, reverse acting',
       inputs: { gain: -0.5, tau: 20, dead: 4, rule: 'cc' },
       outputs: { kc: -9.16666667, ti: 9.41538462 },
+    },
+    {
+      title: 'Ziegler–Nichols PID, short dead time',
+      inputs: { gain: 1, tau: 10, dead: 1, rule: 'zn', type: 'pid' },
+      outputs: { kc: 12, overshoot: 77.41 },
+      tolerance: 0.3,
+    },
+    {
+      title: 'Cohen–Coon PID, short dead time',
+      inputs: { gain: 1, tau: 10, dead: 1, rule: 'cc', type: 'pid' },
+      outputs: { overshoot: 93.75 },
+      tolerance: 0.3,
+    },
+    {
+      title: 'Aggressive IMC PID',
+      inputs: { gain: 1, tau: 10, dead: 2, type: 'pid', lambda: 0.6 },
+      outputs: { overshoot: 47.09 },
+      tolerance: 0.3,
     },
   ],
   refusals: [{ inputs: { gain: 0, tau: 10, dead: 1 }, message: 'nonzero' }],

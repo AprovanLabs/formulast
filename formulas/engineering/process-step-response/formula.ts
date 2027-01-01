@@ -1,7 +1,122 @@
-import { check, defineFormula, f } from 'formulast';
+import { check, clamp, defineFormula, f } from 'formulast';
 import { num, opt, out } from '../_shared/fields';
 
 const shape = (t: number, tau: number, th: number) => (t <= th ? 0 : -Math.expm1(-(t - th) / tau));
+
+type Fit = { tau: number; th: number; err: number; amp: number };
+
+/** Least-squares fit of τ and θ from several starts; the amplitude follows in closed form. */
+function fitModel(ts: number[], dy: number[], ss: number, guess: [number, number] | null): Fit {
+  const n = ts.length;
+  const T = ts[n - 1];
+  const lo = T / 500;
+  const hi = T * 5;
+  const last = ts[n - 3];
+  let work = 0;
+  const at = (tau: number, th: number): Fit => {
+    work += n;
+    const a = clamp(tau, lo, hi);
+    const b = clamp(th, 0, last);
+    let sxy = 0;
+    let sxx = 0;
+    for (let i = 0; i < n; i++) {
+      if (ts[i] <= b) continue;
+      const m = -Math.expm1((b - ts[i]) / a);
+      sxy += m * dy[i];
+      sxx += m * m;
+    }
+    return sxx > 0
+      ? { tau: a, th: b, err: Math.max(0, ss - (sxy * sxy) / sxx), amp: sxy / sxx }
+      : { tau: a, th: b, err: ss, amp: 0 };
+  };
+
+  // Levenberg–Marquardt over log τ and θ, with the amplitude projected out.
+  const refine = (start: Fit, limit: number, cap: number) => {
+    let c = start;
+    let mu = 0.01;
+    for (let it = 0; it < limit && work < cap && c.amp && c.err > ss * 1e-14; it++) {
+      work += 2 * n;
+      let aa = 0;
+      let ab = 0;
+      let bb = 0;
+      let am = 0;
+      let bm = 0;
+      let mm = 0;
+      let ga = 0;
+      let gb = 0;
+      for (let i = 0; i < n; i++) {
+        const x = (ts[i] - c.th) / c.tau;
+        if (x <= 0) continue;
+        const m = -Math.expm1(-x);
+        const e = 1 - m;
+        const ja = -x * e;
+        const jb = -e / c.tau;
+        const r = dy[i] / c.amp - m;
+        aa += ja * ja;
+        ab += ja * jb;
+        bb += jb * jb;
+        am += ja * m;
+        bm += jb * m;
+        mm += m * m;
+        ga += ja * r;
+        gb += jb * r;
+      }
+      aa -= (am * am) / mm;
+      ab -= (am * bm) / mm;
+      bb -= (bm * bm) / mm;
+      if (!(aa > 0 && bb > 0)) break;
+      let moved = false;
+      for (let k = 0; k < 6; k++) {
+        const p = aa * (1 + mu);
+        const q = bb * (1 + mu);
+        const det = p * q - ab * ab;
+        let da = (q * ga - ab * gb) / det;
+        let db = (p * gb - ab * ga) / det;
+        const scale = Math.max(1, Math.abs(da) / 0.7, Math.abs(db) / c.tau);
+        da /= scale;
+        db /= scale;
+        const next = at(c.tau * Math.exp(da), c.th + db);
+        if (next.err < c.err) {
+          moved = c.err - next.err > 1e-10 * c.err + 1e-14 * ss;
+          c = next;
+          mu = Math.max(mu / 3, 1e-9);
+          break;
+        }
+        mu *= 5;
+      }
+      if (!moved) break;
+    }
+    return c;
+  };
+
+  const grid: Fit[] = [];
+  for (let j = 0; j < 12; j++) {
+    let top: Fit | null = null;
+    for (let i = 0; i < 12; i++) {
+      const c = at(lo * (hi / lo) ** (i / 11), (last * j) / 12);
+      if (!top || c.err < top.err) top = c;
+    }
+    grid.push(top!);
+  }
+  grid.sort((a, b) => a.err - b.err);
+  const starts: Fit[] = [];
+  if (guess) {
+    const [tau, th] = guess;
+    starts.push(at(tau, th), at(tau * 2, th - tau / 2));
+  }
+  const picked: Fit[] = [];
+  for (const c of grid) {
+    if (picked.length === 3) break;
+    if (picked.every((p) => Math.abs(p.th - c.th) > last / 8)) picked.push(c);
+  }
+  let best = grid[0];
+  const cap = work + 30000;
+  for (const s of [...starts, ...picked]) {
+    const c = refine(s, 25, cap);
+    if (c.err <= best.err) best = c;
+  }
+  return refine(best, 40, cap + 10000);
+}
 
 export default defineFormula({
   title: 'Process step response',
@@ -94,54 +209,6 @@ export default defineFormula({
     for (const v of dy) ss += v * v;
     check(ss > 0, 'The process value never moves from its baseline.', 'data');
 
-    const evalAt = (tau: number, th: number) => {
-      let sxy = 0;
-      let sxx = 0;
-      for (let i = 0; i < n; i++) {
-        const m = shape(ts[i], tau, th);
-        sxy += m * dy[i];
-        sxx += m * m;
-      }
-      return sxx > 0 ? { err: ss - (sxy * sxy) / sxx, amp: sxy / sxx } : { err: ss, amp: 0 };
-    };
-    const lo = T / 500;
-    const hi = T * 5;
-    let best = { tau: T / 4, th: 0, err: Infinity };
-    const tryIt = (tau: number, th: number) => {
-      if (tau < lo || tau > hi || th < 0 || th > ts[n - 3]) return;
-      const { err } = evalAt(tau, th);
-      if (err < best.err) best = { tau, th, err };
-    };
-    for (let i = 0; i < 16; i++)
-      for (let j = 0; j < 12; j++) tryIt(lo * (hi / lo) ** (i / 15), (0.7 * T * j) / 12);
-    let a = 0.35;
-    let b = T / 15;
-    for (let it = 0; it < 120 && (a > 1e-6 || b > T * 1e-7); it++) {
-      const { tau, th, err } = best;
-      const up = 1 + a;
-      tryIt(tau * up, th);
-      tryIt(tau / up, th);
-      tryIt(tau, th + b);
-      tryIt(tau, th - b);
-      tryIt(tau * up, th - b);
-      tryIt(tau / up, th + b);
-      if (best.err >= err) {
-        a /= 2;
-        b /= 2;
-      }
-    }
-    const { tau, th } = best;
-    const { amp } = evalAt(tau, th);
-    let sse = 0;
-    for (let i = 0; i < n; i++) sse += (dy[i] - amp * shape(ts[i], tau, th)) ** 2;
-    const mean = dy.reduce((s, v) => s + v, 0) / n;
-    const sst = dy.reduce((s, v) => s + (v - mean) ** 2, 0);
-    check(
-      sst > 0 && Math.abs(amp) > 0,
-      'The readings after the step are flat, so no time constant can be fitted.',
-      'data',
-    );
-
     const tail = dy.slice(-Math.max(1, Math.round(n / 10)));
     const end = tail.reduce((s, v) => s + v, 0) / tail.length;
     const cross = (p: number) => {
@@ -156,6 +223,17 @@ export default defineFormula({
     const c1 = end ? cross(0.283) : null;
     const c2 = end ? cross(0.632) : null;
     const tau2 = c1 !== null && c2 !== null && c2 > c1 ? 1.5 * (c2 - c1) : null;
+    const { tau, th, amp } = fitModel(ts, dy, ss, tau2 === null ? null : [tau2, c2! - tau2]);
+    let sse = 0;
+    for (let i = 0; i < n; i++) sse += (dy[i] - amp * shape(ts[i], tau, th)) ** 2;
+    const mean = dy.reduce((s, v) => s + v, 0) / n;
+    const sst = dy.reduce((s, v) => s + (v - mean) ** 2, 0);
+    check(
+      sst > 0 && Math.abs(amp) > 0,
+      'The readings after the step are flat, so no time constant can be fitted.',
+      'data',
+    );
+
     return {
       gain: amp / step,
       tau,
@@ -169,7 +247,9 @@ export default defineFormula({
       warning:
         T - th < 3 * tau
           ? 'The record covers under three time constants, so the gain is extrapolated.'
-          : null,
+          : ts.filter((t) => t > th && t < th + 2 * tau).length < 3
+            ? 'Fewer than three readings fall on the rise, so τ and θ are rough.'
+            : null,
       fit: data.map((d) => ({ t: d.t, y: d.y, model: y0 + amp * shape(d.t - at, tau, th) })),
     };
   },
@@ -265,6 +345,117 @@ export default defineFormula({
       },
       outputs: { gain: 0.8, tau: 4, dead: 1.5, final: 46 },
       tolerance: 0.02,
+    },
+    {
+      title: 'Fast response after a long delay',
+      inputs: {
+        step: 1,
+        data: [
+          { t: 0, y: 50 },
+          { t: 1, y: 50 },
+          { t: 2, y: 50 },
+          { t: 3, y: 50 },
+          { t: 4, y: 50 },
+          { t: 5, y: 50 },
+          { t: 6, y: 50 },
+          { t: 7, y: 50 },
+          { t: 8, y: 50 },
+          { t: 9, y: 50 },
+          { t: 10, y: 50 },
+          { t: 11, y: 50 },
+          { t: 12, y: 50 },
+          { t: 13, y: 50 },
+          { t: 14, y: 50 },
+          { t: 15, y: 50 },
+          { t: 16, y: 50 },
+          { t: 17, y: 50 },
+          { t: 18, y: 50 },
+          { t: 19, y: 50 },
+          { t: 20, y: 50 },
+          { t: 21, y: 50 },
+          { t: 22, y: 50 },
+          { t: 23, y: 50 },
+          { t: 24, y: 50 },
+          { t: 25, y: 50 },
+          { t: 26, y: 50 },
+          { t: 27, y: 50 },
+          { t: 28, y: 50 },
+          { t: 29, y: 50 },
+          { t: 30, y: 50 },
+          { t: 31, y: 50 },
+          { t: 32, y: 50 },
+          { t: 33, y: 50 },
+          { t: 34, y: 50 },
+          { t: 35, y: 50 },
+          { t: 36, y: 50 },
+          { t: 37, y: 50 },
+          { t: 38, y: 50 },
+          { t: 39, y: 50 },
+          { t: 40, y: 53.935 },
+          { t: 41, y: 56.321 },
+          { t: 42, y: 57.769 },
+          { t: 43, y: 58.647 },
+          { t: 44, y: 59.179 },
+          { t: 45, y: 59.502 },
+          { t: 46, y: 59.698 },
+          { t: 47, y: 59.817 },
+          { t: 48, y: 59.889 },
+          { t: 49, y: 59.933 },
+          { t: 50, y: 59.959 },
+          { t: 51, y: 59.975 },
+          { t: 52, y: 59.985 },
+          { t: 53, y: 59.991 },
+          { t: 54, y: 59.994 },
+          { t: 55, y: 59.997 },
+          { t: 56, y: 59.998 },
+          { t: 57, y: 59.999 },
+          { t: 58, y: 59.999 },
+          { t: 59, y: 60.0 },
+          { t: 60, y: 60.0 },
+          { t: 61, y: 60.0 },
+          { t: 62, y: 60.0 },
+          { t: 63, y: 60.0 },
+          { t: 64, y: 60.0 },
+          { t: 65, y: 60.0 },
+          { t: 66, y: 60.0 },
+          { t: 67, y: 60.0 },
+          { t: 68, y: 60.0 },
+          { t: 69, y: 60.0 },
+          { t: 70, y: 60.0 },
+          { t: 71, y: 60.0 },
+          { t: 72, y: 60.0 },
+          { t: 73, y: 60.0 },
+          { t: 74, y: 60.0 },
+          { t: 75, y: 60.0 },
+          { t: 76, y: 60.0 },
+          { t: 77, y: 60.0 },
+          { t: 78, y: 60.0 },
+          { t: 79, y: 60.0 },
+          { t: 80, y: 60.0 },
+          { t: 81, y: 60.0 },
+          { t: 82, y: 60.0 },
+          { t: 83, y: 60.0 },
+          { t: 84, y: 60.0 },
+          { t: 85, y: 60.0 },
+          { t: 86, y: 60.0 },
+          { t: 87, y: 60.0 },
+          { t: 88, y: 60.0 },
+          { t: 89, y: 60.0 },
+          { t: 90, y: 60.0 },
+          { t: 91, y: 60.0 },
+          { t: 92, y: 60.0 },
+          { t: 93, y: 60.0 },
+          { t: 94, y: 60.0 },
+          { t: 95, y: 60.0 },
+          { t: 96, y: 60.0 },
+          { t: 97, y: 60.0 },
+          { t: 98, y: 60.0 },
+          { t: 99, y: 60.0 },
+          { t: 100, y: 60.0 },
+        ],
+      },
+      outputs: { gain: 10, tau: 2, dead: 39 },
+      tolerance: 0.01,
     },
   ],
 });

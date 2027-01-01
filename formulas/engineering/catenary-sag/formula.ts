@@ -51,7 +51,7 @@ export default defineFormula({
       label: 'Cable profile',
       columns: {
         x: out('Distance from support', 'm', { decimals: 2 }),
-        y: out('Height below supports', 'm', { decimals: 3 }),
+        y: out('Height from supports', 'm', { decimals: 3 }),
       },
     }),
   },
