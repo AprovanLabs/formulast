@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { KG_PER_LB, L_PER_GAL, qty, unitSystem } from '../_shared/units';
+import { KG_PER_LB, L_PER_GAL, qty, unitOf, unitSystem } from '../_shared/units';
 
 export default defineFormula({
   title: 'Aquarium volume',
@@ -25,23 +25,25 @@ export default defineFormula({
     shape: f.choice({
       label: 'Shape',
       default: 'rect',
+      help: 'For a cylinder, length is the diameter. For a corner tank, it is the length along one wall.',
       options: { rect: 'Rectangular', cylinder: 'Cylinder', corner: 'Corner (quarter circle)' },
     }),
     length: f.number({
       label: 'Length',
+      ...unitOf('cm', 'in'),
       min: 1,
       max: 5000,
-      help: 'Centimeters or inches. For a cylinder enter the diameter; for a corner tank, the length along one wall.',
     }),
     width: f.optional(
       f.number({
         label: 'Width (front to back)',
+        ...unitOf('cm', 'in'),
         min: 1,
         max: 5000,
-        help: 'Only needed for rectangular tanks.',
+        when: { shape: 'rect' },
       }),
     ),
-    height: f.number({ label: 'Water height', min: 1, max: 1000, help: 'Centimeters or inches.' }),
+    height: f.number({ label: 'Water height', ...unitOf('cm', 'in'), min: 1, max: 1000 }),
     displacement: f.percent({
       label: 'Space taken by gravel and decor',
       min: 0,
@@ -57,11 +59,20 @@ export default defineFormula({
     }),
   },
   outputs: {
-    water: f.text({ label: 'Water in the tank' }),
-    liters: f.number({ label: 'Net water in liters', unit: 'L', decimals: 1 }),
-    gallons: f.number({ label: 'Net water in US gallons', unit: 'gal', decimals: 1 }),
+    liters: f.number({
+      label: 'Water in the tank',
+      follows: { units: { imperial: { label: 'Water in liters' } } },
+      unit: 'L',
+      decimals: 1,
+    }),
+    gallons: f.number({
+      label: 'Water in US gallons',
+      follows: { units: { imperial: { label: 'Water in the tank' } } },
+      unit: 'gal',
+      decimals: 1,
+    }),
     imperialGallons: f.number({
-      label: 'Net water in imperial gallons',
+      label: 'Water in imperial gallons',
       unit: 'imp gal',
       decimals: 1,
     }),
@@ -70,6 +81,7 @@ export default defineFormula({
     weightKg: f.number({ label: 'Weight of water', unit: 'kg', decimals: 0 }),
     weightLb: f.number({ label: 'Weight of water in lb', unit: 'lb', decimals: 0 }),
   },
+  headline: { units: { imperial: 'gallons' } },
   compute: ({ units, shape, length, width, height, displacement, change, salt }) => {
     check(shape !== 'rect' || width !== null, 'Enter the width of the tank.', 'width');
     const area =
@@ -84,7 +96,6 @@ export default defineFormula({
     const show = (l: number) => (metric ? qty(l, 'L') : qty(l / L_PER_GAL, 'gal'));
     const kg = net * (salt ? 1.025 : 1);
     return {
-      water: show(net),
       liters: net,
       gallons: net / L_PER_GAL,
       imperialGallons: net / 4.54609,
@@ -104,7 +115,7 @@ export default defineFormula({
     {
       title: '36 × 18 × 16 in tank',
       inputs: { units: 'imperial', length: 36, width: 18, height: 16, displacement: 0 },
-      outputs: { water: '44.9 gal', gallons: 44.883, liters: 169.901, weightLb: 374.568 },
+      outputs: { gallons: 44.883, liters: 169.901, weightLb: 374.568 },
       tolerance: 0.001,
     },
     {

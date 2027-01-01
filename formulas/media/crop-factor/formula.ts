@@ -99,5 +99,11 @@ export default defineFormula({
       inputs: { sensor: 'apscCanon', focalLength: 50, aperture: 2, factor: 1.6 },
       outputs: { equivalentFocal: 80, equivalentAperture: 3.2, area: null },
     },
+    {
+      title: 'Custom 40 × 30 mm sensor',
+      inputs: { sensor: 'custom', sensorWidth: 40, sensorHeight: 30, focalLength: 50 },
+      outputs: { cropFactor: 0.865332, equivalentFocal: 43.2666 },
+      tolerance: 0.0001,
+    },
   ],
 });

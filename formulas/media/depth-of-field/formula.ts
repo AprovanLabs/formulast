@@ -1,5 +1,12 @@
 import { check, defineFormula, f, formatNumber, round } from 'formulast';
-import { distanceUnit, FF_DIAGONAL, MM_PER, sensorFields, sensorSize } from '../_shared/camera';
+import {
+  dist,
+  distanceUnit,
+  FF_DIAGONAL,
+  MM_PER,
+  sensorFields,
+  sensorSize,
+} from '../_shared/camera';
 
 export default defineFormula({
   title: 'Depth of field',
@@ -30,7 +37,7 @@ export default defineFormula({
   inputs: {
     focalLength: f.number({ label: 'Focal length', unit: 'mm', min: 1, max: 2000 }),
     aperture: f.number({ label: 'Aperture (f-number)', min: 0.7, max: 128 }),
-    distance: f.number({ label: 'Focus distance', min: 0.05, max: 10000 }),
+    distance: f.number({ label: 'Focus distance', ...dist, min: 0.05, max: 10000 }),
     unit: distanceUnit(),
     ...sensorFields(),
     coc: f.optional(
@@ -46,15 +53,20 @@ export default defineFormula({
   },
   outputs: {
     depth: f.text({ label: 'Total depth of field' }),
-    near: f.number({ label: 'Near limit', decimals: 2, help: 'In the distance unit you chose.' }),
+    near: f.number({ label: 'Near limit', ...dist, decimals: 2 }),
     far: f.optional(
-      f.number({ label: 'Far limit', decimals: 2, help: 'Empty when it reaches infinity.' }),
+      f.number({
+        label: 'Far limit',
+        ...dist,
+        decimals: 2,
+        help: 'Empty when it reaches infinity.',
+      }),
     ),
-    total: f.optional(f.number({ label: 'Total depth', decimals: 2 })),
-    inFront: f.number({ label: 'In front of subject', decimals: 2 }),
-    behind: f.optional(f.number({ label: 'Behind subject', decimals: 2 })),
+    total: f.optional(f.number({ label: 'Total depth', ...dist, decimals: 2 })),
+    inFront: f.number({ label: 'In front of subject', ...dist, decimals: 2 }),
+    behind: f.optional(f.number({ label: 'Behind subject', ...dist, decimals: 2 })),
     frontShare: f.optional(f.percent({ label: 'Share in front', decimals: 0 })),
-    hyperfocal: f.number({ label: 'Hyperfocal distance', decimals: 2 }),
+    hyperfocal: f.number({ label: 'Hyperfocal distance', ...dist, decimals: 2 }),
     circleOfConfusion: f.number({ label: 'Circle of confusion used', unit: 'mm', decimals: 3 }),
   },
   compute: (i) => {
@@ -104,6 +116,19 @@ export default defineFormula({
       title: 'APS-C in feet',
       inputs: { focalLength: 35, aperture: 4, distance: 10, unit: 'ft', sensor: 'apsc' },
       outputs: { near: 8.3863, far: 12.3826, hyperfocal: 51.4887 },
+      tolerance: 0.0001,
+    },
+    {
+      title: 'Custom 40 × 30 mm sensor',
+      inputs: {
+        focalLength: 50,
+        aperture: 8,
+        distance: 5,
+        sensor: 'custom',
+        sensorWidth: 40,
+        sensorHeight: 30,
+      },
+      outputs: { circleOfConfusion: 0.034669, hyperfocal: 9.0639 },
       tolerance: 0.0001,
     },
   ],

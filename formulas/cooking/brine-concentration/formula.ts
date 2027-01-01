@@ -1,5 +1,5 @@
 import { defineFormula, f } from 'formulast';
-import { G_PER_OZ, ML_PER_CUP } from '../_shared/units';
+import { G_PER_OZ, ML_PER_CUP, unitBy } from '../_shared/units';
 
 const WATER = { g: 1, l: 1000, cup: ML_PER_CUP, qt: 4 * ML_PER_CUP, gal: 16 * ML_PER_CUP };
 const SALT = {
@@ -35,7 +35,12 @@ export default defineFormula({
   caution:
     'For fermenting or preserving, follow a tested recipe. Too little salt can let food spoil. Use plain salt, never curing salt, with these figures.',
   inputs: {
-    water: f.number({ label: 'Water', min: 0.1, max: 100000 }),
+    water: f.number({
+      label: 'Water',
+      ...unitBy('waterUnit', { l: 'L', g: 'g', cup: 'cups', qt: 'qt', gal: 'gal' }),
+      min: 0.1,
+      max: 100000,
+    }),
     waterUnit: f.choice({
       label: 'Water unit',
       default: 'l',
