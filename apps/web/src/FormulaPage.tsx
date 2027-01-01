@@ -1,4 +1,4 @@
-import { formatValue, initialInputs, isScalar, type Values } from 'formulast';
+import { formatValue, initialInputs, isScalar, type Values, withDefaults } from 'formulast';
 import { categoryOf, fromQuery, type Loaded, toQuery } from 'formulast/runtime';
 import { useEffect, useMemo, useState } from 'react';
 import { Rows } from './Catalog';
@@ -109,7 +109,7 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
   const embed = `<div data-formulast="${f.id}" data-title="${f.title.replace(/"/g, '&quot;')}"${query ? ` data-inputs="${attr}"` : ''}></div>\n<script src="${location.origin}/embed.js" async></script>`;
   const call = JSON.stringify({ tool_name: f.tool, arguments: now }, null, 2);
   const active = f.examples.findIndex((e) => {
-    const want = { ...initialInputs({ inputs: f.inputs, examples: [e] }) };
+    const want = withDefaults(f.inputs, e.inputs);
     return (
       JSON.stringify(want) ===
       JSON.stringify(Object.fromEntries(Object.keys(want).map((k) => [k, now[k]])))
@@ -125,7 +125,7 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
             key={e.title}
             type="button"
             aria-pressed={i === active}
-            onClick={() => open(e.inputs as Values)}
+            onClick={() => open(withDefaults(f.inputs, e.inputs))}
           >
             {e.title}
           </button>

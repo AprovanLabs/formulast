@@ -6,8 +6,8 @@ import {
   objectSchema,
   type RunFailure,
   runFormula,
+  runQuery,
   toolName,
-  toQuery,
 } from 'formulast/runtime';
 import { BUDGET } from './config';
 import type { Store } from './store';
@@ -214,7 +214,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
         const f = lookup(tool_name);
         const r = await runFormula(exec, f.program, args);
         if (!r.ok) throw new ToolError(CODES[r.kind], r.error, r.field ? { field: r.field } : {});
-        const q = toQuery(f.inputs, args);
+        const q = runQuery(f, args);
         return {
           data: r.outputs,
           meta: {

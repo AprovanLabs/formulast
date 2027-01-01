@@ -80,6 +80,20 @@ test('edits tables, lists, dates, and custom views', async ({ page }) => {
   await expect(widget(page).getByLabel('Text color')).toHaveValue('#ffffff');
 });
 
+test('resets inputs a later example omits to their defaults', async ({ page }) => {
+  await page.goto('/formulas/compound-interest');
+  await expect(out(page, 'balance')).toHaveText('$171,714.31');
+  const later = page.getByRole('button', { name: 'Lump sum, yearly' });
+  await later.click();
+  await expect(out(page, 'balance')).toHaveText('$1,210.00');
+  await expect(widget(page).getByLabel('Monthly deposit')).toHaveValue('0');
+  await expect(later).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/monthly=0/);
+  await page.reload();
+  await expect(out(page, 'balance')).toHaveText('$1,210.00');
+  await expect(later).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('copies results and links', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/formulas/current-ratio?currentAssets=300000');
