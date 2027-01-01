@@ -1,4 +1,5 @@
 import { check, defineFormula, f, sum } from 'formulast';
+import { need } from '../_shared/flight';
 
 const metric = (unit: string) => ({ units: { metric: { unit } } });
 type Corner = { arm: number; weight: number };
@@ -74,15 +75,16 @@ export default defineFormula({
       default: 0,
       follows: metric('kg'),
     }),
-    fuelArm: f.number({
-      label: 'Fuel arm',
-      unit: 'in',
-      min: -1e4,
-      max: 1e4,
-      default: 0,
-      follows: metric('m'),
-      help: 'Used only when fuel is burned.',
-    }),
+    fuelArm: f.optional(
+      f.number({
+        label: 'Fuel arm',
+        unit: 'in',
+        min: -1e4,
+        max: 1e4,
+        follows: metric('m'),
+        help: 'The arm of the fuel tanks. Required when fuel is burned.',
+      }),
+    ),
   },
   outputs: {
     status: f.text({ label: 'Loading' }),
@@ -172,7 +174,13 @@ export default defineFormula({
                 : 'Within limits';
       return { status, cg, forward, aft };
     };
-    const land = burn > 0 ? judge(weight - burn, moment - burn * fuelArm) : null;
+    const land =
+      burn > 0
+        ? judge(
+            weight - burn,
+            moment - burn * need(fuelArm, 'fuelArm', 'the arm of the fuel tanks'),
+          )
+        : null;
     return {
       ...judge(weight, moment),
       weight,
@@ -258,6 +266,19 @@ export default defineFormula({
     },
   ],
   refusals: [
+    {
+      inputs: {
+        load: [{ weight: 100, arm: 10 }],
+        envelope: [
+          { arm: 5, weight: 50 },
+          { arm: 5, weight: 200 },
+          { arm: 15, weight: 200 },
+          { arm: 15, weight: 50 },
+        ],
+        burn: 10,
+      },
+      message: 'fuel tanks',
+    },
     {
       inputs: {
         load: [{ weight: 100, arm: 1 }],

@@ -18,6 +18,8 @@ export default defineFormula({
   ],
   equation: 'rate = g × tan(bank) ÷ v\nradius = v² ÷ (g × tan(bank))\nload factor = 1 ÷ cos(bank)',
   sources: [FORMULARY, PHAK],
+  caution:
+    'Stay within your aircraft’s load limit and maneuvering speed. Stall speed rises in a steep turn, so keep a safe margin above it.',
   inputs: {
     airspeed: f.number({ label: 'True airspeed', unit: 'kt', min: 10, max: 1500 }),
     by: f.choice({

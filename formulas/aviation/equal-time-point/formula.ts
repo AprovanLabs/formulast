@@ -6,7 +6,7 @@ export default defineFormula({
   summary:
     'Locates the point where continuing and turning back take equally long, and the point of no return.',
   about:
-    'Before the equal time point, also called the critical point, it is quicker to return; after it, quicker to go on. Wind pushes it upwind. With a safe endurance, the time you can fly before touching reserves, you also get the point of no return, beyond which you can’t get home. For an engine failure, enter the reduced airspeed. One steady wind component is assumed along the whole route.',
+    'Before the equal time point, also called the critical point, it is quicker to return; after it, quicker to go on. Wind pushes it upwind. With a safe endurance, the time you can fly before touching reserves, you also get the point of no return, beyond which you can’t get home. For an engine failure, enter the reduced airspeed: you fly out normally and continue or return at the reduced speed. The point of no return assumes one fixed endurance, though fuel flow usually changes after a failure. One steady wind component is assumed along the whole route.',
   tags: [
     'critical point',
     'point of no return',
@@ -18,7 +18,13 @@ export default defineFormula({
     'flight planning',
   ],
   equation:
-    'O = TAS − headwind, H = TAS + headwind\nETP distance = D × H ÷ (O + H)\ntime from ETP to either end = D ÷ (O + H)\nPNR distance = E × O × H ÷ (O + H)\ntime to PNR = E × H ÷ (O + H)',
+    'O = TAS − headwind, H = TAS + headwind (after any failure)\nETP distance = D × H ÷ (O + H)\ntime from ETP to either end = D ÷ (O + H)\nN = normal TAS − headwind\nPNR distance = E × N × H ÷ (N + H)\ntime to PNR = E × H ÷ (N + H)',
+  sources: [
+    {
+      title: 'CASA, ATPL(A) examination information book, section 4.2',
+      url: 'https://www.casa.gov.au/air-transport-pilot-licence-examination-information-book-aeroplane',
+    },
+  ],
   caution: PLANNING,
   inputs: {
     distance: f.number({ label: 'Distance between airports', unit: 'nmi', min: 1, max: 15000 }),
@@ -46,7 +52,7 @@ export default defineFormula({
         unit: 'h',
         min: 0.1,
         max: 50,
-        help: 'Flying time before reserves.',
+        help: 'Flying time before reserves. Treated as fixed, even after a failure.',
       }),
     ),
   },
@@ -78,7 +84,7 @@ export default defineFormula({
     const home = v + headwind;
     const etp = (distance * home) / (onward + home);
     const eitherMinutes = (distance / (onward + home)) * 60;
-    const t = endurance === null ? null : (endurance * home) / (onward + home);
+    const t = endurance === null ? null : (endurance * home) / (out + home);
     return {
       etp,
       toEtp: duration((etp / out) * 60),
@@ -86,7 +92,7 @@ export default defineFormula({
       eitherMinutes,
       onward,
       home,
-      pnr: t === null ? null : t * onward,
+      pnr: t === null ? null : t * out,
       toPnr: t === null ? null : duration(t * 60),
     };
   },
@@ -114,8 +120,13 @@ export default defineFormula({
     },
     {
       title: 'After an engine failure',
-      inputs: { distance: 800, airspeed: 300, headwind: 50, reduced: 200 },
-      outputs: { etp: 500, toEtp: '2 h 00 min', eitherMinutes: 120 },
+      inputs: { distance: 800, airspeed: 300, headwind: 50, reduced: 200, endurance: 4 },
+      outputs: { etp: 500, toEtp: '2 h 00 min', eitherMinutes: 120, pnr: 500, toPnr: '2 h 00 min' },
+    },
+    {
+      title: 'Point of no return with a failure',
+      inputs: { distance: 1500, airspeed: 250, headwind: 30, reduced: 180, endurance: 6 },
+      outputs: { pnr: 644.6511628, toPnr: '2 h 56 min' },
     },
   ],
   refusals: [{ inputs: { distance: 100, airspeed: 80, headwind: 90 }, message: 'slower' }],

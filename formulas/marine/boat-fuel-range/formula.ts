@@ -75,8 +75,19 @@ export default defineFormula({
       help: '33.33 is the rule of thirds.',
     }),
     trip: f.optional(
-      f.number({ label: 'Planned trip distance', unit: 'nmi', min: 0.1, max: 20000 }),
+      f.number({
+        label: 'Planned trip distance',
+        unit: 'nmi',
+        min: 0.1,
+        max: 20000,
+        help: 'Distance to your destination.',
+      }),
     ),
+    route: f.choice({
+      label: 'Trip type',
+      default: 'round',
+      options: { round: 'Out and back', oneWay: 'One way, or total distance' },
+    }),
   },
   outputs: {
     safe: f.number({
@@ -108,7 +119,8 @@ export default defineFormula({
     const range = hours * i.speed;
     const usable = range * (1 - keep);
     const economy = rate / i.speed;
-    const tripFuel = i.trip === null ? null : i.trip * economy;
+    const trip = i.trip === null ? null : i.trip * (i.route === 'round' ? 2 : 1);
+    const tripFuel = trip === null ? null : trip * economy;
     return {
       safe: usable / 2,
       range,
@@ -118,13 +130,13 @@ export default defineFormula({
       endurance: duration(hours * 60),
       kept: i.fuel * keep,
       tripFuel,
-      tripTime: i.trip === null ? null : duration((i.trip / i.speed) * 60),
+      tripTime: trip === null ? null : duration((trip / i.speed) * 60),
       verdict:
-        i.trip === null
+        trip === null
           ? null
-          : i.trip <= usable
+          : trip <= usable
             ? 'Within range with the reserve intact'
-            : i.trip <= range
+            : trip <= range
               ? 'Uses part of the reserve'
               : 'Beyond the fuel on board',
     };
@@ -132,7 +144,7 @@ export default defineFormula({
   examples: [
     {
       title: 'Coastal cruiser',
-      inputs: { fuel: 300, speed: 20, burn: 60, trip: 50 },
+      inputs: { fuel: 300, speed: 20, burn: 60, trip: 25 },
       outputs: {
         range: 100,
         safe: 33.33333333,
@@ -140,6 +152,7 @@ export default defineFormula({
         kept: 100,
         tripFuel: 150,
         tripTime: '2 h 30 min',
+        verdict: 'Within range with the reserve intact',
         endurance: '5 h 00 min',
       },
     },
@@ -150,13 +163,26 @@ export default defineFormula({
     },
     {
       title: 'Diesel trawler with a 20% reserve',
-      inputs: { fuel: 1000, speed: 8, by: 'diesel', power: 100, reserve: 20, trip: 350 },
+      inputs: {
+        fuel: 1000,
+        speed: 8,
+        by: 'diesel',
+        power: 100,
+        reserve: 20,
+        trip: 350,
+        route: 'oneWay',
+      },
       outputs: {
         rate: 20.4412236336,
         range: 391.3660035,
         usable: 313.0928028,
         verdict: 'Uses part of the reserve',
       },
+    },
+    {
+      title: 'Round trip past the turnaround point',
+      inputs: { fuel: 300, speed: 20, burn: 60, trip: 50 },
+      outputs: { tripFuel: 300, verdict: 'Uses part of the reserve' },
     },
   ],
 });

@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { FOOT, FORMULARY, G, KNOT, need } from '../_shared/flight';
+import { FOOT, FORMULARY, G, KNOT, need, PLANNING } from '../_shared/flight';
 
 const R = 287.05287;
 const P0 = 101325;
@@ -33,6 +33,7 @@ export default defineFormula({
   equation:
     'qc = p₀ [(1 + 0.2 (CAS/a₀)²)^3.5 − 1]\nM = √(5 [(qc/p + 1)^(2/7) − 1])\nTAS = M × a, where a = √(1.4 R T)\nOAT = TAT ÷ (1 + 0.2 K M²)',
   sources: [FORMULARY, { title: 'ICAO Doc 7488, Manual of the ICAO Standard Atmosphere' }],
+  caution: PLANNING,
   inputs: {
     given: f.choice({
       label: 'Known speed',

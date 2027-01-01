@@ -31,7 +31,7 @@ export default defineFormula({
   summary:
     'Finds the weight each unit of wing area carries, and the cube loading used to compare models.',
   about:
-    'Wing loading hints at how fast an aircraft must fly and how firmly it rides through bumps. Plain loading grows with size, so modelers also use wing cube loading, which divides ounces by square feet of wing raised to the 1.5 power and stays comparable across sizes. Reynolds’ averages put gliders near 4, trainers near 6, sport models near 9, racers near 12, and full-scale airplanes at 15 to 20. Individual designs vary widely around those.',
+    'Wing loading hints at how fast an aircraft must fly and how firmly it rides through bumps. Plain loading grows with size, so modelers also use wing cube loading, which divides ounces by square feet of wing raised to the 1.5 power and stays comparable across sizes. Reynolds’ averages put gliders near 4, trainers near 6, sport models near 9, racers near 12, and full-scale airplanes at 15 to 20. Individual designs vary widely around those. The closest average is shown for models only.',
   tags: [
     'wing cube loading',
     'wcl',
@@ -70,7 +70,7 @@ export default defineFormula({
   outputs: {
     loading: f.number({ label: 'Wing loading', unit: 'oz/ft²', decimals: 2, follows: follow(2) }),
     cube: f.number({ label: 'Wing cube loading', decimals: 2 }),
-    typical: f.text({ label: 'Closest typical average' }),
+    typical: f.optional(f.text({ label: 'Closest typical model average' })),
     metric: f.number({ label: 'Wing loading in kg/m²', unit: 'kg/m²', decimals: 2 }),
   },
   compute: ({ scale, weight, area }) => {
@@ -84,7 +84,9 @@ export default defineFormula({
     return {
       loading: (kg / m2) * s.out,
       cube,
-      typical: `${name[0].toUpperCase()}${name.slice(1)} (about ${v === 17.5 ? '15–20' : v})`,
+      typical: scale.startsWith('full')
+        ? null
+        : `${name[0].toUpperCase()}${name.slice(1)} (about ${v === 17.5 ? '15–20' : v})`,
       metric: kg / m2,
     };
   },
@@ -114,7 +116,7 @@ export default defineFormula({
     {
       title: 'Full-size glider in metric',
       inputs: { scale: 'fullMetric', weight: 400, area: 10 },
-      outputs: { loading: 40, cube: 12.63453089 },
+      outputs: { typical: null, loading: 40, cube: 12.63453089 },
     },
   ],
 });
