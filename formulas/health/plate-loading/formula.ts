@@ -8,7 +8,7 @@ const SETS = {
 const SCALE = 4; // work in steps of 0.25
 
 export default defineFormula({
-  title: 'Which plates go on the barbell?',
+  title: 'Barbell plate loading',
   summary: 'Works out which weight plates to load on each side of a barbell.',
   about:
     'Finds the fewest plates per side that reach your target, favoring heavier ones, or the closest weight below it when the plates can’t make it exactly. By default it assumes a 20 kg bar with metric plates from 25 to 1.25 kg, or a 45 lb bar with plates from 45 to 2.5 lb, and as many of each as needed. Enter your own plate sizes, in steps of 0.25, to match your gym. Load the heaviest plates first, nearest the middle.',
@@ -21,6 +21,7 @@ export default defineFormula({
     'powerlifting',
     'strength',
     '1rm',
+    'which plates go on the bar',
   ],
   equation: 'per side = (target − bar − collars) ÷ 2',
   caution: 'Load both sides evenly and use collars. Choose weights you can control safely.',

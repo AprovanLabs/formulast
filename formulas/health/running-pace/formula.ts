@@ -2,7 +2,7 @@ import { check, defineFormula, f, round } from 'formulast';
 import { clock, KM_PER_MILE, readTime } from '../_shared/time';
 
 export default defineFormula({
-  title: 'What is my running pace?',
+  title: 'Running pace',
   summary: 'Finds running pace, finish time, or distance when you know the other two.',
   about:
     'Fill in any two of distance, time, and pace, and leave the third blank. Use it to read your pace after a run, to plan the pace a goal time needs, or to see how far an hour at an easy pace takes you. Splits assume you hold the same pace throughout.',
@@ -16,6 +16,7 @@ export default defineFormula({
     '5k',
     '10k',
     'jogging',
+    'what is my running pace',
   ],
   equation: 'pace = time ÷ distance\nspeed = distance ÷ time',
   caution: 'A planning aid for training. Build up distance and speed gradually.',

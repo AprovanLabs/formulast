@@ -1,11 +1,20 @@
 import { defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'How much flour for pizza dough?',
+  title: 'Pizza dough',
   summary: 'Works out flour, water, salt, and yeast for a batch of pizza dough balls.',
   about:
     'Start from the number and weight of dough balls and this scales a baker’s-percentage recipe to match. Neapolitan dough is typically 250–280 g per ball at 60–65% hydration with 2.5–3% salt and no oil. New York style runs wetter or similar with a little oil and sugar. Yeast depends on time and temperature: about 0.1–0.3% instant yeast for a long or cold rise, and 0.5–1% for same-day dough. A small allowance covers what sticks to the bowl.',
-  tags: ['pizza', 'dough', 'neapolitan', 'baking', 'bakers percentage', 'hydration', 'dough balls'],
+  tags: [
+    'pizza',
+    'dough',
+    'neapolitan',
+    'baking',
+    'bakers percentage',
+    'hydration',
+    'dough balls',
+    'how much flour for pizza dough',
+  ],
   equation:
     'total dough = balls × ball weight × (1 + allowance)\nflour = total dough ÷ (1 + sum of percentages ÷ 100)\neach ingredient = flour × percentage ÷ 100',
   inputs: {

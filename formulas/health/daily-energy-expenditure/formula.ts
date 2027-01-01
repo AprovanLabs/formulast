@@ -27,7 +27,7 @@ type Level = keyof typeof LEVELS;
 const keys = Object.keys(LEVELS) as Level[];
 
 export default defineFormula({
-  title: 'How many calories do I burn a day?',
+  title: 'Daily energy expenditure',
   summary: 'Estimates total daily energy expenditure from resting metabolism and activity level.',
   about:
     'Total daily energy expenditure, or TDEE, scales resting metabolism by a factor for how active you are. The five factors from 1.2 to 1.9 are a long-standing convention, and choosing between neighboring levels moves the answer by a couple of hundred calories. Treat the result as a starting point for an adult and judge it against how you feel and how your weight trends over several weeks.',
@@ -39,6 +39,7 @@ export default defineFormula({
     'activity level',
     'metabolism',
     'bmr',
+    'how many calories do i burn',
   ],
   equation: `TDEE = resting energy × activity factor (1.2, 1.375, 1.55, 1.725, or 1.9)\n${ENERGY_EQUATIONS}`,
   sources: ENERGY_SOURCES,

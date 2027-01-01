@@ -22,19 +22,19 @@ export function layout(
 }
 
 export default defineFormula({
-  title: 'How many plants fit in my bed?',
+  title: 'Seed spacing',
   summary: 'Counts the plants that fit in a garden bed at a given spacing and the seeds to sow.',
   about:
     'Use the spacing printed on the seed packet or plant label. Rows suit vegetables that need room to walk or hoe between them. A staggered, triangular layout gives every plant the same distance to its six neighbors and fits about 15% more in large beds, which works well for ground cover and bulbs. By default each plant keeps half a spacing from the edge. Seeds to sow allows for the germination rate.',
   tags: [
     'plant spacing',
-    'seed spacing',
     'garden planner',
     'square foot gardening',
     'raised bed',
     'germination',
     'triangular spacing',
     'how many plants',
+    'how many plants fit in my bed',
   ],
   equation:
     'plants per row = floor(length ÷ spacing)\nrows = floor(width ÷ row spacing)\nstaggered row spacing = spacing × √3 ÷ 2\nseeds = ceil(plants ÷ germination rate)',

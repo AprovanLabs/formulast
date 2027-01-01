@@ -1,11 +1,20 @@
 import { check, defineFormula, f, round } from 'formulast';
 
 export default defineFormula({
-  title: 'What is my waist-to-height ratio?',
+  title: 'Waist-to-height ratio',
   summary: 'Compares your waist measurement with your height using the NICE ranges.',
   about:
     'Waist-to-height ratio is a quick screening measure of fat carried around the middle. Measure midway between the bottom of your ribs and the top of your hips, after breathing out normally. The UK’s NICE guideline uses the same ranges for adults of any sex or ethnicity with a BMI under 35, including muscular adults. It gives no range below 0.4, and the measure does not apply during pregnancy.',
-  tags: ['whtr', 'waist', 'waist circumference', 'belly fat', 'body shape', 'nice', 'height'],
+  tags: [
+    'whtr',
+    'waist',
+    'waist circumference',
+    'belly fat',
+    'body shape',
+    'nice',
+    'height',
+    'how big should my waist be',
+  ],
   equation: 'ratio = waist ÷ height, in the same units',
   sources: [
     {

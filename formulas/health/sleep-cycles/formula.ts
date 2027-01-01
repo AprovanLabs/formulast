@@ -27,11 +27,20 @@ const span = (min: number) => {
 };
 
 export default defineFormula({
-  title: 'When should I go to bed?',
+  title: 'Sleep cycles',
   summary: 'Suggests bedtimes or wake-up times that fall at the end of a sleep cycle.',
   about:
     'Sleep runs in cycles that average about 90 minutes in adults, and waking near the end of one can feel easier than waking from deep sleep. This counts whole cycles back from your alarm, or forward from bedtime, and adds time to fall asleep. Real cycles vary from about 70 to 120 minutes between people and through the night, so total sleep matters more than hitting an exact minute. The suggestion is the shortest option that reaches 7 hours.',
-  tags: ['sleep', 'bedtime', 'wake up time', 'alarm', 'sleep cycle', '90 minutes', 'nap'],
+  tags: [
+    'sleep',
+    'bedtime',
+    'wake up time',
+    'alarm',
+    'sleep cycle',
+    '90 minutes',
+    'nap',
+    'when should i go to bed',
+  ],
   equation:
     'bedtime = wake time − cycles × cycle length − time to fall asleep\nwake time = bedtime + time to fall asleep + cycles × cycle length',
   sources: [

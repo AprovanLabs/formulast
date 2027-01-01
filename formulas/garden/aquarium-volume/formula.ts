@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { KG_PER_LB, L_PER_GAL, qty, unitSystem } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How much water does my aquarium hold?',
+  title: 'Aquarium volume',
   summary:
     'Finds the water volume and weight of an aquarium or pond, and the size of a water change.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'pond',
     'tank volume',
     'fishkeeping',
+    'how many gallons is my tank',
   ],
   equation:
     'rectangular = length × width × water height\ncylinder = π × (diameter ÷ 2)² × water height\ncorner (quarter circle) = π × radius² ÷ 4 × water height\nnet water = volume × (1 − displacement)\n1 US gallon = 231 in³, 1 L of fresh water ≈ 1 kg',

@@ -18,7 +18,7 @@ const side = (label: string) =>
   f.optional(f.number({ label, min: 1, max: 200, help: 'Rectangular pans only.' }));
 
 export default defineFormula({
-  title: 'How do I adjust a recipe for another pan?',
+  title: 'Pan size conversion',
   summary: 'Scales a baking recipe to fit a pan of a different size or shape.',
   about:
     'Compares the base area of two pans so the batter sits at the same depth in the new one. Multiply every ingredient by the result. When the areas are close, baking time stays about the same. Giving both depths compares full capacity instead, which suits deep dishes and loaf pans. Measure across the inside top edge. The same units must be used for every measurement.',
@@ -30,6 +30,7 @@ export default defineFormula({
     'recipe scaling',
     'cake',
     'tin size',
+    'how to adjust for another pan',
   ],
   equation: 'scale = new pan area ÷ original pan area\nround area = π × (diameter ÷ 2)²',
   inputs: {

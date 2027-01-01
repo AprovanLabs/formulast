@@ -2,13 +2,12 @@ import { defineFormula, f } from 'formulast';
 import { FF_DIAGONAL, sensorFields, sensorSize } from '../_shared/camera';
 
 export default defineFormula({
-  title: 'What is the full-frame equivalent of my lens?',
+  title: 'Crop factor',
   summary:
     'Converts focal length and aperture on any sensor to their 35 mm full-frame equivalents.',
   about:
     'The crop factor compares a sensor’s diagonal with that of a 36 × 24 mm full frame. Multiplying the focal length by it gives the lens that would frame the same view on full frame. Multiplying the f-number gives the aperture with the same depth of field and total light; exposure settings themselves do not change. Factors here come from actual sensor dimensions, so they differ slightly from the rounded 1.5× or 1.6× often quoted. You can enter your own factor instead.',
   tags: [
-    'crop factor',
     'equivalent focal length',
     '35mm equivalent',
     'aps-c',
@@ -17,6 +16,7 @@ export default defineFormula({
     'photography',
     'lens',
     'sensor',
+    'what is my equivalent lens',
   ],
   equation:
     'crop factor = 43.27 mm ÷ sensor diagonal\nequivalent focal length = focal length × crop factor\nequivalent f-number = f-number × crop factor',

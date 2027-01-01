@@ -3,7 +3,7 @@ import { check, defineFormula, f } from 'formulast';
 const plato = (sg: number) => -616.868 + 1111.14 * sg - 630.272 * sg ** 2 + 135.997 * sg ** 3;
 
 export default defineFormula({
-  title: 'What is the ABV of my homebrew?',
+  title: 'Homebrew ABV',
   summary: 'Estimates alcohol by volume and attenuation from original and final gravity.',
   about:
     'As yeast turns sugar into alcohol, the liquid gets lighter. The drop between hydrometer readings before and after fermentation gives an estimate of alcohol content for beer, cider, mead, and wine. The standard multiplier of 131.25 is the common homebrew rule. The alternate formula from Michael Hall reads higher for strong beers. Apparent attenuation shows how much of the sugar the yeast used, typically 65–85% for beer. Sugar added later or a refractometer reading after fermentation will throw these off.',
@@ -17,6 +17,7 @@ export default defineFormula({
     'hydrometer',
     'mead',
     'cider',
+    'what is the abv of my beer',
   ],
   equation:
     'standard ABV = (OG − FG) × 131.25\nalternate ABV = 76.08 × (OG − FG) ÷ (1.775 − OG) × FG ÷ 0.794\napparent attenuation = (OG − FG) ÷ (OG − 1) × 100',

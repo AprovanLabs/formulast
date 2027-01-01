@@ -8,13 +8,12 @@ const name = (midi: number, flats = false) =>
   `${(flats ? FLATS : NAMES)[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 
 export default defineFormula({
-  title: 'What frequency is this note?',
+  title: 'Note frequency',
   summary:
     'Converts a musical note to its frequency, or a frequency to the nearest note, in equal temperament.',
   about:
     'In twelve-tone equal temperament each semitone multiplies the frequency by the twelfth root of two, so an octave doubles it. Type a note such as A4, C#3, or Bb2, where C4 is middle C, or type a frequency in hertz to find the nearest note and how many cents sharp or flat it is. Concert pitch is usually A4 = 440 Hz; some orchestras tune to 442 or 443. The wavelength in air helps when placing acoustic treatment or tuning instruments.',
   tags: [
-    'note frequency',
     'pitch',
     'hz',
     'midi note',
@@ -24,6 +23,7 @@ export default defineFormula({
     'a440',
     'music',
     'audio',
+    'what frequency is this note',
   ],
   equation:
     'frequency = A4 × 2^((MIDI − 69) ÷ 12)\nMIDI = 69 + 12 × log₂(frequency ÷ A4)\ncents = 1,200 × log₂(f₂ ÷ f₁)\nwavelength = 343 m/s ÷ frequency',

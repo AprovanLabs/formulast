@@ -9,7 +9,7 @@ const ZONES = [
 ] as const;
 
 export default defineFormula({
-  title: 'What are my heart rate zones?',
+  title: 'Heart rate zones',
   summary: 'Splits your heart rate range into five training zones from easy to maximal effort.',
   about:
     'Training zones mark bands of effort between 50% and 100% of your capacity. Give a resting heart rate to use the Karvonen method, which works on the reserve between resting and maximum. Leave it blank to use plain percentages of maximum. A measured maximum is best, since age-based estimates are often off by 10 beats a minute or more. Coaches draw zone boundaries differently, so match the system your plan uses.',
@@ -22,6 +22,7 @@ export default defineFormula({
     'heart rate reserve',
     'running',
     'bpm',
+    'what are my heart rate zones',
   ],
   equation:
     'Karvonen: target = resting + intensity × (maximum − resting)\nPlain: target = intensity × maximum\nTanaka maximum = 208 − 0.7 × age\nClassic maximum = 220 − age',

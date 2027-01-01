@@ -40,19 +40,19 @@ const options = Object.fromEntries([
 ]) as Record<Activity | 'custom', string>;
 
 export default defineFormula({
-  title: 'How many calories does this workout burn?',
+  title: 'Calories burned',
   summary: 'Estimates calories burned during an activity from its MET value and your weight.',
   about:
     'A MET, or metabolic equivalent, rates an activity against sitting quietly, which counts as 1 MET or about 1 kcal per kilogram each hour. Values here come from the 2024 Adult Compendium of Physical Activities, compiled for adults aged 19 to 59. The total includes energy you would have used anyway, and the net figure leaves that resting share out. Fitness, terrain, and effort can shift the real number considerably.',
   tags: [
     'met',
-    'calories burned',
     'exercise',
     'workout',
     'metabolic equivalent',
     'compendium',
     'calories',
     'cardio',
+    'how many calories did i burn',
   ],
   equation: 'kcal = MET × weight (kg) × hours\nnet kcal = (MET − 1) × weight (kg) × hours',
   sources: [

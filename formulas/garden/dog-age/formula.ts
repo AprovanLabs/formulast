@@ -9,11 +9,20 @@ const CHART: Record<string, number[]> = {
 const SENIOR: Record<string, number> = { small: 11, medium: 10, large: 8, giant: 7 };
 
 export default defineFormula({
-  title: 'How old is my dog in human years?',
+  title: 'Dog age in human years',
   summary: 'Estimates a dog’s age in human years from its age and adult size.',
   about:
     'Dogs mature quickly in their first two years, and large dogs age faster than small ones afterward, so multiplying by seven misleads. The main figure comes from a widely used veterinary chart grouped by adult weight, interpolated between whole years. Two other estimates are shown for comparison: the general 15-9-5 guideline and a formula fitted to DNA methylation in Labrador retrievers. No conversion is exact, and individual dogs vary.',
-  tags: ['dog years', 'dog age', 'human years', 'canine', 'pet', 'senior dog', 'puppy'],
+  tags: [
+    'dog years',
+    'dog age',
+    'human years',
+    'canine',
+    'pet',
+    'senior dog',
+    'puppy',
+    'how old is my dog',
+  ],
   equation:
     'general = 15 for year 1, + 9 for year 2, + 5 for each later year\nepigenetic = 16 × ln(age) + 31',
   sources: [

@@ -11,7 +11,7 @@ const NOTES: [string, number][] = [
 ];
 
 export default defineFormula({
-  title: 'What delay time matches my tempo?',
+  title: 'BPM to delay time',
   summary:
     'Converts a tempo in beats per minute into delay times for straight, dotted, and triplet notes.',
   about:
@@ -26,7 +26,7 @@ export default defineFormula({
     'lfo',
     'reverb',
     'music production',
-    'audio',
+    'what delay time for my tempo',
   ],
   equation:
     'quarter note (ms) = 60,000 ÷ BPM\ndotted = straight × 1.5\ntriplet = straight × 2 ÷ 3\nfrequency (Hz) = 1,000 ÷ ms',

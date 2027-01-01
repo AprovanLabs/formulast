@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { KG_PER_LB, qty, unitSystem, up } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How much fertilizer should I apply?',
+  title: 'Fertilizer rate',
   summary:
     'Turns a target nitrogen rate and a fertilizer’s N-P-K numbers into the weight of product to spread.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'garden',
     'phosphate',
     'potash',
+    'how much fertilizer to apply',
   ],
   equation:
     'product = nitrogen wanted ÷ (N% ÷ 100)\nnitrogen wanted = area × rate ÷ (100 m² or 1,000 ft²)\nnutrient supplied = product × nutrient % ÷ 100',

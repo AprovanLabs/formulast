@@ -9,7 +9,7 @@ const SALT = {
 } as const;
 
 export default defineFormula({
-  title: 'How much salt for my brine?',
+  title: 'Brine concentration',
   summary: 'Works out the salt needed for a brine of a given strength, by weight and by spoon.',
   about:
     'Weighing salt is far more reliable than measuring it, because a spoonful of flaky kosher salt can hold half as much as table salt. Recipes define brine strength in two ways: salt as a share of the finished brine, or salt as a share of the water alone. For an equilibrium brine or a vegetable ferment, include the weight of the food with the water. Meat brines are often 5–8% and vegetable ferments 2–3%. Spoon measures are approximate.',
@@ -22,6 +22,7 @@ export default defineFormula({
     'kosher salt',
     'equilibrium brine',
     'sauerkraut',
+    'how much salt for brine',
   ],
   equation: 'share of brine: salt = water × p ÷ (1 − p)\nshare of water: salt = water × p',
   sources: [

@@ -1,7 +1,7 @@
 import { check, clamp, defineFormula, f } from 'formulast';
 
 export default defineFormula({
-  title: 'How many growing degree days have built up?',
+  title: 'Growing degree days',
   summary:
     'Adds up growing degree days from daily high and low temperatures to track crop development.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'corn',
     'agriculture',
     'garden',
+    'how many degree days',
   ],
   equation:
     'simple: GDD = max((high + low) ÷ 2 − base, 0)\nmodified: hold high and low between base and cutoff, then GDD = (high + low) ÷ 2 − base\n°F GDD = °C GDD × 1.8',

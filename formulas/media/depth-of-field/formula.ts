@@ -2,7 +2,7 @@ import { check, defineFormula, f, formatNumber, round } from 'formulast';
 import { distanceUnit, FF_DIAGONAL, MM_PER, sensorFields, sensorSize } from '../_shared/camera';
 
 export default defineFormula({
-  title: 'How deep is my depth of field?',
+  title: 'Depth of field',
   summary:
     'Finds the nearest and farthest distances that look sharp for a lens, aperture, and focus distance.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'lens',
     'circle of confusion',
     'camera',
+    'how deep is my depth of field',
   ],
   equation:
     'H = f² ÷ (N × c) + f\nnear = s × (H − f) ÷ (H + s − 2f)\nfar = s × (H − f) ÷ (H − s), infinite when s ≥ H\nf focal length, N f-number, c circle of confusion, s focus distance',

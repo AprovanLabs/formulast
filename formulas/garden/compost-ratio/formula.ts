@@ -32,7 +32,7 @@ function parts(m: string) {
 }
 
 export default defineFormula({
-  title: 'Is my compost mix balanced?',
+  title: 'Compost ratio',
   summary:
     'Estimates the carbon-to-nitrogen ratio and moisture of a compost mix and what to add to balance it.',
   about:
@@ -46,6 +46,7 @@ export default defineFormula({
     'manure',
     'garden',
     'moisture',
+    'is my compost balanced',
   ],
   equation:
     'dry weight = weight × (1 − moisture)\nN = dry weight × N%\nC = N × C:N\nmix C:N = total C ÷ total N\namount to add = (target × N − C) ÷ (C per unit − target × N per unit)\nwater = (target moisture × weight − water) ÷ (1 − target moisture)',

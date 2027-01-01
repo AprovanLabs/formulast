@@ -20,7 +20,7 @@ const toF = (c: number) => (c * 9) / 5 + 32;
 const toC = (x: number) => ((x - 32) * 5) / 9;
 
 export default defineFormula({
-  title: 'What temperature for a fan oven?',
+  title: 'Fan oven temperature',
   summary: 'Converts oven temperatures between conventional and fan ovens, °C, °F, and gas mark.',
   about:
     'A fan, or convection, oven moves hot air around the food, so it cooks faster than a conventional oven at the same setting. The usual adjustment is 20 °C lower in metric recipes and 25 °F lower in US ones. Gas marks follow the rounded chart used in British recipes, where gas mark 4 is 350 °F or 180 °C. Some ovens adjust for convection on their own, so check the manual.',
@@ -31,6 +31,7 @@ export default defineFormula({
     'oven temperature',
     'baking',
     'fahrenheit to celsius',
+    'what temperature for a fan oven',
   ],
   equation:
     'fan °C = conventional °C − 20\nconvection °F = conventional °F − 25\n°F = °C × 9/5 + 32\ngas mark n ≥ 1: °F = 250 + 25 × n',

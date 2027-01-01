@@ -20,7 +20,7 @@ import {
 } from '../_shared/body';
 
 export default defineFormula({
-  title: 'What is my basal metabolic rate?',
+  title: 'Basal metabolic rate',
   summary: 'Estimates the energy your body uses at complete rest over a day.',
   about:
     'Basal metabolic rate is the energy an adult body spends keeping itself running while fully at rest, before any movement or digestion. Mifflin–St Jeor is the usual first choice. The revised Harris–Benedict equation tends to read a little higher, and Katch–McArdle uses lean mass when you know your body fat. Comparing the equations shows how much they disagree. None of them accounts for pregnancy, illness, or unusual body composition.',
@@ -33,6 +33,7 @@ export default defineFormula({
     'mifflin st jeor',
     'harris benedict',
     'katch mcardle',
+    'what is my bmr',
   ],
   equation: ENERGY_EQUATIONS,
   sources: ENERGY_SOURCES,

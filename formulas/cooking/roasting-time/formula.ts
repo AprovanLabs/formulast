@@ -134,7 +134,7 @@ function show(t: number, twelve: boolean) {
 }
 
 export default defineFormula({
-  title: 'How long should I roast this?',
+  title: 'Roasting time',
   summary: 'Estimates oven roasting time and temperature for common cuts of meat and poultry.',
   about:
     'Times come from the US government’s roasting charts for thawed meat in an uncovered pan. They are planning figures: ovens, pans, and the shape of the cut all change how fast it cooks, so start checking early. Each cut covers only the weights in the chart. On a boundary between two weight bands, the heavier band applies. Give a serving time to see when to put the roast in.',
@@ -147,6 +147,7 @@ export default defineFormula({
     'prime rib',
     'ham',
     'oven',
+    'how long to roast',
   ],
   equation: 'time = weight × minutes per pound, or the chart’s fixed range for that size',
   sources: [

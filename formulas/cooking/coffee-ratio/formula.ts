@@ -2,7 +2,7 @@ import { check, defineFormula, f, round } from 'formulast';
 import { ML_PER_FLOZ } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How much coffee should I use?',
+  title: 'Coffee ratio',
   summary: 'Works out the coffee or water for a brew at your chosen ratio.',
   about:
     'Brew ratios compare grams of coffee with grams of water, and a milliliter of water weighs about a gram. Filter coffee usually lands between 1:15 and 1:18, French press around 1:12 to 1:15, cold brew concentrate near 1:5 to 1:8, and espresso near 1:2. The Specialty Coffee Association tests brewers at 55 g per liter, about 1:18. Ground coffee holds back roughly twice its weight in water, so a filter brew yields a little less than you pour in.',
@@ -14,6 +14,7 @@ export default defineFormula({
     'cold brew',
     'espresso',
     'coffee to water',
+    'how much coffee should i use',
   ],
   equation: 'coffee (g) = water (g) ÷ ratio\nbrewed coffee ≈ water − 2 × coffee',
   sources: [

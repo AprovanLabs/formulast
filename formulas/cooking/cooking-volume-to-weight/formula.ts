@@ -23,7 +23,7 @@ const VOLUME: Record<string, number> = {
 const MASS: Record<string, number> = { g: 1, kg: 1000, oz: G_PER_OZ, lb: G_PER_LB };
 
 export default defineFormula({
-  title: 'How many grams are in a cup of this?',
+  title: 'Cooking volume to weight',
   summary: 'Converts cups and spoons of common ingredients to grams and ounces, and back.',
   about:
     'A cup of honey weighs nearly three times as much as a cup of flour, so converting volume to weight depends on the ingredient. Weights come from USDA FoodData Central household measures. Scooping flour straight from the bag packs in more than spooning it into the cup, and some baking charts use 120 g per cup where USDA lists 125 g. Expect differences of several percent for dry goods.',
@@ -36,6 +36,7 @@ export default defineFormula({
     'kitchen',
     'tablespoons',
     'ounces',
+    'how many grams in a cup',
   ],
   equation: 'grams = cups × grams per cup\n1 US cup = 236.6 ml = 16 tbsp = 48 tsp',
   sources: [

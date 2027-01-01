@@ -1,7 +1,7 @@
 import { check, defineFormula, f, formatNumber, round } from 'formulast';
 
 export default defineFormula({
-  title: 'How large can I print this image?',
+  title: 'Print resolution',
   summary:
     'Finds the print size an image supports at a given resolution, or the pixels a print needs.',
   about:
@@ -10,12 +10,12 @@ export default defineFormula({
     'print size',
     'dpi',
     'ppi',
-    'print resolution',
     'pixels to inches',
     'poster',
     'photo print',
     'megapixels',
     'photography',
+    'how large can i print',
   ],
   equation: 'inches = pixels ÷ PPI\npixels = inches × PPI\nPPI = pixels ÷ inches\n1 inch = 2.54 cm',
   inputs: {

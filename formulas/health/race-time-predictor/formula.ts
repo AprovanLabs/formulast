@@ -13,11 +13,21 @@ const custom = (label: string) =>
   );
 
 export default defineFormula({
-  title: 'How fast could I run a longer race?',
+  title: 'Race time prediction',
   summary: 'Predicts your finish time at another distance from a recent race result.',
   about:
     'Peter Riegel found that endurance times grow a little faster than distance, because runners slow down as races get longer. The usual exponent of 1.06 assumes you have trained properly for the target distance. Predictions from a 5K to a marathon often come out optimistic for recreational runners, and a higher exponent such as 1.08 is more cautious. The method was fitted to efforts of roughly 4 minutes to 4 hours.',
-  tags: ['riegel', 'race predictor', 'marathon', 'half marathon', 'running', 'pace', '5k', '10k'],
+  tags: [
+    'riegel',
+    'race predictor',
+    'marathon',
+    'half marathon',
+    'running',
+    'pace',
+    '5k',
+    '10k',
+    'how fast can i run a marathon',
+  ],
   equation: 'T₂ = T₁ × (D₂ ÷ D₁)^1.06',
   sources: [
     {

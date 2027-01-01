@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { qty, span, unitSystem } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How long will my hike take?',
+  title: 'Hiking time',
   summary: 'Estimates walking time for a hike from its distance and climb using Naismith’s rule.',
   about:
     'Naismith’s rule allows an hour for every 5 km (3 miles) on the flat and another hour for every 600 m (2,000 ft) of climb. It suits a fit walker in fair conditions and is best read as a minimum. Aitken’s slower pace covers rough ground off paths. Langmuir’s optional correction subtracts 10 minutes per 300 m of gentle descent (5–12°) and adds the same for steep descent. Add time for breaks, and expect heavy packs, mud, or large groups to slow you further.',
@@ -16,6 +16,7 @@ export default defineFormula({
     'langmuir',
     'backpacking',
     'trail',
+    'how long will my hike take',
   ],
   equation:
     'time = distance ÷ pace + climb ÷ 600 m (or 2,000 ft) × 1 h\ngentle descent: −10 min per 300 m\nsteep descent: +10 min per 300 m',

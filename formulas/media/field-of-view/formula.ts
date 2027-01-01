@@ -4,7 +4,7 @@ import { distanceUnit, sensorFields, sensorSize } from '../_shared/camera';
 const angle = (d: number, fl: number) => degrees(2 * Math.atan(d / 2 / fl));
 
 export default defineFormula({
-  title: 'What is my lens’s field of view?',
+  title: 'Field of view',
   summary:
     'Works out the angle of view of a lens on a given sensor and the area it frames at a distance.',
   about:
@@ -19,6 +19,7 @@ export default defineFormula({
     'camera',
     'frame coverage',
     'sensor',
+    'what is my field of view',
   ],
   equation:
     'angle = 2 × atan(sensor size ÷ (2 × focal length))\nframed size = distance × sensor size ÷ focal length',

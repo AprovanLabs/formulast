@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { bytes, readLength } from '../_shared/files';
 
 export default defineFormula({
-  title: 'How big will my audio file be?',
+  title: 'Audio file size',
   summary: 'Works out the size of uncompressed or compressed audio from its format and length.',
   about:
     'Uncompressed PCM audio, as in WAV and AIFF files, uses sample rate × bit depth × channels bits every second. Compressed formats such as MP3, AAC, and Opus are sized by their bitrate alone. Lossless compression like FLAC usually lands between 50% and 70% of the uncompressed size, depending on the material. Multiply by the number of tracks to plan storage for a multitrack session. Sizes use decimal units and leave out small file headers.',
@@ -16,7 +16,7 @@ export default defineFormula({
     'bitrate',
     'podcast',
     'recording',
-    'audio',
+    'how big is an audio file',
   ],
   equation:
     'PCM bitrate = sample rate × bit depth × channels\nbytes = bitrate × seconds ÷ 8 × tracks',

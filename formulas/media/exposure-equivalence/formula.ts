@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { exactAperture, readShutter, STOPS, shutter } from '../_shared/camera';
 
 export default defineFormula({
-  title: 'What other settings give the same exposure?',
+  title: 'Exposure equivalence',
   summary: 'Finds the shutter speed that keeps exposure the same after changing aperture or ISO.',
   about:
     'Aperture, shutter speed, and ISO trade off in stops, each a doubling or halving of light. Start from settings that expose the scene correctly, then pick a new aperture or ISO to get the matching shutter speed. Use it to open up for a blurred background or to stop down for more depth of field. Standard marked apertures such as f/5.6 and f/11 are treated as exact stops. The exposure value (EV) describes the brightness of the scene at ISO 100; about 15 is bright sun.',
@@ -16,7 +16,7 @@ export default defineFormula({
     'iso',
     'reciprocity',
     'photography',
-    'camera',
+    'what settings give same exposure',
   ],
   equation:
     'EV = log₂(N² ÷ t)\nEV at ISO 100 = EV − log₂(ISO ÷ 100)\nnew t = t × (new N ÷ N)² × (ISO ÷ new ISO) × 2^compensation',

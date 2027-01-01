@@ -8,7 +8,7 @@ function need<T>(v: T | null, what: string, field: string): T {
 }
 
 export default defineFormula({
-  title: 'What is my VO2 max?',
+  title: 'VO2 max estimate',
   summary: 'Estimates aerobic fitness from a timed run, a brisk walk, or your heart rates.',
   about:
     'VO2 max is the most oxygen your body can use during hard exercise, per kilogram each minute. Field tests estimate it without a lab. The Cooper test measures how far you run in 12 minutes, and the 1.5-mile test times a fixed distance. The Rockport test is a brisk one-mile walk, developed in adults aged 30 to 69. The heart rate ratio needs no workout but is the least reliable. Estimates are often off by several points, so compare results from the same test over time.',
@@ -21,6 +21,7 @@ export default defineFormula({
     'cardio',
     'running',
     'endurance',
+    'what is my vo2 max',
   ],
   equation:
     'Cooper = 22.351 × km in 12 min − 11.288\n1.5-mile run = 483 ÷ minutes + 3.5\nRockport = 132.853 − 0.0769 × lb − 0.3877 × age + 6.315 (men) − 3.2649 × minutes − 0.1565 × finish heart rate\nHeart rate ratio = 15.3 × maximum ÷ resting',

@@ -1,7 +1,7 @@
 import { defineFormula, f, sum } from 'formulast';
 
 export default defineFormula({
-  title: 'What does each serving cost?',
+  title: 'Cost per serving',
   summary: 'Adds up the ingredient cost of a recipe and divides it by the servings it makes.',
   about:
     'For each ingredient, enter what the package cost, how much it holds, and how much the recipe uses, in the same unit. Only the portion used is charged. This helps with meal planning and pricing food for sale. A target food cost percentage suggests a menu price; restaurants often aim for around 25–35%. Labor, energy, and waste are left out unless you add them as extras.',
@@ -13,6 +13,7 @@ export default defineFormula({
     'menu pricing',
     'budget',
     'catering',
+    'what does each serving cost',
   ],
   equation:
     'ingredient cost = package price × amount used ÷ package size\ncost per serving = (ingredients + extras) ÷ servings\nmenu price = cost per serving ÷ target food cost',

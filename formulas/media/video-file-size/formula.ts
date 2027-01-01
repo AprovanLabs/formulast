@@ -3,7 +3,7 @@ import { duration } from '../_shared/camera';
 import { bytes, readLength } from '../_shared/files';
 
 export default defineFormula({
-  title: 'How big will my video file be?',
+  title: 'Video file size',
   summary:
     'Estimates video file size from bitrate and length, or the bitrate that fits a size limit.',
   about:
@@ -17,6 +17,7 @@ export default defineFormula({
     'mbps',
     'recording time',
     'video',
+    'how big will my video be',
   ],
   equation:
     'bytes = (video + audio bitrate) × seconds ÷ 8\nvideo bitrate = size × 8 ÷ seconds − audio bitrate\nrecording time = storage × 8 ÷ total bitrate',

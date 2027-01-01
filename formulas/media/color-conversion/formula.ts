@@ -2,7 +2,7 @@ import { defineFormula, f } from 'formulast';
 import { hex, labToLch, num, parse, toHsv, toOklab, type V3 } from './color';
 
 export default defineFormula({
-  title: 'How do I convert this color?',
+  title: 'Color conversion',
   summary: 'Converts a color between hex, RGB, HSL, HSV, CMYK, OKLCH, and Oklab.',
   about:
     'Paste a color in any of the supported notations and read it in all the others. OKLCH and Oklab are perceptually even spaces, which makes them good for building palettes with consistent lightness. When an OKLCH color lies outside the sRGB range, its chroma is reduced at the same lightness and hue until it fits. CMYK here is the simple arithmetic conversion; real print work needs the printer’s color profile. Transparency values are ignored.',
@@ -16,7 +16,7 @@ export default defineFormula({
     'oklch',
     'oklab',
     'color',
-    'design',
+    'how to convert a color',
   ],
   sources: [
     { title: 'W3C, CSS Color Module Level 4', url: 'https://www.w3.org/TR/css-color-4/' },

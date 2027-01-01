@@ -1,7 +1,7 @@
 import { check, defineFormula, f, sum } from 'formulast';
 
 export default defineFormula({
-  title: 'How much of each ingredient for my dough?',
+  title: 'Baker’s percentage',
   summary:
     'Turns baker’s percentages into weights for a batch of dough, or weights into percentages.',
   about:
@@ -15,6 +15,7 @@ export default defineFormula({
     'hydration',
     'formula',
     'flour',
+    'how much of each ingredient',
   ],
   equation:
     'ingredient weight = total flour × percentage ÷ 100\ntotal flour = dough weight ÷ (sum of percentages ÷ 100)\npercentage = ingredient weight ÷ total flour × 100',

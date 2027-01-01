@@ -24,13 +24,12 @@ export function readRatio(text: string): [number, number] {
 }
 
 export default defineFormula({
-  title: 'What size keeps this aspect ratio?',
+  title: 'Aspect ratio',
   summary:
     'Resizes an image or video frame while keeping its aspect ratio, and names the closest standard ratio.',
   about:
     'Enter a ratio such as 16:9 or the pixel size of an existing image, then the new width or height you want. The other side follows so nothing is stretched. If you give both sides of a target box, the result is the largest size that fits inside it. Odd sizes are matched to the nearest common ratio, which is useful for checking whether a frame will show black bars.',
   tags: [
-    'aspect ratio',
     'resize',
     '16:9',
     'image dimensions',
@@ -39,6 +38,7 @@ export default defineFormula({
     'video',
     'design',
     'scale image',
+    'what size keeps the aspect ratio',
   ],
   equation:
     'height = width × h ÷ w\nwidth = height × w ÷ h\nfit in box: scale = min(box width ÷ w, box height ÷ h)',

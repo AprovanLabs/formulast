@@ -14,7 +14,7 @@ const estimate = (m: Method | 'average', w: number, r: number) =>
   r === 1 ? w : m === 'average' ? mean(keys.map((k) => METHODS[k][1](w, r))) : METHODS[m][1](w, r);
 
 export default defineFormula({
-  title: 'What is my one-rep max?',
+  title: 'One-rep max',
   summary: 'Estimates the heaviest weight you could lift once from a set of several reps.',
   about:
     'A hard set taken close to failure says a good deal about your single-rep maximum, without the strain of testing it. Estimates are most dependable from sets of about 3 to 10 reps and drift apart beyond that. The same weight and reps can mean different things for different lifts and lifters. The table lists working weights as shares of the estimate, with the reps the chosen equation expects at each.',
@@ -28,6 +28,7 @@ export default defineFormula({
     'bench press',
     'squat',
     'deadlift',
+    'what is my one rep max',
   ],
   equation:
     'Epley = w × (1 + r ÷ 30)\nBrzycki = w × 36 ÷ (37 − r)\nLombardi = w × r^0.1\nO’Conner = w × (1 + 0.025 × r)\nw = weight lifted, r = reps',

@@ -2,7 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import { L_PER_CUFT, qty, unitSystem, up } from '../_shared/units';
 
 export default defineFormula({
-  title: 'How much soil do I need for a raised bed?',
+  title: 'Raised bed soil',
   summary:
     'Works out the soil volume for raised beds and how many bags or how much bulk soil to buy.',
   about:
@@ -16,6 +16,7 @@ export default defineFormula({
     'potting mix',
     'planter',
     'compost',
+    'how much soil do i need',
   ],
   equation:
     'volume = length × width × depth\nround bed = π × (diameter ÷ 2)² × depth\nsoil to buy = volume × beds × (1 + extra)\nbags = ceil(soil to buy ÷ bag size)',

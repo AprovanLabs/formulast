@@ -12,12 +12,11 @@ const RATIOS: Record<string, [string, number]> = {
 };
 
 export default defineFormula({
-  title: 'What font sizes should my type scale use?',
+  title: 'Type scale',
   summary: 'Builds a modular scale of font sizes from a base size and a fixed ratio.',
   about:
     'A modular type scale multiplies the base text size by the same ratio at every step, which gives headings a consistent rhythm. Small ratios such as 1.125 or 1.2 suit dense interfaces and phones, while 1.333 and above give bolder contrast for editorial and marketing pages. The ratios borrow names from musical intervals. Sizes are given in pixels and rem for use in CSS.',
   tags: [
-    'type scale',
     'modular scale',
     'typography',
     'font size',
@@ -26,6 +25,7 @@ export default defineFormula({
     'rem',
     'design',
     'headings',
+    'what font sizes should i use',
   ],
   equation: 'size at step n = base × ratioⁿ\nrem = px ÷ root font size',
   inputs: {
