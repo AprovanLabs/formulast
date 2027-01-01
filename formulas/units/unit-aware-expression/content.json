@@ -1,0 +1,169 @@
+{
+  "sources": [
+    {
+      "title": "BIPM, The International System of Units (SI Brochure), 9th edition",
+      "url": "https://www.bipm.org/en/publications/si-brochure"
+    },
+    {
+      "title": "NIST Special Publication 811, Guide for the Use of the International System of Units",
+      "url": "https://www.nist.gov/pml/special-publication-811"
+    }
+  ],
+  "examples": [
+    {
+      "title": "Area from mixed units",
+      "inputs": {
+        "expression": "3 ft * 20 in to m²"
+      },
+      "outputs": {
+        "value": 0.4645152,
+        "unit": "m²",
+        "dimension": "Area",
+        "formula": "L²"
+      }
+    },
+    {
+      "title": "Monthly heater use",
+      "inputs": {
+        "expression": "1500 W * 3 h * 30"
+      },
+      "outputs": {
+        "value": 135,
+        "unit": "kWh",
+        "dimension": "Energy"
+      }
+    },
+    {
+      "title": "Average road speed",
+      "inputs": {
+        "expression": "250 mi / 4.5 h to km/h"
+      },
+      "outputs": {
+        "value": 89.408,
+        "unit": "km/h"
+      }
+    },
+    {
+      "title": "Body temperature",
+      "inputs": {
+        "expression": "98.6 °F to °C"
+      },
+      "outputs": {
+        "value": 37,
+        "unit": "°C"
+      }
+    },
+    {
+      "title": "Pressure under a load",
+      "inputs": {
+        "expression": "500 N / 20 cm^2",
+        "target": "psi"
+      },
+      "outputs": {
+        "value": 36.259434432552304
+      }
+    },
+    {
+      "title": "Download time",
+      "inputs": {
+        "expression": "5 GB / 100 Mbps to min"
+      },
+      "outputs": {
+        "value": 6.666666666666668
+      }
+    },
+    {
+      "title": "Concrete slab with variables",
+      "inputs": {
+        "expression": "len * width * depth to yd^3",
+        "variables": "len = 12 ft\nwidth = 10 ft\ndepth = 4 in"
+      },
+      "outputs": {
+        "value": 1.4814814814814814,
+        "unit": "yd³"
+      }
+    },
+    {
+      "title": "Fuel economy",
+      "inputs": {
+        "expression": "100 km / 8 L to mi/gal"
+      },
+      "outputs": {
+        "value": 29.401822916666653,
+        "dimension": "Fuel economy"
+      }
+    },
+    {
+      "title": "Kinetic energy of a car",
+      "inputs": {
+        "expression": "0.5 * 1200 kg * (27 m/s)^2 to kJ"
+      },
+      "outputs": {
+        "value": 437.4
+      }
+    },
+    {
+      "title": "Cost of a trip",
+      "inputs": {
+        "expression": "$0.655/mi * 240 mi"
+      },
+      "outputs": {
+        "result": "$157.20",
+        "value": 157.2
+      }
+    }
+  ],
+  "about": "Type a calculation such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Mismatches, like adding a length to a time, are refused. End with \"to\" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, 8 L/100 km, or 3 (m/s)^2, where the exponent applies to the unit only. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference that stays one through later steps and conversions; adding to a temperature shifts it. Percentages add to each other and scale other amounts. rpm is an angular speed, one cycle in Hz is one turn, and 1 / 60 rpm is the time per turn. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.",
+  "tags": [
+    "unit calculator",
+    "dimensional analysis",
+    "convert mixed units",
+    "calculate with units",
+    "unit conversion",
+    "what is the dimension of",
+    "how to convert compound units",
+    "si units",
+    "physics calculator"
+  ],
+  "probes": [
+    {
+      "expression": "1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 km + 1 m"
+    },
+    {
+      "expression": "1e300 km * 1e300 km"
+    },
+    {
+      "expression": "1e-300 m to ly"
+    },
+    {
+      "expression": "3 kg^7 * 2 s^5 / (4 A)^3 * 1 mol"
+    },
+    {
+      "expression": "a * b",
+      "variables": "a = 3 m; b = a^2"
+    }
+  ],
+  "refusals": [
+    {
+      "inputs": {
+        "expression": "5 kg + 3 m"
+      },
+      "message": "Can't add mass (kg) and length (m)"
+    },
+    {
+      "inputs": {
+        "expression": "10 km to L"
+      },
+      "message": "Can't convert length (km) to volume (L)"
+    }
+  ],
+  "summary": "Evaluates arithmetic that mixes units, names the kind of quantity, and catches mismatches.",
+  "help": [
+    "For example 3 ft * 20 in to m², 250 mi / 4.5 h to km/h, or 98.6 °F to °C.",
+    "Optional. Overrides a unit after \"to\".",
+    "Named quantities, one per line or split by semicolons, such as width = 12 ft; depth = 4 in.",
+    "Used when no target unit is given.",
+    "L length, M mass, T time, I current, Θ temperature, N amount, J luminous intensity."
+  ],
+  "us": "(^|[·/(])(in|ft|yd|mi|lb|oz|ton|gal|qt|pt|cup|fl oz|tbsp|tsp|acre|mph|lbf|psi|hp|BTU|inHg|°F)(?![a-zA-Z])"
+}

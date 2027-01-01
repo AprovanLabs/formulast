@@ -1,0 +1,442 @@
+[
+  [
+    {
+      "repeat": "weekly",
+      "every": 1,
+      "ends": "count",
+      "count": 22,
+      "allDay": [{ "title": "x", "start": "2028-01-18" }]
+    },
+    22,
+    "2028-06-13"
+  ],
+  [
+    {
+      "repeat": "weekly",
+      "every": 1,
+      "ends": "until",
+      "until": "2027-06-18",
+      "allDay": [{ "title": "x", "start": "2027-03-24" }]
+    },
+    13,
+    "2027-06-16"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 1,
+      "ends": "until",
+      "until": "2027-08-16",
+      "allDay": [{ "title": "x", "start": "2027-02-01" }]
+    },
+    141,
+    "2027-08-16"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 3,
+      "ends": "count",
+      "count": 26,
+      "allDay": [{ "title": "x", "start": "2027-10-01" }]
+    },
+    26,
+    "2027-11-05"
+  ],
+  [
+    {
+      "repeat": "biweekly",
+      "every": 3,
+      "ends": "count",
+      "count": 8,
+      "allDay": [{ "title": "x", "start": "2027-02-26" }]
+    },
+    8,
+    "2027-06-04"
+  ],
+  [
+    {
+      "repeat": "yearly",
+      "every": 1,
+      "ends": "count",
+      "count": 29,
+      "allDay": [{ "title": "x", "start": "2027-07-22" }]
+    },
+    29,
+    "2055-07-22"
+  ],
+  [
+    {
+      "repeat": "biweekly",
+      "every": 1,
+      "ends": "count",
+      "count": 13,
+      "allDay": [{ "title": "x", "start": "2028-08-09" }]
+    },
+    13,
+    "2029-01-24"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 2,
+      "ends": "until",
+      "until": "2027-12-19",
+      "allDay": [{ "title": "x", "start": "2027-02-12" }]
+    },
+    156,
+    "2027-12-19"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 1,
+      "ends": "until",
+      "until": "2028-03-10",
+      "allDay": [{ "title": "x", "start": "2028-02-17" }]
+    },
+    17,
+    "2028-03-10"
+  ],
+  [
+    {
+      "repeat": "weekly",
+      "every": 3,
+      "ends": "count",
+      "count": 7,
+      "allDay": [{ "title": "x", "start": "2027-08-31" }]
+    },
+    7,
+    "2028-01-04"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 3,
+      "ends": "count",
+      "count": 27,
+      "allDay": [{ "title": "x", "start": "2027-08-09" }]
+    },
+    27,
+    "2027-09-14"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 3,
+      "ends": "until",
+      "until": "2028-03-19",
+      "allDay": [{ "title": "x", "start": "2027-01-31" }]
+    },
+    138,
+    "2028-03-17"
+  ],
+  [
+    {
+      "repeat": "yearly",
+      "every": 3,
+      "ends": "until",
+      "until": "2033-07-21",
+      "allDay": [{ "title": "x", "start": "2027-04-09" }]
+    },
+    3,
+    "2033-04-09"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 1,
+      "ends": "until",
+      "until": "2029-04-18",
+      "allDay": [{ "title": "x", "start": "2028-02-29" }]
+    },
+    415,
+    "2029-04-18"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 1,
+      "ends": "count",
+      "count": 15,
+      "allDay": [{ "title": "x", "start": "2028-09-13" }]
+    },
+    15,
+    "2028-10-03"
+  ],
+  [
+    {
+      "repeat": "monthly",
+      "every": 2,
+      "ends": "count",
+      "count": 3,
+      "allDay": [{ "title": "x", "start": "2027-05-29" }]
+    },
+    3,
+    "2027-09-29"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 3,
+      "ends": "until",
+      "until": "2028-07-15",
+      "allDay": [{ "title": "x", "start": "2027-05-31" }]
+    },
+    295,
+    "2028-07-14"
+  ],
+  [
+    {
+      "repeat": "weekly",
+      "every": 1,
+      "ends": "count",
+      "count": 21,
+      "allDay": [{ "title": "x", "start": "2027-01-31" }]
+    },
+    21,
+    "2027-06-20"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 3,
+      "ends": "count",
+      "count": 18,
+      "allDay": [{ "title": "x", "start": "2027-07-27" }]
+    },
+    18,
+    "2027-08-19"
+  ],
+  [
+    {
+      "repeat": "weekly",
+      "every": 1,
+      "ends": "until",
+      "until": "2028-09-13",
+      "allDay": [{ "title": "x", "start": "2028-08-30" }]
+    },
+    3,
+    "2028-09-13"
+  ],
+  [
+    {
+      "repeat": "yearly",
+      "every": 1,
+      "ends": "until",
+      "until": "2035-03-27",
+      "allDay": [{ "title": "x", "start": "2028-10-19" }]
+    },
+    7,
+    "2034-10-19"
+  ],
+  [
+    {
+      "repeat": "biweekly",
+      "every": 3,
+      "ends": "count",
+      "count": 29,
+      "allDay": [{ "title": "x", "start": "2027-12-31" }]
+    },
+    29,
+    "2029-01-26"
+  ],
+  [
+    {
+      "repeat": "weekly",
+      "every": 3,
+      "ends": "until",
+      "until": "2027-09-12",
+      "allDay": [{ "title": "x", "start": "2027-08-25" }]
+    },
+    1,
+    "2027-08-25"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 1,
+      "ends": "count",
+      "count": 25,
+      "allDay": [{ "title": "x", "start": "2027-03-12" }]
+    },
+    25,
+    "2027-04-05"
+  ],
+  [
+    {
+      "repeat": "monthly",
+      "every": 3,
+      "ends": "count",
+      "count": 25,
+      "allDay": [{ "title": "x", "start": "2027-05-29" }]
+    },
+    25,
+    "2034-08-29"
+  ],
+  [
+    {
+      "repeat": "monthly",
+      "every": 1,
+      "ends": "until",
+      "until": "2028-01-28",
+      "allDay": [{ "title": "x", "start": "2027-05-29" }]
+    },
+    8,
+    "2027-12-29"
+  ],
+  [
+    {
+      "repeat": "yearly",
+      "every": 1,
+      "ends": "count",
+      "count": 8,
+      "allDay": [{ "title": "x", "start": "2028-04-07" }]
+    },
+    8,
+    "2035-04-07"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 2,
+      "ends": "count",
+      "count": 1,
+      "allDay": [{ "title": "x", "start": "2027-12-31" }]
+    },
+    1,
+    "2027-12-31"
+  ],
+  [
+    {
+      "repeat": "yearly",
+      "every": 1,
+      "ends": "count",
+      "count": 9,
+      "allDay": [{ "title": "x", "start": "2028-02-29" }]
+    },
+    9,
+    "2060-02-29"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 2,
+      "ends": "count",
+      "count": 11,
+      "allDay": [{ "title": "x", "start": "2028-03-03" }]
+    },
+    11,
+    "2028-03-23"
+  ],
+  [
+    {
+      "repeat": "weekly",
+      "every": 3,
+      "ends": "until",
+      "until": "2028-06-20",
+      "allDay": [{ "title": "x", "start": "2027-03-30" }]
+    },
+    22,
+    "2028-06-13"
+  ],
+  [
+    {
+      "repeat": "monthly",
+      "every": 2,
+      "ends": "count",
+      "count": 12,
+      "allDay": [{ "title": "x", "start": "2028-03-02" }]
+    },
+    12,
+    "2030-01-02"
+  ],
+  [
+    {
+      "repeat": "monthly",
+      "every": 3,
+      "ends": "count",
+      "count": 6,
+      "allDay": [{ "title": "x", "start": "2028-09-17" }]
+    },
+    6,
+    "2029-12-17"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 1,
+      "ends": "until",
+      "until": "2028-01-04",
+      "allDay": [{ "title": "x", "start": "2027-02-01" }]
+    },
+    242,
+    "2028-01-04"
+  ],
+  [
+    {
+      "repeat": "yearly",
+      "every": 3,
+      "ends": "count",
+      "count": 18,
+      "allDay": [{ "title": "x", "start": "2028-09-05" }]
+    },
+    18,
+    "2079-09-05"
+  ],
+  [
+    {
+      "repeat": "weekdays",
+      "every": 2,
+      "ends": "until",
+      "until": "2029-06-09",
+      "allDay": [{ "title": "x", "start": "2028-04-26" }]
+    },
+    293,
+    "2029-06-08"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 1,
+      "ends": "count",
+      "count": 30,
+      "allDay": [{ "title": "x", "start": "2027-07-30" }]
+    },
+    30,
+    "2027-08-28"
+  ],
+  [
+    {
+      "repeat": "daily",
+      "every": 3,
+      "ends": "until",
+      "until": "2028-07-20",
+      "allDay": [{ "title": "x", "start": "2027-12-31" }]
+    },
+    68,
+    "2028-07-19"
+  ],
+  [
+    {
+      "repeat": "weekly",
+      "every": 1,
+      "ends": "count",
+      "count": 13,
+      "allDay": [{ "title": "x", "start": "2028-01-03" }]
+    },
+    13,
+    "2028-03-27"
+  ],
+  [
+    {
+      "repeat": "monthly",
+      "every": 1,
+      "ends": "count",
+      "count": 22,
+      "allDay": [{ "title": "x", "start": "2027-07-02" }]
+    },
+    22,
+    "2029-04-02"
+  ]
+]
