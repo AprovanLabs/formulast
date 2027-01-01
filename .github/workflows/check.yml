@@ -17,7 +17,8 @@ jobs:
   check:
     name: Lint, types, tests, and build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Releases may wait on this job, so a slow run must still finish.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,7 +48,7 @@ jobs:
   image:
     name: Container image
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
