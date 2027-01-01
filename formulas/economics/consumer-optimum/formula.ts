@@ -16,6 +16,7 @@ export default defineFormula({
     'budget constraint',
     'marshallian demand',
     'consumer choice',
+    'what bundle maximizes utility',
     'perfect substitutes',
     'perfect complements',
     'optimal bundle',

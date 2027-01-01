@@ -11,11 +11,12 @@ function read(src: string): number[][] {
     .filter(Boolean);
   check(lines.length >= 2, 'Enter at least two rows, one per accident period.', 'triangle');
   check(lines.length <= MAXN, `Use at most ${MAXN} rows.`, 'triangle');
+  // Commas separate values unless the triangle separates them with spaces.
+  const spaced = lines.some((l) => /[^\s,]\s+[^\s,]/.test(l));
   return lines.map((l, i) => {
-    // Commas separate values only when the row has no spaces.
-    const parts = /\s/.test(l)
+    const parts = spaced
       ? l.split(/[\s|]+/).map((p) => p.replace(/,$/, ''))
-      : l.split(/[,|]/);
+      : l.split(/\s*[,|]\s*/);
     const row = parts
       .filter((p) => p && !/^(-|na|n\/a)$/i.test(p))
       .map((p) => {
@@ -50,6 +51,7 @@ export default defineFormula({
     'ibnr',
     'loss reserving',
     'age to age factors',
+    'how to project ultimate losses',
     'link ratios',
     'ultimate losses',
     'run off triangle',

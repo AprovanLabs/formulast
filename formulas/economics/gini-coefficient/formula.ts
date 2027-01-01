@@ -67,7 +67,7 @@ export default defineFormula({
     palma: f.optional(num('Palma ratio', 2)),
     curve: f.table({
       label: 'Lorenz curve',
-      
+
       columns: {
         people: pct('Cumulative people', 1),
         income: pct('Cumulative income', 1),

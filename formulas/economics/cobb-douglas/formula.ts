@@ -14,6 +14,7 @@ export default defineFormula({
     'returns to scale',
     'marginal product of labor',
     'marginal product of capital',
+    'how to find output from inputs',
     'mrts',
     'total factor productivity',
     'output elasticity',

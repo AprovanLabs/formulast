@@ -13,6 +13,7 @@ export default defineFormula({
     'underinsurance',
     'average clause',
     '80 percent rule',
+    'am i underinsured',
     'did over should',
     'property insurance claim',
     'coinsurance formula',

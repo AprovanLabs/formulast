@@ -14,6 +14,7 @@ export default defineFormula({
     'limited fluctuation',
     'classical credibility',
     'square root rule',
+    'how much weight to give claims',
     '1082 claims',
     'experience rating',
     'credibility factor z',

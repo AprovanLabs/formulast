@@ -23,4 +23,5 @@ it('reproduces Mack’s reserve for the Taylor-Ashe triangle', () => {
 it('reads thousands separators and comma-separated rows', () => {
   expect(run(formula, { triangle: '1,000 1,500\n2,000' }).reserve).toBe(1000);
   expect(run(formula, { triangle: '100,150;200' }).reserve).toBe(100);
+  expect(run(formula, { triangle: '100, 150; 200' }).reserve).toBe(100);
 });
