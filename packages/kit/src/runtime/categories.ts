@@ -131,6 +131,26 @@ export const CATEGORIES: Category[] = [
     'Text and encoding',
     'Word count, reading time, case conversion, Base64, Roman numerals, check digits.',
   ),
+  c(
+    'sewing',
+    'Sewing, quilting, and fiber',
+    'Fabric yardage, quilt backing and binding, circle skirts, cross stitch, weaving, curtains.',
+  ),
+  c(
+    'woodworking',
+    'Woodworking',
+    'Wood movement, epoxy resin, segmented rings, compound miters, shelf sag, dovetails, cabinet doors.',
+  ),
+  c(
+    'crafts',
+    'Studio crafts and making',
+    'Candle wax, soap lye, precious metal value, clay shrinkage, ring size, 3D printing filament.',
+  ),
+  c(
+    'publishing',
+    'Print and publishing',
+    'Book spine and cover, words to pages, royalties, paper weight, imposition, print job cost.',
+  ),
 ];
 
 export const categoryOf = (id: string) => CATEGORIES.find((x) => x.id === id);

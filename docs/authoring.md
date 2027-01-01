@@ -222,6 +222,10 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `media` | Photo, audio, video, and design |
 | `games` | Games, sports, and hobbies |
 | `text` | Text and encoding |
+| `sewing` | Sewing, quilting, and fiber |
+| `woodworking` | Woodworking |
+| `crafts` | Studio crafts and making |
+| `publishing` | Print and publishing |
 
 ## Reference formulas
 
