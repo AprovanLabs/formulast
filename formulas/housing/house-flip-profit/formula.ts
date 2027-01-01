@@ -8,7 +8,7 @@ export default defineFormula({
   summary:
     'Estimates the profit and return on a house flip after purchase, rehab, holding, financing, and selling costs.',
   about:
-    'A flip earns the resale price minus everything spent to buy, fix, carry, and sell the house. Return on cash divides that profit by the money you put in yourself, so borrowing raises it on a good deal and deepens the loss on a bad one. The loan is treated as interest-only on the full amount for the whole holding period, which overstates interest when rehab funds are drawn in stages. The annualized return assumes you could repeat the same result all year. Profit is before income tax. The 70% rule offer is a rough screen that many investors adjust for their market.',
+    'A flip earns the resale price minus everything spent to buy, fix, carry, and sell the house. Return on cash divides that profit by the money you put in yourself, so borrowing raises it on a good deal and deepens the loss on a bad one. The loan is treated as interest-only on the full amount for the whole holding period, which overstates interest when rehab funds are drawn in stages. Add a contingency to pad the rehab budget for overruns; every step then uses the padded figure. The annualized return assumes you could repeat the same result all year. Profit is before income tax. The 70% rule offer is a rough screen that many investors adjust for their market.',
   tags: [
     'house flipping',
     'fix and flip',
@@ -22,7 +22,7 @@ export default defineFormula({
     'how much profit on a flip',
   ],
   equation:
-    'loan = price × share financed + rehab × share financed\nfinancing = loan × (points + rate × months ÷ 12) + lender fees\nprofit = resale × (1 − selling costs) − price − buying costs − rehab − holding − financing\nreturn on cash = profit ÷ (costs before sale − loan)\nannualized = (1 + return)^(12 ÷ months) − 1\n70% rule offer = 0.7 × resale − rehab',
+    'rehab = rehab budget × (1 + contingency)\nloan = price × share financed + rehab × share financed\nfinancing = loan × (points + rate × months ÷ 12) + lender fees\nprofit = resale × (1 − selling costs) − price − buying costs − rehab − holding − financing\nreturn on cash = profit ÷ (costs before sale − loan)\nannualized = (1 + return)^(12 ÷ months) − 1\n70% rule offer = 0.7 × resale − rehab',
   sources: [
     {
       title: 'BiggerPockets, The Costs of Flipping a House',
@@ -37,6 +37,11 @@ export default defineFormula({
       help: 'Also called the after-repair value, or ARV.',
     }),
     rehab: f.money({ label: 'Rehab budget', min: 0, max: MAX }),
+    contingency: rate('Rehab contingency', {
+      default: 0,
+      step: 5,
+      help: 'Cushion added to the rehab budget for overruns. Leave at 0 if the budget already includes one.',
+    }),
     months: f.integer({
       label: 'Months held',
       unit: 'months',
@@ -100,12 +105,6 @@ export default defineFormula({
       default: 1500,
       when: financed,
     }),
-    contingency: rate('Rehab contingency', {
-      default: 10,
-      step: 5,
-      advanced: true,
-      help: 'Cushion added to the rehab budget for overruns.',
-    }),
   },
   outputs: {
     profit: money('Profit'),
@@ -142,7 +141,7 @@ export default defineFormula({
     const rows: [string, number][] = [
       ['Purchase price', i.price],
       ['Buying costs', buy],
-      ['Rehab with contingency', rehab],
+      [i.contingency > 0 ? 'Rehab with contingency' : 'Rehab', rehab],
       ['Holding costs', hold],
       ['Loan interest', interest],
       ['Points and lender fees', fees],
@@ -164,7 +163,7 @@ export default defineFormula({
   examples: [
     {
       title: 'Six-month flip with a hard money loan',
-      inputs: { price: 190000, resale: 330000, rehab: 50000, financed: true },
+      inputs: { price: 190000, resale: 330000, rehab: 50000, contingency: 10, financed: true },
       outputs: {
         profit: 36762.5,
         roi: 68.5388,
@@ -186,7 +185,6 @@ export default defineFormula({
         rehab: 54000,
         months: 5,
         holding: 500,
-        contingency: 0,
       },
       outputs: {
         profit: 54740,
@@ -207,6 +205,7 @@ export default defineFormula({
         price: 250000,
         resale: 330000,
         rehab: 45000,
+        contingency: 10,
         months: 10,
         financed: true,
         loanShare: 80,

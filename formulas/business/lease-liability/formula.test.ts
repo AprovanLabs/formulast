@@ -40,6 +40,17 @@ it('matches the closed-form annuity', () => {
   expect(ahead.asset).toBeCloseTo(annuity * 1.005, 6);
 });
 
+it('depreciates over the useful life when the lessee will own the asset', () => {
+  const base = { payment: 10000, frequency: 'annual', periods: 3, rate: 8, final: 5000 };
+  const term = run(formula, base);
+  expect(term.depreciation).toBeCloseTo(9913.377, 3);
+  expect(term.note).toContain('useful life');
+  const owned = run(formula, { ...base, life: 10 });
+  expect(owned.depreciation).toBeCloseTo(2974.013, 3);
+  expect(owned.note).toBeNull();
+  expect(run(formula, { ...base, life: 0.5 }).depreciation).toBe(owned.asset);
+});
+
 it('refuses terms beyond 50 years', () =>
   expect(
     refusal(formula, { payment: 10, frequency: 'quarterly', periods: 201, rate: 5 }),

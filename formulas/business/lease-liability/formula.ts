@@ -10,7 +10,7 @@ export default defineFormula({
   title: 'Lease liability',
   summary: 'Finds the present value of lease payments and builds the amortization schedule.',
   about:
-    'Under IFRS 16 and ASC 842, a lessee records a liability equal to the present value of the lease payments still unpaid when the lease starts. Discount them at the rate implicit in the lease, or at your incremental borrowing rate if that is unknown. The annual rate is divided evenly across the payments in a year. When payments fall at the start of each period, the first one is paid at commencement, so it goes into the right-of-use asset and stays out of the liability and the schedule. Each row then covers one period, with interest charged on the balance left after that period’s payment. The asset is depreciated evenly over the lease term. Modifications, reassessments, and variable payments are left out.',
+    'Under IFRS 16 and ASC 842, a lessee records a liability equal to the present value of the lease payments still unpaid when the lease starts. Discount them at the rate implicit in the lease, or at your incremental borrowing rate if that is unknown. The annual rate is divided evenly across the payments in a year. When payments fall at the start of each period, the first one is paid at commencement, so it goes into the right-of-use asset and stays out of the liability and the schedule. Each row then covers one period, with interest charged on the balance left after that period’s payment. The asset is depreciated evenly over the lease term. If you will own it at the end, through a purchase option you expect to use or a transfer of title, enter its useful life to depreciate over that instead. Modifications, reassessments, and variable payments are left out.',
   tags: [
     'lease accounting',
     'asc 842',
@@ -23,7 +23,7 @@ export default defineFormula({
     'how to calculate lease liability',
   ],
   equation:
-    'r = annual rate ÷ payments per year\nliability = Σ payment at time t ÷ (1 + r)^t, for t > 0\ninterest = balance after any opening payment × r\nclosing = opening + interest − payments\nright-of-use asset = liability + payments at or before start + initial direct costs − incentives',
+    'r = annual rate ÷ payments per year\nliability = Σ payment at time t ÷ (1 + r)^t, for t > 0\ninterest = balance after any opening payment × r\nclosing = opening + interest − payments\nright-of-use asset = liability + payments at or before start + initial direct costs − incentives\nfirst-year depreciation = asset ÷ span in years (at least 1)\nspan = useful life if you will own the asset, otherwise the lease term',
   sources: [
     {
       title: 'IFRS Foundation, IFRS 16 Leases',
@@ -69,9 +69,22 @@ export default defineFormula({
       step: 0.5,
       advanced: true,
     }),
-    final: extra(
-      'Lump sum at end of term',
-      'A purchase option you are reasonably certain to use, or an amount expected under a residual value guarantee.',
+    final: f.money({
+      label: 'Lump sum at end of term',
+      help: 'A purchase option you are reasonably certain to use, or an amount expected under a residual value guarantee.',
+      min: 0,
+      max: MAX,
+      default: 0,
+    }),
+    life: f.optional(
+      f.number({
+        label: 'Useful life if you will own the asset',
+        help: 'Fill in only if you expect to use a purchase option or title passes to you. Leave empty to depreciate over the lease term.',
+        unit: 'years',
+        min: 0.1,
+        max: 100,
+        step: 1,
+      }),
     ),
     directCosts: extra(
       'Initial direct costs',
@@ -93,8 +106,9 @@ export default defineFormula({
     interest: money('Total interest'),
     depreciation: money(
       'Depreciation of asset in first year',
-      'Straight-line over the lease term. Covers the whole asset when the term is under a year.',
+      'Straight-line over the lease term, or over the useful life when given. Covers the whole asset when that span is under a year.',
     ),
+    note: f.optional(f.text({ label: 'Depreciation note' })),
     schedule: f.table({
       label: 'Amortization schedule',
       help: 'Each row holds the payments due in that period. A payment made at commencement is left out.',
@@ -176,7 +190,11 @@ export default defineFormula({
       atStart: advance ? atStart : null,
       unpaid,
       interest: Math.max(0, unpaid - liability),
-      depreciation: (asset * Math.min(per, n)) / n,
+      depreciation: i.life === null ? (asset * Math.min(per, n)) / n : asset / Math.max(1, i.life),
+      note:
+        i.final > 0 && i.life === null
+          ? 'Depreciated over the lease term. If the lump sum is a purchase option, enter the useful life.'
+          : null,
       schedule,
     };
   },
@@ -250,10 +268,12 @@ export default defineFormula({
     },
     {
       title: 'Purchase option at the end',
-      inputs: { payment: 10000, frequency: 'annual', periods: 3, rate: 8, final: 5000 },
+      inputs: { payment: 10000, frequency: 'annual', periods: 3, rate: 8, final: 5000, life: 10 },
       outputs: {
         liability: 29740.13107758,
         interest: 5259.86892242,
+        depreciation: 2974.01310777,
+        note: null,
         schedule: [
           { charge: 2379.210486, paid: 10000, closing: 22119.341564 },
           { charge: 1769.547325, paid: 10000, closing: 13888.888889 },
@@ -270,12 +290,14 @@ export default defineFormula({
         rate: 10,
         timing: 'start',
         final: 4000,
+        life: 8,
         prepaid: 1000,
       },
       outputs: {
         liability: 16889.55672427,
         asset: 25889.55672427,
         interest: 3110.44327573,
+        depreciation: 3236.19459059,
         schedule: [
           { charge: 1688.955672, paid: 0, closing: 18578.512397 },
           { charge: 1057.85124, paid: 8000, closing: 11636.363636 },
