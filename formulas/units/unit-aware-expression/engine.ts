@@ -6,7 +6,10 @@ import {
   noDims,
   parseUnit,
   powDims,
+  type Spin,
   sameDims,
+  spinFactor,
+  spinOf,
   type Unit,
   unitNamed,
 } from 'formulast/lib/units';
@@ -27,7 +30,12 @@ const all = () =>
     return { name, si, dims: parseUnit(si)!.dims, metric: words(m), us: words(us) };
   }));
 
-export const kindOf = (d: Dims) => all().find((k) => sameDims(k.dims, d));
+export const kindOf = (d: Dims, spin?: Spin) => {
+  const k = all().find((k) => sameDims(k.dims, d));
+  return k?.name === 'Frequency' && spin === 'angle'
+    ? { ...k, name: 'Angular speed', si: 'rad/s', metric: ['rad/s', 'rpm', '°/s'] }
+    : k;
+};
 export const isPlain = (d: Dims) => d.every((x) => x === 0);
 
 const SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹⁻';
@@ -51,11 +59,12 @@ const terms = (d: Dims, w: string[]) =>
 
 export const baseName = (d: Dims) => compose(terms(d, BASE));
 export const formulaOf = (d: Dims) => compose(terms(d, DIMW)) || '1';
-export const siOf = (d: Dims) => {
-  const k = kindOf(d);
+export const siOf = (d: Dims, spin?: Spin) => {
+  const k = kindOf(d, spin);
   return k ? pretty(k.si) : baseName(d);
 };
-const describe = (d: Dims) => kindOf(d)?.name.toLowerCase() ?? `a quantity in ${baseName(d)}`;
+const describe = (d: Dims, spin?: Spin) =>
+  kindOf(d, spin)?.name.toLowerCase() ?? `a quantity in ${baseName(d)}`;
 
 const ALIAS = new Map<string, string>();
 for (const row of data.aliases) {
@@ -442,9 +451,17 @@ export interface Q {
   /** A temperature difference, or a quantity built from one. */
   rel?: boolean;
   bare?: boolean;
+  /** Counts cycles (Hz) or turns (rpm, rad/s). */
+  spin?: Spin;
 }
 
-const plain = (v: number, u: Shown | null = null): Q => ({ v, d: noDims(), u, t: [] });
+const plain = (v: number, u: Shown | null = null): Q => ({
+  v,
+  d: noDims(),
+  u,
+  t: [],
+  spin: u ? spinOf(u.name) : undefined,
+});
 const snap = (d: Dims) =>
   d.map((x) => (Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) + 0 : x));
 const TEMP = unitNamed('K')!.dims;
@@ -518,10 +535,10 @@ function apply(name: string, xs: number[]): number {
   return e.evaluate(Object.fromEntries(xs.map((x, i) => [`a${i}`, x])));
 }
 
-const unitText = (q: Q) => q.u?.name ?? siOf(q.d);
+const unitText = (q: Q) => q.u?.name ?? siOf(q.d, q.spin);
 const what = (q: Q) =>
   !isPlain(q.d)
-    ? `${describe(q.d)} (${unitText(q)})`
+    ? `${describe(q.d, q.spin)} (${unitText(q)})`
     : isAngle(q)
       ? `an angle (${q.u!.name})`
       : isPct(q)
@@ -628,8 +645,15 @@ const isLiteral = (n: Node): boolean =>
 
 /** A written "5 °C" as five degrees of difference. */
 const relative = (n: Node, q: Q): Q => (q.abs && isLiteral(n) ? diff(q, shift(q)) : q);
+/** `b` counted the way `a` counts: one cycle is a full turn. */
+const onto = (a: Q, b: Q): Q => {
+  const k = spinFactor(b.spin, a.spin);
+  return k === 1 ? b : { ...b, v: b.v * k, spin: a.spin };
+};
 function alike(ns: Node[], xs: Q[], verb: string): Q[] {
   for (const x of xs) match(xs[0], x, verb);
+  const first = xs.find((x) => x.spin);
+  if (first) xs = xs.map((x) => onto(first, x));
   if (!isTemp(xs[0]) || !xs.some((x) => x.rel)) return xs;
   // Beside a difference, a written "5 °C" means five degrees of difference.
   return xs.map((x, i) =>
@@ -646,15 +670,23 @@ const lead = (xs: Q[]) =>
   xs.find((x) => x.abs || x.was) ?? xs.find((x) => x.rel) ?? xs.find((x) => x.u) ?? xs[0];
 
 // °C or °F inside a compound unit measures a difference.
-const built = (r: Q, a: Q, b: Q): Q => ({
-  ...r,
-  rel: (a.rel || b.rel || a.u?.offset !== undefined || b.u?.offset !== undefined) && r.d[4] !== 0,
-  bare: a.bare && b.bare,
-});
+function built(r: Q, a: Q, b: Q): Q {
+  const spin = a.spin && b.spin && a !== b ? undefined : (a.spin ?? b.spin);
+  // An angular speed never reads as hertz.
+  const u = spin === 'angle' && r.u && spinOf(r.u.name) === 'cycles' ? null : r.u;
+  return {
+    ...r,
+    u,
+    t: u === r.u ? r.t : [],
+    spin,
+    rel: (a.rel || b.rel || a.u?.offset !== undefined || b.u?.offset !== undefined) && r.d[4] !== 0,
+    bare: a.bare && b.bare,
+  };
+}
 
 function raise(a: Q, k: number): Q {
   if (k === 1) return a.bare ? a : keep(a, a.v);
-  if (isPlain(a.d)) return plain(a.v ** k);
+  if (isPlain(a.d)) return { ...plain(a.v ** k), spin: a.spin };
   noAbs(a);
   if (Math.abs(k) > 12) refuse('Keep exponents on units between -12 and 12.');
   const t: Terms = a.t.map(([s, e]) => [s, e * k]);
@@ -669,6 +701,11 @@ function convertTo(q: Q, u: Shown): Q {
     return { v: 1 / q.v, d: u.dims, u, t: [] };
   }
   const t = termsOf(u.name).length ? termsOf(u.name) : q.t;
+  const spin = spinOf(u.name) ?? q.spin;
+  if (spin) {
+    const k = spinFactor(q.spin, spin);
+    return { v: q.v * k, d: q.d, u, t: k === 1 ? t : termsOf(u.name), spin };
+  }
   if (q.rel || (!isTemp(q) && /°[CF]/.test(u.name)))
     return { v: q.v, d: q.d, u: rel(u), t, rel: true };
   const abs = u.offset !== undefined;
@@ -685,6 +722,8 @@ function add(a: Q, b: Q, k: number): Q {
     return k > 0 || !b.abs ? keep(b, k * b.v) : mismatch(verb, a, b);
   if (isPlain(b.d) && b.v === 0 && !isPlain(a.d)) return keep(a, a.v);
   match(a, b, verb);
+  b = onto(a, b);
+  if (b.spin && !a.spin) return keep(b, a.v + k * b.v);
   if ((a.abs || a.was) && (b.abs || b.was))
     return k > 0 ? keep(a, a.v + shift(b)) : diff(a, a.v - b.v);
   if (a.abs) return keep(a, a.v + k * b.v);
@@ -701,7 +740,14 @@ function add(a: Q, b: Q, k: number): Q {
 function unitQ(name: string): Q {
   const u = unitNamed(name)!;
   const s = symbol(name);
-  return { v: u.factor, d: u.dims, u: { ...u, name: s }, t: termsOf(s), bare: true };
+  return {
+    v: u.factor,
+    d: u.dims,
+    u: { ...u, name: s },
+    t: termsOf(s),
+    bare: true,
+    spin: spinOf(s),
+  };
 }
 function amount(n: number, q: Q): Q {
   if (q.bare && q.u?.offset !== undefined)
@@ -711,7 +757,12 @@ function amount(n: number, q: Q): Q {
 const settled = (q: Q) => (q.bare ? amount(1, q) : q);
 
 function product(a: Q, b: Q, k: number): Q {
-  const r = combine(k > 0 ? a.v * b.v : a.v / b.v, mixDims(a.d, b.d, k), merge(a.t, b.t, k));
+  b = onto(a, b);
+  const d = snap(mixDims(a.d, b.d, k));
+  // "6 rev / 2 min" stays in rev/min.
+  const kept = (q: Q): Terms =>
+    isAngle(q) && kindOf(d)?.name === 'Frequency' ? termsOf(q.u!.name) : q.t;
+  const r = combine(k > 0 ? a.v * b.v : a.v / b.v, d, merge(kept(a), kept(b), k));
   return built(r, a, b);
 }
 
@@ -732,7 +783,7 @@ function call(f: string, args: Node[], xs: Q[]): Q {
   }
   if (has(KEEP, f)) {
     const ys = alike(args, xs, `combine @ and # in ${f === '_r' ? '%' : f}`);
-    const l = lead(ys);
+    const l = ys.find((x) => x.spin && !isTemp(x)) ?? lead(ys);
     const r = apply(
       f,
       ys.map((x) => x.v),
@@ -791,14 +842,15 @@ function evaluate(n: Node, vars: Map<string, Q>): Q {
     case '*': {
       if (pa && pb) {
         const v = a.v * b.v;
-        if (isAngle(a) || isAngle(b)) return keep(isAngle(a) ? a : b, v);
+        if (isAngle(a) || isAngle(b)) return keep(isAngle(a) ? a : b, onto(a, b).v * a.v);
+        if (a.spin || b.spin) return built(plain(v), a, b);
         if (b.bare && isPct(b)) return keep(b, v);
         return isPct(a) && isPct(b) ? keep(a, v) : plain(v);
       }
       if (pa || pb) {
-        const [k, q] = pa ? [a.v, b] : [b.v, a];
+        const [n, q] = pa ? [a, b] : [b, a];
         noAbs(q);
-        return amount(k, q);
+        return n.spin ? product(a, b, 1) : amount(n.v, q);
       }
       noAbs(a);
       noAbs(b);
@@ -806,7 +858,11 @@ function evaluate(n: Node, vars: Map<string, Q>): Q {
     }
     case '/':
       noAbs(a);
-      if (pb) return keep(a, a.v / b.v);
+      if (pb) {
+        if (!b.spin || pa) return keep(a, a.v / (pa ? onto(a, b).v : b.v));
+        const r = built(keep(a, a.v / onto(a, b).v), a, b);
+        return r;
+      }
       noAbs(b);
       return product(isOne(n.a) ? { ...a, bare: true } : a, b, -1);
     case '^':

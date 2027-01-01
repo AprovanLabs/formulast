@@ -66,7 +66,7 @@
     "Pressure|Pa|Pa kPa bar MPa atm|psi inHg",
     "Energy|J|J kJ MJ Wh kWh kcal|BTU ft*lbf",
     "Power|W|W kW MW|hp BTU/h",
-    "Frequency|Hz|Hz kHz MHz GHz rpm",
+    "Frequency|Hz|Hz kHz MHz GHz",
     "Density|kg/m^3|kg/m^3 g/cm^3 g/L|lb/ft^3 lb/gal",
     "Flow rate|m^3/s|L/s L/min m^3/h|gal/min ft^3/min",
     "Mass flow rate|kg/s|kg/s kg/h t/h|lb/h",

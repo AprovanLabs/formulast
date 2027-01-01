@@ -465,3 +465,40 @@ it('refuses two numbers side by side', () => {
   for (const expression of ['2 500 m', '2 3 m', '1 000 000'])
     expect(refusal(formula, { expression })).toContain('Put an operator before');
 });
+
+describe('angular speed', () => {
+  it.each([
+    ['60 rpm to rev/min', 60],
+    ['60 rpm to rad/s', 2 * Math.PI],
+    ['60 rpm to Hz', 1],
+    ['1 Hz to rpm', 60],
+    ['2 kilohertz to rev/s', 2000],
+    ['100 N*m * 3000 rpm to kW', 10 * Math.PI],
+    ['60 rpm + 1 Hz to Hz', 2],
+    ['1 Hz - 30 rpm to rpm', 30],
+    ['max(1 Hz, 90 rpm) to Hz', 1.5],
+    ['if(1, 1 Hz, 90 rpm) to rpm', 60],
+    ['60 rpm / 1 Hz', 1],
+    ['(60 rpm to 1/s) to Hz', 1],
+    ['6 rev / 2 min to rpm', 3],
+    ['3 rev * 2 / s to Hz', 6],
+    ['5 rpm * 2 min to rev', 10],
+    ['3 Hz * 2 s to rev', 6],
+    ['2 * (3 Hz * 2 s) to rev', 12],
+    ['sqrt((60 rpm)^2) to Hz', 1],
+    ['1 / (1 / 60 rpm) to Hz', 1],
+    ['30° to rad', Math.PI / 6],
+  ])('%s', (e, want) => near(ev(e).value, want));
+
+  it('is shown apart from frequency', () => {
+    expect(ev('60 rpm == 1 Hz').result).toBe('True');
+    expect(ev('6 rev / 2 min').result).toBe('3 rev/min');
+    expect(ev('6 rad / 2 s').result).toBe('3 rad/s');
+    expect(ev('60 rpm', { target: 'Hz' }).result).toBe('1 Hz');
+    const o = ev('60 rpm', { system: 'si' });
+    expect([o.dimension, o.unit]).toEqual(['Angular speed', 'rad/s']);
+    expect(ev('60 rpm').alternatives).toContainEqual({ unit: 'Hz', value: 1 });
+    expect(ev('1 Hz').alternatives).toContainEqual({ unit: 'rpm', value: 60 });
+    expect(ev('1 / 2 s').unit).toBe('Hz');
+  });
+});

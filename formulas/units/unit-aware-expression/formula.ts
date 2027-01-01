@@ -1,5 +1,5 @@
 import { check, defineFormula, f, formatNumber, refuse } from 'formulast';
-import { parseUnit, sameDims } from 'formulast/lib/units';
+import { parseUnit, sameDims, spinFactor, spinOf } from 'formulast/lib/units';
 import {
   baseName,
   clip,
@@ -16,6 +16,7 @@ import {
   type Shown,
   siOf,
 } from './engine';
+import data from './examples.json';
 
 const BANNED = ' __proto__ constructor prototype and or not if of to in per as into _p _m ';
 const tidy = (x: number) => Number(x.toPrecision(13)) + 0;
@@ -77,7 +78,7 @@ export default defineFormula({
   summary:
     'Evaluates arithmetic that mixes units, names the kind of quantity, and catches mismatches.',
   about:
-    'Type a calculation with units attached, such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Each quantity is tracked through the arithmetic, so adding a length to a time or converting a mass to a volume is refused with an explanation. End with "to" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, 8 L/100 km, or 3 (m/s)^2. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference that stays one through later steps and conversions; adding to a temperature shifts it. Percentages add to each other and scale other amounts. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.',
+    'Type a calculation with units attached, such as 3 ft * 20 in to m² or 1.5 kW * 3 h * $0.16/kWh. Each quantity is tracked through the arithmetic, so adding a length to a time or converting a mass to a volume is refused with an explanation. End with "to" and a unit to choose how the answer reads; otherwise it keeps the units you used. Write 5 ft 3 in, 200 sq ft, 60 km per h, 8 L/100 km, or 3 (m/s)^2. Fuel economy converts between mi/gal and L/100 km. Subtracting two temperatures gives a difference that stays one through later steps and conversions; adding to a temperature shifts it. Percentages add to each other and scale other amounts. rpm is an angular speed, so torque times rpm is power, and one cycle in Hz is one turn. Gallons, cups, and tons are US measures, and a year is 365.2425 days. Converting between bare C, F, and K, as in 100 C to F, reads them as temperatures. Elsewhere C means coulomb and F farad, so write °C and °F.',
   tags: [
     'unit calculator',
     'dimensional analysis',
@@ -90,16 +91,7 @@ export default defineFormula({
     'physics calculator',
   ],
   equation: 'value in unit = (SI value − offset) ÷ unit factor',
-  sources: [
-    {
-      title: 'BIPM, The International System of Units (SI Brochure), 9th edition',
-      url: 'https://www.bipm.org/en/publications/si-brochure',
-    },
-    {
-      title: 'NIST Special Publication 811, Guide for the Use of the International System of Units',
-      url: 'https://www.nist.gov/pml/special-publication-811',
-    },
-  ],
+  sources: data.sources,
   inputs: {
     expression: f.text({
       label: 'Expression',
@@ -176,8 +168,8 @@ export default defineFormula({
     const r = run(expression, vars, 'expression', bare, target ?? '');
     const { q, read } = r;
     const fixed = r.op === 'to' || !!target?.trim();
-    const kind = kindOf(q.d);
-    const siName = siOf(q.d);
+    const kind = kindOf(q.d, q.spin);
+    const siName = siOf(q.d, q.spin);
     const si: Shown = { name: siName, factor: 1, dims: q.d };
     const temp = kind?.name === 'Temperature';
     const angle = isAngle(q);
@@ -214,6 +206,10 @@ export default defineFormula({
     if (kind) {
       const list = US.test(u.name) ? [...kind.us, ...kind.metric] : [...kind.metric, ...kind.us];
       for (const c of list) cands.push(delta ? rel(named(c)) : named(c));
+      if (q.spin && (kind.name === 'Frequency' || kind.name === 'Angular speed')) {
+        const w = named(q.spin === 'angle' ? 'Hz' : 'rpm');
+        cands.push({ ...w, factor: w.factor * spinFactor(spinOf(w.name), q.spin) });
+      }
     } else if (angle) cands.push(...['°', 'rad', 'rev'].map(named));
     else if (isPlain(q.d)) cands.push(si, readUnit('%', ''));
 
@@ -313,59 +309,5 @@ export default defineFormula({
     { inputs: { expression: '5 kg + 3 m' }, message: "Can't add mass (kg) and length (m)" },
     { inputs: { expression: '10 km to L' }, message: "Can't convert length (km) to volume (L)" },
   ],
-  examples: [
-    {
-      title: 'Area from mixed units',
-      inputs: { expression: '3 ft * 20 in to m²' },
-      outputs: { value: 0.4645152, unit: 'm²', dimension: 'Area', formula: 'L²' },
-    },
-    {
-      title: 'Monthly heater use',
-      inputs: { expression: '1500 W * 3 h * 30' },
-      outputs: { value: 135, unit: 'kWh', dimension: 'Energy' },
-    },
-    {
-      title: 'Average road speed',
-      inputs: { expression: '250 mi / 4.5 h to km/h' },
-      outputs: { value: 89.408, unit: 'km/h' },
-    },
-    {
-      title: 'Body temperature',
-      inputs: { expression: '98.6 °F to °C' },
-      outputs: { value: 37, unit: '°C' },
-    },
-    {
-      title: 'Pressure under a load',
-      inputs: { expression: '500 N / 20 cm^2', target: 'psi' },
-      outputs: { value: 36.259434432552304 },
-    },
-    {
-      title: 'Download time',
-      inputs: { expression: '5 GB / 100 Mbps to min' },
-      outputs: { value: 6.666666666666668 },
-    },
-    {
-      title: 'Concrete slab with variables',
-      inputs: {
-        expression: 'len * width * depth to yd^3',
-        variables: 'len = 12 ft\nwidth = 10 ft\ndepth = 4 in',
-      },
-      outputs: { value: 1.4814814814814814, unit: 'yd³' },
-    },
-    {
-      title: 'Fuel economy',
-      inputs: { expression: '100 km / 8 L to mi/gal' },
-      outputs: { value: 29.401822916666653, dimension: 'Fuel economy' },
-    },
-    {
-      title: 'Kinetic energy of a car',
-      inputs: { expression: '0.5 * 1200 kg * (27 m/s)^2 to kJ' },
-      outputs: { value: 437.4 },
-    },
-    {
-      title: 'Cost of a trip',
-      inputs: { expression: '$0.655/mi * 240 mi' },
-      outputs: { result: '$157.20', value: 157.2 },
-    },
-  ],
+  examples: data.examples,
 });

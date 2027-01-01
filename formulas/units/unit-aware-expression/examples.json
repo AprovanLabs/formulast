@@ -1,0 +1,116 @@
+{
+  "sources": [
+    {
+      "title": "BIPM, The International System of Units (SI Brochure), 9th edition",
+      "url": "https://www.bipm.org/en/publications/si-brochure"
+    },
+    {
+      "title": "NIST Special Publication 811, Guide for the Use of the International System of Units",
+      "url": "https://www.nist.gov/pml/special-publication-811"
+    }
+  ],
+  "examples": [
+    {
+      "title": "Area from mixed units",
+      "inputs": {
+        "expression": "3 ft * 20 in to m²"
+      },
+      "outputs": {
+        "value": 0.4645152,
+        "unit": "m²",
+        "dimension": "Area",
+        "formula": "L²"
+      }
+    },
+    {
+      "title": "Monthly heater use",
+      "inputs": {
+        "expression": "1500 W * 3 h * 30"
+      },
+      "outputs": {
+        "value": 135,
+        "unit": "kWh",
+        "dimension": "Energy"
+      }
+    },
+    {
+      "title": "Average road speed",
+      "inputs": {
+        "expression": "250 mi / 4.5 h to km/h"
+      },
+      "outputs": {
+        "value": 89.408,
+        "unit": "km/h"
+      }
+    },
+    {
+      "title": "Body temperature",
+      "inputs": {
+        "expression": "98.6 °F to °C"
+      },
+      "outputs": {
+        "value": 37,
+        "unit": "°C"
+      }
+    },
+    {
+      "title": "Pressure under a load",
+      "inputs": {
+        "expression": "500 N / 20 cm^2",
+        "target": "psi"
+      },
+      "outputs": {
+        "value": 36.259434432552304
+      }
+    },
+    {
+      "title": "Download time",
+      "inputs": {
+        "expression": "5 GB / 100 Mbps to min"
+      },
+      "outputs": {
+        "value": 6.666666666666668
+      }
+    },
+    {
+      "title": "Concrete slab with variables",
+      "inputs": {
+        "expression": "len * width * depth to yd^3",
+        "variables": "len = 12 ft\nwidth = 10 ft\ndepth = 4 in"
+      },
+      "outputs": {
+        "value": 1.4814814814814814,
+        "unit": "yd³"
+      }
+    },
+    {
+      "title": "Fuel economy",
+      "inputs": {
+        "expression": "100 km / 8 L to mi/gal"
+      },
+      "outputs": {
+        "value": 29.401822916666653,
+        "dimension": "Fuel economy"
+      }
+    },
+    {
+      "title": "Kinetic energy of a car",
+      "inputs": {
+        "expression": "0.5 * 1200 kg * (27 m/s)^2 to kJ"
+      },
+      "outputs": {
+        "value": 437.4
+      }
+    },
+    {
+      "title": "Cost of a trip",
+      "inputs": {
+        "expression": "$0.655/mi * 240 mi"
+      },
+      "outputs": {
+        "result": "$157.20",
+        "value": 157.2
+      }
+    }
+  ]
+}
