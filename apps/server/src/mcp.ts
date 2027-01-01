@@ -284,7 +284,8 @@ export function mcpFactory(store: Store, exec: Executor, origin: string) {
   return () => {
     const server = new McpServer(
       { name: 'formulast', version: '0.1.0' },
-      { instructions: INSTRUCTIONS },
+      // The tools never change while the server runs, so no client holds a stream open for changes.
+      { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } } },
     );
     for (const t of tools)
       server.registerTool(

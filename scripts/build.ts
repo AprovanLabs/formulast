@@ -61,6 +61,7 @@ export async function buildAll({ web = true, check = true } = {}) {
     metafile: true,
     entryPoints: {
       server: 'apps/server/src/main.ts',
+      vercel: 'deploy/vercel/main.ts',
       mcp: 'apps/server/src/stdio.ts',
       worker: 'apps/server/src/worker.ts',
     },

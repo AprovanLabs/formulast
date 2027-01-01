@@ -1,0 +1,50 @@
+# One long-running server behind a reverse proxy on the same Docker network.
+# Run from a folder holding this file, `.env`, and `formulast.env`. See docs/deploy.md.
+name: formulast
+
+services:
+  formulast:
+    image: ${FORMULAST_IMAGE:?Set FORMULAST_IMAGE to a loaded image, such as formulast:<commit>}
+    pull_policy: never
+    restart: unless-stopped
+    user: "1000:1000"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: ${FORMULAST_CPUS:-0.5}
+    cpu_shares: 512
+    stop_grace_period: 10s
+    logging:
+      driver: local
+      options: { max-size: 10m, max-file: "3" }
+    env_file: [formulast.env]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3800"
+      FRAME_PORT: "3801"
+      TRUST_PROXY: "1"
+    networks: [tenant]
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3800/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+
+networks:
+  # Created by the host. The proxy reaches the server at formulast:3800 and formulast:3801.
+  tenant: { external: true, name: "${FORMULAST_NETWORK:-formulast}" }

@@ -1,0 +1,32 @@
+# Example Caddy sites for deploy/compose.yml. Replace the hostnames.
+# The server sets its own security and caching headers. Leave them as they are.
+(formulast) {
+	respond /health 404
+	header Strict-Transport-Security "max-age=31536000"
+}
+
+www.example.com {
+	import formulast
+	# The server refuses bodies over 512 KiB and says why.
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy formulast:3800 {
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		transport http {
+			keepalive 4s
+		}
+	}
+}
+
+frames.example.net {
+	import formulast
+	reverse_proxy formulast:3801 {
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		transport http {
+			keepalive 4s
+		}
+	}
+}

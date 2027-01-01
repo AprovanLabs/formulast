@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import type { Server } from 'node:http';
+import { type IncomingHttpHeaders, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { Client as OldClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as OldTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildFormulas, openSandbox, writeCatalog } from 'formulast/build';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BUDGET, readConfig } from './config';
+import { BUDGET, type Config, readConfig } from './config';
 import { createServers } from './http';
 import { createLimiter } from './limit';
 import { Lru, openStore, type Store } from './store';
@@ -83,6 +83,9 @@ describe.each(['legacy', 'auto'] as const)('mcp (%s)', (mode) => {
       'tool_info',
     ]);
     for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
+  });
+  it('promises no changes to its tools', async () => {
+    expect(client.getServerCapabilities()?.tools?.listChanged).toBeFalsy();
   });
   it('lists and searches', async () => {
     expect((await call('list_tools', {})).text).toEqual([
@@ -219,6 +222,130 @@ describe('http', () => {
     expect(codes[2]).toBe(429);
     await small.close();
     small.site.close();
+  });
+});
+
+/** Sends a request as written, which fetch won't do for Host or odd paths. */
+const raw = (at: string, path: string, headers: Record<string, string> = {}, method = 'GET') =>
+  new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((ok, no) => {
+    const r = request(at, { path, method, headers, agent: false }, (res) => {
+      let body = '';
+      res.on('data', (c) => (body += c));
+      res.on('end', () => ok({ status: res.statusCode!, headers: res.headers, body }));
+    });
+    r.on('error', no);
+    r.end(method === 'POST' ? '{}' : undefined);
+  });
+
+async function using<T>(c: Config, f: (s: typeof servers, at: string) => Promise<T>) {
+  const s = createServers(c, store, await openSandbox(), join(tmp, 'web'));
+  try {
+    return await f(s, await listen(s.site));
+  } finally {
+    await s.close();
+    s.site.close();
+  }
+}
+
+describe('hosts', () => {
+  it('keeps a port each by default', async () => {
+    expect(servers.frames).not.toBe(servers.site);
+    const { frame } = store.get('half')!.loaded;
+    expect((await raw(site, `/f/${frame}`, { host: 'frames.example' })).status).toBe(404);
+    expect((await raw(frames, `/f/${frame}`, { host: 'anything' })).status).toBe(200);
+  });
+
+  it('tells frames from the site by hostname on one port', async () => {
+    const one = readConfig({
+      PORT: '4000',
+      FRAME_PORT: '4000',
+      PUBLIC_ORIGIN: 'https://f.example',
+      FRAME_ORIGIN: 'https://frames.example',
+      EXTRA_ORIGINS: 'https://other.example',
+    });
+    const { frame } = store.get('half')!.loaded;
+    await using(one, async (s, at) => {
+      expect(s.frames).toBe(s.site);
+      for (const host of [
+        'frames.example',
+        'FRAMES.example',
+        'frames.example:443',
+        'frames.example.',
+      ]) {
+        const r = await raw(at, `/f/${frame}`, { host });
+        expect(r.status).toBe(200);
+        expect(r.headers['content-security-policy']).toMatch(/^sandbox allow-scripts;/);
+        expect(r.headers['content-security-policy']).toContain(
+          'frame-ancestors https://f.example https://other.example',
+        );
+        for (const path of ['/', '/api/catalog', '/assets/a.js', '/embed/half'])
+          expect((await raw(at, path, { host })).status).toBe(404);
+        expect((await raw(at, '/mcp', { host }, 'POST')).status).toBe(405);
+      }
+      for (const host of ['f.example', 'other.example', 'unknown.example']) {
+        expect((await raw(at, `/f/${frame}`, { host })).status).toBe(404);
+        expect(
+          (await raw(at, `/f/${frame}`, { host, 'x-forwarded-host': 'frames.example' })).status,
+        ).toBe(404);
+        const c = await raw(at, '/api/catalog', { host });
+        expect(JSON.parse(c.body).frames).toBe('https://frames.example');
+      }
+    });
+  });
+
+  it('refuses one port for origins that share a hostname', () => {
+    const one = { PORT: '4000', FRAME_PORT: '4000' };
+    expect(() =>
+      readConfig({ ...one, PUBLIC_ORIGIN: 'http://a.example', FRAME_ORIGIN: 'https://a.example' }),
+    ).toThrow(/hostname/);
+    expect(() =>
+      readConfig({
+        ...one,
+        PUBLIC_ORIGIN: 'https://a.example',
+        FRAME_ORIGIN: 'https://b.example',
+        EXTRA_ORIGINS: 'https://b.example',
+      }),
+    ).toThrow(/hostname/);
+    expect(readConfig({ ...one, FRAME_ORIGIN: 'http://localhost:4000' }).frameOrigin).toBe(
+      'http://localhost:4000',
+    );
+  });
+
+  it('holds no subscription stream open', () =>
+    using(config, async (_, at) => {
+      const c = new Client({ name: 't', version: '1' }, { versionNegotiation: { mode: 'auto' } });
+      await c.connect(new StreamableHTTPClientTransport(new URL(`${at}/mcp`)));
+      const sub = await c.listen({ toolsListChanged: true });
+      expect(sub.honoredFilter).toEqual({});
+      expect(await sub.closed).toBe('graceful');
+      await c.close();
+    }));
+
+  it('serves MCP only at its plain path', async () => {
+    expect((await raw(site, '/mcp?x=1', {}, 'POST')).status).not.toBe(404);
+    for (const path of ['/x/../mcp', '/%2e/mcp', 'http://f.example/mcp', '/mcp#x'])
+      expect((await raw(site, path, {}, 'POST')).status, path).toBe(404);
+  });
+
+  it('counts each client by the address its proxy gives', async () => {
+    const codes = async (c: Config, header: string) =>
+      using({ ...c, perMinute: 1 }, async (_, at) => {
+        const out = [];
+        for (const ip of ['192.0.2.1', '192.0.2.1', '192.0.2.2'])
+          out.push((await raw(at, '/mcp', { [header]: ip }, 'POST')).status === 429);
+        return out;
+      });
+    expect(await codes({ ...config, trustProxy: true }, 'x-forwarded-for')).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(await codes({ ...config, clientHeader: 'x-client' }, 'x-client')).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(await codes(config, 'x-forwarded-for')).toEqual([false, true, true]);
   });
 });
 

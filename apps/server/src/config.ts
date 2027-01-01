@@ -17,9 +17,12 @@ export const BUDGET = {
   listLimit: 5000,
 };
 
+export type Env = Record<string, string | undefined>;
+
 export interface Config {
   host: string;
   port: number;
+  /** Equal to `port` when both share one port and the hostname tells them apart. */
   framePort: number;
   /** Public origin of the site. */
   origin: string;
@@ -29,6 +32,8 @@ export interface Config {
   ancestors: string[];
   /** Whether to trust the last X-Forwarded-For entry. */
   trustProxy: boolean;
+  /** Header a host's proxy fills with the client address. Wins over X-Forwarded-For. */
+  clientHeader?: string;
   perMinute: number;
 }
 
@@ -46,22 +51,40 @@ const int = (name: string, v: string | undefined, d: number) => {
   return n;
 };
 
-export function readConfig(env: Record<string, string | undefined>): Config {
+/** The hostname and port of an origin or a Host header, in one spelling. */
+export function hostOf(protocol: string, host: string | undefined) {
+  if (!host || !/^[a-z0-9.:[\]-]+$/i.test(host)) return undefined;
+  try {
+    const u = new URL(`${protocol}//${host}`);
+    return u.host.replace(/\.(?=:|$)/, '');
+  } catch {
+    return undefined;
+  }
+}
+
+export function readConfig(env: Env): Config {
   const port = int('PORT', env.PORT, 3800);
   const framePort = int('FRAME_PORT', env.FRAME_PORT, port + 1);
   const origin = originOf('PUBLIC_ORIGIN', env.PUBLIC_ORIGIN || `http://127.0.0.1:${port}`);
   const frameOrigin = originOf('FRAME_ORIGIN', env.FRAME_ORIGIN || `http://localhost:${framePort}`);
   if (origin === frameOrigin) throw new Error('FRAME_ORIGIN must differ from PUBLIC_ORIGIN');
+  const ancestors = (env.EXTRA_ORIGINS || '')
+    .split(',')
+    .filter(Boolean)
+    .map((o) => originOf('EXTRA_ORIGINS', o.trim()));
+  if (framePort === port) {
+    const { protocol } = new URL(frameOrigin);
+    const name = (o: string) => hostOf(protocol, new URL(o).host);
+    if ([origin, ...ancestors].some((o) => name(o) === name(frameOrigin)))
+      throw new Error('FRAME_ORIGIN needs a hostname of its own when FRAME_PORT equals PORT');
+  }
   return {
     host: env.HOST || '127.0.0.1',
     port,
     framePort,
     origin,
     frameOrigin,
-    ancestors: (env.EXTRA_ORIGINS || '')
-      .split(',')
-      .filter(Boolean)
-      .map((o) => originOf('EXTRA_ORIGINS', o.trim())),
+    ancestors,
     trustProxy: env.TRUST_PROXY === '1',
     perMinute: int('RATE_PER_MINUTE', env.RATE_PER_MINUTE, BUDGET.perMinute) || BUDGET.perMinute,
   };

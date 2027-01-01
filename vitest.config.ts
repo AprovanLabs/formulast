@@ -18,6 +18,7 @@ export default defineConfig({
       'apps/**/*.test.{ts,tsx}',
       'packages/**/*.test.{ts,tsx}',
       'formulas/**/*.test.{ts,tsx}',
+      'deploy/**/*.test.ts',
       'scripts/**/*.test.ts',
       'vendor/**/*.test.ts',
     ],

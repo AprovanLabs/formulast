@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { frameHeaders } from '@aprovan/patchwork/frame';
 import type { Executor } from '@aprovan/rules-sandbox/host';
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import { BUDGET, type Config } from './config';
+import { BUDGET, type Config, hostOf } from './config';
 import { createLimiter } from './limit';
 import { mcpFactory, ToolError } from './mcp';
 import { Lru, type Store } from './store';
@@ -146,9 +146,10 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
   const etag = `"${store.catalog.version}"`;
 
   const client = (req: IncomingMessage) => {
+    const header = config.clientHeader ?? (config.trustProxy ? 'x-forwarded-for' : '');
     const fwd =
-      config.trustProxy &&
-      String(req.headers['x-forwarded-for'] ?? '')
+      header &&
+      String(req.headers[header] ?? '')
         .split(',')
         .pop()
         ?.trim();
@@ -222,7 +223,9 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
   async function site(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', config.origin);
     const path = url.pathname;
-    if (path === '/mcp') return serveMcp(req, res);
+    // Only the plain spelling, so a proxy that limits `/mcp` sees every request that reaches it.
+    if (path === '/mcp')
+      return /^\/mcp(\?|$)/.test(req.url ?? '') ? serveMcp(req, res) : missing(req, res);
     if (req.method !== 'GET' && req.method !== 'HEAD')
       return send(req, res, 405, 'Method not allowed', { allow: 'GET, HEAD' });
     if (path === '/health')
@@ -329,5 +332,14 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
     s.headersTimeout = 10_000;
     return s;
   };
-  return { site: wrap(site), frames: wrap(frameSite), close: () => mcp.close() };
+  const close = () => mcp.close();
+  if (config.framePort !== config.port) return { site: wrap(site), frames: wrap(frameSite), close };
+
+  // One port. The frame hostname reaches only frames, and every other hostname only the site.
+  const { protocol, host } = new URL(config.frameOrigin);
+  const frameHost = hostOf(protocol, host);
+  const shared = wrap((req, res) =>
+    hostOf(protocol, req.headers.host) === frameHost ? frameSite(req, res) : site(req, res),
+  );
+  return { site: shared, frames: shared, close };
 }
