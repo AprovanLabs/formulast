@@ -45,7 +45,7 @@ export default defineFormula({
     hires: f.integer({ label: 'Hires needed' }),
     perMonth: num('Average hires per month', 1),
     departures: num('Expected departures', 1),
-    growth: f.integer({ label: 'Net change in headcount' }),
+    growth: num('Net change in headcount', 1),
     ending: num('Headcount at the end', 1),
     gap: f.optional(num('Above target at the end', 1)),
     recruiting: f.optional(money('Recruiting cost')),
@@ -83,7 +83,7 @@ export default defineFormula({
       hires,
       perMonth: total / months,
       departures: sum(plan.map((p) => p.departures)),
-      growth: target - current,
+      growth: open - current,
       ending: open,
       gap: open - target > 1e-6 ? open - target : null,
       recruiting: hireCost === null ? null : hires * hireCost,
@@ -117,7 +117,7 @@ export default defineFormula({
     {
       title: 'Shrinking through attrition',
       inputs: { current: 100, target: 90, attrition: 6 },
-      outputs: { hires: 0, ending: 94.162281, gap: 4.162281 },
+      outputs: { hires: 0, ending: 94.162281, growth: -5.837719, gap: 4.162281 },
     },
   ],
 });

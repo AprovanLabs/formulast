@@ -1,4 +1,4 @@
-import { check, defineFormula, f, sum } from 'formulast';
+import { check, defineFormula, f, formatNumber, sum } from 'formulast';
 import { name, named, num, pct } from '../_shared/common';
 
 const RULES = {
@@ -12,7 +12,7 @@ export default defineFormula({
   summary:
     'Adds up a day’s noise exposures into a dose and an 8-hour time-weighted average under OSHA or NIOSH criteria.',
   about:
-    'List each noise level and how long the worker spends in it, measured without hearing protection. OSHA allows 8 hours at 90 dBA and halves the time for every 5 dB. Its action level setting counts sound from 80 dBA up and calls for a hearing conservation program at a 50% dose; its permissible exposure setting counts from 90 dBA and is exceeded above 100%. NIOSH recommends 8 hours at 85 dBA with a 3 dB exchange rate, counting sound from 80 dBA. The dose is the same whatever the shift length. This suits steady exposures; a dosimeter is better for noise that varies constantly.',
+    'List each noise level and how long the worker spends in it, measured without hearing protection. OSHA allows 8 hours at 90 dBA and halves the time for every 5 dB. Its action level setting counts sound from 80 dBA up and calls for a hearing conservation program at a 50% dose; its permissible exposure setting counts from 90 dBA and is exceeded above 100%. OSHA also caps continuous noise at 115 dBA, however brief; louder sound still counts toward the dose. NIOSH recommends 8 hours at 85 dBA with a 3 dB exchange rate, counting sound from 80 dBA. The dose is the same whatever the shift length. This suits steady exposures; a dosimeter is better for noise that varies constantly.',
   tags: [
     'noise exposure',
     'twa',
@@ -42,6 +42,7 @@ export default defineFormula({
   ],
   caution:
     'An estimate from the levels you enter. Compliance decisions need calibrated measurements by a qualified person and the rules that apply to your workplace.',
+  headline: 'lead',
   inputs: {
     rule: f.choice({
       label: 'Criteria',
@@ -75,10 +76,13 @@ export default defineFormula({
       label: 'By exposure',
       columns: {
         task: f.text({ label: 'Task or area' }),
-        allowed: f.optional(num('Allowed time', 2, 'h')),
+        allowed: f.optional(
+          num('Reference time', 2, 'h', 'Time at this level that makes a 100% dose.'),
+        ),
         dose: pct('Dose'),
       },
     }),
+    lead: f.text({ label: 'Leading figure' }),
   },
   compute: ({ rule, exposures }) => {
     const r = RULES[rule];
@@ -113,9 +117,16 @@ export default defineFormula({
           ? 'At or above the NIOSH limit; above 100 dBA NIOSH advises double hearing protection'
           : 'At or above the NIOSH recommended limit';
     else verdict = 'Below the NIOSH recommended limit';
-    if (rule !== 'niosh' && exposures.some((e) => e.level > 115 && e.hours > 0))
-      verdict += '. OSHA’s table allows at most 15 minutes at 115 dBA and lists nothing louder';
+    const over = rule !== 'niosh' && exposures.some((e) => e.level > 115 && e.hours > 0);
+    if (over) {
+      const [mark, where] =
+        rule === 'oshaAction'
+          ? ['50% action level', dose >= 50 - eps ? 'at or above' : 'below']
+          : ['100% permissible limit', dose > 100 + eps ? 'above' : 'within'];
+      verdict = `Exceeds OSHA’s 115 dBA maximum for continuous noise. The dose alone is ${formatNumber(dose, { decimals: 1 })}%, ${where} the ${mark}`;
+    }
     return {
+      lead: over ? 'verdict' : 'dose',
       dose,
       twa,
       verdict,
@@ -175,6 +186,17 @@ export default defineFormula({
       title: 'Exactly at the OSHA action level',
       inputs: { exposures: [{ level: 85, hours: 8 }] },
       outputs: { dose: 50, verdict: 'At or above the OSHA action level (50% dose)' },
+    },
+    {
+      title: 'Brief noise above 115 dBA',
+      inputs: { rule: 'oshaLimit', exposures: [{ level: 120, hours: 0.05 }] },
+      // 120 dBA allows 8 ÷ 64 = 0.125 h.
+      outputs: {
+        dose: 40,
+        lead: 'verdict',
+        verdict:
+          'Exceeds OSHA’s 115 dBA maximum for continuous noise. The dose alone is 40.0%, within the 100% permissible limit',
+      },
     },
     {
       title: 'Quiet office',

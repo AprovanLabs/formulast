@@ -3,7 +3,7 @@ import { up } from '../_shared/common';
 
 const KG = 0.45359237;
 const LITERS = 0.236588;
-const MAIN = { boneless: 1 / 3, boneIn: 1 / 2, boney: 1, pasta: 0.5 };
+const MAIN = { boneless: 1 / 3, boneIn: 1 / 2, boney: 1, pasta: 0.25 };
 const STARCH = { potatoes: 5, grain: 1.5, beans: 2 };
 const MEAL = { style: 'meal' };
 
@@ -23,7 +23,7 @@ export default defineFormula({
   title: 'Catering quantities',
   summary: 'Estimates how much of the main dish, sides, and appetizers to buy for a crowd.',
   about:
-    'Portions follow university extension guidance for feeding a group. Per adult, that is a third of a pound of boneless meat, half a pound bone-in, or a pound of ribs or whole poultry, all as purchased, or half a pound of pasta. Sides are 5 oz of potatoes, 1.5 oz of dry grain, or 2 oz of beans, plus 4 oz of vegetables and a cup of salad. Appetizers run about 3 pieces per person per hour before a meal and 6 when they replace it. Children count as half an adult. Add a margin for buffets, big appetites, or leftovers.',
+    'Portions follow university extension guidance for feeding a group. Per adult, that is a third of a pound of boneless meat, half a pound bone-in, or a pound of ribs or whole poultry, all as purchased. A pasta entrée takes a quarter pound (4 oz) of dry pasta and replaces the starch side. Otherwise sides are 5 oz of potatoes, 1.5 oz of dry grain, or 2 oz of beans, plus 4 oz of vegetables and a cup of salad. Appetizers run about 3 pieces per person per hour before a meal and 6 when they replace it. Children count as half an adult. Add a margin for buffets, big appetites, or leftovers.',
   tags: [
     'food for a crowd',
     'how much food per person',
@@ -44,7 +44,12 @@ export default defineFormula({
       title: 'University of Virginia Student Affairs, Catering Guidelines',
       url: 'https://studentaffairs.virginia.edu/alcohol/event-guidelines',
     },
+    {
+      title: 'University of Wyoming Extension, A Twirl with Pasta',
+      url: 'https://uwyoextension.org/uwnutrition/newsletters/a-twirl-with-pasta/',
+    },
   ],
+  headline: 'lead',
   inputs: {
     adults: f.integer({ label: 'Adults', min: 0, max: 100000 }),
     kids: f.integer({ label: 'Children', min: 0, max: 100000, default: 0 }),
@@ -59,7 +64,7 @@ export default defineFormula({
         boneless: 'Boneless meat or fish',
         boneIn: 'Bone-in roast or chops',
         boney: 'Ribs or whole poultry',
-        pasta: 'Pasta entrée',
+        pasta: 'Pasta entrée (dry weight)',
       },
       default: 'boneless',
       when: MEAL,
@@ -69,7 +74,7 @@ export default defineFormula({
       label: 'Starch',
       options: { potatoes: 'Potatoes', grain: 'Rice or other grain (dry)', beans: 'Beans' },
       default: 'potatoes',
-      when: MEAL,
+      when: { style: 'meal', main: ['boneless', 'boneIn', 'boney'] },
     }),
     appetizerHours: f.number({
       label: 'Time appetizers are served',
@@ -85,6 +90,7 @@ export default defineFormula({
   },
   outputs: {
     mainTotal: w('Main dish'),
+    pasta: w('Dry pasta', 'Weight before cooking.'),
     appetizers: n('Appetizer pieces'),
     perMain: w('Each main dish'),
     starchTotal: w('Starch'),
@@ -100,6 +106,7 @@ export default defineFormula({
     rolls: n('Rolls'),
     desserts: n('Dessert pieces'),
     servings: f.number({ label: 'Adult servings planned', decimals: 1 }),
+    lead: f.text({ label: 'Leading figure' }),
   },
   compute: (i) => {
     check(i.adults + i.kids > 0, 'Enter at least one guest.', 'adults');
@@ -113,11 +120,14 @@ export default defineFormula({
     const metric = i.units === 'metric';
     const lb = (x: number) => (meal ? x * s * (metric ? KG : 1) : null);
     const mainTotal = lb(MAIN[i.main]);
+    const pasta = meal && i.main === 'pasta';
     return {
-      mainTotal,
+      mainTotal: pasta ? null : mainTotal,
+      pasta: pasta ? mainTotal : null,
+      lead: pasta ? 'pasta' : meal ? 'mainTotal' : 'appetizers',
       appetizers: i.appetizerHours > 0 ? up(s * i.appetizerHours * (meal ? 3 : 6)) : null,
       perMain: mainTotal !== null && i.mains > 1 ? mainTotal / i.mains : null,
-      starchTotal: lb(STARCH[i.starch] / 16),
+      starchTotal: pasta ? null : lb(STARCH[i.starch] / 16),
       vegetables: lb(0.25),
       salad: meal ? s * (metric ? LITERS : 1) : null,
       rolls: meal ? up(s * 1.5) : null,
@@ -157,6 +167,12 @@ export default defineFormula({
         salad: 23.6588,
         appetizers: null,
       },
+    },
+    {
+      title: 'Pasta dinner for 20',
+      inputs: { adults: 20, main: 'pasta', margin: 0 },
+      // One pound of dry pasta serves four as a main course.
+      outputs: { pasta: 5, mainTotal: null, starchTotal: null, vegetables: 5 },
     },
     {
       title: 'Cocktail party',

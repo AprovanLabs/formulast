@@ -15,7 +15,7 @@ export default defineFormula({
   summary:
     'Forecasts when a backlog will be done, or how much fits before a date, by resampling a team’s past throughput.',
   about:
-    'Enter how many items the team finished in each recent week or sprint, including periods with none. Each simulated future draws those periods at random with replacement. A forecast at 85% confidence is the point by which 85% of simulations had finished, or the number of items that 85% of them delivered. The method assumes the future looks like the sample: a similar team, similar item sizes, and independent periods. It runs up to 4,000 simulations, fewer for long horizons, and the same seed always gives the same answer. Ten or more periods of history give steadier results.',
+    'Enter how many items the team finished in each recent week or sprint, including periods with none. Each simulated future draws those periods at random with replacement. A forecast at 85% confidence is the point by which 85% of simulations had finished, or the number of items that 85% of them delivered. The method assumes the future looks like the sample: a similar team, similar item sizes, and independent periods. It runs up to 4,000 simulations, fewer for long horizons. The rare simulation that runs far past the expected time counts as unfinished, and no forecast is given when more than 5% do. The same seed always gives the same answer. Ten or more periods of history give steadier results.',
   tags: [
     'monte carlo forecast',
     'throughput',
@@ -120,6 +120,10 @@ export default defineFormula({
     const rand = seeded(seed);
     const n = history.length;
     const results = new Float64Array(trials);
+    const index = (c: number) => Math.ceil(c * trials - 1e-9) - 1;
+    // Unfinished trials sort last, so they can't move a quantile while they stay beyond it.
+    const slack = trials - 1 - index(0.95);
+    let unfinished = 0;
     for (let i = 0; i < trials; i++) {
       let done = 0;
       if (when) {
@@ -128,11 +132,15 @@ export default defineFormula({
           done += history[Math.floor(rand() * n)];
           t++;
         }
-        check(
-          done >= scope - 1e-9,
-          'Throughput is too erratic to forecast this far. Use longer periods.',
-          'history',
-        );
+        if (done < scope - 1e-9) {
+          unfinished++;
+          check(
+            unfinished <= slack,
+            'Throughput is too erratic to forecast this far. Use longer periods.',
+            'history',
+          );
+          t = limit + 1;
+        }
         results[i] = t;
       } else {
         for (let t = 0; t < periods; t++) done += history[Math.floor(rand() * n)];
@@ -141,13 +149,14 @@ export default defineFormula({
     }
     results.sort();
     // Time: the c-quantile from below. Items: the value at least c of runs reached.
-    const timeAt = (c: number) => results[Math.ceil(c * trials - 1e-9) - 1];
-    const itemsAt = (c: number) => results[trials - Math.ceil(c * trials - 1e-9)];
+    const timeAt = (c: number) => results[index(c)];
+    const itemsAt = (c: number) => results[trials - 1 - index(c)];
     const lo = Math.floor(results[0]);
-    const hi = results[trials - 1];
+    const finished = trials - unfinished;
+    const hi = results[finished - 1];
     const width = Math.max(1, Math.ceil((Math.floor(hi) - lo + 1) / 30));
     const counts = new Array<number>(Math.floor((hi - lo) / width) + 1).fill(0);
-    for (let i = 0; i < trials; i++) counts[Math.floor((results[i] - lo) / width)]++;
+    for (let i = 0; i < finished; i++) counts[Math.floor((results[i] - lo) / width)]++;
     let before = 0;
     const spread = counts.map((k, b) => {
       const from = lo + b * width;
@@ -159,6 +168,12 @@ export default defineFormula({
         confidence: (conf / trials) * 100,
       };
     });
+    if (unfinished > 0)
+      spread.push({
+        outcome: `Over ${limit}`,
+        share: (unfinished / trials) * 100,
+        confidence: 100,
+      });
     const t = (c: number) => (when ? timeAt(c) : null);
     const it = (c: number) => (when ? null : itemsAt(c));
     const d = (c: number) => (when && start ? addDays(start, timeAt(c) * length) : null);
@@ -198,6 +213,12 @@ export default defineFormula({
       tolerance: 1,
     },
     {
+      title: 'Mostly empty periods',
+      inputs: { history: [0, 0, 3, 0, 0, 0, 0, 4], remaining: 5 },
+      outputs: { time50: 7, time85: 13, time95: 18 },
+      tolerance: 1,
+    },
+    {
       title: 'Perfectly steady sprints',
       inputs: { history: [5, 5, 5, 5], remaining: 42, start: '2027-01-04', length: 14 },
       outputs: { time85: 9, date85: '2027-05-10', spread: [{ outcome: '9', share: 100 }] },
@@ -206,5 +227,9 @@ export default defineFormula({
   refusals: [
     { inputs: { history: [0, 0, 0], remaining: 10 }, message: 'At least one period' },
     { inputs: { history: [1, 1, 1], remaining: 5000 }, message: 'longer periods' },
+    {
+      inputs: { history: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 100], remaining: 5 },
+      message: 'too erratic',
+    },
   ],
 });

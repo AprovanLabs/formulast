@@ -8,7 +8,7 @@ export default defineFormula({
   summary:
     'Finds a restaurant’s cost of goods, labor, and prime cost as shares of sales, using opening and closing inventory.',
   about:
-    'Cost of goods sold is opening inventory plus purchases less closing inventory. Prime cost adds total labor, including wages, payroll taxes, and benefits, and is the largest controllable expense in most restaurants. Many operators aim to keep it near 60% of sales, though the right target depends on the concept. Split out beverage figures to see food and beverage cost separately; food cost is then measured against food sales. Count inventory the same way at both ends of the period and use net sales after discounts.',
+    'Cost of goods sold is opening inventory plus purchases less closing inventory. Prime cost adds total labor, including wages, payroll taxes, and benefits, and is the largest controllable expense in most restaurants. Many operators aim to keep it near 60% of sales, though the right target depends on the concept. Split out beverage figures to see food and beverage cost separately; food cost is then measured against food sales. Beverage sales need their beverage costs alongside. Count inventory the same way at both ends of the period and use net sales after discounts.',
   tags: [
     'prime cost',
     'food cost percentage',
@@ -30,10 +30,10 @@ export default defineFormula({
     purchases: amount('Food purchases'),
     closing: amount('Closing food inventory'),
     labor: amount('Total labor cost', { help: 'Wages, payroll taxes, and benefits.' }),
-    bevSales: opt('Beverage sales'),
-    bevOpening: extra('Opening beverage inventory', { advanced: true }),
-    bevPurchases: extra('Beverage purchases', { advanced: true }),
-    bevClosing: extra('Closing beverage inventory', { advanced: true }),
+    bevSales: opt('Beverage sales', 'Leave blank if beverages are in the figures above.'),
+    bevOpening: extra('Opening beverage inventory'),
+    bevPurchases: extra('Beverage purchases'),
+    bevClosing: extra('Closing beverage inventory'),
     target: f.percent({ label: 'Target prime cost', min: 1, max: 100, default: 60 }),
   },
   outputs: {
@@ -65,6 +65,11 @@ export default defineFormula({
       i.bevSales !== null || bevCogs === 0,
       'Enter beverage sales to go with the beverage costs.',
       'bevSales',
+    );
+    check(
+      !i.bevSales || bevCogs > 0,
+      'Enter the beverage inventory and purchases that go with the beverage sales.',
+      'bevPurchases',
     );
     const sales = i.sales + (i.bevSales ?? 0);
     const cogs = foodCogs + bevCogs;
@@ -125,6 +130,17 @@ export default defineFormula({
     {
       inputs: { sales: 1000, opening: 100, purchases: 100, closing: 300, labor: 300 },
       message: 'Closing inventory',
+    },
+    {
+      inputs: {
+        sales: 80000,
+        opening: 9000,
+        purchases: 26000,
+        closing: 11000,
+        labor: 31000,
+        bevSales: 20000,
+      },
+      message: 'beverage inventory and purchases',
     },
   ],
 });

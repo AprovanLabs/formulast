@@ -1,5 +1,5 @@
 import { check, defineFormula, f, sum } from 'formulast';
-import { name, named, num, pct } from '../_shared/common';
+import { name, named, num } from '../_shared/common';
 
 const TEAM = [
   { person: 'Ana', off: 0, allocation: 100 },
@@ -13,7 +13,7 @@ export default defineFormula({
   summary:
     'Works out how many hours or story points a team can take on in a sprint after leave, meetings, and unplanned work.',
   about:
-    'Each person’s working days in the sprint, less their time off, are multiplied by their hours per day and the share of their time given to this team. Meetings and ceremonies come off each day worked, and the focus factor then holds back time for interruptions and support. Story points scale the team’s usual velocity by how available the team is compared with a full sprint. Velocity already reflects everyday meetings and interruptions, so those aren’t deducted again. If velocity was measured over sprints that also had leave, the points figure will be a little cautious.',
+    'Each person’s working days in the sprint, less their time off, are multiplied by their hours per day and the share of their time given to this team. Meetings and ceremonies come off each day worked, and the focus factor then holds back time for interruptions and support. Story points scale the team’s usual velocity by how available the team is compared with a sprint in which everyone works every day at their listed allocation. Velocity already reflects standing part-time shares, everyday meetings, and interruptions, so those aren’t deducted again. If the roster has changed since velocity was measured, adjust velocity to match the people listed. If velocity was measured over sprints that also had leave, the points figure will be a little cautious.',
   tags: [
     'sprint planning',
     'team capacity',
@@ -25,7 +25,7 @@ export default defineFormula({
     'how much can we commit to',
   ],
   equation:
-    'days = (sprint days − holidays − days off) × allocation\nhours = days × (hours per day − meetings per day) × focus factor\npoints = velocity × days ÷ full-team days',
+    'days = (sprint days − holidays − days off) × allocation\nhours = days × (hours per day − meetings per day) × focus factor\npoints = velocity × days ÷ usual days\nusual days = sprint days × Σ allocation',
   sources: [{ title: 'Henrik Kniberg, Scrum and XP from the Trenches (2007)' }],
   headline: { basis: { points: 'points' } },
   inputs: {
@@ -92,7 +92,18 @@ export default defineFormula({
     capacity: f.optional(num('Sprint capacity', 1, 'h')),
     points: f.optional(num('Sprint capacity', 1, 'points')),
     available: num('Available person-days', 1, 'days'),
-    availability: pct('Availability'),
+    availability: f.percent({
+      label: 'Availability',
+      decimals: 1,
+      follows: {
+        basis: {
+          hours: { help: 'Compared with everyone listed working full time every day.' },
+          points: {
+            help: 'Compared with everyone listed working every day at their listed allocation.',
+          },
+        },
+      },
+    }),
     gross: f.optional(num('Hours before deductions', 1, 'h')),
     inMeetings: f.optional(num('Lost to meetings', 1, 'h')),
     unplanned: f.optional(num('Held for unplanned work', 1, 'h')),
@@ -112,7 +123,8 @@ export default defineFormula({
     check(!byHours || meetings <= perDay, 'Meetings can’t exceed the hours in a day.', 'meetings');
     check(byHours || velocity !== null, 'Enter the team’s usual velocity.', 'velocity');
     const open = days - holidays;
-    const full = team.length * days;
+    const full = byHours ? team.length * days : sum(team.map((t) => (days * t.allocation) / 100));
+    check(full > 0, 'Give at least one person some allocation to this team.', 'team');
     const net = (perDay - meetings) * (focus / 100);
     const rate = (velocity ?? 0) / full;
     const rows = team.map((t, i) => {
@@ -154,11 +166,31 @@ export default defineFormula({
     {
       title: 'Same team in story points',
       inputs: { basis: 'points', team: TEAM, velocity: 40 },
+      // 40 points over 35 usual person-days.
       outputs: {
-        points: 32,
+        points: 36.571429,
+        availability: 91.428571,
         capacity: null,
-        people: [{ points: 10 }, { points: 8 }, { points: 5 }, { points: 9 }],
+        people: [
+          { points: 11.428571 },
+          { points: 9.142857 },
+          { points: 5.714286 },
+          { points: 10.285714 },
+        ],
       },
+    },
+    {
+      title: 'Part-time team with nobody away',
+      inputs: {
+        basis: 'points',
+        team: [
+          { person: 'Gus' },
+          { person: 'Hana', allocation: 50 },
+          { person: 'Ivo', allocation: 50 },
+        ],
+        velocity: 30,
+      },
+      outputs: { points: 30, availability: 100 },
     },
     {
       title: 'Sprint with a public holiday',
@@ -176,5 +208,9 @@ export default defineFormula({
   refusals: [
     { inputs: { team: [{ person: 'Ana', off: 12 }] }, message: 'more days off' },
     { inputs: { basis: 'points', team: TEAM }, message: 'usual velocity' },
+    {
+      inputs: { basis: 'points', team: [{ person: 'Ana', allocation: 0 }], velocity: 10 },
+      message: 'some allocation',
+    },
   ],
 });

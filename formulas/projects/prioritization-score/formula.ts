@@ -1,4 +1,4 @@
-import { defineFormula, f } from 'formulast';
+import { check, defineFormula, f } from 'formulast';
 import { name, named } from '../_shared/common';
 
 const item = name('Item');
@@ -53,12 +53,12 @@ export default defineFormula({
       label: 'Method',
       options: { rice: 'RICE', ice: 'ICE', wsjf: 'WSJF' },
       default: 'rice',
+      help: 'Only the backlog for this method is ranked.',
     }),
     rice: f.table({
       label: 'Backlog',
-      min: 1,
       max: 100,
-      default: RICE,
+      default: [],
       when: { method: 'rice' },
       columns: {
         item,
@@ -70,9 +70,8 @@ export default defineFormula({
     }),
     ice: f.table({
       label: 'Backlog',
-      min: 1,
       max: 100,
-      default: ICE,
+      default: [],
       when: { method: 'ice' },
       columns: {
         item,
@@ -89,9 +88,8 @@ export default defineFormula({
     }),
     wsjf: f.table({
       label: 'Backlog',
-      min: 1,
       max: 100,
-      default: WSJF,
+      default: [],
       when: { method: 'wsjf' },
       columns: {
         item,
@@ -116,6 +114,11 @@ export default defineFormula({
     }),
   },
   compute: ({ method, rice, ice, iceMath, wsjf }) => {
+    check(
+      { rice, ice, wsjf }[method].length > 0,
+      `Add at least one item to the ${method.toUpperCase()} backlog, or choose the method your items were scored for.`,
+      method,
+    );
     const rows: { item: string; score: number; delay: number | null }[] =
       method === 'rice'
         ? rice.map((r) => ({
@@ -194,5 +197,10 @@ export default defineFormula({
         ],
       },
     },
+  ],
+  refusals: [
+    { inputs: {}, message: 'RICE backlog' },
+    { inputs: { wsjf: WSJF }, message: 'RICE backlog' },
+    { inputs: { method: 'ice', rice: RICE }, message: 'ICE backlog' },
   ],
 });

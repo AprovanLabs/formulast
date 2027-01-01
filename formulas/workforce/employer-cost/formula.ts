@@ -1,5 +1,5 @@
 import { check, defineFormula, f, sum } from 'formulast';
-import { amount, extra, money, pct } from '../_shared/common';
+import { amount, extra, money, num, pct } from '../_shared/common';
 
 const rate = (label: string, d: number, help?: string) =>
   f.percent({ label, help, min: 0, max: 100, default: d });
@@ -51,13 +51,15 @@ export default defineFormula({
     hourly: f.optional(amount('Hourly wage', { min: 0.01, max: 1e5, when: { basis: 'hourly' } })),
     bonus: extra('Annual bonus', { max: 1e8 }),
     weekly: f.number({ label: 'Paid hours per week', unit: 'h', min: 1, max: 100, default: 40 }),
-    leave: f.number({
-      label: 'Paid leave and holidays per year',
-      unit: 'h',
-      min: 0,
-      max: 5000,
-      default: 160,
-    }),
+    leave: f.optional(
+      f.number({
+        label: 'Paid leave and holidays per year',
+        help: 'Leave blank for four of this employee’s working weeks, which is 160 hours at 40 a week.',
+        unit: 'h',
+        min: 0,
+        max: 5000,
+      }),
+    ),
     health: extra('Health and other insurance per month', { max: 1e6 }),
     retirement: rate('Retirement contribution', 0),
     comp: rate(
@@ -96,6 +98,7 @@ export default defineFormula({
     monthly: money('Monthly cost'),
     perHour: money('Cost per hour worked'),
     perPaid: money('Cost per paid hour'),
+    leaveHours: num('Paid leave and holidays counted', 0, 'h'),
     wages: money('Gross wages'),
     taxes: money('Payroll taxes'),
     benefits: money('Benefits and insurance'),
@@ -110,7 +113,8 @@ export default defineFormula({
   },
   compute: (i) => {
     const paid = i.weekly * 52;
-    check(i.leave < paid, 'Paid leave must be less than paid hours for the year.', 'leave');
+    const leave = i.leave ?? i.weekly * 4;
+    check(leave < paid, 'Paid leave must be less than paid hours for the year.', 'leave');
     let base: number;
     if (i.basis === 'salary') {
       check(i.salary !== null, 'Enter the annual salary.', 'salary');
@@ -141,7 +145,8 @@ export default defineFormula({
       burden: (added / wages) * 100,
       multiplier: total / wages,
       monthly: total / 12,
-      perHour: total / (paid - i.leave),
+      perHour: total / (paid - leave),
+      leaveHours: leave,
       perPaid: total / paid,
       wages,
       taxes,
@@ -170,6 +175,12 @@ export default defineFormula({
       inputs: { basis: 'hourly', hourly: 25, leave: 80, comp: 3, stateRate: 3.4, stateBase: 12000 },
       // 3224 + 754 + 42 + 408 = 4428; 1560
       outputs: { wages: 52000, taxes: 4428, total: 57988, perHour: 28.994 },
+    },
+    {
+      title: 'Part-time at 10 hours a week',
+      inputs: { basis: 'hourly', hourly: 15, weekly: 10 },
+      // 483.6 + 113.1 + 42 + 189 + 78 = 905.7; 8705.7 over 520 − 40 hours.
+      outputs: { total: 8705.7, leaveHours: 40, perHour: 18.136875 },
     },
     {
       title: 'Pay above the Social Security cap',
