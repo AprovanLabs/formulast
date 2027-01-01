@@ -1,14 +1,37 @@
 import { defineFormula, f } from 'formulast';
-import { money, rate } from '../_shared/money';
+import { amount, extra, money, rate } from '../_shared/money';
 
-const cash = (label: string) => f.money({ label, min: 0, max: 1e9 });
+const hours = (o: string) =>
+  f.number({ label: `${o}: hours worked per week`, unit: 'hours', min: 1, max: 120, default: 40 });
+const off = (o: string) =>
+  f.number({
+    label: `${o}: paid days off per year`,
+    unit: 'days',
+    min: 0,
+    max: 200,
+    default: 20,
+    advanced: true,
+  });
+const trips = (o: string) =>
+  f.number({
+    label: `${o}: office days per week`,
+    unit: 'days',
+    min: 0,
+    max: 7,
+    default: 5,
+    advanced: true,
+  });
+const mins = (o: string) =>
+  f.number({ label: `${o}: round-trip commute`, unit: 'min', min: 0, max: 600, default: 0 });
+const cost = (o: string) => extra(`${o}: commute cost per office day`, { max: 1e5 });
+const perks = (o: string, help?: string) => extra(`${o}: benefits per year`, { help });
 
 export default defineFormula({
   title: 'Which job offer is worth more?',
   summary:
-    'Ranks job offers by yearly value after benefits, taxes, commuting costs, and time spent.',
+    'Compares two job offers by yearly value after benefits, tax, commuting costs, and time spent.',
   about:
-    'Salary alone hides much of what a job is worth. This adds bonus to salary, takes off tax at one effective rate, adds the employer’s retirement contribution and the value you place on benefits, and subtracts commuting costs, which come out of taxed pay. Value per hour counts both working time and commuting time over the weeks you actually work. Growth prospects, stability, and enjoyment matter too and are not priced here.',
+    'Salary alone hides much of what a job is worth. This takes tax off salary and bonus at one effective rate, adds the value of employer benefits such as a retirement match, and subtracts commuting costs, which come out of taxed pay. Value per hour counts working time and commuting time over the weeks actually worked. Growth prospects, stability, and enjoyment matter too and are not priced here.',
   tags: [
     'job offer comparison',
     'compare job offers',
@@ -20,150 +43,143 @@ export default defineFormula({
     'career',
   ],
   equation:
-    'cash = salary + bonus\nvalue = cash × (1 − tax rate) + salary × match + benefits − commute cost × days worked\nvalue per hour = value ÷ ((hours per week + commute hours) × weeks worked)',
+    'weeks worked = 52 − days off ÷ 5\nvalue = (salary + bonus) × (1 − tax rate) + benefits − commute cost × office days\nvalue per hour = value ÷ (hours worked + commute hours)',
   inputs: {
-    offers: f.table({
-      label: 'Offers',
-      min: 2,
-      max: 6,
-      help: 'Money is per year, except commute cost, which is per office day. Commute minutes are round trip.',
-      columns: {
-        name: f.text({ label: 'Offer', maxLength: 30 }),
-        salary: f.money({ label: 'Salary', min: 1, max: 1e9 }),
-        bonus: cash('Bonus'),
-        match: f.percent({ label: 'Match', min: 0, max: 50 }),
-        benefits: cash('Benefits'),
-        hours: f.number({ label: 'Hrs/week', min: 1, max: 120 }),
-        daysOff: f.number({ label: 'Days off', min: 0, max: 200 }),
-        officeDays: f.number({ label: 'Office days/wk', min: 0, max: 7 }),
-        commuteCost: f.money({ label: 'Commute $/day', min: 0, max: 1e5 }),
-        commuteMinutes: f.number({ label: 'Commute min', min: 0, max: 600 }),
-      },
-    }),
+    salaryA: amount('A: salary'),
+    salaryB: amount('B: salary'),
+    bonusA: extra('A: bonus per year'),
+    bonusB: extra('B: bonus per year'),
+    benefitsA: perks('A', 'Retirement match and the value of health cover and other perks.'),
+    benefitsB: perks('B'),
+    hoursA: hours('A'),
+    hoursB: hours('B'),
+    commuteA: mins('A'),
+    commuteB: mins('B'),
+    costA: cost('A'),
+    costB: cost('B'),
     taxRate: rate('Effective tax rate on cash pay', { max: 80, step: 1, default: 25 }),
+    daysOffA: off('A'),
+    daysOffB: off('B'),
+    officeA: trips('A'),
+    officeB: trips('B'),
   },
   outputs: {
-    best: f.text({ label: 'Highest yearly value' }),
-    lead: money('Lead over the next offer'),
-    bestHourly: f.text({ label: 'Best value per hour' }),
-    ranked: f.table({
-      label: 'Offers ranked',
-      columns: {
-        name: f.text({ label: 'Offer' }),
-        value: money('Yearly value'),
-        perHour: money('Per hour'),
-        package: money('Total package'),
-        commute: money('Commute cost'),
-        commuteHours: f.number({ label: 'Commute hours', decimals: 0 }),
-      },
+    best: f.text({ label: 'Higher yearly value' }),
+    lead: money('Difference per year'),
+    bestHourly: f.text({ label: 'Better value per hour' }),
+    valueA: money('A: yearly value'),
+    valueB: money('B: yearly value'),
+    hourlyA: money('A: value per hour'),
+    hourlyB: money('B: value per hour'),
+    comparison: f.table({
+      label: 'Side by side',
+      columns: { item: f.text({ label: 'Item' }), a: money('Offer A'), b: money('Offer B') },
     }),
   },
-  compute: ({ offers, taxRate }) => {
-    const ranked = offers
-      .map((o, i) => {
-        const weeks = 52 - o.daysOff / 5;
-        const trips = o.officeDays * weeks;
-        const gross = o.salary + o.bonus;
-        const perks = (o.salary * o.match) / 100 + o.benefits;
-        const commute = trips * o.commuteCost;
-        const commuteHours = (trips * o.commuteMinutes) / 60;
-        const value = gross * (1 - taxRate / 100) + perks - commute;
-        return {
-          i,
-          row: {
-            name: o.name.trim() || `Offer ${i + 1}`,
-            value,
-            perHour: value / (o.hours * weeks + commuteHours),
-            package: gross + perks,
-            commute,
-            commuteHours,
-          },
-        };
-      })
-      .sort((a, b) => b.row.value - a.row.value || a.i - b.i)
-      .map((x) => x.row);
-    const top = ranked.reduce((a, b) => (b.perHour > a.perHour ? b : a));
+  compute: (i) => {
+    const keep = 1 - i.taxRate / 100;
+    const weigh = (
+      salary: number,
+      bonus: number,
+      benefits: number,
+      h: number,
+      m: number,
+      c: number,
+      d: number,
+      o: number,
+    ) => {
+      const weeks = 52 - d / 5;
+      const cash = salary + bonus;
+      const commute = c * o * weeks;
+      const time = h * weeks + (m / 60) * o * weeks;
+      const value = cash * keep + benefits - commute;
+      return {
+        cash,
+        tax: cash * (1 - keep),
+        benefits,
+        commute,
+        value,
+        total: cash + benefits,
+        hourly: value / time,
+      };
+    };
+    const a = weigh(
+      i.salaryA,
+      i.bonusA,
+      i.benefitsA,
+      i.hoursA,
+      i.commuteA,
+      i.costA,
+      i.daysOffA,
+      i.officeA,
+    );
+    const b = weigh(
+      i.salaryB,
+      i.bonusB,
+      i.benefitsB,
+      i.hoursB,
+      i.commuteB,
+      i.costB,
+      i.daysOffB,
+      i.officeB,
+    );
+    const pick = (x: number, y: number) =>
+      Math.abs(x - y) < 0.005 ? 'Both equal' : x > y ? 'Offer A' : 'Offer B';
+    const row = (item: string, k: keyof typeof a) => ({ item, a: a[k], b: b[k] });
     return {
-      best: ranked[0].name,
-      lead: ranked[0].value - ranked[1].value,
-      bestHourly: top.name,
-      ranked,
+      best: pick(a.value, b.value),
+      lead: Math.abs(a.value - b.value),
+      bestHourly: pick(a.hourly, b.hourly),
+      valueA: a.value,
+      valueB: b.value,
+      hourlyA: a.hourly,
+      hourlyB: b.hourly,
+      comparison: [
+        row('Total package before tax', 'total'),
+        row('Salary and bonus', 'cash'),
+        row('Tax', 'tax'),
+        row('Benefits', 'benefits'),
+        row('Commute cost', 'commute'),
+        row('Yearly value', 'value'),
+        row('Value per hour', 'hourly'),
+      ],
     };
   },
   examples: [
     {
       title: 'Higher pay downtown or remote work',
       inputs: {
-        offers: [
-          {
-            name: 'Downtown firm',
-            salary: 110000,
-            bonus: 10000,
-            match: 4,
-            benefits: 8000,
-            hours: 45,
-            daysOff: 20,
-            officeDays: 5,
-            commuteCost: 20,
-            commuteMinutes: 90,
-          },
-          {
-            name: 'Remote company',
-            salary: 105000,
-            bonus: 5000,
-            match: 5,
-            benefits: 7000,
-            hours: 40,
-            daysOff: 25,
-            officeDays: 0,
-            commuteCost: 0,
-            commuteMinutes: 0,
-          },
-        ],
+        salaryA: 110000,
+        bonusA: 10000,
+        benefitsA: 12400,
+        hoursA: 45,
+        commuteA: 90,
+        costA: 20,
+        salaryB: 105000,
+        bonusB: 5000,
+        benefitsB: 12250,
+        daysOffB: 25,
       },
       outputs: {
-        best: 'Downtown firm',
+        best: 'Offer A',
         lead: 2850,
-        bestHourly: 'Remote company',
-        ranked: [
-          { value: 97600, package: 132400, commute: 4800, commuteHours: 360, perHour: 38.7302 },
-          { value: 94750, package: 122250, perHour: 50.3989 },
-        ],
+        bestHourly: 'Offer B',
+        valueA: 97600,
+        valueB: 94750,
+        hourlyA: 38.7302,
+        hourlyB: 50.3989,
       },
       tolerance: 0.001,
     },
     {
       title: 'Salary only, before tax',
-      inputs: {
-        taxRate: 0,
-        offers: [
-          {
-            name: 'A',
-            salary: 52000,
-            bonus: 0,
-            match: 0,
-            benefits: 0,
-            hours: 40,
-            daysOff: 0,
-            officeDays: 0,
-            commuteCost: 0,
-            commuteMinutes: 0,
-          },
-          {
-            name: 'B',
-            salary: 62400,
-            bonus: 0,
-            match: 0,
-            benefits: 0,
-            hours: 40,
-            daysOff: 0,
-            officeDays: 0,
-            commuteCost: 0,
-            commuteMinutes: 0,
-          },
-        ],
-      },
-      outputs: { best: 'B', lead: 10400, ranked: [{ perHour: 30 }, { perHour: 25 }] },
+      inputs: { salaryA: 52000, salaryB: 62400, taxRate: 0, daysOffA: 0, daysOffB: 0 },
+      outputs: { best: 'Offer B', lead: 10400, hourlyA: 25, hourlyB: 30 },
+    },
+    {
+      title: 'Identical offers',
+      inputs: { salaryA: 60000, salaryB: 60000 },
+      outputs: { best: 'Both equal', lead: 0 },
     },
   ],
 });

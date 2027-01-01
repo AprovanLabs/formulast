@@ -7,7 +7,6 @@ import {
   LENDER,
   loanRate,
   money,
-  PMI_SOURCE,
   payment,
   pct,
   rate,
@@ -34,7 +33,13 @@ export default defineFormula({
   ],
   equation:
     'principal and interest = L × r ÷ (1 − (1 + r)^−n)\nmonthly total = P&I + (tax + insurance) ÷ 12 + HOA + L × PMI rate ÷ 12',
-  sources: [PMI_SOURCE],
+  sources: [
+    {
+      title:
+        'Consumer Financial Protection Bureau, When can I remove private mortgage insurance (PMI) from my loan?',
+      url: 'https://www.consumerfinance.gov/ask-cfpb/when-can-i-remove-private-mortgage-insurance-pmi-from-my-loan-en-202/',
+    },
+  ],
   caution: LENDER,
   inputs: {
     price: amount('Home price'),

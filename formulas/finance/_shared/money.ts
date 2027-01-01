@@ -27,7 +27,6 @@ export const dollars = (v: number) =>
   formatValue({ kind: 'number', format: 'money', label: '' }, v);
 
 export const PLAN = 'An estimate for planning, not financial advice.';
-export const LENDER = 'An estimate for planning. Your lender’s figures may differ.';
 
 /** Drops rounding dust left by floating-point arithmetic. */
 export const clean = (v: number, scale = 1) =>

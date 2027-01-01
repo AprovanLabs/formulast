@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { amount, clean, LENDER, money, payment, pct, rate, remaining } from '../_shared/money';
+import { amount, clean, money, payment, pct, rate, remaining } from '../_shared/money';
 
 export default defineFormula({
   title: 'How big will my balloon payment be?',
@@ -17,7 +17,7 @@ export default defineFormula({
   ],
   equation:
     'payment = P × r ÷ (1 − (1 + r)^−N), N = amortization months\nballoon = P × (1 + r)^n − payment × ((1 + r)^n − 1) ÷ r, n = months until due',
-  caution: LENDER,
+  caution: 'An estimate for planning. Your lender’s figures may differ.',
   inputs: {
     principal: amount('Loan amount'),
     rate: rate('Annual interest rate', { max: 50 }),

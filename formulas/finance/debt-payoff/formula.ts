@@ -14,7 +14,6 @@ function simulate(debts: Debt[], budget: number, order: number[]) {
   const left = debts.map((d) => d.balance);
   const done = debts.map(() => 0);
   const paidInterest = debts.map(() => 0);
-  const totals = [sum(left)];
   let interest = 0;
   let months = 0;
   let open = debts.length;
@@ -37,7 +36,6 @@ function simulate(debts: Debt[], budget: number, order: number[]) {
       left[i] -= pay;
       spare -= pay;
     }
-    let total = 0;
     for (let i = 0; i < debts.length; i++) {
       if (done[i]) continue;
       if (left[i] <= 1e-7 * Math.max(1, debts[i].balance / 1000)) {
@@ -45,11 +43,9 @@ function simulate(debts: Debt[], budget: number, order: number[]) {
         done[i] = months;
         open--;
       }
-      total += left[i];
     }
-    totals.push(total);
   }
-  return { months, interest, done, paidInterest, totals, finished: open === 0 };
+  return { months, interest, done, paidInterest, finished: open === 0 };
 }
 
 export default defineFormula({
@@ -100,30 +96,22 @@ export default defineFormula({
     snowballTime: f.text({ label: 'Debt-free with snowball' }),
     snowballInterest: money('Interest with snowball'),
     order: f.table({
-      label: 'When each debt is cleared',
+      label: 'Payoff month by debt',
       columns: {
         name: f.text({ label: 'Debt' }),
-        avalanche: f.integer({ label: 'Avalanche (month)' }),
-        snowball: f.integer({ label: 'Snowball (month)' }),
-        avalancheCost: money('Avalanche interest'),
-        snowballCost: money('Snowball interest'),
-      },
-    }),
-    path: f.table({
-      label: 'Total balance over time',
-      columns: {
-        month: f.integer({ label: 'Month' }),
-        avalanche: money('Avalanche'),
-        snowball: money('Snowball'),
+        avalanche: f.integer({ label: 'Avalanche', unit: 'mo' }),
+        snowball: f.integer({ label: 'Snowball', unit: 'mo' }),
+        avalancheCost: money('Interest, avalanche'),
+        snowballCost: money('Interest, snowball'),
       },
     }),
   },
   chart: {
-    type: 'line',
-    table: 'path',
-    x: 'month',
+    type: 'bar',
+    table: 'order',
+    x: 'name',
     y: ['avalanche', 'snowball'],
-    title: 'Total debt remaining',
+    title: 'Months until each debt is cleared',
   },
   compute: ({ debts, extra }) => {
     const budget = sum(debts.map((d) => d.minimum)) + extra;
@@ -153,13 +141,6 @@ export default defineFormula({
     );
     const diff = s.interest - a.interest;
     const saved = Math.abs(diff) < 0.005 ? 0 : diff;
-    const end = Math.max(a.months, s.months);
-    const every = Math.ceil(end / 60);
-    const path = [];
-    for (let m = 0; ; m = Math.min(end, m + every)) {
-      path.push({ month: m, avalanche: a.totals[m] ?? 0, snowball: s.totals[m] ?? 0 });
-      if (m === end) break;
-    }
     return {
       saved,
       verdict:
@@ -183,7 +164,6 @@ export default defineFormula({
           avalancheCost: a.paidInterest[i],
           snowballCost: s.paidInterest[i],
         })),
-      path,
     };
   },
   examples: [

@@ -1,4 +1,4 @@
-import { f, formatValue, plural } from 'formulast';
+import { f, plural } from 'formulast';
 
 export const MAX = 1e10;
 
@@ -27,8 +27,6 @@ export const term = (label = 'Loan term', o: Extra = {}) =>
 export const money = (label: string, help?: string) => f.money({ label, help });
 export const pct = (label: string, decimals = 2, help?: string) =>
   f.percent({ label, decimals, help });
-export const dollars = (v: number) =>
-  formatValue({ kind: 'number', format: 'money', label: '' }, v);
 
 export const LENDER = 'An estimate for planning. Your lender’s figures may differ.';
 export const INVEST =
@@ -58,9 +56,3 @@ export function remaining(principal: number, r: number, n: number, k: number) {
   if (k >= n) return 0;
   return payment(principal, r, n) * annuity(r, n - k);
 }
-
-export const PMI_SOURCE = {
-  title:
-    'Consumer Financial Protection Bureau, When can I remove private mortgage insurance (PMI) from my loan?',
-  url: 'https://www.consumerfinance.gov/ask-cfpb/when-can-i-remove-private-mortgage-insurance-pmi-from-my-loan-en-202/',
-};
