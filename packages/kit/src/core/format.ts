@@ -1,6 +1,6 @@
 import { writeDuration } from './clock';
 import { MONTHS, readDay } from './dates';
-import type { Grid, Spec, Value } from './fields';
+import { type Grid, holdsNull, type Spec, type Value } from './fields';
 
 const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
@@ -161,6 +161,7 @@ export function cellText(s: Spec, c: Value): string {
 
 /** A single value as people read it, with its unit. */
 export function formatValue(s: Spec, v: Value | undefined): string {
+  if (v === null && holdsNull(s)) return 'null';
   if (v === null || v === undefined) return '—';
   switch (s.kind) {
     case 'number': {

@@ -907,7 +907,7 @@ function edges(s: Spec, now: Value): Value[] {
     case 'json':
       if (s.shape !== 'array') out.push({}, { a: 1, b: [null, 'x', { c: true }] });
       if (s.shape !== 'object') out.push([], [1, 2, 3], [{ a: 1 }, { a: 'x' }], [[1, [2]]]);
-      if (!s.shape) out.push(0, 'abc', true);
+      if (!s.shape) out.push(0, 'abc', true, null);
       break;
     case 'grid': {
       const g = now as Grid;

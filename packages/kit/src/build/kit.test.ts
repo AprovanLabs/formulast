@@ -228,6 +228,17 @@ describe('fields', () => {
     expect(problem(j, JSON.parse(`${'['.repeat(20)}${']'.repeat(20)}`))).toContain('nest');
     expect(problem(f.json({ ...L, shape: 'array' }).spec, {})).toContain('array');
   });
+  it('takes null as a JSON value', () => {
+    const specs = specsOf({ j: f.json(L) });
+    expect(prepare(specs, { j: null })).toEqual({ ok: true, inputs: { j: null } });
+    expect(prepare(specs, {})).toMatchObject({ ok: false, field: 'j' });
+    expect(problem(f.json({ ...L, shape: 'object' }).spec, null)).toBe('needs a value');
+    expect(formatValue(specs.j, null)).toBe('null');
+    expect(fromQuery(specs, toQuery(specs, { j: null }))).toEqual({ j: null });
+    expect((objectSchema(specs, true) as any).properties.j.type).toContain('null');
+    const spec = { id: 'x', inputs: {}, outputs: specs };
+    expect(fileOf(spec, {}, { j: null }, 'j')?.text).toBe('null\n');
+  });
   it('formats', () => {
     expect(formatValue(f.percent(L).spec, 1e-13)).toBe('1e-13%');
     expect(formatValue(f.number(L).spec, 1.25e-13)).toBe('1.25e-13');

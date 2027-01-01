@@ -110,7 +110,7 @@ outputs: {
 - Every CSV and TSV download, `f.code` included, puts `'` before text cells that a spreadsheet would run as a formula, such as `=1+1`. Numbers like `-5` or `-$1,200` stay as they are. The text shown and copied is unchanged. `writeCsv(rows, ',', { safe: true })` and `inertCell` from `formulast/lib/csv` do the same in your own code.
 - `syntax` picks the file type: `text`, `csv`, `tsv`, `json`, `ics`, `svg`, `md`, `sql`, `xml`, `yaml`, `toml`, `css`, `diff`, `srt`, or `vtt`. `follows` can switch it for converters.
 - An `svg` output is shown as a picture. Write a complete `<svg xmlns="http://www.w3.org/2000/svg" viewBox="…">` and style it with attributes. Downloads keep only plain drawing elements, so scripts, `<style>` blocks, links, images, and `foreignObject` are removed. Escape any text from inputs. `xml` downloads are passed through as written, so escape input text there too and never emit markup from it.
-- `ics([{ title, start, end?, description?, location?, rrule?, uid? }], { name?, zone?, utc? })` from `formulast/lib/clock` writes calendar files. A date `start` makes an all-day event and `end` is exclusive. Each event's UID comes from the calendar's name and the event's contents; pass `uid` to keep one stable across edits. With `zone`, the file also describes that zone when the formula has an `f.zone` field or imports `formulast/lib/zones`.
+- `ics([{ title, start, end?, description?, location?, rrule?, uid? }], { name?, zone?, utc? })` from `formulast/lib/clock` writes calendar files. A date `start` makes an all-day event and `end` is exclusive. Each event's UID comes from the calendar's name and the event's contents; pass `uid` to keep one stable across edits. With `zone`, the file also describes that zone when the formula has an `f.zone` field or imports `formulast/lib/zones`. Other zone names, such as `Eastern Standard Time`, are written as given.
 - The checks try every `f.bulk` and `f.code` input at full length, including the example text repeated. Make sure the output fits too: raise its `maxLength`, lower the input's, or refuse.
 - Embedded widgets leave out the file buttons, and the page address stops carrying inputs once they pass 4000 characters.
 
@@ -135,7 +135,7 @@ inputs: {
 - People can paste from a spreadsheet, edit the grid as text, or open a CSV file. Pasting also fills ordinary tables. When the cells don't fit, the form says so and takes none of them.
 - `formulast/lib/csv` helps: `csvGrid(text)` (at most 50,000 cells) and `gridCsv(grid)` convert, `columnIndex(grid, name)` finds a column, `numbersIn(grid, i)` reads its numbers, `records` and `gridOf` move between grids and records, and `matrix(rows)` numbers the columns. `parseCsv` refuses text after a closing quote. It skips blank lines, except between the rows of a one-column table, where a blank line is an empty cell.
 
-`f.json` carries any JSON value except `null` at the top. `shape: 'object'` or `'array'` narrows it. Inputs hold 50,000 characters, outputs 150,000, and nesting stops at 16 levels. The key `__proto__` is refused. Agents pass objects directly. Check the structure yourself and refuse what you can't use. To inspect malformed JSON, take `f.bulk` text instead.
+`f.json` carries any JSON value, including `null` at the top, so handle that in `compute`. `shape: 'object'` or `'array'` narrows it. Inputs hold 50,000 characters, outputs 150,000, and nesting stops at 16 levels. The key `__proto__` is refused. Agents pass objects directly. Check the structure yourself and refuse what you can't use. To inspect malformed JSON, take `f.bulk` text instead.
 
 ## Outputs for agents only
 
@@ -330,6 +330,7 @@ Write messages a person can act on. The optional field name puts the message bes
 
 - Not available: `Date`, `Intl`, `Math.random`, `Promise`/`async`, `URL`, `TextEncoder`, `atob`/`btoa`, `structuredClone`, `crypto`, `console`, timers, `toLocaleString`, `localeCompare`, and every package except `formulast` and `formulast/lib/*`. The full list is in `packages/kit/src/build/source.ts`.
 - Available: ordinary JavaScript, including `Math`, `BigInt`, `Map`, `Set`, and typed arrays.
+- `Map` and `Set` lookups are about 35 times slower when the keys are strings of small whole numbers, such as `"0"` to `"999"`. In loops over user data, prefix such keys (`'k' + key`), use numbers as keys, or keep the value on the item itself. `Object.create(null)` doesn't slow down.
 - If a result depends on today, take a date input. If it needs randomness, take an `f.seed()` input and use `seeded(seed)` or `random(seed)`.
 - Inputs are copies, so mutating them is harmless.
 
@@ -385,7 +386,7 @@ For a difference between temperatures, pass `{ convert: 'difference' }` to `meas
 
 ### Time zones
 
-`f.zone` holds an IANA name such as `Europe/Paris` and gives people a searchable picker. The rules come from the IANA database and cover 2025 through 2035. Other years are refused. Cite `TZ_SOURCE` in `sources`.
+`f.zone` holds an IANA name such as `Europe/Paris` and gives people a searchable picker. The rules come from the IANA database and cover 2025 through 2035. Other years are refused. Cite `TZ_SOURCE` in `sources`. `zoneName` accepts every IANA name, including older ones such as `US/Hawaii` and fixed offsets such as `Etc/GMT+5` (five hours behind UTC). `zoneNames` lists UTC and the zones tied to places.
 
 ```ts
 import { toLocal, toUtc, TZ_SOURCE } from 'formulast/lib/zones';
@@ -408,7 +409,7 @@ const g = fnOf('sin(x) / x', 'x', { field: 'curve' }); // may return NaN or Infi
 showQuantity(parse('3 ft * 20 in to m²', { units: true, variables: [] }).quantity()); // '0.46452 m^2'
 ```
 
-- Supported: `+ - * / ^`, implicit multiplication (`2x`), `!` for factorials, percentages (`200 + 10%`, `15% of 80`), `%` between two values for remainders, comparisons (chained, so `0 < x < 2` means `0 < x and x < 2`), `and`, `or`, `not`, `c ? a : b`, `if(c, a, b)`, the constants `pi`, `e`, and `tau`, and the usual functions (`FUNCTIONS` lists them). `log` is base 10, `log(x, b)` takes a base, and `ln` is natural.
+- Supported: `+ - * / ^`, implicit multiplication (`2x`), `!` for factorials, percentages (`200 + 10%`, `15% of 80`), `%` between two values for remainders (`10 % 3`, `a % (b + 1)`, `a % -3`), comparisons (chained, so `0 < x < 2` means `0 < x and x < 2`), `and`, `or`, `not`, `c ? a : b`, `if(c, a, b)`, the constants `pi`, `e`, and `tau`, and the usual functions (`FUNCTIONS` lists them). `log` is base 10, `log(x, b)` takes a base, and `ln` is natural.
 - Options: `field`, `variables` (allowed names), `functions` (your own, as `{ twice: { args: [1, 1], fn: (x) => 2 * x } }`), `units`, `degrees`, `logic: false`, and `budget`.
 - With `units: true`, write `5 km in miles`, `60 mph to km/h`, `5 ft 3 in`, or `$20/h`. Mixing unlike units is refused. `evaluate` then returns SI base units and `quantity` keeps the unit. Names that look like units are read as units unless listed in `variables`.
 - An amount and its units stay together: `100 km / 50 km/h` is 2 hours, `2 * 1 h 30 min` is 3 hours, `1/3 cup` is a third of a cup, and `4200 J/kg·K` divides by both kg and K. Write `$20` or `20 $`.

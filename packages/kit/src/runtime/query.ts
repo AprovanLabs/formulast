@@ -1,6 +1,7 @@
 import { initialInputs, problem, withDefaults } from '../core/evaluate';
 import {
   dependsOn,
+  holdsNull,
   inOrder,
   isScalar,
   isSometimes,
@@ -17,7 +18,7 @@ export function toQuery(specs: Record<string, Spec>, inputs: Values): string {
   for (const k of Object.keys(specs)) {
     const v = inputs[k];
     if (v === undefined) continue;
-    if (v === null) q.set(k, '');
+    if (v === null && !holdsNull(specs[k])) q.set(k, '');
     else if (!isScalar(specs[k])) q.set(k, JSON.stringify(v));
     else q.set(k, String(v));
   }

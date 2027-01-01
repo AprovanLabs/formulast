@@ -1,5 +1,6 @@
 // Wraps a formula for the sandbox and for exported widgets.
 import { evaluate, settled } from '../core/evaluate';
+import { holdsNull } from '../core/fields';
 import type { Formula, Outcome } from '../core/formula';
 
 /** The first declared check a result breaks, or null. */
@@ -36,7 +37,7 @@ export function exported(f: Formula) {
       let v = given[k];
       if (v === undefined) continue;
       const s = specs[k];
-      if (v === null && !s.optional) continue;
+      if (v === null && !s.optional && !holdsNull(s)) continue;
       if (s.kind === 'table' && Array.isArray(v))
         v = v.map((row: any) => {
           const out: any = {};

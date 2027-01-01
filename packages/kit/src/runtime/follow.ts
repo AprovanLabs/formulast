@@ -4,6 +4,7 @@ import {
   applies,
   dependsOn,
   type Grid,
+  holdsNull,
   inOrder,
   isSometimes,
   known,
@@ -29,7 +30,7 @@ export interface Form {
 }
 
 const hollow = (s: Spec, v: Value | undefined) =>
-  v === null ||
+  (v === null && !holdsNull(s)) ||
   v === undefined ||
   ((s.kind === 'list' || s.kind === 'table') && Array.isArray(v) && !v.length) ||
   (s.kind === 'grid' && !(v as Grid).rows?.length);

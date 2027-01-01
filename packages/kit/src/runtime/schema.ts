@@ -107,7 +107,7 @@ function noteOf(s: Spec): string {
     case 'grid':
       return `A grid: column names and rows of cells${s.labels ? ', with one label per row' : ''}${s.square ? ', with as many rows as columns' : ''}.`;
     case 'json':
-      return s.shape ? `Any JSON ${s.shape}.` : 'Any JSON value except null.';
+      return s.shape ? `Any JSON ${s.shape}.` : 'Any JSON value.';
     default:
       return s.syntax && s.syntax !== 'text' ? `Written as ${s.syntax.toUpperCase()}.` : '';
   }
@@ -183,7 +183,7 @@ export function schemaOf(given: Spec, input = true): Schema {
       break;
     }
     case 'json':
-      out.type = s.shape ?? ['object', 'array', 'string', 'number', 'boolean'];
+      out.type = s.shape ?? ['object', 'array', 'string', 'number', 'boolean', 'null'];
       if (s.shape === 'object') out.additionalProperties = true;
       if (s.shape === 'array') out.items = {};
       break;

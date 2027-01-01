@@ -2,6 +2,7 @@
 import { resolved } from '../core/evaluate';
 import {
   type Grid,
+  holdsNull,
   LIMITS,
   maxText,
   type Row,
@@ -109,7 +110,8 @@ export function downloadKind(
 ): Syntax | undefined {
   if (!Object.hasOwn(spec.outputs, name) || !Object.hasOwn(outputs, name)) return undefined;
   const v = outputs[name];
-  if (v === null || v === undefined || v === '') return undefined;
+  if (v === undefined || v === '' || (v === null && !holdsNull(spec.outputs[name])))
+    return undefined;
   return fileKind(resolved(spec, inputs, outputs).outputs[name]);
 }
 

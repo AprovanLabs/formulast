@@ -14,6 +14,7 @@ import {
   applies,
   computedReads,
   type Grid,
+  holdsNull,
   isBlock,
   isSometimes,
   meets,
@@ -52,7 +53,7 @@ type Call = (op: string, args: Record<string, unknown>, o?: { callMs: number }) 
 const hostCall: Call = (op, args, o) => (window as any).__patchwork.call(BRIDGE, op, args, o);
 
 const empty = (s: Spec, v: Value | undefined) =>
-  v === null ||
+  (v === null && !holdsNull(s)) ||
   v === undefined ||
   (s.kind !== 'json' && Array.isArray(v) && !v.length) ||
   (s.kind === 'grid' && !(v as Grid).rows.length) ||

@@ -1,6 +1,7 @@
 import {
   formatValue,
   type Grid,
+  holdsNull,
   initialInputs,
   isScalar,
   leadOf,
@@ -300,7 +301,7 @@ function pairs(
   lead?: string,
 ): [string, string][] {
   const keys = Object.keys(v).filter(
-    (k) => specs[k] && k !== skip && v[k] !== null && !specs[k].hidden,
+    (k) => specs[k] && k !== skip && (v[k] !== null || holdsNull(specs[k])) && !specs[k].hidden,
   );
   if (lead && keys.includes(lead)) keys.unshift(...keys.splice(keys.indexOf(lead), 1));
   return keys.slice(0, 3).map((k) => {
