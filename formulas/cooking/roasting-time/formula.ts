@@ -194,14 +194,19 @@ export default defineFormula({
     const lb = kg ? (weight * 1000) / G_PER_LB : weight;
     const eps = kg ? 0.05 : 1e-9;
     const hits = c.bands.filter(([a, b]) => lb >= a - eps && lb <= b + eps);
-    const fmt = (x: number) => (kg ? `${round((x * G_PER_LB) / 1000, 1)}` : `${x}`);
+    const limit = (x: number) => (kg ? round((x * G_PER_LB) / 1000, 1) : x);
     const spans: [number, number][] = [];
     for (const [a, b] of c.bands) {
       const prev = spans[spans.length - 1];
       if (prev && prev[1] === a) prev[1] = b;
       else spans.push([a, b]);
     }
-    const ranges = spans.map(([a, b]) => `${fmt(a)}–${fmt(b)}`).join(' or ');
+    // Accept every weight inside the rounded range the refusal states.
+    if (kg && !hits.length)
+      for (const [a, b] of spans)
+        if (weight >= limit(a) && weight <= limit(b))
+          hits.push(c.bands.find((band) => (lb < a ? band[0] === a : band[1] === b))!);
+    const ranges = spans.map(([a, b]) => `${limit(a)}–${limit(b)}`).join(' or ');
     check(hits.length, `The chart covers ${c.name.toLowerCase()} of ${ranges} ${units}.`, 'weight');
     const [, , lo, hi, perLb] = hits[hits.length - 1];
     const minMinutes = perLb ? lo * lb : lo;
@@ -248,6 +253,19 @@ export default defineFormula({
       inputs: { cut: 'turkeyStuffed', weight: 12 },
       outputs: { minMinutes: 210, maxMinutes: 240 },
     },
+    {
+      title: 'Turkey at the lower kilogram limit',
+      inputs: { cut: 'turkey', weight: 3.6, units: 'kg' },
+      outputs: { minMinutes: 165, maxMinutes: 180 },
+    },
+    {
+      title: 'Chicken at the upper kilogram limit',
+      inputs: { cut: 'chicken', weight: 3.2, units: 'kg' },
+      outputs: { minMinutes: 120, maxMinutes: 135 },
+    },
   ],
-  refusals: [{ inputs: { cut: 'turkey', weight: 28 }, message: 'chart covers' }],
+  refusals: [
+    { inputs: { cut: 'turkey', weight: 28 }, message: 'chart covers' },
+    { inputs: { cut: 'turkey', weight: 3.5, units: 'kg' }, message: '3.6–10.9 kg' },
+  ],
 });

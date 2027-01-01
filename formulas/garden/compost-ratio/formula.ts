@@ -36,7 +36,7 @@ export default defineFormula({
   summary:
     'Estimates the carbon-to-nitrogen ratio and moisture of a compost mix and what to add to balance it.',
   about:
-    'Compost breaks down fastest when the mix starts near 30 parts carbon to 1 part nitrogen, with 50–60% moisture. Too little carbon makes a smelly, soggy pile, and too much slows it down. Enter each ingredient by fresh weight. The ratio is worked out on dry matter, so wet greens count for less than their weight suggests. Values are published averages and real materials vary widely, so treat the result as a starting point and adjust by smell and feel.',
+    'Compost breaks down fastest when the mix starts near 30 parts carbon to 1 part nitrogen, with 50–60% moisture. Too little carbon makes a smelly, soggy pile, and too much slows it down. Enter each ingredient by fresh weight. The ratio is worked out on dry matter, so wet greens count for less than their weight suggests. The water advice applies after you add the suggested material. Values are published averages and real materials vary widely, so treat the result as a starting point and adjust by smell and feel.',
   tags: [
     'compost',
     'c:n ratio',
@@ -49,7 +49,7 @@ export default defineFormula({
     'is my compost balanced',
   ],
   equation:
-    'dry weight = weight × (1 − moisture)\nN = dry weight × N%\nC = N × C:N\nmix C:N = total C ÷ total N\namount to add = (target × N − C) ÷ (C per unit − target × N per unit)\nwater = (target moisture × weight − water) ÷ (1 − target moisture)',
+    'dry weight = weight × (1 − moisture)\nN = dry weight × N%\nC = N × C:N\nmix C:N = total C ÷ total N\namount to add = (target × N − C) ÷ (C per unit − target × N per unit)\nwater to add = (target moisture × weight − water) ÷ (1 − target moisture), for the balanced mix',
   sources: [
     {
       title: 'Cornell Waste Management Institute, C/N Ratio',
@@ -90,9 +90,10 @@ export default defineFormula({
   outputs: {
     ratio: f.text({ label: 'Carbon to nitrogen' }),
     verdict: f.text({ label: 'Balance' }),
-    moisture: f.percent({ label: 'Moisture', decimals: 0 }),
+    moisture: f.percent({ label: 'Current moisture', decimals: 0 }),
     toAdd: f.text({ label: 'To reach the target' }),
-    waterToAdd: f.text({ label: 'Water for target moisture' }),
+    balancedMoisture: f.percent({ label: 'Moisture after balancing', decimals: 0 }),
+    waterToAdd: f.text({ label: 'Water to add to the balanced mix' }),
     cnRatio: f.number({ label: 'C:N as a number', decimals: 1 }),
     addAmount: f.number({
       label: 'Amount to add',
@@ -133,17 +134,20 @@ export default defineFormula({
       return { material, c: p.c * weight, n: p.n * weight };
     });
     const r = c / n;
+    const moisture = (w / total) * 100;
     let addAmount = 0;
     let toAdd = 'Nothing, the mix is on target';
     if (Math.abs(r - target) > 0.5) {
       const m = r < target ? brown : green;
       const p = parts(m);
       addAmount = (target * n - c) / (p.c - target * p.n);
+      w += p.w * addAmount;
+      total += addAmount;
       toAdd = `${qty(addAmount, weightUnit, addAmount < 10 ? 2 : 1)} of ${MATERIALS[m][0].toLowerCase()}`;
     }
     const tm = targetMoisture / 100;
     const water = Math.max(0, (tm * total - w) / (1 - tm));
-    const moisture = (w / total) * 100;
+    const balancedMoisture = (w / total) * 100;
     return {
       ratio: `${Math.round(r * 10) / 10}:1`,
       verdict:
@@ -153,13 +157,14 @@ export default defineFormula({
             ? 'Too much carbon: add greens'
             : 'In the ideal range (25–35:1)',
       moisture,
+      balancedMoisture,
       toAdd,
       waterToAdd:
         water > 0
           ? weightUnit === 'kg'
             ? qty(water, 'L')
             : qty(water / 8.34, 'gal')
-          : moisture > 65
+          : balancedMoisture > 65
             ? 'None, the mix is wet'
             : 'None',
       cnRatio: r,
@@ -186,7 +191,8 @@ export default defineFormula({
         cnRatio: 34.646,
         moisture: 60,
         addAmount: 6.833,
-        waterToAdd: 'None',
+        balancedMoisture: 65.602,
+        waterToAdd: 'None, the mix is wet',
       },
       tolerance: 0.001,
     },
@@ -223,7 +229,19 @@ export default defineFormula({
           { material: 'grass', weight: 5 },
         ],
       },
-      outputs: { cnRatio: 43.471, moisture: 37.333, addAmount: 19.573, waterToAdd: '5.9 L' },
+      outputs: {
+        cnRatio: 43.471,
+        moisture: 37.333,
+        addAmount: 19.573,
+        balancedMoisture: 62.621,
+        waterToAdd: 'None',
+      },
+      tolerance: 0.001,
+    },
+    {
+      title: 'Watering broiler litter and straw',
+      inputs: { materials: [{ material: 'broiler', weight: 10 }], brown: 'straw' },
+      outputs: { moisture: 37, addAmount: 8.836, balancedMoisture: 25.272, waterToAdd: '12.4 L' },
       tolerance: 0.001,
     },
   ],

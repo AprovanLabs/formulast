@@ -10,6 +10,7 @@ const LABEL: Record<string, string> = {
 export default function View({ outputs: o, spec }: ViewProps) {
   const shown = { ...spec.outputs };
   delete shown.mode;
+  if (!o.rotated) delete shown.rotated;
   if (o.mode === 'ppi') delete shown.resolution;
   if (o.mode !== 'pixels') {
     delete shown.widthPx;

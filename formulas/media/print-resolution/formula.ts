@@ -5,7 +5,7 @@ export default defineFormula({
   summary:
     'Finds the print size an image supports at a given resolution, or the pixels a print needs.',
   about:
-    'Print resolution is the number of image pixels packed into each inch of paper, often called DPI though strictly PPI. Around 300 PPI looks sharp in the hand, 150–200 is fine for posters seen from a step away, and large banners viewed from across a room can go lower. Give the pixel size to find the print size, a print size to find the pixels needed, or both to check the resolution you will get.',
+    'Print resolution is the number of image pixels packed into each inch of paper, often called DPI though strictly PPI. Around 300 PPI looks sharp in the hand, 150–200 is fine for posters seen from a step away, and large banners viewed from across a room can go lower. Give the pixel size to find the print size, a print size to find the pixels needed, or both to check the resolution you will get. When the image and print have different orientations, the print is turned to match, so 8 × 12 and 12 × 8 give the same result.',
   tags: [
     'print size',
     'dpi',
@@ -31,6 +31,11 @@ export default defineFormula({
       options: { in: 'Inches', cm: 'Centimeters' },
     }),
     ppi: f.number({ label: 'Target resolution', unit: 'PPI', min: 10, max: 5000, default: 300 }),
+    rotate: f.boolean({
+      label: 'Turn the print to match the image',
+      default: true,
+      advanced: true,
+    }),
   },
   outputs: {
     answer: f.text({ label: 'Result' }),
@@ -46,9 +51,10 @@ export default defineFormula({
     heightCm: f.number({ label: 'Height in cm', unit: 'cm', decimals: 1 }),
     widthPx: f.integer({ label: 'Width in pixels', unit: 'px' }),
     heightPx: f.integer({ label: 'Height in pixels', unit: 'px' }),
+    rotated: f.boolean({ label: 'Print turned to match' }),
     megapixels: f.number({ label: 'Megapixels', unit: 'MP', decimals: 1 }),
   },
-  compute: ({ pixelWidth: pw, pixelHeight: ph, printWidth, printHeight, unit, ppi }) => {
+  compute: ({ pixelWidth: pw, pixelHeight: ph, printWidth, printHeight, unit, ppi, rotate }) => {
     check(
       (pw === null) === (ph === null),
       'Enter both image width and height.',
@@ -63,6 +69,7 @@ export default defineFormula({
     let x: number;
     let y: number;
     let answer: string;
+    let rotated = false;
     if (pw !== null && ph !== null) {
       x = pw;
       y = ph;
@@ -73,6 +80,10 @@ export default defineFormula({
         answer = `${fmt(w)} × ${fmt(h)} ${unit}`;
       } else {
         mode = 'ppi';
+        if (rotate && w !== null && h !== null && Math.sign(x - y) * Math.sign(w - h) < 0) {
+          [w, h] = [h, w];
+          rotated = true;
+        }
         w ??= (h! * x) / y;
         h ??= (w * y) / x;
         res = Math.min(x / w, y / h);
@@ -109,6 +120,7 @@ export default defineFormula({
       heightCm: h * 2.54,
       widthPx: x,
       heightPx: y,
+      rotated,
       megapixels: (x * y) / 1e6,
     };
   },
@@ -133,6 +145,29 @@ export default defineFormula({
       title: 'Print 10 inches wide',
       inputs: { pixelWidth: 3000, pixelHeight: 2000, printWidth: 10 },
       outputs: { resolution: 300, heightIn: 6.6667 },
+      tolerance: 0.0001,
+    },
+    {
+      title: 'Landscape photo on an 8 × 12 print',
+      inputs: { pixelWidth: 2400, pixelHeight: 1600, printWidth: 8, printHeight: 12 },
+      outputs: {
+        resolution: 200,
+        quality: 'Good for handheld prints',
+        widthIn: 12,
+        heightIn: 8,
+        rotated: true,
+      },
+    },
+    {
+      title: 'Keeping mismatched orientations',
+      inputs: {
+        pixelWidth: 2400,
+        pixelHeight: 1600,
+        printWidth: 8,
+        printHeight: 12,
+        rotate: false,
+      },
+      outputs: { answer: '133 PPI', resolution: 133.3333, rotated: false },
       tolerance: 0.0001,
     },
   ],
