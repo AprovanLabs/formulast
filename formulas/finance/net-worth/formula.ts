@@ -72,7 +72,7 @@ export default defineFormula({
       liabilities,
       liquid: i.cash + i.investments - (liabilities - i.mortgage),
       homeEquity: i.property - i.mortgage,
-      debtRatio: assets > 0 ? (liabilities / assets) * 100 : null,
+      debtRatio: assets >= 0.01 ? (liabilities / assets) * 100 : null,
       breakdown: [...rows(own, 'Asset'), ...rows(owe, 'Liability')],
     };
   },

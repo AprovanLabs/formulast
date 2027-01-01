@@ -90,7 +90,7 @@ export default defineFormula({
       if (affordable + saved * r <= 0) pace = 'Never reached without deposits';
       else {
         const n =
-          r === 0
+          r < 1e-12
             ? (goal - saved) / affordable
             : Math.log1p(((goal - saved) * r) / (affordable + saved * r)) / Math.log1p(r);
         pace = n > 1200 ? 'More than 100 years' : duration(Math.ceil(n - 1e-9));

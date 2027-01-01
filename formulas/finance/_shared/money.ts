@@ -45,10 +45,10 @@ export function duration(months: number): string {
 export const growth = (r: number, n: number) => Math.expm1(n * Math.log1p(r));
 
 /** Present value of `n` payments of 1 made at the end of each period. */
-export const annuity = (r: number, n: number) => (r === 0 ? n : -growth(r, -n) / r);
+export const annuity = (r: number, n: number) => (Math.abs(r) < 1e-12 ? n : -growth(r, -n) / r);
 
 /** Future value of `n` deposits of 1 made at the end of each period. */
-export const sinking = (r: number, n: number) => (r === 0 ? n : growth(r, n) / r);
+export const sinking = (r: number, n: number) => (Math.abs(r) < 1e-12 ? n : growth(r, n) / r);
 
 /** Level payment that repays `principal` in `n` periods. */
 export const payment = (principal: number, r: number, n: number) => principal / annuity(r, n);

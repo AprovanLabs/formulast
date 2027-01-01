@@ -45,9 +45,9 @@ export default defineFormula({
       capRate: (noi / price) * 100,
       noi,
       effective,
-      expenseRatio: effective > 0 ? (expenses / effective) * 100 : null,
+      expenseRatio: effective >= 0.01 ? (expenses / effective) * 100 : null,
       targetPrice: Math.max(0, (noi * 100) / target),
-      payback: noi > 0 ? price / noi : null,
+      payback: noi >= 0.01 ? price / noi : null,
     };
   },
   examples: [

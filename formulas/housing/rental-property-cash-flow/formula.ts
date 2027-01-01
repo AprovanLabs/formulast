@@ -74,8 +74,8 @@ export default defineFormula({
       mortgage,
       expenses,
       capRate: ((noi * 12) / i.price) * 100,
-      coc: invested > 0 ? ((cashFlow * 12) / invested) * 100 : null,
-      dscr: mortgage > 0 ? noi / mortgage : null,
+      coc: invested >= 0.01 ? ((cashFlow * 12) / invested) * 100 : null,
+      dscr: mortgage >= 0.01 ? noi / mortgage : null,
       breakEven: ((fixed + mortgage) / (i.rent * (1 - variable))) * 100,
       budget: [
         row('Scheduled rent', i.rent),

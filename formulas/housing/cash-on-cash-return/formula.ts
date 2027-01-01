@@ -42,7 +42,7 @@ export default defineFormula({
       cashFlow,
       monthly: cashFlow / 12,
       invested,
-      payback: cashFlow > 0 ? invested / cashFlow : null,
+      payback: cashFlow >= 0.01 ? invested / cashFlow : null,
     };
   },
   examples: [
