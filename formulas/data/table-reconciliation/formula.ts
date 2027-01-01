@@ -30,7 +30,7 @@ export default defineFormula({
   summary:
     'Compares two versions of a table by key and reports added, removed, and changed rows and cells.',
   about:
-    'Pairs rows of two tables that share a key and lists every cell that differs. Columns pair by name, ignoring case; columns found in only one table are reported and skipped. Rows that repeat a key pair up in the order they appear, and leftovers count as added or removed, unless you choose to refuse them. Empty keys pair with each other. A numeric tolerance forgives differences up to that amount in compared cells, never in keys. Ignoring whitespace trims the ends and collapses runs inside. Values compare as written, except that equal numbers such as 5 and 5.0 match. Each table may have 1000 rows, 40 columns, and 8000 cells. Reads CSV, TSV, or a JSON array of objects.',
+    'Pairs rows of two tables that share a key and lists every cell that differs. Columns pair by name, ignoring case; columns found in only one table are reported and skipped. Rows that repeat a key pair up in the order they appear, and leftovers count as added or removed, unless you choose to refuse them. Empty keys pair with each other. A numeric tolerance forgives differences up to that amount in compared cells, never in keys. Ignoring whitespace trims the ends and collapses runs inside. Values compare as written, except that equal numbers such as 5 and 5.0 match. Decimals of any length are numbers; values of 1e15 or more, in any notation, stay text so long IDs keep every digit. Each table may have 1000 rows, 40 columns, and 8000 cells. Reads CSV, TSV, or a JSON array of objects.',
   tags: [
     'csv',
     'csv diff',

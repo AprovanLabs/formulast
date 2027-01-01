@@ -21,7 +21,7 @@ export default defineFormula({
   title: 'Table transform',
   summary: 'Cleans and reshapes a CSV or JSON table with a short list of steps, one per line.',
   about:
-    'Runs up to 30 steps in order: select, drop, rename, filter, sort, dedupe, split, fill, limit, unpivot, derive, trim, lower, upper, and title. Lines starting with # are comments. Quote names or values that hold commas or keywords. Filters are case-sensitive and empty cells match only "is empty". Sorting puts numbers before text and empty cells last. Dedupe keeps the first row. Split adds columns and leaves any remainder in the last named one. Derive does arithmetic on number columns; an empty input or a result such as division by zero leaves the cell empty. Dedupe, trim, and case steps cover every column when none is named. Reads CSV, TSV, or a JSON array of objects up to 1000 rows, 40 columns, and 8000 cells.',
+    'Runs up to 30 steps in order. Lines starting with # are comments. Quote names or values that hold commas or keywords, and in derive also names that are numbers or hold spaces or symbols. Filters are case-sensitive; empty cells match only "is empty". Sorting puts numbers first and empty cells last. Dedupe keeps the first row. Fill keeps text in text columns. Split leaves any remainder in the last new column. Derive does arithmetic; an empty input, or division by zero or other failed math anywhere it evaluates, leaves the cell empty. Skipped if branches are not evaluated. Dedupe, trim, and case cover every column by default. Decimals of any length are numbers; values of 1e15 or more stay text. Takes CSV, TSV, or JSON up to 1000 rows, 40 columns, and 8000 cells. A shared work limit fits about ten simple derive steps or five text sorts on 1000 rows.',
   tags: [
     'csv',
     'clean csv',
@@ -91,13 +91,33 @@ export default defineFormula({
   },
   probes: [
     {
+      table: `a,b\n${'1,2\n'.repeat(1000)}`,
+      steps: [0, 1, 2, 3].map((n) => `derive d${n} = round(a * b / 100, 2)`).join('\n'),
+    },
+    {
+      table: `a,b\n${Array.from({ length: 1000 }, (_, i) => `${(i * 7919) % 1000},w${(i * 31) % 997}`).join('\n')}`,
+      steps: `${'derive a = round(a * 3 / 7, 2) + 1\n'.repeat(4)}${'sort a desc\n'.repeat(2)}sort b\nsort b desc`,
+    },
+    {
+      table: `a,b\n${Array.from({ length: 1000 }, (_, i) => `w${(i * 7919) % 1000},${i}`).join('\n')}`,
+      steps: `${'sort a\nsort a desc\n'.repeat(2)}sort a`,
+    },
+    {
+      table: `a,b,c,d,e,f,g,h\n${Array.from({ length: 1000 }, (_, i) => Array.from({ length: 8 }, (_, j) => 'xyzw'[(i + j) % 4]).join(',')).join('\n')}`,
+      steps: 'upper\ntrim\nlower\ntitle\ndedupe',
+    },
+    {
+      table: `a,b\n${Array.from({ length: 1000 }, (_, i) => `${i + 1},${i % 9}`).join('\n')}`,
+      steps: 'derive a = ln(a) + gcd(b, 12)\n'.repeat(2),
+    },
+    {
       table: `a,b,c\n${Array.from({ length: 1000 }, (_, i) => `${i},w ${i % 50},${i % 7}`).join('\n')}`,
       steps:
         'derive d = round(a * c / 3, 2)\nderive e = if(c > 2, d, a)\nsort d desc, b\nsplit b by " "\nupper b\ndedupe\nfilter a > 10 and b contains W',
     },
     {
       table: `a,b,c\n${Array.from({ length: 1000 }, (_, i) => `${i},w${i % 50},${i % 7}`).join('\n')}`,
-      steps: 'sort b, a desc\n'.repeat(5),
+      steps: 'sort b, a desc\n'.repeat(4),
     },
   ],
   examples: [

@@ -53,7 +53,7 @@ export default defineFormula({
   summary:
     'Joins two CSV or JSON tables on matching key columns and lists the rows left unmatched.',
   about:
-    "Combines two tables the way a SQL equi-join does. An anti join keeps the rows of one table that have no match in the other. Rows whose key is partly empty never match. Repeated keys produce every combination of rows unless you choose otherwise. Each key appears once in the result, under its left name, and other columns found in both tables get _left and _right suffixes. Keys match exactly, though 1 and 1.0 are the same number. Results follow the left table's order, or the right table's for a right join. Each table may have 1000 rows, 40 columns, and 8000 cells; a result over 1000 rows, 60 columns, or 10,000 cells is refused. Reads CSV, TSV, or a JSON array of objects.",
+    "Combines two tables the way a SQL equi-join does. An anti join keeps the rows of one table that have no match in the other. Rows whose key is partly empty never match. Repeated keys produce every combination of rows unless you choose otherwise. Each key appears once in the result, under its left name, and other columns found in both tables get _left and _right suffixes. Keys match exactly, though 1 and 1.0 are the same number. Decimals of any length are numbers; values of 1e15 or more, in any notation, stay text so long IDs keep every digit. Results follow the left table's order, or the right table's for a right join. Each table may have 1000 rows, 40 columns, and 8000 cells; a result over 1000 rows, 60 columns, or 10,000 cells is refused. Reads CSV, TSV, or a JSON array of objects.",
   tags: [
     'csv',
     'join csv',

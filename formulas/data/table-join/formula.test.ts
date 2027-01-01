@@ -46,3 +46,30 @@ it('refuses oversized results and bad keys', () => {
   expect(refusal(formula, { left, right, keys: '' })).toContain('at least one');
   expect(refusal(formula, { left, right: '', keys: 'k' })).toContain('Right table');
 });
+
+// Long integer IDs in every written form, and the same without the plus sign JSON forbids.
+const IDS = [
+  '12345678901234567890',
+  '12345678901234567891.0',
+  '+12345678901234567892',
+  '-12345678901234567893',
+  '1.2345678901234567894e19',
+  '123456789012345678950E-1',
+  '9007199254740993',
+];
+const JSON_IDS = IDS.filter((s) => s[0] !== '+');
+
+it('reads full-precision decimals as numbers', () => {
+  const o = go({
+    left: 'k,a\n4.0000000000000000,0.3333333333333333',
+    right: '[{"k":4,"b":1}]',
+  });
+  expect(o.result.rows).toEqual([[4, 1 / 3, 1]]);
+});
+it('keeps long integer IDs unchanged', () => {
+  const table = `k\n${IDS.join('\n')}`;
+  expect(go({ left: table, right: table }).result.rows).toEqual(IDS.map((s) => [s]));
+  const json = `[${JSON_IDS.map((s) => `{"k":${s}}`).join(',')}]`;
+  expect(go({ left: json, right: table }).result.rows).toEqual(JSON_IDS.map((s) => [s]));
+  expect(go({ left: 'k\n9007199254740993', right: 'k\n9007199254740992' }).rowCount).toBe(0);
+});

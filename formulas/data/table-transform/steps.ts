@@ -1,6 +1,14 @@
 import { Refused, refuse } from 'formulast';
-import { budget, type Expr, FUNCTIONS, type Node, parse } from 'formulast/lib/expr';
-import { type Cell, clip, freeName, MAX, textOf, typeCell } from '../_shared/w1-table-load';
+import { type Expr, FUNCTIONS, parse } from 'formulast/lib/expr';
+import {
+  type Cell,
+  clip,
+  freeName,
+  keepCodes,
+  MAX,
+  textOf,
+  typeCell,
+} from '../_shared/w1-table-load';
 import {
   columnList,
   columnNamed,
@@ -11,6 +19,7 @@ import {
   splitList,
   unquote,
 } from '../_shared/w1-table-ops';
+import { compile } from './calc';
 
 export interface Sheet {
   columns: string[];
@@ -24,7 +33,7 @@ export interface Log {
 }
 
 const MAX_STEPS = 30;
-const MAX_WORK = 60000;
+const MAX_WORK = 120000;
 
 const USAGE: Record<string, string> = {
   select: 'select name, price',
@@ -109,13 +118,20 @@ function free(cols: string[], name: string) {
   if (findColumn(cols, name) >= 0) refuse(`There is already a column named "${name}".`);
 }
 
-const size = (n: Node): number =>
-  1 +
-  (n.op === 'call'
-    ? n.args.reduce((s, a) => s + size(a), 0)
-    : n.op === 'if'
-      ? size(n.c) + size(n.a) + size(n.b)
-      : ('a' in n ? size(n.a) : 0) + ('b' in n ? size(n.b) : 0));
+const WORD = /[A-Za-z0-9_]/;
+const PLAIN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+/**
+ * Column names that an expression would otherwise read as arithmetic, such as "2024-01"
+ * or "net-sales". Returns the one written bare at `i`, if any.
+ */
+function compoundAt(low: string, i: number, names: [string, string][]): string | undefined {
+  if (i > 0 && (WORD.test(low[i - 1]) || low[i - 1] === '.')) return undefined;
+  for (const [n, name] of names)
+    if (low.startsWith(n, i) && !WORD.test(low[i + n.length] ?? '')) return name;
+  return undefined;
+}
 
 /** Rewrites column references to safe names, so any column can be used. */
 function bind(src: string, cols: string[]) {
@@ -128,6 +144,12 @@ function bind(src: string, cols: string[]) {
   let out = '';
   let i = 0;
   const tok = /(\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[A-Za-z_][A-Za-z0-9_]*/y;
+  const low = src.toLowerCase();
+  const compound = cols
+    .filter((c) => !PLAIN.test(c) && !NUMBER.test(c) && /^[A-Za-z0-9_.]/.test(c))
+    .map((c): [string, string] => [c.toLowerCase(), c])
+    .filter(([n]) => low.includes(n))
+    .sort((a, b) => b[0].length - a[0].length);
   while (i < src.length) {
     const ch = src[i];
     if (ch === '"' || ch === "'" || ch === '`') {
@@ -137,7 +159,7 @@ function bind(src: string, cols: string[]) {
       const j = findColumn(cols, name);
       if (j < 0)
         refuse(
-          `No column "${clip(name)}". Expressions work on numbers only; quotes are for column names with spaces.`,
+          `No column "${clip(name)}". Expressions work on numbers only; quotes are for column names.`,
         );
       out += ref(j);
       i = e + 1;
@@ -151,8 +173,18 @@ function bind(src: string, cols: string[]) {
       continue;
     }
     const w = m[0];
+    const odd = compound.length ? compoundAt(low, i, compound) : undefined;
+    if (odd !== undefined) refuse(`Put quotes around the column name "${odd}" in an expression.`);
     i += w.length;
-    if (!/^[A-Za-z_]/.test(w) || w === 'and' || w === 'or' || w === 'not') {
+    if (!/^[A-Za-z_]/.test(w)) {
+      if (findColumn(cols, w) >= 0)
+        refuse(
+          `${w} could be a number or the column "${w}". Write "${w}" in quotes for the column, or ${/[.eE]/.test(w) ? Number(w).toExponential(Math.min(w.length, 20)) : `${w}.0`} for the number.`,
+        );
+      out += w;
+      continue;
+    }
+    if (w === 'and' || w === 'or' || w === 'not') {
       out += w;
       continue;
     }
@@ -172,13 +204,40 @@ function titleCase(s: string) {
   return s.toLowerCase().replace(/(^|[\s\-/(])(\S)/g, (_, a, b) => a + b.toUpperCase());
 }
 
-const mapCells = (t: Sheet, cols: number[], fn: (c: Cell) => Cell): Sheet => {
-  const on = new Set(cols);
-  return {
-    columns: t.columns,
-    rows: t.rows.map((r) => r.map((c, j) => (on.has(j) ? fn(c) : c))),
-  };
-};
+/** A stable sort, one key at a time from the last, with a fast path for numbers. */
+function sorted(rows: Cell[][], keys: { j: number; desc: boolean }[]): Cell[][] {
+  let out = rows.slice();
+  for (let k = keys.length - 1; k >= 0; k--) {
+    const { j, desc } = keys[k];
+    let numeric = true;
+    for (const r of out)
+      if (r[j] !== null && typeof r[j] !== 'number') {
+        numeric = false;
+        break;
+      }
+    if (!numeric) {
+      out = out.sort((a, b) => order(a[j], b[j], desc));
+      continue;
+    }
+    const full: Cell[][] = [];
+    const empty: Cell[][] = [];
+    for (const r of out) (r[j] === null ? empty : full).push(r);
+    full.sort(
+      desc
+        ? (a, b) => (b[j] as number) - (a[j] as number)
+        : (a, b) => (a[j] as number) - (b[j] as number),
+    );
+    out = empty.length ? full.concat(empty) : full;
+  }
+  return out;
+}
+
+const TOO_MUCH =
+  'too much work for a table this large. Filter or limit rows earlier, or use fewer steps.';
+function spend(work: { left: number }, n: number) {
+  work.left -= n;
+  if (work.left < 0) refuse(`This is ${TOO_MUCH}`);
+}
 
 function apply(
   t: Sheet,
@@ -233,14 +292,11 @@ function apply(
         if (part[0] === '-') return { j: columnNamed(cols, part.slice(1)), desc: true };
         return { j: columnNamed(cols, part), desc: false };
       });
-      const rows = t.rows.slice().sort((a, b) => {
-        for (const k of keys) {
-          const d = order(a[k.j], b[k.j], k.desc);
-          if (d) return d;
-        }
-        return 0;
-      });
-      return { columns: cols, rows };
+      for (const { j } of keys) {
+        const texty = t.rows.some((r) => typeof r[j] === 'string');
+        spend(work, t.rows.length * (texty ? 22 : 4));
+      }
+      return { columns: cols, rows: sorted(t.rows, keys) };
     }
     case 'dedupe': {
       const on = arg ? columnList(cols, arg) : cols.map((_, j) => j);
@@ -265,9 +321,24 @@ function apply(
       const p = cut(arg, 'with');
       if (!p) usage();
       const on = need(cols, p![0], use);
-      const v = typeCell(unquote(p![1]));
+      const given = unquote(p![1]);
+      const v = typeCell(given);
       if (v === null) refuse('Give a value to fill with.');
-      return mapCells(t, on, (c) => (c === null ? v : c));
+      const rows = t.rows.map((r) => r.slice());
+      for (const j of on) {
+        // A column of text, such as codes, takes the value as text.
+        let text = false;
+        let other = false;
+        for (const r of rows) {
+          if (typeof r[j] === 'string') text = true;
+          else if (r[j] !== null) other = true;
+        }
+        const fill = text && !other ? given : v;
+        for (const r of rows) if (r[j] === null) r[j] = fill;
+        if (text && !other) continue;
+        keepCodes(rows, j + 1, j);
+      }
+      return { columns: cols, rows };
     }
     case 'trim':
     case 'lower':
@@ -282,12 +353,23 @@ function apply(
             : verb === 'upper'
               ? (s: string) => s.toUpperCase()
               : titleCase;
-      return mapCells(t, on, (c) => {
-        if (typeof c !== 'string') return c;
-        const s = fn(c);
-        if (s.length > MAX.cell) refuse(`A cell would be longer than ${MAX.cell} characters.`);
-        return verb === 'trim' && s !== c ? typeCell(s) : s;
-      });
+      const trim = verb === 'trim';
+      spend(work, t.rows.length * on.length * (verb === 'title' ? 5 : 1));
+      const rows = t.rows.map((r) => r.slice());
+      for (const j of on) {
+        let changed = false;
+        for (const r of rows) {
+          const c = r[j];
+          if (typeof c !== 'string') continue;
+          const s = fn(c);
+          if (s === c) continue;
+          if (s.length > MAX.cell) refuse(`A cell would be longer than ${MAX.cell} characters.`);
+          r[j] = trim ? typeCell(s) : s;
+          changed = true;
+        }
+        if (trim && changed) keepCodes(rows, j + 1, j);
+      }
+      return { columns: cols, rows };
     }
     case 'split': {
       const p = cut(arg, 'by|on');
@@ -333,19 +415,18 @@ function apply(
           all.push(name);
         }
       }
-      return {
-        columns: [...cols, ...names],
-        rows: t.rows.map((r, i) => {
-          const x = parts[i];
-          const out = r.slice();
-          for (let k = 0; k < n; k++) {
-            const v =
-              k >= x.length ? '' : k === n - 1 && x.length > n ? x.slice(k).join(sep) : x[k];
-            out.push(typeCell(v.trim()));
-          }
-          return out;
-        }),
-      };
+      spend(work, t.rows.length * n * 2);
+      const rows = t.rows.map((r, i) => {
+        const x = parts[i];
+        const out = r.slice();
+        for (let k = 0; k < n; k++) {
+          const v = k >= x.length ? '' : k === n - 1 && x.length > n ? x.slice(k).join(sep) : x[k];
+          out.push(typeCell(v.trim()));
+        }
+        return out;
+      });
+      keepCodes(rows, cols.length + n, cols.length);
+      return { columns: [...cols, ...names], rows };
     }
     case 'unpivot': {
       const p = cut(arg, 'as|into');
@@ -360,6 +441,7 @@ function apply(
         next.push(name);
       }
       fits(t.rows.length * on.length, next.length);
+      spend(work, t.rows.length * on.length * next.length);
       const rows: Cell[][] = [];
       for (const r of t.rows) {
         const base = keep.map((j) => r[j]);
@@ -379,7 +461,7 @@ function apply(
       const vars = used.map((_, k) => `v${k}`);
       let x: Expr;
       try {
-        x = parse(out, { variables: vars, budget: work });
+        x = parse(out, { variables: vars });
       } catch (e) {
         if (!(e instanceof Refused)) throw e;
         return refuse(
@@ -388,35 +470,41 @@ function apply(
             .replace(/"v(\d+)"/g, (m, k) => (used[+k] === undefined ? m : `"${cols[used[+k]]}"`)),
         );
       }
-      const cost = size(x.ast) * t.rows.length;
-      if (cost > work.left)
+      const x2 = compile(x.ast);
+      work.left -= x2.cost * t.rows.length;
+      if (work.left < 0)
         refuse(
           'These expressions take too much work for this many rows. Simplify them or filter first.',
         );
       const old = findColumn(cols, name);
       if (old < 0) fits(t.rows.length, cols.length + 1);
-      const scope: Record<string, number> = {};
+      const at2 = old < 0 ? cols.length : old;
+      const scope: number[] = used.map(() => 0);
       let failed = 0;
-      const rows = t.rows.map((r, i) => {
+      const rows = new Array<Cell[]>(t.rows.length);
+      for (let i = 0; i < t.rows.length; i++) {
+        const r = t.rows[i];
         let v: Cell = 0;
         for (let k = 0; k < used.length; k++) {
           const c = r[used[k]];
-          if (c === null) v = null;
+          if (typeof c === 'number') scope[k] = c;
+          else if (c === null) v = null;
           else if (typeof c === 'string')
             refuse(`Column "${cols[used[k]]}" needs numbers, but row ${i + 1} has "${clip(c)}".`);
-          else scope[vars[k]] = Number(c);
+          else scope[k] = c ? 1 : 0;
         }
         if (v !== null) {
-          v = x.evaluate(scope);
-          if (!Number.isFinite(v) || Math.abs(v) > MAX.number) {
+          x2.state.bad = false;
+          v = x2.run(scope);
+          if (x2.state.bad || !Number.isFinite(v) || Math.abs(v) > MAX.number) {
             v = null;
             failed++;
           } else if (v === 0) v = 0;
         }
         const row = r.slice();
-        row[old < 0 ? cols.length : old] = v;
-        return row;
-      });
+        row[at2] = v;
+        rows[i] = row;
+      }
       if (failed)
         notes.push(
           `"${name}" had no usable result in ${failed} ${failed === 1 ? 'row' : 'rows'}, left empty.`,
@@ -429,8 +517,7 @@ function apply(
 export function transform(start: Sheet, text: string, notes: string[]) {
   let t = start;
   const log: Log[] = [];
-  const work = budget(25000);
-  let spent = 0;
+  const work = { left: MAX_WORK };
   const lines = text.split(/\r?\n/);
   lines.forEach((raw, i) => {
     const line = raw.trim();
@@ -445,20 +532,14 @@ export function transform(start: Sheet, text: string, notes: string[]) {
         `${where}: unknown step "${clip(line.split(/\s/)[0], 20)}". Steps are: ${Object.keys(USAGE).join(', ')}.`,
         'steps',
       );
-    spent +=
-      (t.rows.length + 1) *
-      (verb === 'sort'
-        ? 20
-        : verb === 'filter'
-          ? 10 + 4 * (line.match(/\s(?:and|or)\s/gi)?.length ?? 0)
-          : verb === 'limit' || verb === 'rename'
-            ? 0
-            : t.columns.length);
-    if (spent > MAX_WORK)
-      refuse(
-        `${where}: too many steps for a table this large. Filter or limit rows earlier.`,
-        'steps',
-      );
+    const n = t.rows.length + 1;
+    // Roughly 1500 units of work per tick of the run budget.
+    if (verb === 'filter') work.left -= n * (3 + 5 * (line.match(/\s(?:and|or)\s/gi)?.length ?? 0));
+    else if (verb === 'derive') work.left -= n * (1 + t.columns.length / 2);
+    else if (verb === 'sort' || verb === 'unpivot') work.left -= n;
+    else if (verb === 'dedupe') work.left -= n * (2 + t.columns.length);
+    else if (verb !== 'limit' && verb !== 'rename') work.left -= n * (1 + t.columns.length);
+    if (work.left < 0) refuse(`${where}: ${TOO_MUCH}`, 'steps');
     try {
       t = apply(t, verb, m![2].trim(), work, notes);
     } catch (e) {

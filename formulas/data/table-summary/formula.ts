@@ -87,7 +87,7 @@ export default defineFormula({
   title: 'Table summary',
   summary: 'Filters, groups, and totals the rows of a CSV or JSON table, with an optional pivot.',
   about:
-    'Groups rows by up to five columns and computes count, sum, mean, median, minimum, maximum, or distinct count. Count without a column counts rows; every other measure skips empty cells. A sum of no values is 0, while mean, median, minimum, and maximum are empty. Minimum and maximum also work on text and ISO dates, ordered by character code. Empty group values form their own group. Filters are case-sensitive, and empty cells match only "is empty". Numbers with currency signs, thousands separators, or leading zeros count as text. Reads CSV, TSV, or a JSON array of objects up to 1000 rows, 40 columns, and 8000 cells. Short rows are padded and repeated headers get a suffix.',
+    'Groups rows by up to five columns and computes count, sum, mean, median, minimum, maximum, or distinct count. Count without a column counts rows; every other measure skips empty cells. A sum of no values is 0, while mean, median, minimum, and maximum are empty. Minimum and maximum also work on text and ISO dates, ordered by character code. Empty group values form their own group. Filters are case-sensitive, and empty cells match only "is empty". Numbers with currency signs, thousands separators, or leading zeros count as text. Decimals of any length are numbers; values of 1e15 or more, in any notation, stay text so long IDs keep every digit. Reads CSV, TSV, or a JSON array of objects up to 1000 rows, 40 columns, and 8000 cells. Short rows are padded and repeated headers get a suffix.',
   tags: [
     'csv',
     'pivot table',

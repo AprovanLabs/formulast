@@ -84,11 +84,66 @@ describe('profile', () => {
     expect(col('constructor\n__proto__\n__proto__\ntoString').slice(9)).toEqual(['__proto__', 2]);
   });
   it('stays finite on huge values', () => {
-    expect(col('a\n1e100\n-1e100\n1e100\n5')[6]).toBe(2.5e99);
+    expect(col('a\n8e14\n-8e14\n8e14\n0')[6]).toBe(2e14);
   });
   it('caps listed duplicates', () => {
     const o = run(formula, { table: `a\n${'1\n'.repeat(500)}` });
     expect(o.duplicateRows).toBe(499);
     expect(o.duplicates).toHaveLength(200);
+  });
+});
+
+// Long integer IDs in every written form, and the same without the plus sign JSON forbids.
+const IDS = [
+  '12345678901234567890',
+  '12345678901234567891.0',
+  '+12345678901234567892',
+  '-12345678901234567893',
+  '1.2345678901234567894e19',
+  '123456789012345678950E-1',
+  '9007199254740993',
+];
+const JSON_IDS = IDS.filter((s) => s[0] !== '+');
+
+describe('long numbers and datetimes', () => {
+  it('reads full-precision decimals as numbers', () => {
+    const c = col('v\n20.5\n1.1234567890123456\n3');
+    expect([c[1], c[4], c[5], c[7]]).toEqual(['number', Number('1.1234567890123456'), 20.5, 3]);
+    expect(col('[{"v":0.3333333333333333},{"v":4.0000000000000000}]').slice(4, 6)).toEqual([
+      1 / 3,
+      4,
+    ]);
+  });
+  it('keeps long integer IDs unchanged', () => {
+    for (const s of IDS) expect(col(`v\n${s}`).slice(1, 6)).toEqual(['text', 0, 1, s, s]);
+    for (const s of JSON_IDS) expect(col(`[{"v":${s}}]`)[4]).toBe(s);
+    expect(col('[{"v":[9007199254740993, "a b"]}]')[4]).toBe('[9007199254740993,"a b"]');
+  });
+  it('reads datetimes with fractional seconds', () => {
+    const c = col('t\n2026-04-01 10:00:00\n2026-04-02 11:00:00.250');
+    expect([c[1], c[4], c[5]]).toEqual([
+      'datetime',
+      '2026-04-01 10:00:00',
+      '2026-04-02 11:00:00.250',
+    ]);
+    const d = col('t\n2026-04-01T10:00:00.000000002\n2026-04-01 10:00:00.000000001\n2026-04-01');
+    expect([d[1], d[4], d[5]]).toEqual(['datetime', '2026-04-01', '2026-04-01T10:00:00.000000002']);
+    expect(col('t\n2026-04-01T10:00:00.5\n2026-04-01T10:00:00.25')[4]).toBe(
+      '2026-04-01T10:00:00.25',
+    );
+    expect(col('t\n2026-04-01 25:00:00.5')[1]).toBe('text');
+  });
+  it('compares datetimes with UTC offsets as instants', () => {
+    // 08:00Z, 09:00Z, 10:30Z, 07:00Z
+    const c = col(
+      't\n2026-04-01T10:00:00+02:00\n2026-04-01T09:00:00Z\n2026-04-01T05:30:00.5-0500\n2026-04-01T12:00+05',
+    );
+    expect([c[1], c[4], c[5]]).toEqual([
+      'datetime',
+      '2026-04-01T12:00+05',
+      '2026-04-01T05:30:00.5-0500',
+    ]);
+    expect(col('t\n2026-04-01T10:00Z\n2026-04-01T10:00')[1]).toBe('mixed');
+    expect(col('t\n2026-04-01T10:00+25:00')[1]).toBe('text');
   });
 });

@@ -1,6 +1,7 @@
 import { refusal, run } from 'formulast/test';
 import { expect, it } from 'vitest';
 import formula from './formula';
+import { loadTable } from './load';
 
 const go = (table: string, template: string, o: object = {}) =>
   run(formula, { table, template, ...o });
@@ -40,4 +41,42 @@ it('refuses bad templates and oversized output', () => {
   expect(
     refusal(formula, { table: `a\n${'x'.repeat(1000)}`, template: '{{a}}'.repeat(60) }),
   ).toContain('50000');
+});
+
+// Long integer IDs in every written form, and the same without the plus sign JSON forbids.
+const IDS = [
+  '12345678901234567890',
+  '12345678901234567891.0',
+  '+12345678901234567892',
+  '-12345678901234567893',
+  '1.2345678901234567894e19',
+  '123456789012345678950E-1',
+  '9007199254740993',
+];
+const JSON_IDS = IDS.filter((s) => s[0] !== '+');
+
+it('types full-precision decimals as numbers in its loader', () => {
+  const table = 'v\n0.3333333333333333\n4.0000000000000000';
+  const json = '[{"v":0.3333333333333333},{"v":4.0000000000000000}]';
+  for (const t of [table, json]) {
+    expect(loadTable(t, 'table').rows).toEqual([[1 / 3], [4]]);
+    expect(go(t, '{{v}}', { separator: 'none' }).output).toBe(
+      '0.33333333333333334.0000000000000000',
+    );
+  }
+});
+it('keeps long integer IDs unchanged', () => {
+  const table = `v\n${IDS.join('\n')}`;
+  const json = `[${JSON_IDS.map((s) => `{"v":${s}}`).join(',')}]`;
+  expect(loadTable(table, 'table').rows).toEqual(IDS.map((s) => [s]));
+  expect(loadTable(json, 'table').rows).toEqual(JSON_IDS.map((s) => [s]));
+  expect(go(table, '<{{v}}>', { separator: 'none' }).output).toBe(
+    IDS.map((s) => `<${s}>`).join(''),
+  );
+  expect(go(json, '<{{v}}>', { separator: 'none' }).output).toBe(
+    JSON_IDS.map((s) => `<${s}>`).join(''),
+  );
+  expect(go('[{"v":[9007199254740993, {"w": "a b"}]}]', '{{v}}').output).toBe(
+    '[9007199254740993,{"w":"a b"}]',
+  );
 });

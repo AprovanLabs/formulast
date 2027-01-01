@@ -46,3 +46,35 @@ it('avoids clashing output names and caps the list', () => {
   expect(o.changes.rows).toHaveLength(1000);
   expect(o.notes).toContain('first 1000');
 });
+
+// Long integer IDs in every written form, and the same without the plus sign JSON forbids.
+const IDS = [
+  '12345678901234567890',
+  '12345678901234567891.0',
+  '+12345678901234567892',
+  '-12345678901234567893',
+  '1.2345678901234567894e19',
+  '123456789012345678950E-1',
+  '9007199254740993',
+];
+const JSON_IDS = IDS.filter((s) => s[0] !== '+');
+
+it('reads full-precision decimals as numbers', () => {
+  expect(go('k,v\n1,0.3333333333333333', 'k,v\n1,0.3333', { tolerance: 0.001 }).differences).toBe(
+    0,
+  );
+  const o = go('k,v\n1,1.1234567890123456', '[{"k":1,"v":2.1234567890123456}]');
+  expect(o.changes.rows).toEqual([
+    [1, 'v', Number('1.1234567890123456'), Number('2.1234567890123456'), 1],
+  ]);
+});
+it('keeps long integer IDs unchanged', () => {
+  const table = `k,v\n${IDS.map((s) => `${s},${s}`).join('\n')}`;
+  const after = `k,v\n${IDS.map((s) => `${s},x`).join('\n')}`;
+  expect(go(table, after, { tolerance: 5 }).changes.rows).toEqual(
+    IDS.map((s) => [s, 'v', s, 'x', null]),
+  );
+  const json = `[${JSON_IDS.map((s) => `{"k":${s},"v":${s}}`).join(',')}]`;
+  expect(go(json, after).changes.rows).toEqual(JSON_IDS.map((s) => [s, 'v', s, 'x', null]));
+  expect(go('k,v\n1,9007199254740993', 'k,v\n1,9007199254740992').cellsChanged).toBe(1);
+});

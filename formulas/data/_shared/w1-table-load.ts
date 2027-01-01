@@ -12,7 +12,7 @@ export const MAX = {
   cells: 8000,
   name: 80,
   cell: 2000,
-  /** Largest magnitude read as a number, so that sums stay finite. */
+  /** Largest magnitude a computed number may have, so that sums stay finite. */
   number: 1e100,
 };
 
@@ -46,7 +46,10 @@ export const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}
 /** A cell as text. Empty cells give ''. */
 export const textOf = (c: Cell) => (c === null ? '' : String(c));
 
-/** Types one cell. Numbers that a double can't hold faithfully stay text. */
+/**
+ * Types one cell. Decimals of any written length are numbers. Values of 1e15 or more, in
+ * any notation, stay text so that long IDs keep every digit.
+ */
 export function typeCell(text: string): Cell {
   if (text === '') return null;
   const h = text.charCodeAt(0);
@@ -61,18 +64,13 @@ export function typeCell(text: string): Cell {
     return text;
   const c = readCell(text);
   if (typeof c !== 'number') return c;
-  if (Math.abs(c) > MAX.number) return text;
-  const t = text.trim();
-  if (t.length > 15) {
-    const digits = t.split(/[eE]/)[0].replace(/[-+.]/g, '').replace(/^0+/, '');
-    if (digits.length > 15) return text;
-  }
+  if (Math.abs(c) >= 1e15) return text;
   return c === 0 ? 0 : c;
 }
 
 /** A column of digit codes, some with leading zeros, stays text throughout. */
-function keepCodes(rows: Cell[][], w: number) {
-  for (let j = 0; j < w; j++) {
+export function keepCodes(rows: Cell[][], w: number, from = 0) {
+  for (let j = from; j < w; j++) {
     let coded = false;
     for (const r of rows) {
       const c = r[j];
@@ -301,7 +299,8 @@ function fromJson(t: string, read: Read, notes: string[], fail: (m: string) => n
           } else if (ch === '}' || ch === ']') depth--;
           i++;
         } while (depth > 0);
-        v = JSON.stringify((list[r] as Record<string, unknown>)[k]);
+        // Drop spaces outside strings but keep numbers as written.
+        v = t.slice(s, i).replace(/("(?:[^"\\]|\\.)*")|\s+/g, '$1');
         nested = true;
       } else {
         while (t[i] !== ',' && t[i] !== '}' && t.charCodeAt(i) > 32) i++;

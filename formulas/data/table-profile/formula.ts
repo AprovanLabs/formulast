@@ -1,4 +1,4 @@
-import { defineFormula, f, readDateTime, readDay } from 'formulast';
+import { dayNumber, defineFormula, f, readDateTime, readDay } from 'formulast';
 import {
   type Cell,
   clip,
@@ -14,18 +14,46 @@ import { compare, keyOf } from '../_shared/w1-table-ops';
 const MARKERS = new Set(['na', 'n/a', 'null', 'nan', 'none', 'nil', '-', '?']);
 const SHOWN = 200;
 
-const isDateTime = (s: string) =>
-  s.length >= 16 &&
-  s.length <= 19 &&
-  (s[10] === 'T' || s[10] === ' ') &&
-  readDateTime(`${s.slice(0, 10)}T${s.slice(11)}`) !== null;
+interface Moment {
+  kind: string;
+  /** Seconds, in UTC when zoned. */
+  at: number;
+  /** Fractional digits without trailing zeros. */
+  frac: string;
+}
 
-function kindOf(c: Cell): string {
+const STAMP =
+  /^(\d{4}-\d\d-\d\d)[Tt ](\d\d:\d\d)(?::(\d\d)(?:[.,](\d+))?)?(?:([Zz])|([+-])(\d\d)(?::?(\d\d))?)?$/;
+
+/** Reads an ISO 8601 date or datetime, with optional fractional seconds and UTC offset. */
+function momentOf(s: string): Moment | null {
+  if (s.length < 10 || s.charCodeAt(4) !== 45) return null;
+  if (s.length === 10)
+    return readDay(s) ? { kind: 'date', at: dayNumber(s) * 86400, frac: '' } : null;
+  if (s.length < 16) return null;
+  const m = STAMP.exec(s);
+  if (!m) return null;
+  let at = readDateTime(`${m[1]}T${m[2]}:${m[3] ?? '00'}`);
+  if (at === null) return null;
+  const digits = m[4] ?? '';
+  let end = digits.length;
+  while (end > 0 && digits[end - 1] === '0') end--;
+  const frac = digits.slice(0, end);
+  if (m[6]) {
+    const h = +m[7];
+    const min = +(m[8] ?? 0);
+    if (h > 23 || min > 59) return null;
+    at -= (m[6] === '-' ? -1 : 1) * (h * 3600 + min * 60);
+  }
+  return { kind: m[5] || m[6] ? 'zoned' : 'datetime', at, frac };
+}
+
+const before = (a: Moment, b: Moment) => a.at < b.at || (a.at === b.at && a.frac < b.frac);
+
+function kindOf(c: Cell, m: Moment | null): string {
   if (typeof c === 'number') return Number.isInteger(c) ? 'integer' : 'number';
   if (typeof c === 'boolean') return 'boolean';
-  const s = c as string;
-  if (s.length === 10 && readDay(s)) return 'date';
-  return isDateTime(s) ? 'datetime' : 'text';
+  return m ? m.kind : 'text';
 }
 
 function infer(kinds: Set<string>): string {
@@ -43,7 +71,6 @@ function q(s: number[], p: number) {
   const i = Math.floor(at);
   return i + 1 < s.length ? s[i] + (s[i + 1] - s[i]) * (at - i) : s[i];
 }
-const moment = (c: Cell) => (c as string).replace(' ', 'T');
 
 const short = (c: Cell) => (typeof c === 'string' ? clip(c, 100) : c);
 
@@ -62,7 +89,7 @@ export default defineFormula({
   summary:
     'Describes each column of a CSV or JSON table: type, gaps, range, outliers, and common values.',
   about:
-    'Infers each column as integer, number, boolean, date (YYYY-MM-DD), datetime (no time zone), text, mixed, or empty. Codes with leading zeros or over 15 digits stay text. Empty and whitespace-only cells are missing. Outliers lie beyond 1.5 times the interquartile range from the quartiles, which use linear interpolation, and need at least four numbers. Most common is blank when no value repeats; ties go to the value seen first. A duplicate row repeats an earlier row exactly. Reads CSV, TSV, or a JSON array of objects up to 1000 rows, 40 columns, and 8000 cells. Short rows are padded and repeated headers get a suffix.',
+    'Infers each column as integer, number, boolean, date (YYYY-MM-DD), datetime, text, mixed, or empty. Datetimes are ISO 8601 and may have fractional seconds and UTC offsets, which are compared as instants; mixing values with and without offsets gives mixed. Codes with leading zeros stay text. Decimals of any length are numbers; values of 1e15 or more, in any notation, stay text so long IDs keep every digit. Empty and whitespace-only cells are missing. Outliers lie beyond 1.5 times the interquartile range from the quartiles, which use linear interpolation, and need at least four numbers. Most common is blank when no value repeats; ties go to the value seen first. A duplicate row repeats an earlier row exactly. Reads CSV, TSV, or a JSON array of objects up to 1000 rows, 40 columns, and 8000 cells. Short rows are padded and repeated headers get a suffix.',
   tags: [
     'csv',
     'data profiling',
@@ -133,7 +160,7 @@ export default defineFormula({
       [];
 
     const profile = columns.map((name, j): Cell[] => {
-      const counts = new Map<string, { v: Cell; n: number }>();
+      const counts = new Map<string, { v: Cell; n: number; m: Moment | null }>();
       const kinds = new Set<string>();
       const nums: number[] = [];
       let missing = 0;
@@ -148,8 +175,9 @@ export default defineFormula({
         const e = counts.get(k);
         if (e) e.n++;
         else {
-          counts.set(k, { v: c, n: 1 });
-          kinds.add(kindOf(c));
+          const m = typeof c === 'string' ? momentOf(c) : null;
+          counts.set(k, { v: c, n: 1, m });
+          kinds.add(kindOf(c, m));
         }
       }
       missingCells += missing;
@@ -191,20 +219,31 @@ export default defineFormula({
           odd = n;
           outlierCount += n;
         }
-      } else if (type === 'date' || type === 'datetime' || type === 'text') {
-        const dated = type !== 'text';
+      } else if (type === 'date' || type === 'datetime' || type === 'zoned') {
+        let first: Moment | null = null;
+        let last: Moment | null = null;
+        for (const { v, m } of counts.values()) {
+          if (!first || before(m!, first)) {
+            first = m;
+            lo = v;
+          }
+          if (!last || before(last, m!)) {
+            last = m;
+            hi = v;
+          }
+        }
+      } else if (type === 'text') {
         for (const { v } of counts.values()) {
           if (lo === null) lo = hi = v;
           else {
-            const a = dated ? moment(v) : v;
-            if (compare(a, dated ? moment(lo) : lo) < 0) lo = v;
-            if (compare(a, dated ? moment(hi) : hi) > 0) hi = v;
+            if (compare(v, lo) < 0) lo = v;
+            if (compare(v, hi) > 0) hi = v;
           }
         }
       }
       return [
         name,
-        type,
+        type === 'zoned' ? 'datetime' : type,
         missing,
         counts.size,
         short(lo),

@@ -100,3 +100,39 @@ describe('filters', () => {
       expect(no({ filter: f })).toBeTruthy();
   });
 });
+
+// Long integer IDs in every written form, and the same without the plus sign JSON forbids.
+const IDS = [
+  '12345678901234567890',
+  '12345678901234567891.0',
+  '+12345678901234567892',
+  '-12345678901234567893',
+  '1.2345678901234567894e19',
+  '123456789012345678950E-1',
+  '9007199254740993',
+];
+const JSON_IDS = IDS.filter((s) => s[0] !== '+');
+
+describe('long numbers', () => {
+  it('reads full-precision decimals as numbers', () => {
+    const table = 'v\n9.123456789012345\n10.123456789012345';
+    expect(go({ table, aggregate: 'max', column: 'v' }).result.rows).toEqual([
+      [Number('10.123456789012345')],
+    ]);
+    const json = '[{"v":9.123456789012345},{"v":10.123456789012345}]';
+    expect(go({ table: json, aggregate: 'max', column: 'v' }).overall).toBe(
+      Number('10.123456789012345'),
+    );
+    const third = 'v\n0.3333333333333333\n0.3333333333333333';
+    expect(go({ table: third, aggregate: 'sum', column: 'v' }).overall).toBe(2 / 3);
+  });
+  it('keeps long integer IDs unchanged', () => {
+    const table = `v\n${IDS.join('\n')}`;
+    const keys = (t: string) => go({ table: t, groupBy: 'v', sort: 'seen' }).result.rows;
+    expect(keys(table)).toEqual(IDS.map((s) => [s, 1]));
+    expect(keys(`[${JSON_IDS.map((s) => `{"v":${s}}`).join(',')}]`)).toEqual(
+      JSON_IDS.map((s) => [s, 1]),
+    );
+    expect(go({ table, filter: 'v = 12345678901234567891.0' }).rowsUsed).toBe(1);
+  });
+});
