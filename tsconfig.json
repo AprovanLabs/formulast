@@ -16,5 +16,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["apps", "packages", "formulas", "e2e", "scripts", "vendor", "*.config.ts"]
+  "include": ["apps", "deploy", "packages", "formulas", "e2e", "scripts", "vendor", "*.config.ts"]
 }

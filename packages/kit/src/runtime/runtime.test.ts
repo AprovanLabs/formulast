@@ -4,6 +4,7 @@ import {
   bridgeFor,
   createSearch,
   type Entry,
+  fitting,
   fromQuery,
   objectSchema,
   runQuery,
@@ -94,4 +95,35 @@ it('answers only known bridge calls', async () => {
   await expect(call('other', 'run', { inputs: {} })).rejects.toThrow();
   await expect(call('formula', 'run', { inputs: [] })).rejects.toThrow();
   await expect(call('formula', 'copy', { text: 'x' })).rejects.toThrow();
+});
+
+it('keeps only inputs of a fitting outline and size', () => {
+  const n = f.number({ label: 'N', min: 0, max: 9 });
+  const specs = specsOf({
+    n,
+    xs: f.list({ label: 'Xs', of: n, max: 3, default: [] }),
+    t: f.table({ label: 'T', columns: { n }, max: 3, default: [] }),
+    g: f.grid({ label: 'G', max: 3 }),
+    j: f.json({ label: 'J', maxLength: 50 }),
+  });
+  const good = { n: 99, xs: [1, 'x'], t: [{ n: 1 }], g: { columns: ['a'], rows: [[1]] }, j: [1] };
+  expect(fitting(specs, good as any)).toEqual(good);
+  const long = Array(1000).fill({});
+  const bad = {
+    n: { toString: 1 },
+    xs: long,
+    t: long,
+    g: { columns: ['a'], rows: long },
+    j: long,
+    other: 1,
+  };
+  expect(fitting(specs, bad as any)).toEqual({});
+  expect(runQuery({ inputs: specs, examples: [] }, bad as any)).toBe('');
+
+  const key = 'k'.repeat(10_000);
+  for (const given of [{ t: [{ [key]: 1 }] }, { g: { columns: [], rows: [], [key]: 1 } }]) {
+    const r = prepare(specs, { n: 1, g: good.g, j: 1, ...given });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error.length).toBeLessThan(200);
+  }
 });

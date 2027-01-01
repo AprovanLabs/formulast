@@ -17,7 +17,8 @@ jobs:
   check:
     name: Lint, types, tests, and build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Releases may wait on this job, so a slow run must still finish.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,3 +44,17 @@ jobs:
           name: test-results
           path: test-results
           retention-days: 7
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # The other job runs the formula checks.
+      - run: docker build -f deploy/Dockerfile --build-arg BUILD_FLAGS=--skip-checks -t formulast .
+      - run: deploy/smoke.sh formulast

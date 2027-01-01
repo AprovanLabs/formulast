@@ -1,4 +1,5 @@
 # docker build -f deploy/Dockerfile -t formulast .
+# One image for every host. docs/deploy.md explains each.
 FROM node:24-trixie-slim AS build
 RUN corepack enable
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1
@@ -7,7 +8,11 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY vendor ./vendor
 RUN pnpm fetch
 COPY . .
-RUN pnpm install --offline --frozen-lockfile && pnpm build
+# The image is built only when lint, types, and unit tests pass, so no host releases without them.
+# CI passes --skip-checks here because another job runs the checks.
+ARG BUILD_FLAGS=
+RUN pnpm install --offline --frozen-lockfile \
+  && if [ -n "$BUILD_FLAGS" ]; then pnpm build $BUILD_FLAGS; else pnpm check; fi
 
 FROM node:24-trixie-slim
 WORKDIR /app

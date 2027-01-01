@@ -47,7 +47,7 @@ Formulas without a custom view share a single frame, and `FormulaFrame` passes t
 
 ## Server
 
-`apps/server` is a plain `node:http` process with no database and no accounts.
+`apps/server` is a plain `node:http` process with no database and no accounts. It knows no host: settings in `config.ts` cover each one, and files for hosts live in `deploy/`. See [deploying](deploy.md).
 
 | Route                                                        | Serves                               |
 | ------------------------------------------------------------ | ------------------------------------ |
@@ -59,6 +59,12 @@ Formulas without a custom view share a single frame, and `FormulaFrame` passes t
 | `/mcp`                                                       | MCP over streamable HTTP             |
 | `/health`                                                    | Liveness                             |
 | `/f/:hash`                                                   | Frames, on the frame origin only     |
+
+`limit.ts` charges each MCP request by the time it worked and the bytes it moved, against a limit per client and one budget for all clients, and lets each client run a few requests at once. `pool.ts` queues calls itself and gives each worker one at a time, so it can report how long each ran. `http.ts` refuses batched messages and reads each answer whole, so the cost is known and the answer can be compressed.
+
+`validate.ts` holds the one JSON Schema validator, which stops at the first problem, and bounds error messages and the part of a message outside a tool's arguments. `fitting` in `runtime/query.ts` leaves out inputs of the wrong outline or size wherever inputs are kept outside a run, such as in links and what-if results.
+
+`MOVED` in `runtime/curation.ts` maps former formula addresses to their replacements, and the server redirects them. With `CDN_MAX_AGE` set, pages and catalog data carry `s-maxage` so a CDN can keep them.
 
 Search runs over the index in memory, in the browser and on the server. Formulas load from disk on demand into a bounded cache.
 

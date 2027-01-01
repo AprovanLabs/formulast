@@ -82,7 +82,7 @@ See [docs/embedding.md](docs/embedding.md).
 
 ## Deploy
 
-`pnpm build` writes a self-contained `dist/`. `deploy/Dockerfile` packages it. See [docs/deploy.md](docs/deploy.md).
+`pnpm build` writes a self-contained `dist/`. `deploy/Dockerfile` packages it for Vercel or any container host. See [docs/deploy.md](docs/deploy.md).
 
 ## More
 

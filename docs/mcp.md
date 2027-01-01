@@ -81,4 +81,12 @@ Asking for more than 100 runs is refused. When the work or size runs out partway
 
 ## Limits
 
-Each client gets 120 requests a minute with bursts of 40. Beyond that the server answers HTTP 429 with `rate_limited` and `Retry-After`. Request bodies are capped at 512 KiB.
+Send one message per request. Batches, a JSON array of messages, are refused with HTTP 400. Use `what_if` to run a formula many times.
+
+Requests are charged by cost. One unit covers 25 ms of work or 16 KiB sent and received, whichever is more. Only the request's own work counts, so a call costs about the same whether the server is busy or idle. Every request costs at least 1 unit, a `what_if` request at least 5, and none more than 120. The server charges the full cost when a request ends, so a costly one can delay the next. Answers are compressed for clients that accept gzip, which lowers their cost.
+
+By default each client gets 120 units a minute with bursts of 60, and all clients together get 600 a minute. A deployment may set other rates. Beyond either the server answers HTTP 429 with `rate_limited` and `Retry-After`. Where several instances run, a limit in front of them may answer 429 with a body of its own. The four tools are fixed, so the server announces no changes to them.
+
+Each client runs up to 4 requests at once. Up to 64 more wait their turn for as long as 10 seconds, and each is checked against the budget when its turn comes. Requests that can't wait get 429.
+
+Request bodies are capped at 512 KiB. Outside a tool's `arguments`, a message holds at most 32 KiB and nests at most 32 levels. Validation reports the first problem it finds, and error messages are cut at 4,000 characters.

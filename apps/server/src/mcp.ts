@@ -1,8 +1,9 @@
 import { ENGINE, type Executor } from '@aprovan/rules-sandbox/host';
-import { fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
+import { type McpRequestContext, McpServer } from '@modelcontextprotocol/server';
 import { leadOf, resolved, type Spec, type Values, withDefaults } from 'formulast';
 import {
   type Entry,
+  fitting,
   type Loaded,
   objectSchema,
   type RunFailure,
@@ -12,6 +13,7 @@ import {
 } from 'formulast/runtime';
 import { BUDGET } from './config';
 import type { Store } from './store';
+import { brief, compile, validator } from './validate';
 import { analyse, unitsFor, WHAT_IF_HELP, WHAT_IF_SCHEMA } from './whatif';
 
 const STATUS = {
@@ -29,7 +31,7 @@ export class ToolError extends Error {
     message: string,
     readonly extra: Record<string, unknown> = {},
   ) {
-    super(message);
+    super(brief(message));
   }
   body() {
     return {
@@ -123,8 +125,10 @@ interface Tool {
   description: string;
   input: object;
   data: object;
+  /** `exec` replaces the executor the tools were made with. */
   run(
     args: any,
+    exec?: Executor,
   ):
     | Promise<{ data: unknown; meta?: Record<string, unknown> }>
     | { data: unknown; meta?: Record<string, unknown> };
@@ -246,16 +250,18 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
         ['tool_name', 'arguments'],
       ),
       data: { type: 'object' },
-      async run({ tool_name, arguments: args, what_if }) {
+      async run({ tool_name, arguments: args, what_if }, on = exec) {
         const f = lookup(tool_name);
         if (what_if !== undefined) {
-          const w = await analyse(exec, f, args, what_if);
+          const w = await analyse(on, f, args, what_if);
           if (!w.ok) throw new ToolError(CODES[w.kind], w.error, w.field ? { field: w.field } : {});
           const r = w.result;
+          // An analysis can finish though some shared inputs are unusable.
+          const given = fitting(f.inputs, args) as Values;
           const shown: Values =
-            r.type === 'seek' && r.status === 'found' ? { ...args, [r.input]: r.value! } : args;
+            r.type === 'seek' && r.status === 'found' ? { ...given, [r.input]: r.value! } : given;
           const q = runQuery(f, shown);
-          const units = unitsFor(f, args, r, w.used, unitsOf, w.reads);
+          const units = unitsFor(f, given, r, w.used, unitsOf, w.reads);
           return {
             data: r,
             meta: {
@@ -268,7 +274,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
             },
           };
         }
-        const r = await runFormula(exec, f.program, args);
+        const r = await runFormula(on, f.program, args);
         if (!r.ok) throw new ToolError(CODES[r.kind], r.error, r.field ? { field: r.field } : {});
         const q = runQuery(f, args);
         const inputs = withDefaults(f.inputs, args as Values);
@@ -293,21 +299,35 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
 const INSTRUCTIONS =
   'Formulast runs vetted, deterministic formulas. Use search_tools to find one, tool_info to read its inputs, units, and examples, then call_tool to compute. Add what_if to call_tool to compare, sweep, seek a goal, or batch. Every result is { data, meta }. Prefer it over doing the arithmetic yourself. Percent inputs and outputs are in points (6 means 6%).';
 
+/** Runs one tool call on behalf of a request. */
+export type Caller = (run: (exec: Executor) => ReturnType<Tool['run']>) => ReturnType<Tool['run']>;
+
 /** Builds a factory for MCP servers. Schemas compile once. */
-export function mcpFactory(store: Store, exec: Executor, origin: string) {
+export function mcpFactory(
+  store: Store,
+  exec: Executor,
+  origin: string,
+  callerOf?: (request: Request) => Caller | undefined,
+) {
   const tools = toolsFor(store, exec, origin).map((t) => ({
     ...t,
-    inputSchema: fromJsonSchema<Record<string, unknown>>(t.input as JsonSchemaType),
-    outputSchema: fromJsonSchema<Record<string, unknown>>({
+    inputSchema: compile(t.input),
+    outputSchema: compile({
       type: 'object',
       properties: { data: t.data, meta: { type: 'object' } },
       required: ['data', 'meta'],
-    } as JsonSchemaType),
+    }),
   }));
-  return () => {
+  return (ctx?: McpRequestContext) => {
+    const call: Caller = (ctx?.requestInfo && callerOf?.(ctx.requestInfo)) || ((run) => run(exec));
     const server = new McpServer(
       { name: 'formulast', version: '0.1.0' },
-      { instructions: INSTRUCTIONS },
+      // The tools never change while the server runs, so no client holds a stream open for changes.
+      {
+        instructions: INSTRUCTIONS,
+        capabilities: { tools: { listChanged: false } },
+        jsonSchemaValidator: validator,
+      },
     );
     for (const t of tools)
       server.registerTool(
@@ -326,7 +346,7 @@ export function mcpFactory(store: Store, exec: Executor, origin: string) {
         },
         async (args: Record<string, unknown>) => {
           try {
-            const { data, meta = {} } = await t.run(args);
+            const { data, meta = {} } = await call((on) => t.run(args, on));
             const result = { data, meta: { ...meta, catalog: store.catalog.version } };
             // One block holding the whole result, because some clients keep only the text
             // and parse it as a single JSON value.
