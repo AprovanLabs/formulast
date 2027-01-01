@@ -27,3 +27,9 @@ export function span(minutes: number) {
   if (!h) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
+
+/** A unit that follows the `units` choice. */
+export const unitOf = (metric: string, imperial: string) => ({
+  unit: metric,
+  follows: { units: { imperial: { unit: imperial } } },
+});

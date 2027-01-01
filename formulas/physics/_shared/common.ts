@@ -38,3 +38,10 @@ export function duration(seconds: number): string {
     if (seconds >= size) return `${Number((seconds / size).toPrecision(4))} ${name}`;
   return `${Number(seconds.toPrecision(4))} seconds`;
 }
+
+/** `follows` cases that give a field the unit named by each option of a choice. */
+export function unitsBy(input: string, units: Record<string, string>) {
+  const cases: Record<string, { unit: string }> = {};
+  for (const k of Object.keys(units)) cases[k] = { unit: units[k] };
+  return { [input]: cases };
+}

@@ -1,6 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
 
 const G = 9.80665;
+const inMeters = { unit: 'm', decimals: 1, follows: { units: { us: { unit: 'ft' } } } };
 const GRIP = { dry: 0.7, wet: 0.4, snow: 0.2, ice: 0.1, design: (11.2 * 0.3048) / G };
 
 export default defineFormula({
@@ -28,11 +29,17 @@ export default defineFormula({
   caution:
     'A rough estimate. Worn tires, poor brakes, heavy loads, and real road conditions can lengthen stopping distances considerably.',
   inputs: {
-    speed: f.number({ label: 'Speed', min: 0, max: 400 }),
     units: f.choice({
       label: 'Units',
       default: 'metric',
       options: { metric: 'km/h and meters', us: 'mph and feet' },
+    }),
+    speed: f.number({
+      label: 'Speed',
+      unit: 'km/h',
+      min: 0,
+      max: 400,
+      follows: { units: { us: { unit: 'mph' } } },
     }),
     surface: f.choice({
       label: 'Road surface',
@@ -75,20 +82,22 @@ export default defineFormula({
   outputs: {
     total: f.number({
       label: 'Total stopping distance',
-      decimals: 1,
-      help: 'In meters, or feet with US units.',
+      ...inMeters,
     }),
-    reactionDistance: f.number({ label: 'Reaction distance', decimals: 1 }),
-    brakingDistance: f.number({ label: 'Braking distance', decimals: 1 }),
-    distanceUnit: f.text({ label: 'Distances measured in' }),
+    reactionDistance: f.number({ label: 'Reaction distance', ...inMeters }),
+    brakingDistance: f.number({ label: 'Braking distance', ...inMeters }),
     time: f.number({ label: 'Time to stop', unit: 's', decimals: 1 }),
     deceleration: f.number({ label: 'Deceleration', unit: 'm/s²', decimals: 2 }),
     bySpeed: f.table({
       label: 'Distance by speed',
       columns: {
-        speed: f.number({ label: 'Speed' }),
-        reaction: f.number({ label: 'Reaction', decimals: 1 }),
-        braking: f.number({ label: 'Braking', decimals: 1 }),
+        speed: f.number({
+          label: 'Speed',
+          unit: 'km/h',
+          follows: { units: { us: { unit: 'mph' } } },
+        }),
+        reaction: f.number({ label: 'Reaction', ...inMeters }),
+        braking: f.number({ label: 'Braking', ...inMeters }),
       },
     }),
   },
@@ -117,7 +126,6 @@ export default defineFormula({
       total: now.reaction + now.braking,
       reactionDistance: now.reaction,
       brakingDistance: now.braking,
-      distanceUnit: us ? 'ft' : 'm',
       time: reaction + (speed * toMs) / deceleration,
       deceleration,
       bySpeed: speeds.map(at),
@@ -133,7 +141,7 @@ export default defineFormula({
     {
       title: 'AASHTO design at 60 mph',
       inputs: { speed: 60, units: 'us', surface: 'design', reaction: 2.5 },
-      outputs: { total: 566.04, distanceUnit: 'ft' },
+      outputs: { total: 566.04 },
       tolerance: 1.5,
     },
     {

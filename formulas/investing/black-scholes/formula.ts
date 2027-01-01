@@ -32,12 +32,18 @@ export default defineFormula({
     ...optionInputs(),
   },
   outputs: {
-    price: money('Option price per share'),
+    price: f.money({
+      label: 'Call price per share',
+      follows: { type: { put: { label: 'Put price per share' } } },
+    }),
     contract: money('Value of a 100-share contract'),
     intrinsic: money('Intrinsic value'),
     timeValue: money('Time value'),
     itm: pct('Risk-neutral chance of finishing in the money', 1),
-    other: money('Price of the opposite option'),
+    other: f.money({
+      label: 'Price of the matching put',
+      follows: { type: { put: { label: 'Price of the matching call' } } },
+    }),
     d1: num('d₁', 4),
     d2: num('d₂', 4),
     curve: f.table({

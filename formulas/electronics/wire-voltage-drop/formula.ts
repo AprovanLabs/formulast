@@ -55,15 +55,26 @@ export default defineFormula({
   ],
   caution: MAINS_CAUTION,
   inputs: {
+    system: f.choice({
+      label: 'Circuit',
+      default: 'single',
+      options: { single: 'DC or single phase', three: 'Three phase' },
+    }),
     voltage: f.number({
       label: 'Supply voltage',
       unit: 'V',
       min: 1,
       max: 1e5,
-      help: 'Line-to-line for three phase.',
+      follows: { system: { three: { label: 'Line-to-line voltage' } } },
     }),
     current: f.number({ label: 'Load current', unit: 'A', min: 0.01, max: 5000 }),
-    length: f.number({ label: 'One-way length', min: 0.1, max: 1e5 }),
+    length: f.number({
+      unit: 'm',
+      follows: { lengthUnit: { ft: { unit: 'ft' } } },
+      label: 'One-way length',
+      min: 0.1,
+      max: 1e5,
+    }),
     lengthUnit: f.choice({
       label: 'Length unit',
       default: 'm',
@@ -72,11 +83,6 @@ export default defineFormula({
     size: f.choice({
       label: 'Wire size',
       options: Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, s.name])),
-    }),
-    system: f.choice({
-      label: 'Circuit',
-      default: 'single',
-      options: { single: 'DC or single phase', three: 'Three phase' },
     }),
     metal: f.choice({
       label: 'Conductor',

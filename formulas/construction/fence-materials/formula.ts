@@ -42,11 +42,11 @@ export default defineFormula({
   compute: (i) => {
     const s = scale(i.units);
     const L = s.long(i.length);
-    const n = up(L / s.long(s.pick(i.spacing, 1.8, 8)));
+    const n = up(L / s.long(i.spacing));
     check(i.gates < n, 'There must be fewer gates than fence sections.', 'gates');
     const bay = L / n;
     const sections = n - i.gates;
-    const pitch = s.small(s.pick(i.picket, 100, 5.5) + s.pick(i.gap, 25, 0));
+    const pitch = s.small(i.picket + i.gap);
     return {
       posts: i.closed ? n : n + 1,
       sections,

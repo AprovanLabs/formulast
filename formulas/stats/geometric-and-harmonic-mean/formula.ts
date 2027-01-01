@@ -1,5 +1,7 @@
 import { check, defineFormula, f, mean, sum } from 'formulast';
-import { out } from '../_shared/common';
+
+const meanOf = (label: string) =>
+  f.number({ label, follows: { kind: { changes: { label: `${label} (%)` } } } });
 
 export default defineFormula({
   title: 'Geometric and harmonic mean',
@@ -26,15 +28,16 @@ export default defineFormula({
     }),
     values: f.list({
       label: 'Values',
+      follows: { kind: { changes: { label: 'Percentage changes' } } },
       of: f.number({ label: 'Value', min: -99.9999, max: 1e12 }),
       min: 1,
       max: 1000,
     }),
   },
   outputs: {
-    geometric: out('Geometric mean'),
-    harmonic: out('Harmonic mean'),
-    arithmetic: out('Arithmetic mean'),
+    geometric: meanOf('Geometric mean'),
+    harmonic: meanOf('Harmonic mean'),
+    arithmetic: meanOf('Arithmetic mean'),
     cumulative: f.optional(f.percent({ label: 'Cumulative change', decimals: 2 })),
   },
   compute: ({ kind, values }) => {

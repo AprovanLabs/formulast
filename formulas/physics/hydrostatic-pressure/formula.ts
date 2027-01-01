@@ -60,6 +60,7 @@ export default defineFormula({
     table: 'profile',
     x: 'depth',
     y: ['pressure'],
+    scale: 'fit',
     title: 'Pressure with depth',
   },
   compute: ({ depth, fluid, customDensity, surface, area, gravity: g }) => {
@@ -84,9 +85,14 @@ export default defineFormula({
     },
     {
       title: 'Bottom of a 2 m pool',
-      inputs: { depth: 2, area: 0.5, fluid: 'water' },
+      inputs: { depth: 2, area: 0.5 },
       outputs: { gauge: 19.6133, psi: 2.84467, force: 9806.65 },
       tolerance: 0.0001,
+    },
+    {
+      title: 'Tank of a custom fluid',
+      inputs: { depth: 3, fluid: 'custom', customDensity: 1200 },
+      outputs: { gauge: 35.30394, absolute: 136.62894 },
     },
   ],
 });

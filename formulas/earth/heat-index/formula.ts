@@ -50,14 +50,21 @@ export default defineFormula({
   ],
   caution:
     'General guidance. Follow local heat warnings, and seek medical help for signs of heat illness.',
+  headline: { units: { us: 'indexF' } },
   inputs: {
     units: tempUnits(),
-    temperature: f.number({ label: 'Air temperature', min: 0, max: 135 }),
+    temperature: f.number({
+      label: 'Air temperature',
+      unit: '°C',
+      follows: { units: { us: { unit: '°F' } } },
+      min: 0,
+      max: 135,
+    }),
     humidity: f.percent({ label: 'Relative humidity', min: 0, max: 100 }),
   },
   outputs: {
     indexC: f.number({ label: 'Heat index', unit: '°C', decimals: 1 }),
-    indexF: f.number({ label: 'Heat index (US)', unit: '°F', decimals: 1 }),
+    indexF: f.number({ label: 'Heat index', unit: '°F', decimals: 1 }),
     level: f.text({ label: 'Risk level' }),
     effect: f.text({ label: 'With long exposure or exertion' }),
   },

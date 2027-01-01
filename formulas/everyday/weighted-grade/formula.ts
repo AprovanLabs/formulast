@@ -25,7 +25,7 @@ export default defineFormula({
       min: 1,
       max: 60,
       columns: {
-        name: f.text({ label: 'Category', maxLength: 60 }),
+        name: f.text({ label: 'Category', maxLength: 60, default: '' }),
         score: f.percent({ label: 'Score', min: 0, max: 200 }),
         weight: f.number({ label: 'Weight', min: 0, max: 10000 }),
       },
@@ -87,7 +87,5 @@ export default defineFormula({
       },
     },
   ],
-  refusals: [
-    { inputs: { items: [{ name: 'X', score: 90, weight: 0 }] }, message: 'weight above zero' },
-  ],
+  refusals: [{ inputs: { items: [{ score: 90, weight: 0 }] }, message: 'weight above zero' }],
 });

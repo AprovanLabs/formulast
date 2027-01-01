@@ -1,5 +1,5 @@
 // Delimited text and the grids it fills.
-import type { Grid, Scalar } from '../core/fields';
+import { type Grid, LIMITS, type Scalar } from '../core/fields';
 import { refuse } from '../core/formula';
 
 export type Cell = Scalar | null;
@@ -19,20 +19,35 @@ export function sniff(text: string): string {
   return best;
 }
 
-/** Rows of cells from CSV or TSV, with quoted fields. Blank lines are skipped. */
+/**
+ * Rows of cells from CSV or TSV, with quoted fields. Blank lines are skipped, except
+ * between the rows of a one-column table, where each is an empty cell.
+ */
 export function parseCsv(text: string, delimiter = sniff(text), field?: string): string[][] {
   const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
   let i = 0;
   const n = t.length;
+  let quoted = false;
+  let blanks = 0;
+  let wide = false;
+  const gaps: [number, number][] = [];
   const end = () => {
-    if (row.length > 1 || row[0] !== '') rows.push(row);
+    if (row.length > 1 || row[0] !== '' || quoted) {
+      if (blanks && rows.length) gaps.push([rows.length, blanks]);
+      blanks = 0;
+      if (row.length > 1) wide = true;
+      rows.push(row);
+    } else blanks++;
     row = [];
+    quoted = false;
   };
   while (i < n) {
     let cell = '';
-    if (t[i] === '"') {
+    const closed = t[i] === '"';
+    if (closed) {
+      quoted = true;
       i++;
       for (;;) {
         const q = t.indexOf('"', i);
@@ -49,7 +64,14 @@ export function parseCsv(text: string, delimiter = sniff(text), field?: string):
     }
     let j = i;
     while (j < n && t[j] !== delimiter && t[j] !== '\n' && t[j] !== '\r') j++;
-    row.push(cell + t.slice(i, j));
+    if (closed && j > i) {
+      if (t.slice(i, j).trim())
+        refuse(
+          `Row ${rows.length + 1} has text after a closing quote. Put the whole cell inside the quotes and double any quote inside it.`,
+          field,
+        );
+      row.push(cell);
+    } else row.push(cell + t.slice(i, j));
     if (t[j] === delimiter) {
       i = j + 1;
       if (i === n) {
@@ -61,17 +83,50 @@ export function parseCsv(text: string, delimiter = sniff(text), field?: string):
     end();
     i = t[j] === '\r' && t[j + 1] === '\n' ? j + 2 : j + 1;
   }
-  return rows;
+  if (wide || !gaps.length) return rows;
+  const out: string[][] = [];
+  let from = 0;
+  for (const [at, k] of gaps) {
+    for (; from < at; from++) out.push(rows[from]);
+    for (let g = 0; g < k; g++) out.push(['']);
+  }
+  for (; from < rows.length; from++) out.push(rows[from]);
+  return out;
 }
 
-/** CSV text. Cells holding the delimiter, quotes, or line breaks are quoted. */
-export function writeCsv(rows: readonly (readonly Cell[])[], delimiter = ','): string {
-  const cell = (c: Cell) => {
+/**
+ * Keeps spreadsheets from running a text cell as a formula by putting `'` before it.
+ * Numbers, including ones written as text such as `-5` or `-$1,200.50`, stay as they are.
+ */
+export function inertCell(c: Cell | undefined): Cell {
+  if (typeof c !== 'string' || !/^[=+\-@\t\r]/.test(c)) return c ?? null;
+  const plain =
+    /^[-+]?[$€£¥]?(\d[\d,]*\.?\d*|\.\d+)(e[-+]?\d+)?%?$/i.test(c) || c === '-' || c === '+';
+  return plain ? c : `'${c}`;
+}
+
+/**
+ * CSV text. Cells holding the delimiter, quotes, or line breaks are quoted. `safe` guards
+ * text cells with `inertCell`.
+ */
+export function writeCsv(
+  rows: readonly (readonly Cell[])[],
+  delimiter = ',',
+  o: { safe?: boolean } = {},
+): string {
+  const cell = (raw: Cell) => {
+    const c = o.safe ? inertCell(raw) : raw;
     if (c === null || c === undefined) return '';
     const s = String(c);
     return s.includes(delimiter) || /["\r\n]|^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return rows.map((r) => r.map(cell).join(delimiter)).join('\n');
+  return rows
+    .map((r) => {
+      const line = r.map(cell).join(delimiter);
+      // Among other rows, a lone empty cell needs quotes to survive.
+      return line === '' && r.length === 1 && rows.length > 1 ? '""' : line;
+    })
+    .join('\n');
 }
 
 /** A cell's value: empty is null, plain numbers and true/false are typed, the rest is text. */
@@ -86,11 +141,16 @@ export function readCell(text: string): Cell {
   return text;
 }
 
-/** A grid from CSV whose first row names the columns. Short rows are padded with null. */
+/**
+ * A grid from CSV whose first row names the columns. Short rows are padded with null.
+ * Refuses more than 50,000 cells.
+ */
 export function csvGrid(text: string, o: { delimiter?: string; field?: string } = {}): Grid {
   const [head, ...body] = parseCsv(text, o.delimiter, o.field);
   if (!head) refuse('Enter a table with a header row.', o.field);
   const width = body.reduce((w, r) => Math.max(w, r.length), head.length);
+  if (width * body.length > LIMITS.csvCells)
+    refuse(`That table has ${width * body.length} cells. Keep it to ${LIMITS.csvCells}.`, o.field);
   const columns = Array.from({ length: width }, (_, i) => head[i]?.trim() || `Column ${i + 1}`);
   return {
     columns,

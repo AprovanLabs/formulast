@@ -22,24 +22,28 @@ export default defineFormula({
   inputs: {
     resistance: f.number({ label: 'Resistance', unit: 'kΩ', min: 0.0001, max: 1e6 }),
     capacitance: f.number({ label: 'Capacitance', unit: 'µF', min: 1e-6, max: 1e7 }),
-    supply: f.number({
-      label: 'Supply or starting voltage',
-      unit: 'V',
-      min: 0.001,
-      max: 1e5,
-      default: 5,
-    }),
     mode: f.choice({
       label: 'Direction',
       default: 'charge',
       options: { charge: 'Charging', discharge: 'Discharging' },
+    }),
+    supply: f.number({
+      label: 'Supply voltage',
+      follows: { mode: { discharge: { label: 'Starting voltage' } } },
+      unit: 'V',
+      min: 0.001,
+      max: 1e5,
+      default: 5,
     }),
     progress: f.percent({
       label: 'Progress to time',
       min: 0.1,
       max: 99.99,
       default: 50,
-      help: 'How far along the charge or discharge you want the time for.',
+      help: 'How far along the charge you want the time for.',
+      follows: {
+        mode: { discharge: { help: 'How far along the discharge you want the time for.' } },
+      },
     }),
   },
   outputs: {

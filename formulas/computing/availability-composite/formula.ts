@@ -59,8 +59,8 @@ export default defineFormula({
       columns: {
         name: f.text({ label: 'Component', maxLength: 60 }),
         availability: f.percent({ label: 'Availability', min: 0, max: 100 }),
-        copies: f.integer({ label: 'Copies', min: 1, max: 50 }),
-        needed: f.integer({ label: 'Copies needed', min: 1, max: 50 }),
+        copies: f.integer({ label: 'Copies', min: 1, max: 50, default: 1 }),
+        needed: f.integer({ label: 'Copies needed', min: 1, max: 50, default: 1 }),
       },
     }),
   },
@@ -111,7 +111,7 @@ export default defineFormula({
       title: 'Three-tier web service',
       inputs: {
         tiers: [
-          { name: 'Load balancer', availability: 99.99, copies: 1, needed: 1 },
+          { name: 'Load balancer', availability: 99.99 },
           { name: 'App servers', availability: 99.5, copies: 3, needed: 1 },
           { name: 'Database', availability: 99.9, copies: 3, needed: 2 },
         ],

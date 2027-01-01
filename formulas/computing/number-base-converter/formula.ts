@@ -32,11 +32,11 @@ export default defineFormula({
       },
     }),
     fromBase: f.integer({
-      label: 'Input base, when “Other base”',
+      label: 'Input base',
       min: 2,
       max: 36,
       default: 36,
-      advanced: true,
+      when: { from: 'custom' },
     }),
     toBase: f.integer({ label: 'Extra output base', min: 2, max: 36, default: 36, advanced: true }),
   },

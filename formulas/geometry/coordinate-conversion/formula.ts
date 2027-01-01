@@ -1,11 +1,14 @@
 import { check, defineFormula, degrees, f, radians } from 'formulast';
-import { bearing, clean, coord, MAX, out } from '../_shared/geo';
+import { bearing, clean, labels, MAX, out } from '../_shared/geo';
+
+const angleOut = (label: string) =>
+  f.number({ label, unit: '°', follows: { unit: { rad: { unit: 'rad' } } } });
 
 export default defineFormula({
   title: 'Polar and spherical coordinates',
   summary: 'Converts a point between Cartesian, polar, cylindrical, and spherical coordinates.',
   about:
-    'Choose the system you are starting from and enter its values in the order shown. For a 2D polar conversion, use cylindrical coordinates and leave z at 0. The azimuth is measured counterclockwise from the positive x axis. By default the second spherical angle is the inclination down from the positive z axis, the convention in physics and ISO 80000-2; switch to elevation for the angle up from the xy plane. Textbooks swap the letters θ and φ, so the angles are named in words here.',
+    'Choose the system you are starting from and enter its values. For a 2D polar conversion, use cylindrical coordinates and leave z at 0. The azimuth is measured counterclockwise from the positive x axis. By default the second spherical angle is the inclination down from the positive z axis, the convention in physics and ISO 80000-2; switch to elevation for the angle up from the xy plane. Textbooks swap the letters θ and φ, so the angles are named in words here.',
   tags: [
     'polar coordinates',
     'cartesian to polar',
@@ -18,24 +21,47 @@ export default defineFormula({
   ],
   equation:
     'cylindrical: ρ = √(x² + y²), azimuth = atan2(y, x)\nspherical: r = √(x² + y² + z²), inclination = acos(z ÷ r)\nx = r sin(incl) cos(az), y = r sin(incl) sin(az), z = r cos(incl)',
+  headline: { from: { cartesian: 'rho' } },
   inputs: {
     from: f.choice({
       label: 'Convert from',
       default: 'cartesian',
       options: {
-        cartesian: 'Cartesian: x, y, z',
-        cylindrical: 'Polar or cylindrical: radius, azimuth, z',
-        spherical: 'Spherical: radius, azimuth, polar angle',
+        cartesian: 'Cartesian',
+        cylindrical: 'Polar or cylindrical',
+        spherical: 'Spherical',
       },
     }),
-    first: coord('First value', 'x or radius.'),
-    second: coord('Second value', 'y or azimuth.'),
+    first: f.number({
+      label: 'First value',
+      min: -MAX,
+      max: MAX,
+      follows: {
+        from: {
+          cartesian: { label: 'x' },
+          cylindrical: { label: 'Radius (ρ)', min: 0 },
+          spherical: { label: 'Radius (r)', min: 0 },
+        },
+      },
+    }),
+    second: f.number({
+      label: 'Second value',
+      min: -MAX,
+      max: MAX,
+      follows: labels('from', { cartesian: 'y', cylindrical: 'Azimuth', spherical: 'Azimuth' }),
+    }),
     third: f.number({
       label: 'Third value',
-      help: 'z or polar angle. Leave 0 for 2D.',
       min: -MAX,
       max: MAX,
       default: 0,
+      follows: {
+        from: {
+          cartesian: { label: 'z', help: 'Leave 0 for 2D.' },
+          cylindrical: { label: 'z', help: 'Leave 0 for 2D.' },
+          spherical: { label: 'Polar angle' },
+        },
+      },
     }),
     unit: f.choice({
       label: 'Angles in',
@@ -57,10 +83,9 @@ export default defineFormula({
     y: out('y'),
     z: out('z'),
     rho: out('Cylindrical radius (ρ)'),
-    azimuth: out('Azimuth'),
+    azimuth: angleOut('Azimuth'),
     r: out('Spherical radius (r)'),
-    polarAngle: out('Polar angle'),
-    angleUnit: f.text({ label: 'Angle unit' }),
+    polarAngle: angleOut('Polar angle'),
   },
   compute: ({ from, first, second, third, unit, polar }) => {
     const toRad = (v: number) => (unit === 'deg' ? radians(v) : v);
@@ -101,7 +126,6 @@ export default defineFormula({
       azimuth: unit === 'deg' ? azDeg : radians(azDeg),
       r,
       polarAngle: back(elev ? (r === 0 ? 0 : Math.atan2(z, rho)) : incl),
-      angleUnit: unit === 'deg' ? 'Degrees' : 'Radians',
     };
   },
   examples: [

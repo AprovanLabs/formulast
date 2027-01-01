@@ -1,5 +1,14 @@
 import { defineFormula, f } from 'formulast';
-import { duration, economy, fuelFor, fuelPrice, fuelUnit, system } from '../_shared/common';
+import {
+  duration,
+  economy,
+  fuelFor,
+  fuelPrice,
+  inGallons,
+  inMiles,
+  metric,
+  system,
+} from '../_shared/common';
 
 export default defineFormula({
   title: 'Road trip cost',
@@ -26,7 +35,7 @@ export default defineFormula({
       label: 'One-way distance',
       min: 0,
       max: 100000,
-      help: 'In miles or kilometers.',
+      ...inMiles,
     }),
     roundTrip: f.boolean({ label: 'Round trip', default: true }),
     economy,
@@ -39,24 +48,27 @@ export default defineFormula({
       default: 0,
       help: 'For the whole trip.',
     }),
-    speed: f.optional(
-      f.number({
-        label: 'Average speed',
-        min: 5,
-        max: 300,
-        advanced: true,
-        help: 'In mph or km/h. Leave blank for 60 mph or 100 km/h.',
-      }),
-    ),
+    speed: f.number({
+      label: 'Average speed',
+      unit: 'mph',
+      min: 5,
+      max: 300,
+      default: 60,
+      advanced: true,
+      follows: metric({ unit: 'km/h', default: 100 }),
+    }),
   },
   outputs: {
     total: f.money({ label: 'Total trip cost' }),
     perPerson: f.money({ label: 'Cost per person' }),
     fuelCost: f.money({ label: 'Fuel cost' }),
-    fuel: f.number({ label: 'Fuel needed', decimals: 1 }),
-    fuelUnits: f.text({ label: 'Fuel measured in' }),
-    totalDistance: f.number({ label: 'Total distance' }),
-    costPerDistance: f.money({ label: 'Cost per mile or km', decimals: 3 }),
+    fuel: f.number({ label: 'Fuel needed', decimals: 1, ...inGallons }),
+    totalDistance: f.number({ label: 'Total distance', ...inMiles }),
+    costPerDistance: f.money({
+      label: 'Cost per mile',
+      follows: metric({ label: 'Cost per km' }),
+      decimals: 3,
+    }),
     drivingTime: f.text({ label: 'Driving time' }),
     drivingHours: f.number({ label: 'Driving hours', unit: 'h', decimals: 2 }),
   },
@@ -65,13 +77,12 @@ export default defineFormula({
     const fuel = fuelFor(units, totalDistance, economy);
     const fuelCost = fuel * price;
     const total = fuelCost + extras;
-    const drivingHours = totalDistance / (speed ?? (units === 'us' ? 60 : 100));
+    const drivingHours = totalDistance / speed;
     return {
       total,
       perPerson: total / travelers,
       fuelCost,
       fuel,
-      fuelUnits: fuelUnit(units),
       totalDistance,
       costPerDistance: totalDistance > 0 ? total / totalDistance : 0,
       drivingTime: duration(drivingHours * 60),
@@ -101,7 +112,7 @@ export default defineFormula({
         price: 1.8,
         speed: 90,
       },
-      outputs: { fuel: 29.25, fuelCost: 52.65, drivingTime: '5 h', fuelUnits: 'L' },
+      outputs: { fuel: 29.25, fuelCost: 52.65, drivingTime: '5 h' },
     },
     {
       title: 'Default metric speed',

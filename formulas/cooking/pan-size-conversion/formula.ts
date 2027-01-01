@@ -14,8 +14,16 @@ function area(s: string, a: number, b: number | null, field: string) {
   return a * b;
 }
 
-const side = (label: string) =>
-  f.optional(f.number({ label, min: 1, max: 200, help: 'Rectangular pans only.' }));
+const size = (pan: string, by: string) =>
+  f.number({
+    label: `${pan} diameter`,
+    min: 1,
+    max: 200,
+    follows: { [by]: { square: { label: `${pan} side` }, rect: { label: `${pan} length` } } },
+  });
+
+const side = (pan: string, by: string) =>
+  f.optional(f.number({ label: `${pan} width`, min: 1, max: 200, when: { [by]: 'rect' } }));
 
 export default defineFormula({
   title: 'Pan size conversion',
@@ -35,11 +43,11 @@ export default defineFormula({
   equation: 'scale = new pan area ÷ original pan area\nround area = π × (diameter ÷ 2)²',
   inputs: {
     fromShape: shape('Recipe pan shape', 'round'),
-    fromSize: f.number({ label: 'Recipe pan diameter or side', min: 1, max: 200 }),
-    fromOther: side('Recipe pan other side'),
+    fromSize: size('Recipe pan', 'fromShape'),
+    fromOther: side('Recipe pan', 'fromShape'),
     toShape: shape('Your pan shape', 'round'),
-    toSize: f.number({ label: 'Your pan diameter or side', min: 1, max: 200 }),
-    toOther: side('Your pan other side'),
+    toSize: size('Your pan', 'toShape'),
+    toOther: side('Your pan', 'toShape'),
     fromDepth: f.optional(
       f.number({
         label: 'Recipe pan depth',
@@ -109,6 +117,11 @@ export default defineFormula({
         toDepth: 4,
       },
       outputs: { scale: 1.25, compared: 'Volume' },
+    },
+    {
+      title: '9×13 to an 8-inch square',
+      inputs: { fromShape: 'rect', fromSize: 13, fromOther: 9, toShape: 'square', toSize: 8 },
+      outputs: { fromArea: 117, scale: 0.547009 },
     },
   ],
   refusals: [{ inputs: { fromShape: 'rect', fromSize: 9, toSize: 9 }, message: 'second side' }],

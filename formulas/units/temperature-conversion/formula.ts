@@ -33,6 +33,12 @@ export default defineFormula({
   sources: [NIST],
   inputs: {
     ...unitInputs<Scale>(SCALES, 'Temperature', -1e9, 1e12),
+    value: f.number({
+      label: 'Temperature',
+      min: -1e9,
+      max: 1e12,
+      follows: { kind: { difference: { label: 'Temperature difference' } } },
+    }),
     kind: f.choice({
       label: 'This value is',
       default: 'reading',

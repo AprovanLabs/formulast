@@ -61,3 +61,6 @@ export function raceKm(
   check(custom !== null, 'Enter the distance.', field);
   return custom * kmPerUnit;
 }
+
+/** Kilometers, or miles when `units` says so. */
+export const length = { unit: 'km', follows: { units: { mi: { unit: 'mi' } } } };

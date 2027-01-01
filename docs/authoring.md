@@ -104,9 +104,10 @@ outputs: {
 
 - `f.bulk` is for long input and holds 50,000 characters. `f.code` holds 10,000 unless `maxLength` raises it, up to 50,000. Both are plain strings to `compute` and to agents.
 - Inputs get a monospace editor and an **Open file** button. Outputs get a monospace block with their own copy and download buttons, and never become the headline. Table and grid outputs download as CSV and JSON outputs as `.json` without any extra work.
+- Every CSV and TSV download, `f.code` included, puts `'` before text cells that a spreadsheet would run as a formula, such as `=1+1`. Numbers like `-5` or `-$1,200` stay as they are. The text shown and copied is unchanged. `writeCsv(rows, ',', { safe: true })` and `inertCell` from `formulast/lib/csv` do the same in your own code.
 - `syntax` picks the file type: `text`, `csv`, `tsv`, `json`, `ics`, `svg`, `md`, `sql`, `xml`, `yaml`, `toml`, `css`, `diff`, `srt`, or `vtt`. `follows` can switch it for converters.
-- An `svg` output is shown as a picture. Write a complete `<svg xmlns="http://www.w3.org/2000/svg" viewBox="…">` and style it with attributes. Downloads keep only plain drawing elements, so scripts, `<style>` blocks, links, images, and `foreignObject` are removed. Escape any text from inputs.
-- `ics([{ title, start, end?, description?, location?, rrule? }], { name?, zone?, utc? })` from `formulast/lib/clock` writes calendar files. A date `start` makes an all-day event and `end` is exclusive.
+- An `svg` output is shown as a picture. Write a complete `<svg xmlns="http://www.w3.org/2000/svg" viewBox="…">` and style it with attributes. Downloads keep only plain drawing elements, so scripts, `<style>` blocks, links, images, and `foreignObject` are removed. Escape any text from inputs. `xml` downloads are passed through as written, so escape input text there too and never emit markup from it.
+- `ics([{ title, start, end?, description?, location?, rrule?, uid? }], { name?, zone?, utc? })` from `formulast/lib/clock` writes calendar files. A date `start` makes an all-day event and `end` is exclusive. Each event's UID comes from the calendar's name and the event's contents; pass `uid` to keep one stable across edits. With `zone`, the file also describes that zone when the formula has an `f.zone` field or imports `formulast/lib/zones`.
 - The checks try every `f.bulk` and `f.code` input at full length, including the example text repeated. Make sure the output fits too: raise its `maxLength`, lower the input's, or refuse.
 - Embedded widgets leave out the file buttons, and the page address stops carrying inputs once they pass 4000 characters.
 
@@ -128,14 +129,14 @@ inputs: {
 
 - Without `of`, each cell is a number, text, a boolean, or `null`. With `of`, every cell has that type. Wrap it in `f.optional` to allow empty cells.
 - `min` and `max` bound rows (default 200, at most 1000) and `minColumns` and `maxColumns` bound columns (default 24, at most 60). A grid holds at most 10,000 cells. `min` and `minColumns` apply to inputs only. `labels: true` requires one name per row and `square: true` keeps rows and columns equal.
-- People can paste from a spreadsheet, edit the grid as text, or open a CSV file. Pasting also fills ordinary tables.
-- `formulast/lib/csv` helps: `csvGrid(text)` and `gridCsv(grid)` convert, `columnIndex(grid, name)` finds a column, `numbersIn(grid, i)` reads its numbers, `records` and `gridOf` move between grids and records, and `matrix(rows)` numbers the columns.
+- People can paste from a spreadsheet, edit the grid as text, or open a CSV file. Pasting also fills ordinary tables. When the cells don't fit, the form says so and takes none of them.
+- `formulast/lib/csv` helps: `csvGrid(text)` (at most 50,000 cells) and `gridCsv(grid)` convert, `columnIndex(grid, name)` finds a column, `numbersIn(grid, i)` reads its numbers, `records` and `gridOf` move between grids and records, and `matrix(rows)` numbers the columns. `parseCsv` refuses text after a closing quote. It skips blank lines, except between the rows of a one-column table, where a blank line is an empty cell.
 
 `f.json` carries any JSON value except `null` at the top. `shape: 'object'` or `'array'` narrows it. Inputs hold 50,000 characters, outputs 150,000, and nesting stops at 16 levels. The key `__proto__` is refused. Agents pass objects directly. Check the structure yourself and refuse what you can't use. To inspect malformed JSON, take `f.bulk` text instead.
 
 ## Outputs for agents only
 
-`f.hidden(field)` keeps an output out of the widget while agents and exported widgets still receive it. Use it for chart data, the position of a reference line, or detail only a program wants. Hidden outputs count toward the limit of 16, and at least one output or a chart must stay visible. A custom view still receives them.
+`f.hidden(field)` keeps an output out of the widget while agents and exported widgets still receive it. Use it for chart data, the position of a reference line, or detail only a program wants. Hidden outputs count toward the limit of 16, and at least one output or a chart must stay visible. A custom view still receives them, but can't offer them for download.
 
 ## Charts and views
 
@@ -227,13 +228,13 @@ Helpers useful in more than one category live in `packages/kit/src/lib`. Import 
 | Library  | Holds                                                                                                                                                                                                                                                               |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bytes`  | `utf8`, `fromUtf8`, `parseHex`, `toHex`, `toBase64`, `fromBase64`                                                                                                                                                                                                   |
-| `csv`    | `parseCsv`, `writeCsv`, `sniff`, `readCell`, `csvGrid`, `gridCsv`, `columnIndex`, `numbersIn`, `records`, `gridOf`, `matrix`                                                                                                                                        |
+| `csv`    | `parseCsv`, `writeCsv`, `inertCell`, `sniff`, `readCell`, `csvGrid`, `gridCsv`, `columnIndex`, `numbersIn`, `records`, `gridOf`, `matrix`                                                                                                                           |
 | `clock`  | Everything on clocks in `formulast`, plus `parseTime`, `time12`, `hms`, `isoDuration`, `splitDateTime`, `joinDateTime`, `dateAt`, `shiftMonths`, `calendarSpan`, `weekdayOf`, `nthWeekday`, `addWorkdays`, `mergeSpans`, `subtractSpans`, `intersectSpans`, `ics`   |
 | `zones`  | `offsetAt`, `abbrAt`, `isSummerTime`, `toUtc`, `toLocal`, `convertZone`, `transitions`, `offsetText`, `zoneName`, `zoneNames`, `TZ_SOURCE`, `TZ_YEARS`                                                                                                              |
 | `random` | `random(seed)` with `next`, `uniform`, `int`, `chance`, `normal`, `lognormal`, `triangular`, `exponential`, `pick`, `shuffle`, `sample`, `weighted`                                                                                                                 |
 | `stats`  | `normCdf`, `normInv`, `normPdf`, `normBetween`, `tCdf`, `tInv`, `chi2Cdf`, `chi2Inv`, `fCdf`, `fInv`, their upper tails (`…Sf`, `…Isf`), `binomPmf`, `binomTails`, `poissonPmf`, `poissonTails`, `discreteQuantile`, `lgamma`, `lchoose`, `gammaTails`, `betaTails` |
 | `money`  | `payment`, `remaining`, `annuity`, `sinking`, `growth`, `impliedRate`, `npv`, `irr`, `irrs`, `allocate`, `clean`, `moneyText`, `currencyInput`, `inCurrency`                                                                                                        |
-| `units`  | `convert`, `parseUnit`, `unitNamed`, `systemInput`, `measure`, `toMetric`, `fromMetric`, and constants such as `FOOT` and `POUND`                                                                                                                                   |
+| `units`  | `convert`, `parseUnit`, `unitNamed`, `spinOf`, `spinFactor`, `systemInput`, `measure`, `toMetric`, `fromMetric`, and constants such as `FOOT` and `POUND`                                                                                                           |
 | `geo`    | `distance`, `bearing`, `destination`, `along`, `rhumb`, `crossTrack`, `compass`, `dms`, `wrap360`, `wrap180`                                                                                                                                                        |
 | `expr`   | `calc`, `parse`, `fnOf`, `budget`, `relation`, `linear`, `notepad`, `print`, `showQuantity`, `inUnit`, `unitOf`                                                                                                                                                     |
 
@@ -284,11 +285,13 @@ const g = fnOf('sin(x) / x', 'x', { field: 'curve' }); // may return NaN or Infi
 showQuantity(parse('3 ft * 20 in to m²', { units: true, variables: [] }).quantity()); // '0.46452 m^2'
 ```
 
-- Supported: `+ - * / ^`, implicit multiplication (`2x`), `!` for factorials, percentages (`200 + 10%`, `15% of 80`), `%` between two values for remainders, comparisons, `and`, `or`, `not`, `c ? a : b`, `if(c, a, b)`, the constants `pi`, `e`, and `tau`, and the usual functions (`FUNCTIONS` lists them). `log` is base 10, `log(x, b)` takes a base, and `ln` is natural.
+- Supported: `+ - * / ^`, implicit multiplication (`2x`), `!` for factorials, percentages (`200 + 10%`, `15% of 80`), `%` between two values for remainders, comparisons (chained, so `0 < x < 2` means `0 < x and x < 2`), `and`, `or`, `not`, `c ? a : b`, `if(c, a, b)`, the constants `pi`, `e`, and `tau`, and the usual functions (`FUNCTIONS` lists them). `log` is base 10, `log(x, b)` takes a base, and `ln` is natural.
 - Options: `field`, `variables` (allowed names), `functions` (your own, as `{ twice: { args: [1, 1], fn: (x) => 2 * x } }`), `units`, `degrees`, `logic: false`, and `budget`.
 - With `units: true`, write `5 km in miles`, `60 mph to km/h`, `5 ft 3 in`, or `$20/h`. Mixing unlike units is refused. `evaluate` then returns SI base units and `quantity` keeps the unit. Names that look like units are read as units unless listed in `variables`.
-- `relation` splits `x^2 = 4` or `3x + y <= 10` into `{ op, left, right }`, `linear(expr)` returns `{ constant, terms }`, and `notepad(text)` evaluates lines with `name = …`, `prev`, `total`, and `#` comments. `parse(src).ast` exposes the tree.
-- An expression is at most 2000 characters and 16 levels deep. Each parsed expression gets 50,000 evaluation steps, about half a run, and then refuses. Share one `budget()` across several expressions and keep simulations to a few thousand samples.
+- An amount and its units stay together: `100 km / 50 km/h` is 2 hours, `2 * 1 h 30 min` is 3 hours, `1/3 cup` is a third of a cup, and `4200 J/kg·K` divides by both kg and K. Write `$20` or `20 $`.
+- Temperatures compare and combine on one scale, so `20 °C > 50 °F` holds and `max(20 °C, 50 °F)` is 20 °C. Subtracting two temperatures gives a difference, so `30 °C - 20 °C to °F` is 18 °F, and adding one to another treats the second as a difference. `rpm` is an angular speed of 2π/60 rad/s, so torque times rpm gives power, and it converts to `Hz` at one cycle per turn. With `degrees: true`, bare numbers are degrees and angles with units keep theirs.
+- `relation` splits `x^2 = 4` or `3x + y <= 10` into `{ op, left, right }`, `linear(expr)` returns `{ constant, terms }` and refuses any expression whose variables pass through anything but sums, scaling, `sum`, and `avg`. `notepad(text)` evaluates up to 500 lines with `name = …`, `prev`, `total`, and `#` comments. `parse(src).ast` exposes the tree.
+- An expression is at most 2000 characters and 16 levels deep. Each parsed expression gets 50,000 evaluation steps, about half a run, and then refuses. Costlier work, such as units, `median`, and each line of a notepad, uses more steps. Share one `budget()` across several expressions and keep simulations to a few thousand samples.
 
 ## Examples
 

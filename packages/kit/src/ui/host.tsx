@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react';
-import type { Values } from '../core/fields';
+import type { Syntax, Values } from '../core/fields';
 import type { Opened } from '../runtime/bridge';
 
 /** What the widget around a piece offers it. */
@@ -9,6 +9,8 @@ export interface Around {
   outputs: Values;
   copy?: (text: string) => Promise<unknown>;
   save?: (field: string) => Promise<unknown>;
+  /** The kind of file `save` gives for an output. */
+  kindOf?: (field: string) => Syntax | undefined;
   open?: (field: string) => Promise<Opened>;
 }
 

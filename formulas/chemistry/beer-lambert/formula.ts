@@ -16,6 +16,8 @@ export default defineFormula({
     'concentration from absorbance',
   ],
   equation: 'A = ε·l·c\nT = 10^(−A)',
+  headline: 'solved',
+  solve: { inputs: ['absorbance', 'concentration', 'absorptivity'], count: 2 },
   inputs: {
     absorbance: f.optional(f.number({ label: 'Absorbance', min: 0, max: 10 })),
     concentration: f.optional(
@@ -27,7 +29,6 @@ export default defineFormula({
         unit: 'L/(mol·cm)',
         min: 1e-3,
         max: 1e8,
-        help: 'Leave exactly one of these three blank.',
       }),
     ),
     path: f.number({ label: 'Path length', unit: 'cm', min: 0.001, max: 1000, default: 1 }),
@@ -87,13 +88,13 @@ export default defineFormula({
     },
     {
       title: 'Expected absorbance',
-      inputs: { concentration: 40, absorptivity: 15000, absorbance: null },
+      inputs: { concentration: 40, absorptivity: 15000 },
       outputs: { a: 0.6, transmittance: 25.1189 },
       tolerance: 0.0001,
     },
     {
       title: 'Finding absorptivity',
-      inputs: { absorbance: 1, concentration: 100, path: 2, absorptivity: null },
+      inputs: { absorbance: 1, concentration: 100, path: 2 },
       outputs: { epsilon: 5000, transmittance: 10 },
     },
   ],

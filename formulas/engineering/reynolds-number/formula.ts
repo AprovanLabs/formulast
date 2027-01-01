@@ -29,13 +29,7 @@ export default defineFormula({
       max: 1e5,
       help: 'Hydraulic diameter for a duct that isn’t round.',
     }),
-    velocity: optional(
-      'Mean velocity',
-      'm/s',
-      1e-6,
-      1000,
-      'Give velocity or flow rate, and clear the other.',
-    ),
+    velocity: optional('Mean velocity', 'm/s', 1e-6, 1000),
     flow: optional('Flow rate', 'L/min', 1e-6, 1e9),
     ductArea: optional(
       'Flow area of a non-round duct',
@@ -53,6 +47,7 @@ export default defineFormula({
     rate: f.number({ label: 'Flow rate', unit: 'L/min' }),
     kinematic: f.number({ label: 'Kinematic viscosity', unit: 'mm²/s' }),
   },
+  solve: { inputs: ['velocity', 'flow'], count: 1 },
   compute: ({ diameter, velocity, flow, ductArea, fluid, density, viscosity }) => {
     exactly(1, [velocity, flow], 'Enter either the velocity or the flow rate.');
     const { rho, mu } = fluidOf(fluid, density, viscosity);

@@ -1,5 +1,14 @@
 import { check, defineFormula, f, mean, sum } from 'formulast';
-import { ADVICE, frequency, num, PERIODS, pct, perPeriod, returns } from '../_shared/fields';
+import {
+  ADVICE,
+  byPeriod,
+  frequency,
+  num,
+  PERIODS,
+  pct,
+  perPeriod,
+  returns,
+} from '../_shared/fields';
 
 export default defineFormula({
   title: 'Sortino ratio',
@@ -38,11 +47,15 @@ export default defineFormula({
   },
   outputs: {
     sortino: num('Annualized Sortino ratio'),
-    periodic: num('Sortino ratio per period', 3),
+    periodic: f.number({
+      label: 'Sortino ratio per period',
+      decimals: 3,
+      follows: byPeriod('Sortino ratio per {per}'),
+    }),
     downside: pct('Annualized downside deviation'),
     excess: pct('Annualized return above target'),
-    below: f.integer({ label: 'Periods below target' }),
-    worst: pct('Worst period'),
+    below: f.integer({ label: 'Periods below target', follows: byPeriod('{Each} below target') }),
+    worst: f.percent({ label: 'Worst period', decimals: 2, follows: byPeriod('Worst {per}') }),
   },
   compute: ({ returns: xs, target, frequency: fr }) => {
     const k = PERIODS[fr];

@@ -43,11 +43,16 @@ export default defineFormula({
   ],
   caution: TAX,
   inputs: {
-    amount: f.number({ label: 'Price per item', min: 0, max: 1e10 }),
     mode: f.choice({
       label: 'This price is',
       default: 'add',
       options: { add: 'Excluding VAT (add it)', remove: 'Including VAT (remove it)' },
+    }),
+    amount: f.number({
+      label: 'Price per item excluding VAT',
+      min: 0,
+      max: 1e10,
+      follows: { mode: { remove: { label: 'Price per item including VAT' } } },
     }),
     rate: f.percent({ label: 'VAT rate', min: 0, max: 100, step: 0.5 }),
     quantity: f.integer({ label: 'Quantity', min: 1, max: 1e6, default: 1 }),

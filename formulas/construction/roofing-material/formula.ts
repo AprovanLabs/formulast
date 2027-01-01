@@ -5,6 +5,7 @@ import {
   cost,
   costOf,
   dim,
+  inUs,
   price,
   SQFT,
   scale,
@@ -35,18 +36,24 @@ export default defineFormula({
     units: unitsInput(),
     length: dim('Footprint length', 'm', 'ft', 0.1, 10000, 'Include overhangs.'),
     width: dim('Footprint width', 'm', 'ft', 0.1, 10000),
+    pitchUnit: f.choice({
+      label: 'Pitch given as',
+      default: 'angle',
+      follows: inUs<'x12'>({ default: 'x12' }),
+      options: { angle: 'Degrees', x12: 'Rise per 12', auto: 'Automatic for the units' },
+    }),
     pitch: f.number({
       label: 'Roof pitch',
       min: 0,
       max: 80,
       step: 0.5,
-      help: 'In degrees or rise per 12, as chosen below.',
-    }),
-    pitchUnit: f.choice({
-      label: 'Pitch given as',
-      default: 'auto',
-      help: 'Automatic means degrees with metric units and rise per 12 with US units.',
-      options: { auto: 'Automatic for the units', x12: 'Rise per 12', angle: 'Degrees' },
+      help: 'In degrees with metric units, or rise per 12 with US units.',
+      follows: {
+        pitchUnit: {
+          angle: { label: 'Roof angle', unit: '°', max: 75, help: 'Measured from horizontal.' },
+          x12: { label: 'Rise per 12 of run', help: 'For a 6:12 roof, enter 6.' },
+        },
+      },
     }),
     coverage: sized('Coverage per bundle or pack', 'm²', 'ft²', 3, 33.3, 0.01, 10000),
     extra: waste(10),
@@ -68,7 +75,7 @@ export default defineFormula({
     const slope = x12 ? i.pitch / 12 : Math.tan(radians(i.pitch));
     const area = s.long(i.length) * s.long(i.width) * Math.hypot(1, slope);
     const order = area * (1 + i.extra / 100);
-    const packs = up(order / s.area(s.pick(i.coverage, 3, 33.3)));
+    const packs = up(order / s.area(i.coverage));
     return {
       packs,
       squares: order / SQFT / 100,
@@ -100,6 +107,11 @@ export default defineFormula({
       inputs: { length: 10, width: 5, pitch: 12, pitchUnit: 'x12', extra: 0 },
       outputs: { angle: 45, areaM2: 70.7106781 },
     },
+    {
+      title: 'Automatic pitch with US units',
+      inputs: { units: 'imperial', length: 10, width: 10, pitch: 12, pitchUnit: 'auto' },
+      outputs: { angle: 45 },
+    },
   ],
-  refusals: [{ inputs: { length: 10, width: 5, pitch: 80 }, message: '75°' }],
+  refusals: [{ inputs: { length: 10, width: 5, pitch: 80 }, message: 'at most 75' }],
 });

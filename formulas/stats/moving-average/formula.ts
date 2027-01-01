@@ -55,6 +55,7 @@ export default defineFormula({
     x: 'step',
     y: ['value', 'average'],
     title: 'Series and moving average',
+    scale: 'fit',
   },
   compute: ({ values, window: w, method }) => {
     check(

@@ -1,11 +1,17 @@
 import { check, defineFormula, f } from 'formulast';
-import { finite, out } from '../_shared/num';
+import { finite } from '../_shared/num';
 
 const log = (x: number, b: number) => {
   const v = b === 10 ? Math.log10(x) : b === 2 ? Math.log2(x) : Math.log(x) / Math.log(b);
   const r = Math.round(v);
   return Math.abs(v - r) < 1e-12 && b ** r === x ? r : v;
 };
+
+const ofResult = (name: string) =>
+  f.number({
+    label: `${name} of x`,
+    follows: { mode: { antilog: { label: `${name} of the result` } } },
+  });
 
 export default defineFormula({
   title: 'Logarithm',
@@ -30,7 +36,12 @@ export default defineFormula({
       default: 'log',
       options: { log: 'Logarithm', antilog: 'Antilogarithm' },
     }),
-    x: f.number({ label: 'Number', min: -1e300, max: 1e300 }),
+    x: f.number({
+      label: 'Number',
+      min: -1e300,
+      max: 1e300,
+      follows: { mode: { antilog: { label: 'Exponent' } } },
+    }),
     base: f.choice({
       label: 'Base',
       default: 'ten',
@@ -50,11 +61,14 @@ export default defineFormula({
     ),
   },
   outputs: {
-    result: out('Result'),
+    result: f.number({
+      label: 'Result',
+      follows: { mode: { log: { label: 'Logarithm' }, antilog: { label: 'Antilogarithm' } } },
+    }),
     expression: f.text({ label: 'Expression' }),
-    ln: out('ln of x', 'In antilog mode, x is the result.'),
-    log10: out('log₁₀ of x'),
-    log2: out('log₂ of x'),
+    ln: ofResult('ln'),
+    log10: ofResult('log₁₀'),
+    log2: ofResult('log₂'),
   },
   compute: ({ mode, x, base, customBase }) => {
     let b = base === 'ten' ? 10 : base === 'e' ? Math.E : 2;

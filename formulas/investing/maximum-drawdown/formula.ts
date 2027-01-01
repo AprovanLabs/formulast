@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { ADVICE, num, pct } from '../_shared/fields';
+import { ADVICE, pct } from '../_shared/fields';
 
 export default defineFormula({
   title: 'Maximum drawdown',
@@ -26,8 +26,16 @@ export default defineFormula({
       options: { values: 'Prices or values', returns: 'Returns per period (%)' },
     }),
     series: f.list({
-      label: 'Series, oldest first',
-      help: 'Separate with commas or spaces, without thousands separators.',
+      label: 'Prices or values, oldest first',
+      help: 'Separate with commas or spaces.',
+      follows: {
+        kind: {
+          returns: {
+            label: 'Returns per period (%), oldest first',
+            help: 'Percent per period, such as 2.5, -1.2, 0.8.',
+          },
+        },
+      },
       of: f.number({ label: 'Value', min: -99.99, max: 1e13 }),
       min: 2,
       max: 999,
@@ -47,7 +55,11 @@ export default defineFormula({
       max: 1000,
       columns: {
         point: f.integer({ label: 'Point' }),
-        value: num('Value'),
+        value: f.number({
+          label: 'Value',
+          decimals: 2,
+          follows: { kind: { returns: { label: 'Value (start = 100)' } } },
+        }),
         drawdown: pct('Drawdown'),
       },
     }),
@@ -109,7 +121,7 @@ export default defineFormula({
     return {
       maxDrawdown: worst * 100,
       current: curve[curve.length - 1].drawdown,
-      recoveryGain: (1 / (1 + worst) - 1) * 100,
+      recoveryGain: (values[peak] / values[trough] - 1) * 100,
       peak: peak + base,
       trough: trough + base,
       recovered:
