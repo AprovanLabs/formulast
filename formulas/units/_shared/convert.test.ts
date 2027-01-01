@@ -5,7 +5,9 @@ import { run } from 'formulast/test';
 import { expect, it } from 'vitest';
 
 const root = join(import.meta.dirname, '..');
-const slugs = readdirSync(root).filter((d) => !d.startsWith('_'));
+// Formulas in this category that aren't from/to converters.
+const others = new Set(['unit-aware-expression']);
+const slugs = readdirSync(root).filter((d) => !d.startsWith('_') && !others.has(d));
 
 it.each(slugs)('%s round-trips through every unit', async (slug) => {
   const formula: Formula = (await import(`../${slug}/formula.ts`)).default;
