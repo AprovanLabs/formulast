@@ -204,6 +204,9 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `housing` | Housing and real estate |
 | `business` | Business and accounting |
 | `tax` | Tax and payroll |
+| `projects` | Project management |
+| `workforce` | Workforce and safety |
+| `hospitality` | Hospitality and events |
 | `math` | Algebra and arithmetic |
 | `geometry` | Geometry and trigonometry |
 | `stats` | Statistics and probability |

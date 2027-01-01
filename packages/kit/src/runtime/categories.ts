@@ -46,6 +46,21 @@ export const CATEGORIES: Category[] = [
   ),
   c('tax', 'Tax and payroll', 'Tax brackets, sales tax, VAT, hourly to salary, overtime.'),
   c(
+    'projects',
+    'Project management',
+    'Earned value, PERT estimates, prioritization scores, risk reserves, sprint capacity, release forecasts.',
+  ),
+  c(
+    'workforce',
+    'Workforce and safety',
+    'Erlang C staffing, FTE, PTO accrual, employer cost, compa ratio, shift rotations, injury rates, noise dose.',
+  ),
+  c(
+    'hospitality',
+    'Hospitality and events',
+    'RevPAR, event drinks, catering quantities, prime cost, pour cost, menu engineering, tip pools, cake servings.',
+  ),
+  c(
     'math',
     'Algebra and arithmetic',
     'Fractions, GCD/LCM, quadratic roots, logarithms, primes, matrices, systems of equations, combinatorics.',
