@@ -570,3 +570,44 @@ describe('a dollar sign after an amount', () => {
     expect(refusal(formula, { expression: '100 $ - 5' })).toContain("Can't subtract");
   });
 });
+
+describe('ratios', () => {
+  it.each([
+    ['360° / 15°', 24],
+    ['90° / 45°', 2],
+    ['(60 rpm * 1 min) / 10 rev', 6],
+    ['1 rev / 90°', 4],
+    ['180° / (pi * 1 rad)', 1],
+    ['90 deg / 0.5 rev', 0.5],
+    ['(3 rad/s * 2 s) / 2 rad', 3],
+    ['asin(1) / 45°', 2],
+    ['180° / atan2(1, 0)', 2],
+    ['12 rev / (3 Hz * 2 s)', 2],
+    ['(3 Hz * 2 s) / 2 rev', 3],
+    ['(6 Hz * 2 s) / (3 Hz * 2 s)', 2],
+    ['(30°)^2 / (15°)^2', 4],
+    ['2 km / 500 m', 4],
+    ['2 h / 30 min', 4],
+    ['1 L / 250 mL', 4],
+    ['$10 / $4', 2.5],
+    ['300 K / 150 K', 2],
+    ['36 km/h / 5 m/s', 2],
+    ['2 kHz / 500 Hz', 4],
+    ['120 rpm / 60 rpm', 2],
+    ['120 rpm / 2 rev/s', 1],
+    ['120 rpm / 1 Hz', 2],
+    ['(1 / 60 rpm) / 0.5 s', 2],
+  ])('%s is a plain number', (e, want) => {
+    const o = ev(e);
+    near(o.value, want);
+    expect([o.unit, o.dimension]).toEqual([null, 'Dimensionless']);
+  });
+
+  it('keeps units where only one side is an angle', () => {
+    expect(ev('90° / 2').result).toBe('45°');
+    expect(ev('90° / 50%').result).toBe('180°');
+    expect(ev('400° % 360°').result).toBe('40°');
+    expect(ev('50% / 25%').result).toBe('200%');
+    near(ev('360° / 15° to %').value, 2400);
+  });
+});

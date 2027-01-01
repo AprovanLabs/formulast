@@ -900,6 +900,9 @@ function evaluate(n: Node, vars: Map<string, Q>): Q {
       noAbs(a);
       if (pb) {
         const r = keep(a, a.v / onto(a, b, b.pow ?? 1).v);
+        // An angle over an angle is a plain ratio.
+        const turn = (q: Q) => q.spin || isAngle(q);
+        if (pa && turn(a) && turn(b)) return plain(r.v);
         return b.spin && !pa ? built(r, a, b, -1) : r;
       }
       noAbs(b);
