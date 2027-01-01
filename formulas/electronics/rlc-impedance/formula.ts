@@ -1,4 +1,4 @@
-import { check, defineFormula, degrees, f, steps } from 'formulast';
+import { check, defineFormula, degrees, f } from 'formulast';
 
 export default defineFormula({
   title: 'RLC impedance',
@@ -101,16 +101,15 @@ export default defineFormula({
     // The chart's axis is linear, so a distant resonance is left off.
     const near = f0 !== null && f0 < 5 * frequency && f0 > frequency / 5 ? f0 : null;
     const top = 2 * Math.max(frequency, near ?? 0);
-    const marks = [frequency, ...(near === null ? [] : [near])];
-    const grid = steps(top / 50, top, 50).filter((hz) =>
-      marks.every((m) => Math.abs(hz - m) > top / 200),
-    );
-    const sweep = [...grid, ...new Set(marks)]
-      .sort((a, b) => a - b)
-      .map((hz) => {
-        const p = at(hz);
-        return { hz, ohms: p.z, angle: p.angle };
-      });
+    // The chart spaces points evenly, so use a uniform grid with round steps.
+    const raw = top / 40;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const step = ([1, 2, 2.5, 5, 10].find((m) => m * mag >= raw) ?? 10) * mag;
+    const sweep = Array.from({ length: Math.ceil(top / step - 1e-9) }, (_, k) => {
+      const hz = Number(((k + 1) * step).toPrecision(6));
+      const p = at(hz);
+      return { hz, ohms: p.z, angle: p.angle };
+    });
     const amps = voltage === null ? null : voltage / now.z;
     return {
       impedance: now.z,
