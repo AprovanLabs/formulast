@@ -26,9 +26,7 @@ export default defineFormula({
   inputs: {
     units: unitsInput('m³/h, W', 'cfm, BTU/h'),
     airflow: M.air.opt('Airflow', 1, 1e6),
-    changes: f.optional(
-      f.number({ label: 'Air changes per hour', unit: '1/h', min: 0.01, max: 1000 }),
-    ),
+    changes: f.optional(f.number({ label: 'Air changes per hour', min: 0.01, max: 1000 })),
     heat: M.heat.opt('Sensible heat', 1, 1e7),
     volume: M.vol3.opt('Room volume', 0.5, 1e6, {
       help: 'Floor area × ceiling height. Needed for air changes.',
@@ -40,7 +38,7 @@ export default defineFormula({
   },
   outputs: {
     flow: M.air.out('Airflow', 1),
-    ach: f.optional(f.number({ label: 'Air changes per hour', unit: '1/h', decimals: 2 })),
+    ach: f.optional(f.number({ label: 'Air changes per hour', decimals: 2 })),
     carried: M.heat.out('Sensible heat carried', 0),
     perSecond: f.number({ label: 'Airflow in liters per second', unit: 'L/s', decimals: 1 }),
     minutes: f.optional(f.number({ label: 'Time for one air change', unit: 'min', decimals: 1 })),

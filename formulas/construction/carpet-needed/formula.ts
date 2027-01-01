@@ -92,7 +92,10 @@ export default defineFormula({
       seams: p.strips - 1,
       strips: p.strips,
       cut: M.m.show(p.cut, u),
-      layout: `Strips run ${p.name}; the last is ${lengthText(p.fill, u)} wide`,
+      layout:
+        p.strips === 1
+          ? `One strip runs ${p.name}`
+          : `Strips run ${p.name}; the last is ${lengthText(p.fill, u)} wide`,
       floor: M.area.show(floor, u),
       offcut: Math.max(0, (1 - floor / bought) * 100),
       cost: costOf(i.priceEach, sold),

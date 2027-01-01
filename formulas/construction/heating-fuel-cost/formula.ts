@@ -6,20 +6,14 @@ const perGal = (btu: number) => (btu * BTU) / 3.6e6 / GAL; // kWh per liter
 
 // Label, kWh per metric unit, metric unit, metric units per US unit, US unit.
 const FUELS = {
-  heatPump: ['Heat pump (kWh)', 1, 'kWh', 1, 'kWh'],
-  electric: ['Electric resistance (kWh)', 1, 'kWh', 1, 'kWh'],
-  gasEnergy: ['Natural gas (kWh or therm)', 1, 'kWh', KWH / 10, 'therm'],
-  gasVolume: [
-    'Natural gas (m³ or 100 ft³)',
-    (1036 * 35.3146667 * BTU) / 3.6e6,
-    'm³',
-    2.83168466,
-    'ccf',
-  ],
-  propane: ['Propane (L or gal)', perGal(91452), 'L', GAL, 'gal'],
-  oil: ['Heating oil (L or gal)', perGal(138500), 'L', GAL, 'gal'],
-  pellets: ['Wood pellets (t or US ton)', (16.5 * KWH * 1000) / TON, 't', TON / 1000, 'ton'],
-  wood: ['Firewood (cord)', 20 * KWH, 'cord', 1, 'cord'],
+  heatPump: ['Heat pump', 1, 'kWh', 1, 'kWh'],
+  electric: ['Electric heat', 1, 'kWh', 1, 'kWh'],
+  gasEnergy: ['Gas by energy', 1, 'kWh', KWH / 10, 'therm'],
+  gasVolume: ['Gas by volume', (1036 * 35.3146667 * BTU) / 3.6e6, 'm³', 2.83168466, 'ccf'],
+  propane: ['Propane', perGal(91452), 'L', GAL, 'gal'],
+  oil: ['Heating oil', perGal(138500), 'L', GAL, 'gal'],
+  pellets: ['Wood pellets', (16.5 * KWH * 1000) / TON, 't', TON / 1000, 'ton'],
+  wood: ['Firewood', 20 * KWH, 'cord', 1, 'cord'],
 } as const;
 
 const NAMES: Record<keyof typeof FUELS, string> = {
@@ -80,9 +74,16 @@ export default defineFormula({
       label: 'Heating systems',
       min: 1,
       max: 12,
-      help: 'Price per unit shown. In US units gas is per therm or 100 ft³, liquids per gallon, pellets per short ton.',
+      help: 'Price per kWh of electricity or gas by energy, m³ of gas by volume, liter of propane or oil, tonne of pellets, or cord of wood.',
+      follows: {
+        units: {
+          imperial: {
+            help: 'Price per kWh of electricity, therm or 100 ft³ of gas, gallon of propane or oil, short ton of pellets, or cord of wood.',
+          },
+        },
+      },
       columns: {
-        fuel: f.choice({ label: 'System and fuel unit', options: labels(FUELS) }),
+        fuel: f.choice({ label: 'System', options: labels(FUELS) }),
         price: f.money({ label: 'Price per unit', min: 0.001, max: 100000, step: 0.01 }),
         efficiency: f.percent({ label: 'Efficiency', min: 5, max: 800 }),
       },

@@ -55,7 +55,6 @@ export default defineFormula({
     }),
     ach: f.number({
       label: 'Air changes per hour',
-      unit: '1/h',
       min: 0.5,
       max: 60,
       default: 5,
@@ -69,13 +68,11 @@ export default defineFormula({
   outputs: {
     needed: M.air.outOpt('CADR needed', 0),
     covered: M.area.outOpt('Floor area covered', 0),
-    rate: f.number({ label: 'Target air changes per hour', unit: '1/h', decimals: 2 }),
+    rate: f.number({ label: 'Target air changes per hour', decimals: 2 }),
     minutes: f.number({ label: 'Minutes per air change', unit: 'min', decimals: 1 }),
     volume: M.vol3.out('Room volume', 1, { decimals: 0 }),
     count: f.optional(f.integer({ label: 'Units needed' })),
-    actual: f.optional(
-      f.number({ label: 'Air changes with those units', unit: '1/h', decimals: 1 }),
-    ),
+    actual: f.optional(f.number({ label: 'Air changes with those units', decimals: 1 })),
   },
   compute: (i) => {
     const u = i.units;

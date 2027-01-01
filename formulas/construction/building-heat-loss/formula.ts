@@ -93,7 +93,6 @@ export default defineFormula({
     floorR: R_US('Floor', 25, { floorType: 'exposed' }),
     ach: f.number({
       label: 'Natural air changes per hour',
-      unit: '1/h',
       min: 0,
       max: 10,
       step: 0.05,
