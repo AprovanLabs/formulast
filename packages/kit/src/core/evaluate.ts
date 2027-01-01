@@ -52,7 +52,8 @@ function gridProblem(s: Spec, v: unknown, bounded: boolean): string | null {
   if (!isRecord(v) || !Array.isArray(v.columns) || !Array.isArray(v.rows))
     return 'must be an object with columns and rows';
   for (const k of Object.keys(v))
-    if (k !== 'columns' && k !== 'rows' && k !== 'labels') return `has an unknown key "${k}"`;
+    if (k !== 'columns' && k !== 'rows' && k !== 'labels')
+      return `has an unknown key "${k.slice(0, 60)}"`;
   const { columns, rows, labels } = v;
   const w = columns.length;
   if (w > maxColumns(s)) return `must have at most ${maxColumns(s)} columns`;
@@ -168,7 +169,7 @@ export function problem(s: Spec, v: unknown, bounded = true): string | null {
         if (!isRecord(item)) return `row ${i + 1} must be an object`;
         const cols = s.columns!;
         for (const k of Object.keys(item))
-          if (!has(cols, k)) return `row ${i + 1} has an unknown column "${k}"`;
+          if (!has(cols, k)) return `row ${i + 1} has an unknown column "${k.slice(0, 60)}"`;
         for (const k of Object.keys(cols)) {
           const p = problem(cols[k], cellOf(cols[k], item[k]), bounded);
           if (p) return `row ${i + 1}, ${cols[k].label}: ${p}`;

@@ -52,7 +52,7 @@ Set a long time only when the CDN starts empty with every release, as Vercel's d
 
 ## MCP budget
 
-`/mcp` is public, so the server meters it. A unit is 25 ms of work or 16 KiB transferred, and [the MCP limits](mcp.md#limits) explain the rest. `RATE_PER_MINUTE` bounds one client and `TOTAL_PER_MINUTE` bounds all of them. When the total runs out, every client gets 429 until it refills, and the site keeps working.
+`/mcp` is public, so the server meters it. A unit is 25 ms of work or 16 KiB transferred, and [the MCP limits](mcp.md#limits) explain the rest. `RATE_PER_MINUTE` bounds one client and `TOTAL_PER_MINUTE` bounds all of them. When the total runs out, every client gets 429 until it refills, and the site keeps working. One client draws on the total no faster than its own rate and burst allow. Anything beyond that it owes alone.
 
 Both counts live in the memory of one process. Each instance has its own, and a restart clears them. Where several instances run, also limit `/mcp` in front of them.
 

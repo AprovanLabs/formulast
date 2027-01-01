@@ -4,6 +4,7 @@ import { dependsOn, LIMITS, resolved, type Spec, type Values, withDefaults } fro
 import type { Loaded } from 'formulast/runtime';
 import { type Cell, type WhatIfOutcome, type WhatIfResult, whatIf } from 'formulast/whatif';
 import { BUDGET } from './config';
+import { brief } from './validate';
 
 const obj = (properties: object, required: string[], description?: string) => ({
   type: 'object',
@@ -117,7 +118,14 @@ export async function analyse(
     return { ok: false, kind: 'busy', error: 'Too many what-if requests at once. Try again.' };
   active++;
   try {
-    return await whatIf(exec, f, args, request);
+    const w = await whatIf(exec, f, args, request);
+    if (!w.ok) return w;
+    const r = w.result;
+    if (r.type === 'seek') r.message = brief(r.message);
+    else
+      for (const c of r.type === 'compare' ? r.scenarios : r.rows)
+        if (c.error !== undefined) c.error = brief(c.error);
+    return w;
   } finally {
     active--;
   }

@@ -22,12 +22,17 @@ export function createLimiter(perMinute: number, burst: number, max: number, now
   const spend = (key: string, cost = 1) => {
     bucket(key).tokens -= cost;
   };
-  return { wait, spend };
+  /** What the bucket holds, below 0 when in debt. */
+  const left = (key: string) => bucket(key).tokens;
+  return { wait, spend, left };
 }
 
-/** What one request costs: the greatest of its floor, its time, and its size. */
+/** What one request costs: the greatest of its floor, its time, and its size, up to a cap. */
 export const costOf = (floor: number, ms: number, bytes: number) =>
-  Math.max(floor, Math.ceil(ms / BUDGET.unitMs), Math.ceil(bytes / BUDGET.unitBytes));
+  Math.min(
+    BUDGET.maxCost,
+    Math.max(floor, Math.ceil(ms / BUDGET.unitMs), Math.ceil(bytes / BUDGET.unitBytes)),
+  );
 
 export interface Refusal {
   wait: number;
@@ -52,11 +57,19 @@ export function createBudget(perMinute: number, totalPerMinute: number, now = Da
     1,
     now,
   );
+  // What each client may pass on to the shared budget. It refills like the client's own
+  // allowance and never goes into debt, so overruns stay with the client that caused them.
+  const share = createLimiter(perMinute, burst, BUDGET.clients, now);
   const ALL = '*';
   return (client: string): Ticket | Refusal => {
+    const pass = (n: number) => {
+      const part = Math.max(0, Math.min(n, share.left(client)));
+      share.spend(client, part);
+      all.spend(ALL, part);
+    };
     const spend = (n: number) => {
       each.spend(client, n);
-      all.spend(ALL, n);
+      pass(n);
     };
     const pay = (n: number): Refusal | undefined => {
       const mine = each.wait(client, n);
@@ -81,5 +94,52 @@ export function createBudget(perMinute: number, totalPerMinute: number, now = Da
         paid = cost;
       },
     };
+  };
+}
+
+/** Lets each client run a few requests at once. The rest wait their turn in order. */
+export function createTurns() {
+  // Holds only clients with requests under way.
+  const lines = new Map<string, { running: number; waiting: (() => void)[] }>();
+  let waiting = 0;
+  const busy: Refusal = { wait: 1000, shared: false };
+
+  const leave = (client: string) => {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const line = lines.get(client)!;
+      const next = line.waiting.shift();
+      if (next) next();
+      else if (--line.running === 0) lines.delete(client);
+    };
+  };
+
+  /** Resolves to the function that ends the turn, or to a refusal. */
+  return (client: string): Promise<(() => void) | Refusal> => {
+    const line = lines.get(client) ?? { running: 0, waiting: [] };
+    lines.set(client, line);
+    if (line.running < BUDGET.inFlight) {
+      line.running++;
+      return Promise.resolve(leave(client));
+    }
+    if (line.waiting.length >= BUDGET.turns || waiting >= BUDGET.allTurns)
+      return Promise.resolve(busy);
+    const { waiting: queue } = line;
+    waiting++;
+    return new Promise((ok) => {
+      const go = () => {
+        clearTimeout(timer);
+        waiting--;
+        ok(leave(client));
+      };
+      const timer = setTimeout(() => {
+        queue.splice(queue.indexOf(go), 1);
+        waiting--;
+        ok(busy);
+      }, BUDGET.turnMs);
+      queue.push(go);
+    });
   };
 }

@@ -6,9 +6,13 @@ import {
   isScalar,
   isSometimes,
   known,
+  LIMITS,
+  maxColumns,
+  maxItems,
   resolve,
   type Spec,
   type Values,
+  widest,
 } from '../core/fields';
 import { edit, type Form } from './follow';
 
@@ -60,11 +64,73 @@ export function changedQuery(spec: Form, now: Values): string {
   return queryFor(spec, now, {});
 }
 
+const isRecord = (v: unknown): v is Record<string, any> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const plain = (v: unknown, most: number) =>
+  v === null ||
+  v === undefined ||
+  typeof v === 'number' ||
+  typeof v === 'boolean' ||
+  (typeof v === 'string' && v.length <= most);
+
+/** Whether a value has the outline and size its field takes, whether or not it is valid. */
+function outlined(field: Spec, v: any): boolean {
+  if (v === null || v === undefined) return true;
+  const s = widest(field);
+  const cell = (c: unknown) => plain(c, LIMITS.textMax);
+  const few = (l: unknown, most: number): l is any[] => Array.isArray(l) && l.length <= most;
+  switch (s.kind) {
+    case 'list':
+      return few(v, maxItems(s)) && v.every(cell);
+    case 'table': {
+      const cols = Object.keys(s.columns!).length;
+      return (
+        few(v, maxItems(s)) &&
+        v.every((row) => {
+          if (!isRecord(row)) return cell(row);
+          const keys = Object.keys(row);
+          return keys.length <= Math.max(cols, LIMITS.columns) && keys.every((k) => cell(row[k]));
+        })
+      );
+    }
+    case 'grid': {
+      if (!isRecord(v)) return false;
+      const w = maxColumns(s);
+      const line = (l: unknown) => few(l, w) && l.every(cell);
+      return (
+        Object.keys(v).length <= 3 &&
+        line(v.columns) &&
+        few(v.rows, maxItems(s)) &&
+        v.rows.every(line) &&
+        (v.labels === undefined || (few(v.labels, maxItems(s)) && v.labels.every(cell)))
+      );
+    }
+    case 'json':
+      return !problem({ ...s, shape: undefined }, v);
+    default:
+      return plain(v, LIMITS.bulk);
+  }
+}
+
+/**
+ * The inputs worth remembering from a run. Values of the wrong outline or size are left
+ * out; the run itself still reports what is wrong with them.
+ */
+export function fitting(specs: Record<string, Spec>, inputs: Partial<Values>): Partial<Values> {
+  const out: Partial<Values> = {};
+  for (const k of Object.keys(specs))
+    if (Object.hasOwn(inputs, k) && outlined(specs[k], inputs[k])) out[k] = inputs[k];
+  return out;
+}
+
 /**
  * A query for the inputs of one run. The site fills gaps from the first example,
  * so an input left out is written when its default differs from that.
  */
-export function runQuery(spec: Form, given: Values): string {
+export function runQuery(spec: Form, raw: Values): string {
+  // A run ignores inputs that don't apply, whatever they hold.
+  const given = fitting(spec.inputs, raw) as Values;
   const full = withDefaults(spec.inputs, given);
   const want: Values = {};
   for (const k of Object.keys(full)) if (given[k] === undefined) want[k] = full[k];

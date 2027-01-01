@@ -1,10 +1,23 @@
 /** Every bound the server keeps. */
 export const BUDGET = {
   bodyBytes: 512 * 1024,
+  /** Characters of an MCP message outside a tool's arguments, and how deep it may nest. */
+  envelopeChars: 32 * 1024,
+  envelopeDepth: 32,
+  /** Longest error message. */
+  errorChars: 4000,
   /** Units of MCP work per client per minute, and the burst allowed. */
   perMinute: 120,
   burst: 60,
   clients: 10_000,
+  /** Most one request costs. */
+  maxCost: 120,
+  /** MCP requests one client runs at once, and how many more may wait their turn. */
+  inFlight: 4,
+  turns: 64,
+  /** Requests of all clients waiting their turn, and for how long. */
+  allTurns: 512,
+  turnMs: 10_000,
   /** Units of MCP work per minute for all clients together. */
   totalPerMinute: 600,
   /** Minutes of that budget that can be spent at once. */

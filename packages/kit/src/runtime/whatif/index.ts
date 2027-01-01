@@ -13,6 +13,7 @@ import {
   type Value,
   type Values,
 } from '../../core/fields';
+import { fitting } from '../query';
 import type { RunFailure, RunResult } from '../run';
 import { overlay } from './follow';
 import { measures, unlike } from './measure';
@@ -167,7 +168,7 @@ function readOutputs(f: Subject): string[] {
 function keep({ f, used, reads, wanted }: Job, inputs: Values, r?: RunResult): Values {
   const outs = r?.ok ? r.outputs : undefined;
   let full = outs && computedReads(f.inputs).length ? settled(f.inputs, inputs, outs) : {};
-  if (!Object.keys(full).length) full = withDefaults(f.inputs, inputs, outs);
+  if (!Object.keys(full).length) full = withDefaults(f.inputs, fitting(f.inputs, inputs), outs);
   used.push(full);
   reads.push(outs ? Object.fromEntries(wanted.map((k) => [k, outs[k] ?? null])) : {});
   return full;
@@ -256,7 +257,7 @@ async function compare(job: Job, q: any) {
     return {
       name: (s.name as string | undefined)?.trim() || `Scenario ${i + 1}`,
       inputs,
-      full: ready.ok ? ready.inputs : withDefaults(f.inputs, inputs),
+      full: ready.ok ? ready.inputs : withDefaults(f.inputs, fitting(f.inputs, inputs)),
     };
   });
   const apart = () =>
@@ -445,10 +446,10 @@ function axisValues(
 function ready(f: Subject, base: Values, free: string[]): Values {
   // An input about to be varied may be left out of the shared inputs.
   const probe = { ...base };
-  const guess = withDefaults(f.inputs, base);
+  const guess = withDefaults(f.inputs, fitting(f.inputs, base));
   for (const k of free)
     if ((probe[k] ?? null) === null && guess[k] === null && !f.inputs[k].optional) {
-      const s = resolve(f.inputs[k], judged(f, base));
+      const s = resolve(f.inputs[k], judged(f, guess));
       const sc = inputScale(s);
       probe[k] = sc
         ? sc.value(snap(sc, guessFor(f, k, s)))

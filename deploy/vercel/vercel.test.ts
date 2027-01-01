@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { expect, it } from 'vitest';
 import { BUDGET, readConfig } from '../../apps/server/src/config';
+import { createBudget, type Ticket } from '../../apps/server/src/limit';
 
 it('serves both origins on one port behind the proxy', () => {
   const image = { HOST: '0.0.0.0', PORT: '3800', FRAME_PORT: '3801' };
@@ -59,4 +60,14 @@ it('limits each MCP client at the edge below the rate one server allows', () => 
   expect(window).toBe(600);
   expect(limit).toBeGreaterThanOrEqual(BUDGET.burst);
   expect(limit / (window / 60)).toBeLessThanOrEqual(budget.perMinute);
+});
+
+it('leaves room for others after one client spends all it can at once', () => {
+  const admit = createBudget(budget.perMinute, budget.totalPerMinute, () => 0);
+  const burst = Array.from({ length: BUDGET.inFlight }, () => admit('a') as Ticket);
+  for (const t of burst) t.settle(BUDGET.timeoutMs, BUDGET.bodyBytes);
+  expect(admit('a')).toMatchObject({ shared: false });
+  // A second client still has its whole burst.
+  for (let i = 0; i < Math.min(BUDGET.burst, budget.perMinute); i++)
+    expect(admit('b')).not.toHaveProperty('wait');
 });

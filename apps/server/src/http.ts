@@ -3,12 +3,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { frameHeaders } from '@aprovan/patchwork/frame';
-import type { Executor } from '@aprovan/rules-sandbox/host';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { BUDGET, type Config, hostOf } from './config';
-import { createBudget, type Refusal } from './limit';
-import { mcpFactory, ToolError } from './mcp';
+import { createBudget, createTurns, type Refusal, type Ticket } from './limit';
+import { type Caller, mcpFactory, ToolError } from './mcp';
+import { type Pool, timed } from './pool';
 import { Lru, type Store } from './store';
+import { fits } from './validate';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -127,12 +128,57 @@ const CORS = {
   'access-control-expose-headers': 'mcp-session-id, mcp-protocol-version, retry-after',
 };
 
-export function createServers(config: Config, store: Store, exec: Executor, web: string) {
-  const mcp = createMcpHandler(mcpFactory(store, exec, config.origin), {
+const invalid = (req: IncomingMessage, res: ServerResponse, message: string) =>
+  json(req, res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message } }, CORS);
+
+/** Adds up the time one request works, leaving out time spent waiting on others. */
+function stopwatch(exec: Pool) {
+  let ms = 0;
+  let waited = 0;
+  const on = timed(
+    exec,
+    (t) => {
+      ms += t;
+    },
+    (t) => {
+      waited += t;
+    },
+  );
+  const caller: Caller = async (run) => {
+    const start = performance.now();
+    const before = waited;
+    try {
+      return await run(on);
+    } finally {
+      ms += Math.max(0, performance.now() - start - (waited - before));
+    }
+  };
+  return {
+    caller,
+    /** Runs synchronous work and counts it. */
+    count<T>(work: () => T): T {
+      const start = performance.now();
+      try {
+        return work();
+      } finally {
+        ms += performance.now() - start;
+      }
+    },
+    get ms() {
+      return ms;
+    },
+  };
+}
+
+export function createServers(config: Config, store: Store, exec: Pool, web: string) {
+  const callers = new WeakMap<Request, Caller>();
+  const factory = mcpFactory(store, exec, config.origin, (r) => callers.get(r));
+  const mcp = createMcpHandler(factory, {
     maxRequestBodySize: BUDGET.bodyBytes,
     maxSubscriptions: 16,
   });
   const admit = createBudget(config.perMinute, config.totalPerMinute);
+  const turn = createTurns();
   const files = new Lru<Asset>(64);
   const frames = new Lru<Asset>(BUDGET.cachedFrames);
   const indexFile = join(web, 'index.html');
@@ -195,67 +241,90 @@ export function createServers(config: Config, store: Store, exec: Executor, web:
       res.writeHead(204, { ...CORS, 'access-control-max-age': '86400' });
       return res.end();
     }
-    const ticket = admit(client(req));
-    if ('wait' in ticket) return refuse(req, res, ticket);
-    let body: Buffer | undefined;
-    let received = 0;
-    let message: unknown;
-    if (req.method === 'POST') {
-      const b = await readBody(req, BUDGET.bodyBytes);
-      if (!b)
-        return json(
-          req,
-          res,
-          413,
-          {
-            error: { code: 'invalid_argument', message: 'Request body is too large.', status: 413 },
-          },
-          { ...CORS, connection: 'close' },
-        );
-      received = b.length;
-      message = parse(b);
-      // Each message is one request, so each is counted.
-      if (Array.isArray(message)) {
-        ticket.settle(0, b.length);
-        return json(
-          req,
-          res,
-          400,
-          {
-            jsonrpc: '2.0',
-            id: null,
-            error: {
-              code: -32600,
-              message:
-                'Batches are not supported. Send one message per request, or use what_if on call_tool.',
-            },
-          },
-          CORS,
-        );
-      }
-      if (isWhatIf(message)) {
-        const no = ticket.reserve(BUDGET.whatIfCost);
-        if (no) return refuse(req, res, no);
-      }
-      // The handler sees only what was read here.
-      body = message === undefined ? Buffer.alloc(0) : b;
+    const who = client(req);
+    const done = await turn(who);
+    if (typeof done !== 'function') return refuse(req, res, done);
+    try {
+      // The client may have left while waiting.
+      if (res.destroyed) return;
+      // Checked once its turn comes, after this client's earlier requests were charged.
+      const ticket = admit(who);
+      if ('wait' in ticket) return refuse(req, res, ticket);
+      await answer(req, res, ticket);
+    } finally {
+      done();
     }
-    const headers = new Headers();
-    for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
-    headers.delete('content-length');
-    const start = performance.now();
+  }
+
+  async function answer(req: IncomingMessage, res: ServerResponse, ticket: Ticket) {
+    const clock = stopwatch(exec);
+    let received = 0;
     let sent = 0;
     try {
+      let body: Buffer | undefined;
+      let message: unknown;
+      if (req.method === 'POST') {
+        const b = await readBody(req, BUDGET.bodyBytes);
+        if (!b)
+          return json(
+            req,
+            res,
+            413,
+            {
+              error: {
+                code: 'invalid_argument',
+                message: 'Request body is too large.',
+                status: 413,
+              },
+            },
+            { ...CORS, connection: 'close' },
+          );
+        received = b.length;
+        message = clock.count(() => parse(b));
+        // Each message is one request, so each is counted.
+        if (Array.isArray(message))
+          return invalid(
+            req,
+            res,
+            'Batches are not supported. Send one message per request, or use what_if on call_tool.',
+          );
+        if (!clock.count(() => fits(message)))
+          return invalid(
+            req,
+            res,
+            `Outside a tool's arguments, a message holds at most ${BUDGET.envelopeChars} characters and nests at most ${BUDGET.envelopeDepth} levels.`,
+          );
+        if (isWhatIf(message)) {
+          const no = ticket.reserve(BUDGET.whatIfCost);
+          if (no) {
+            received = 0;
+            return refuse(req, res, no);
+          }
+        }
+        // The handler sees only what was read here.
+        body = message === undefined ? Buffer.alloc(0) : b;
+      }
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers))
+        if (typeof v === 'string') headers.set(k, v);
+      headers.delete('content-length');
       // Work goes on when the client leaves, so it is always charged.
+      const request = new Request(`${config.origin}/mcp`, {
+        method: req.method,
+        headers,
+        body: body as any,
+      });
+      callers.set(request, clock.caller);
       const r = await mcp.fetch(
-        new Request(`${config.origin}/mcp`, { method: req.method, headers, body: body as any }),
+        request,
         message === undefined ? undefined : { parsedBody: message },
       );
       // No answer stays open, so each can be read whole and compressed.
-      const out = asset(Buffer.from(await r.arrayBuffer()), accepts(req), 5);
+      const bytes = Buffer.from(await r.arrayBuffer());
+      const out = clock.count(() => asset(bytes, accepts(req), 5));
       sent = send(req, res, r.status, out, { ...Object.fromEntries(r.headers), ...CORS });
     } finally {
-      ticket.settle(performance.now() - start, received + sent);
+      ticket.settle(clock.ms, received + sent);
     }
   }
 

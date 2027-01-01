@@ -7,11 +7,14 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { Client as OldClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as OldTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildFormulas, openSandbox, writeCatalog } from 'formulast/build';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BUDGET, type Config, readConfig } from './config';
 import { createServers } from './http';
-import { costOf, createBudget, createLimiter, type Ticket } from './limit';
+import { costOf, createBudget, createLimiter, createTurns, type Ticket } from './limit';
+import { createQueue, type Pool, timed } from './pool';
 import { Lru, openStore, type Store } from './store';
+import { validator } from './validate';
+import { WHAT_IF_SCHEMA } from './whatif';
 
 const tmp = mkdtempSync(join(tmpdir(), 'formulast-server-'));
 const config = readConfig({
@@ -238,8 +241,13 @@ const raw = (at: string, path: string, headers: Record<string, string> = {}, met
     r.end(method === 'POST' ? '{}' : undefined);
   });
 
-async function using<T>(c: Config, f: (s: typeof servers, at: string) => Promise<T>, from = store) {
-  const s = createServers(c, from, await openSandbox(), join(tmp, 'web'));
+async function using<T>(
+  c: Config,
+  f: (s: typeof servers, at: string) => Promise<T>,
+  from = store,
+  exec?: Pool,
+) {
+  const s = createServers(c, from, exec ?? (await openSandbox()), join(tmp, 'web'));
   try {
     return await f(s, await listen(s.site));
   } finally {
@@ -531,12 +539,53 @@ describe('mcp budget', () => {
     expect(a.reserve(5)).toBeUndefined();
     a.settle(BUDGET.unitMs * 70, 0);
     expect(admit('a')).toEqual({ wait: 11_000, shared: false });
-    // 50 of 120 are left for everyone else.
-    (admit('b') as Ticket).settle(BUDGET.unitMs * 50, 0);
+    // 60 of 120 are left for everyone else.
+    (admit('b') as Ticket).settle(BUDGET.unitMs * 60, 0);
     expect(admit('c')).toEqual({ wait: 1000, shared: true });
     t = 1000;
     const c = admit('c') as Ticket;
     expect(c.reserve(5)).toEqual({ wait: 4000, shared: true });
+  });
+
+  const units = (n: number) => n * BUDGET.unitMs;
+  /** How many units `client` can still spend. */
+  const drain = (admit: ReturnType<typeof createBudget>, client: string) => {
+    let n = 0;
+    while (!('wait' in admit(client))) n++;
+    return n;
+  };
+  let others = 0;
+  const sharedLeft = (admit: ReturnType<typeof createBudget>) => {
+    let n = 0;
+    for (let got = drain(admit, `other-${others++}`); got; got = drain(admit, `other-${others++}`))
+      n += got;
+    return n;
+  };
+
+  it('caps what one request costs', () => {
+    expect(costOf(1, units(10_000), 0)).toBe(BUDGET.maxCost);
+    expect(costOf(1, 0, BUDGET.unitBytes * 10_000)).toBe(BUDGET.maxCost);
+    const admit = createBudget(60, 120, () => 0);
+    (admit('a') as Ticket).settle(0, 12_000_000);
+    expect(admit('a')).toEqual({ wait: (BUDGET.maxCost - 60 + 1) * 1000, shared: false });
+    // The shared budget pays one client's burst at most.
+    expect(sharedLeft(admit)).toBe(240 - 60);
+  });
+
+  it('keeps the overruns of requests run together with their client', () => {
+    let t = 0;
+    const admit = createBudget(60, 120, () => t);
+    const together = Array.from({ length: BUDGET.inFlight }, () => admit('a') as Ticket);
+    for (const x of together) x.settle(units(BUDGET.maxCost), 0);
+    expect(sharedLeft(admit)).toBe(240 - 60);
+
+    // Over time the shared budget pays what the client repays.
+    const steady = createBudget(60, 120, () => t);
+    (steady('a') as Ticket).settle(units(100), 0);
+    sharedLeft(steady);
+    t += 100_000;
+    (steady('a') as Ticket).settle(units(100), 0);
+    expect(sharedLeft(steady)).toBe(200 - 60);
   });
 
   it('reads both rates', () => {
@@ -546,5 +595,344 @@ describe('mcp budget', () => {
     });
     expect(readConfig({ RATE_PER_MINUTE: '5000' }).totalPerMinute).toBe(5000);
     expect(readConfig({ TOTAL_PER_MINUTE: '30' }).totalPerMinute).toBe(30);
+  });
+});
+
+describe('requests at once', () => {
+  const half = rpc('call_tool', { tool_name: 'math.half', arguments: { value: 8 } });
+  const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const from = (ip: string) => ({ 'x-forwarded-for': ip });
+  const proxied = { ...config, trustProxy: true };
+
+  /** An executor whose calls report `cost` units and wait for `open`. */
+  async function held(cost: number) {
+    const real = await openSandbox();
+    let open = () => {};
+    const gate = new Promise<void>((ok) => (open = ok));
+    const seen = { now: 0, most: 0, calls: 0 };
+    const over = (spent: (ms: number) => void = () => {}): Pool => ({
+      fold: real.fold,
+      run: async (p, a, l) => {
+        seen.calls++;
+        seen.most = Math.max(seen.most, ++seen.now);
+        await gate;
+        seen.now--;
+        spent(cost * BUDGET.unitMs);
+        return real.run(p, a, l);
+      },
+    });
+    return { exec: { ...over(), timed: over } as Pool, open, seen };
+  }
+
+  it('gives each client a few turns and queues the rest', async () => {
+    vi.useFakeTimers();
+    try {
+      const turn = createTurns();
+      const mine = (await Promise.all(
+        Array.from({ length: BUDGET.inFlight }, () => turn('a')),
+      )) as (() => void)[];
+      const order: number[] = [];
+      const queued = [1, 2].map((i) =>
+        turn('a').then((d) => {
+          order.push(i);
+          return d;
+        }),
+      );
+      expect(typeof (await turn('b'))).toBe('function');
+      expect(order).toEqual([]);
+      mine[0]();
+      mine[0]();
+      await queued[0];
+      expect(order).toEqual([1]);
+      vi.advanceTimersByTime(BUDGET.turnMs);
+      expect(await queued[1]).toMatchObject({ shared: false });
+
+      const many = Array.from({ length: BUDGET.turns }, () => turn('a'));
+      expect(await turn('a')).toMatchObject({ shared: false });
+      vi.advanceTimersByTime(BUDGET.turnMs);
+      await Promise.all(many);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports the time a call ran without the time it queued', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const worker = { run: () => sleep(100), fold: () => sleep(100) };
+      const q = createQueue([worker], 2);
+      const spent: number[] = [];
+      const took: number[] = [];
+      const exec = timed(
+        q,
+        (t) => spent.push(t),
+        (t) => took.push(t),
+      );
+      const calls = [exec.run('', []), exec.run('', []), exec.fold('', {} as any)];
+      await expect(exec.run('', [])).rejects.toMatchObject({ kind: 'busy' });
+      await vi.advanceTimersByTimeAsync(300);
+      await Promise.all(calls);
+      expect(spent).toEqual([100, 100, 100]);
+      // The refused call first.
+      expect(took).toEqual([0, 100, 200, 300]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('charges calls only for the time they ran', async () => {
+    const real = await openSandbox();
+    // Each call waits 300 ms, which is 12 units, and reports no work of its own.
+    const queued: Pool = {
+      fold: real.fold,
+      run: async (p, a, l) => {
+        await sleep(300);
+        return real.run(p, a, l);
+      },
+      timed: () => queued,
+    };
+    await using(
+      { ...config, perMinute: 10 },
+      async (_, at) => {
+        const all = await Promise.all(Array.from({ length: 8 }, () => post(at, half)));
+        expect(all.map((r) => r.status)).toEqual(Array(8).fill(200));
+        expect((await post(at, half)).status).toBe(200);
+      },
+      store,
+      queued,
+    );
+  });
+
+  it.each(['legacy', 'auto'] as const)('charges the time reported (%s)', async (mode) => {
+    const h = await held(10);
+    h.open();
+    await using(
+      { ...config, perMinute: 10 },
+      async (_, at) => {
+        const c = new Client({ name: 't', version: '1' }, { versionNegotiation: { mode } });
+        await c.connect(new StreamableHTTPClientTransport(new URL(`${at}/mcp`)));
+        await c.callTool({
+          name: 'call_tool',
+          arguments: { tool_name: 'math.half', arguments: { value: 8 } },
+        });
+        expect((await post(at, half)).status).toBe(429);
+        await c.close();
+      },
+      store,
+      h.exec,
+    );
+  });
+
+  it('holds back the rest of a burst once the first calls spent the budget', async () => {
+    const h = await held(BUDGET.maxCost);
+    await using(
+      { ...proxied, perMinute: 60, totalPerMinute: 120 },
+      async (_, at) => {
+        const burst = Array.from({ length: 20 }, () => post(at, half, from('192.0.2.1')));
+        await vi.waitFor(() => expect(h.seen.now).toBe(BUDGET.inFlight));
+        await sleep(50);
+        expect(h.seen.calls).toBe(BUDGET.inFlight);
+        h.open();
+        const codes = (await Promise.all(burst)).map((r) => r.status);
+        expect(codes.filter((c) => c === 200)).toHaveLength(BUDGET.inFlight);
+        expect(codes.filter((c) => c === 429)).toHaveLength(20 - BUDGET.inFlight);
+        expect(h.seen.most).toBe(BUDGET.inFlight);
+        expect((await post(at, half, from('192.0.2.2'))).status).toBe(200);
+      },
+      store,
+      h.exec,
+    );
+  });
+
+  it('frees the turns of clients that left while waiting', async () => {
+    const h = await held(0);
+    await using(
+      config,
+      async (_, at) => {
+        const first = Array.from({ length: BUDGET.inFlight }, () => post(at, half));
+        await vi.waitFor(() => expect(h.seen.now).toBe(BUDGET.inFlight));
+        const stop = new AbortController();
+        const gone = Array.from({ length: BUDGET.inFlight }, () =>
+          fetch(`${at}/mcp`, { method: 'POST', body: '{}', signal: stop.signal }).catch(() => 0),
+        );
+        await sleep(50);
+        stop.abort();
+        await Promise.all(gone);
+        await sleep(50);
+        h.open();
+        await Promise.all(first);
+        const next = await Promise.all(Array.from({ length: 8 }, () => post(at, half)));
+        expect(next.map((r) => r.status)).toEqual(Array(8).fill(200));
+      },
+      store,
+      h.exec,
+    );
+  });
+
+  it('frees the turn however a request ends', () =>
+    using(config, async (_, at) => {
+      for (let i = 0; i <= BUDGET.inFlight; i++) {
+        expect((await post(at, '[]')).status).toBe(400);
+        expect((await post(at, 'x'.repeat(BUDGET.bodyBytes + 1))).status).toBe(413);
+        expect((await post(at, '{')).status).toBe(400);
+        expect((await fetch(`${at}/mcp`)).status).toBe(405);
+      }
+      expect((await post(at, half)).status).toBe(200);
+    }));
+});
+
+describe('validation', () => {
+  const many = (v: unknown, n = 100_000) => Array(n).fill(v);
+  const call = (args: object, what_if?: object, tool_name = 'physics.trip') =>
+    rpc('call_tool', { tool_name, arguments: args, ...(what_if ? { what_if } : {}) });
+  let own: typeof servers;
+  let at: string;
+  let n = 0;
+  beforeAll(async () => {
+    own = createServers(
+      { ...config, trustProxy: true },
+      store,
+      await openSandbox(),
+      join(tmp, 'web'),
+    );
+    at = await listen(own.site);
+  });
+  afterAll(async () => {
+    await own.close();
+    own.site.close();
+  });
+  const answer = async (body: unknown, headers?: Record<string, string>) => {
+    const r = await post(at, body, { 'x-forwarded-for': `client-${n++}`, ...headers });
+    const text = await r.text();
+    expect(text.length).toBeLessThan(BUDGET.errorChars * 2);
+    return { status: r.status, text };
+  };
+  const modern = (method: string, params: object, capabilities: object = {}) =>
+    answer(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method,
+        params: {
+          ...params,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientInfo': { name: 't', version: '1' },
+            'io.modelcontextprotocol/clientCapabilities': capabilities,
+          },
+        },
+      },
+      {
+        'mcp-protocol-version': '2026-07-28',
+        'mcp-method': method,
+        ...('name' in params ? { 'mcp-name': String(params.name) } : {}),
+      },
+    );
+
+  it('stops at the first problem', () => {
+    const check = validator.getValidator(WHAT_IF_SCHEMA as any);
+    const r = check({ type: 'batch', rows: [1, 2, 3], outputs: [1] });
+    expect(r.valid).toBe(false);
+    expect(r.errorMessage).toMatch(/^data\/rows\/0 must be object$/);
+    const long = validator.getValidator({
+      type: 'object',
+      additionalProperties: { type: 'string' },
+    } as any);
+    expect(long({ ['k'.repeat(50_000)]: 1 }).errorMessage!.length).toBe(BUDGET.errorChars);
+  });
+
+  it('answers oversized lists in what_if briefly', async () => {
+    const cases = [
+      { type: 'compare', scenarios: many(1) },
+      { type: 'compare', scenarios: [{ arguments: {} }, { arguments: {} }], outputs: many(1) },
+      { type: 'sweep', vary: many(1) },
+      { type: 'sweep', vary: [{ input: 'speed', values: many({}, 50_000) }] },
+      { type: 'batch', rows: many(1) },
+    ];
+    for (const w of cases) {
+      const r = await answer(call({}, w));
+      expect(r.text).toContain('must NOT have more than');
+    }
+    const m = await modern('tools/call', call({}, cases[0]).params);
+    expect(m.text).toContain('must NOT have more than');
+  });
+
+  it('answers many unknown arguments briefly', async () => {
+    const extra = Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [`k${i}`, 1]));
+    for (const tool of ['list_tools', 'search_tools', 'tool_info', 'call_tool'])
+      expect(
+        (await answer(rpc(tool, { query: 'x', tool_name: 'x', arguments: {}, ...extra }))).text,
+      ).toContain('Input validation error');
+    expect((await answer(call(extra))).text).toContain('Unknown input');
+    expect((await answer(call(extra, { type: 'batch', rows: [{}] }))).text).toContain(
+      'Unknown input',
+    );
+  });
+
+  it('answers unusable formula inputs briefly', async () => {
+    const key = 'k'.repeat(100_000);
+    const base = { speed: 10, hours: 1 };
+    const rows = { type: 'batch', rows: [{}, { hours: 2 }] };
+    const pair = (over: object) => ({
+      type: 'compare',
+      scenarios: [{ arguments: over }, { arguments: {} }],
+    });
+    expect((await answer(call({ ...base, legs: [{ [key]: 1 }] }))).text).toContain(
+      'unknown column',
+    );
+    expect(
+      (await answer(call({ ...base, legs: [{ [key]: 1 }] }, { type: 'batch', rows: [{}] }))).text,
+    ).toContain('unknown column');
+    for (const bad of [
+      { legs: many({}, 50_000) },
+      { units: { toString: 1 } },
+      { units: many(1) },
+    ]) {
+      expect((await answer(call({ ...base, ...bad }))).text).toContain('invalid_argument');
+      expect((await answer(call({ ...base, ...bad }, rows))).text).toContain('structuredContent');
+      expect((await answer(call(base, pair(bad)))).text).toContain('structuredContent');
+      expect(
+        (await answer(call({ ...base, ...bad }, { type: 'sweep', vary: [{ input: 'speed' }] })))
+          .text,
+      ).toContain('invalid_argument');
+    }
+    // `rest` doesn't apply without stops, so the run succeeds whatever it holds.
+    const ignored = { ...base, rest: { toString: 1 } };
+    expect((await answer(call(ignored))).text).toContain('structuredContent');
+    expect((await answer(call(ignored, rows))).text).toContain('structuredContent');
+  });
+
+  it('bounds the rest of a message', async () => {
+    const long = 'x'.repeat(BUDGET.envelopeChars);
+    const capabilities = { experimental: { a: { b: many([], 20_000) } } };
+    let deep: unknown = 0;
+    for (let i = 0; i < 100; i++) deep = { a: deep };
+    const init = (c: object) => ({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-11-25',
+        capabilities: c,
+        clientInfo: { name: 't', version: '1' },
+      },
+    });
+    for (const body of [
+      rpc(long),
+      { jsonrpc: '2.0', id: long, method: 'ping' },
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'x', arguments: many(1) } },
+      init(capabilities),
+      init({ experimental: { a: deep } }),
+    ]) {
+      const r = await answer(body);
+      expect(r.status).toBe(400);
+      expect(JSON.parse(r.text).error.code).toBe(-32600);
+    }
+    expect((await modern('tools/list', {}, capabilities)).status).toBe(400);
+    const usual = { elicitation: { form: {} }, experimental: { a: { b: [1, 2] } } };
+    expect((await answer(init(usual))).text).toContain('serverInfo');
+    expect(
+      (await modern('tools/call', call({ value: 2 }, undefined, 'math.half').params, usual)).text,
+    ).toContain('structuredContent');
   });
 });

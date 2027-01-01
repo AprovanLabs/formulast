@@ -60,7 +60,9 @@ Formulas without a custom view share a single frame, and `FormulaFrame` passes t
 | `/health`                                                    | Liveness                             |
 | `/f/:hash`                                                   | Frames, on the frame origin only     |
 
-`limit.ts` charges each MCP request by the time it took and the bytes it moved, against a limit per client and one budget for all clients. `http.ts` refuses batched messages and reads each answer whole, so the cost is known and the answer can be compressed.
+`limit.ts` charges each MCP request by the time it worked and the bytes it moved, against a limit per client and one budget for all clients, and lets each client run a few requests at once. `pool.ts` queues calls itself and gives each worker one at a time, so it can report how long each ran. `http.ts` refuses batched messages and reads each answer whole, so the cost is known and the answer can be compressed.
+
+`validate.ts` holds the one JSON Schema validator, which stops at the first problem, and bounds error messages and the part of a message outside a tool's arguments. `fitting` in `runtime/query.ts` leaves out inputs of the wrong outline or size wherever inputs are kept outside a run, such as in links and what-if results.
 
 `MOVED` in `runtime/curation.ts` maps former formula addresses to their replacements, and the server redirects them. With `CDN_MAX_AGE` set, pages and catalog data carry `s-maxage` so a CDN can keep them.
 
