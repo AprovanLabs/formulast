@@ -46,7 +46,7 @@ export default defineFormula({
     depth: f.number({ label: 'Average depth', ...depthUnit, min: 0, max: 300 }),
     start: f.number({
       label: 'Starting pressure',
-      ...perPressure,
+      ...pressureUnit,
       ...pressureUnit,
       min: 1,
       max: 5000,
@@ -54,7 +54,7 @@ export default defineFormula({
     end: f.optional(
       f.number({
         label: 'Ending pressure',
-        ...perPressure,
+        ...pressureUnit,
         ...pressureUnit,
         min: 0,
         max: 5000,
