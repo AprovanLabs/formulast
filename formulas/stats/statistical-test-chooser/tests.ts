@@ -209,7 +209,12 @@ export const TESTS = {
     null,
     'A known reference survival curve and censoring unrelated to risk.',
   ),
-  logRank: T('Log-rank test', null, HAZARD),
+  logRank: T(
+    'Log-rank test',
+    'survival-curve',
+    HAZARD,
+    'Give each case a group and read the log-rank test.',
+  ),
   cox: T('Cox proportional hazards regression', null, HAZARD),
   stratCox: T(
     'Stratified Cox regression',
@@ -228,7 +233,12 @@ export const TESTS = {
     'Independent pairs and a relation that steadily rises or falls.',
     'Read Spearman’s ρ.',
   ),
-  kendall: T('Kendall’s tau', null, 'Independent pairs. Handles many ties well.'),
+  kendall: T(
+    'Kendall’s tau',
+    'correlation-matrix',
+    'Independent pairs. Handles many ties well.',
+    'Choose the Kendall method.',
+  ),
   matrix: T(
     'Correlation matrix',
     'correlation-matrix',
