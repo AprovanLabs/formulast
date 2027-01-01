@@ -44,6 +44,21 @@ export const CATEGORIES: Category[] = [
     'Business and accounting',
     'Current ratio, quick ratio, ROE, unit margin, balance sheet, break-even, SaaS churn, LTV:CAC, runway, depreciation.',
   ),
+  c(
+    'logistics',
+    'Freight and logistics',
+    'Freight class, dimensional weight, CBM, pallet and container loading, landed cost, trucking cost per mile.',
+  ),
+  c(
+    'retail',
+    'Retail and e-commerce',
+    'Marketplace fees, sell-through, GMROI, open-to-buy, markdowns, shrinkage, returns, net promoter score.',
+  ),
+  c(
+    'manufacturing',
+    'Manufacturing and quality',
+    'Cpk, control charts, takt time, sigma level, acceptance sampling, MTBF, tolerance stack-up, gage R&R.',
+  ),
   c('tax', 'Tax and payroll', 'Tax brackets, sales tax, VAT, hourly to salary, overtime.'),
   c(
     'math',

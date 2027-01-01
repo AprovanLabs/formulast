@@ -203,6 +203,9 @@ Pieces: `Headline`, `Figures`, `Section`, `Note`, `Table`, `Chart`, `Shares`, an
 | `investing` | Investing |
 | `housing` | Housing and real estate |
 | `business` | Business and accounting |
+| `logistics` | Freight and logistics |
+| `retail` | Retail and e-commerce |
+| `manufacturing` | Manufacturing and quality |
 | `tax` | Tax and payroll |
 | `math` | Algebra and arithmetic |
 | `geometry` | Geometry and trigonometry |
