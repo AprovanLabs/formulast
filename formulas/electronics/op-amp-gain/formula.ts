@@ -31,7 +31,18 @@ export default defineFormula({
       default: 'nonInverting',
       options: { nonInverting: 'Non-inverting', inverting: 'Inverting', difference: 'Difference' },
     }),
-    r1: f.number({ label: 'Input or ground resistor R1', unit: 'kΩ', min: 0.001, max: 1e6 }),
+    r1: f.number({
+      label: 'Ground resistor R1',
+      follows: {
+        kind: {
+          inverting: { label: 'Input resistor R1' },
+          difference: { label: 'Input resistor R1' },
+        },
+      },
+      unit: 'kΩ',
+      min: 0.001,
+      max: 1e6,
+    }),
     rf: f.number({ label: 'Feedback resistor Rf', unit: 'kΩ', min: 0, max: 1e6 }),
     input: f.number({
       label: 'Input voltage',
@@ -40,7 +51,9 @@ export default defineFormula({
       max: 1000,
       step: 0.1,
       default: 0.5,
-      help: 'For a difference amplifier, V+ minus V−.',
+      follows: {
+        kind: { difference: { label: 'Differential input voltage', help: 'V+ minus V−.' } },
+      },
     }),
     rail: f.optional(
       f.number({

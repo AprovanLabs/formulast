@@ -61,8 +61,8 @@ export default defineFormula({
   compute: ({ units, rise, maxRiser, tread, topTread }) => {
     const s = scale(units);
     const H = s.small(rise) * 1000;
-    const max = s.small(s.pick(maxRiser, 190, 7.75)) * 1000;
-    const g = s.small(s.pick(tread, 250, 10.5)) * 1000;
+    const max = s.small(maxRiser) * 1000;
+    const g = s.small(tread) * 1000;
     check(
       H >= 100 && H <= 10000,
       'Enter a total rise between 100 mm and 10 m (4 in to 390 in).',

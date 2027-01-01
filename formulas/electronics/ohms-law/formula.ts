@@ -20,7 +20,7 @@ export default defineFormula({
   ],
   equation: 'V = I × R\nP = V × I = I² × R = V² ÷ R',
   inputs: {
-    voltage: given('Voltage', 'V', 1e-6, 1e7, 'Give any two values and clear the rest.'),
+    voltage: given('Voltage', 'V', 1e-6, 1e7),
     current: given('Current', 'A', 1e-9, 1e6),
     resistance: given('Resistance', 'Ω', 1e-6, 1e12),
     power: given('Power', 'W', 1e-9, 1e10),
@@ -32,6 +32,7 @@ export default defineFormula({
     ohms: f.number({ label: 'Resistance', unit: 'Ω' }),
     watts: f.number({ label: 'Power', unit: 'W' }),
   },
+  solve: { inputs: ['voltage', 'current', 'resistance', 'power'], count: 2 },
   compute: ({ voltage: v, current: i, resistance: r, power: p }) => {
     exactly(2, [v, i, r, p], 'Enter exactly two of voltage, current, resistance, and power.');
     let volts: number;

@@ -20,7 +20,7 @@ export default defineFormula({
   equation:
     'P = T × ω, with ω = 2π × rpm ÷ 60\nP (kW) ≈ T (N·m) × rpm ÷ 9549\nhp ≈ T (lbf·ft) × rpm ÷ 5252',
   inputs: {
-    torque: optional('Torque', 'N·m', 1e-6, 1e10, 'Give any two and clear the third.'),
+    torque: optional('Torque', 'N·m', 1e-6, 1e10),
     power: optional('Power', 'kW', 1e-6, 1e8),
     speed: optional('Speed', 'rpm', 0.001, 1e7),
   },
@@ -31,14 +31,25 @@ export default defineFormula({
     lbfft: f.number({ label: 'Torque in lbf·ft', unit: 'lbf·ft' }),
     hp: f.number({ label: 'Power in horsepower', unit: 'hp' }),
     omega: f.number({ label: 'Angular speed', unit: 'rad/s' }),
+    solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
+  solve: { inputs: ['torque', 'power', 'speed'], count: 2 },
+  headline: 'solved',
   compute: ({ torque, power, speed }) => {
     exactly(2, [torque, power, speed], 'Enter exactly two of torque, power, and speed.');
     const w = (n: number) => (n * 2 * Math.PI) / 60;
     const nm = torque ?? (power! * 1000) / w(speed!);
     const kw = power ?? (nm * w(speed!)) / 1000;
     const rpm = speed ?? ((kw * 1000) / nm) * (30 / Math.PI);
-    return { nm, kw, rpm, lbfft: nm / LBF_FT, hp: (kw * 1000) / HP, omega: w(rpm) };
+    return {
+      solved: torque === null ? 'nm' : power === null ? 'kw' : 'rpm',
+      nm,
+      kw,
+      rpm,
+      lbfft: nm / LBF_FT,
+      hp: (kw * 1000) / HP,
+      omega: w(rpm),
+    };
   },
   examples: [
     {
@@ -56,7 +67,7 @@ export default defineFormula({
     {
       title: 'Speed from torque and power',
       inputs: { torque: 100, power: 10 },
-      outputs: { rpm: 954.92966, omega: 100 },
+      outputs: { solved: 'rpm', rpm: 954.92966, omega: 100 },
       tolerance: 0.001,
     },
   ],

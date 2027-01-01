@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { scale, unitsInput } from '../_shared/units';
+import { byUnits, dim, inUs, scale, unitsInput } from '../_shared/units';
 
 const R_PER_RSI = 5.678263;
 // Typical US R-value per inch.
@@ -54,28 +54,31 @@ export default defineFormula({
         string
       >,
     }),
-    thickness: f.number({ label: 'Thickness', min: 0.1, max: 5000, help: 'In mm or in.' }),
+    thickness: dim('Thickness', 'mm', 'in', 0.1, 5000),
     custom: f.optional(
       f.number({
-        label: 'Custom material rating',
+        label: 'Conductivity λ',
+        unit: 'W/m·K',
         min: 0.004,
         max: 100,
-        help: 'Conductivity λ in W/m·K, or US R-value per inch. For a custom material.',
+        when: { material: 'custom' },
+        follows: inUs({ label: 'R-value per inch', unit: 'R/in' }),
       }),
     ),
     existing: f.number({
+      ...byUnits('RSI', 'R'),
       label: 'R-value of other layers',
       min: 0,
       max: 1000,
       default: 0,
-      help: 'In RSI or US R.',
     }),
     target: f.optional(
       f.number({
+        ...byUnits('RSI', 'R'),
         label: 'Target total R-value',
         min: 0.01,
         max: 1000,
-        help: 'Optional, in RSI or US R. Gives the thickness needed.',
+        help: 'Optional. Gives the thickness needed.',
       }),
     ),
     surface: f.choice({
@@ -136,6 +139,11 @@ export default defineFormula({
       title: 'Wall with custom insulation',
       inputs: { material: 'custom', custom: 0.04, thickness: 100, existing: 0.33, surface: 'wall' },
       outputs: { rsi: 3, u: 0.333333333 },
+    },
+    {
+      title: 'Custom insulation rated per inch',
+      inputs: { units: 'imperial', material: 'custom', custom: 5, thickness: 4 },
+      outputs: { rUs: 20, uUs: 0.05 },
     },
   ],
   refusals: [{ inputs: { material: 'custom', thickness: 100 }, message: 'custom material' }],

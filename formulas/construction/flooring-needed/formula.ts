@@ -4,6 +4,7 @@ import {
   areas,
   cost,
   costOf,
+  dim,
   price,
   scale,
   sized,
@@ -34,13 +35,12 @@ export default defineFormula({
     units: unitsInput(),
     rooms: f.table({
       label: 'Rooms or sections',
-      help: 'Lengths in m or ft.',
       min: 1,
       max: 30,
       columns: {
         name: f.text({ label: 'Room', maxLength: 40 }),
-        length: f.number({ label: 'Length', min: 0.01, max: 1000 }),
-        width: f.number({ label: 'Width', min: 0.01, max: 1000 }),
+        length: dim('Length', 'm', 'ft', 0.01, 1000),
+        width: dim('Width', 'm', 'ft', 0.01, 1000),
       },
     }),
     box: sized('Coverage per box', 'm²', 'ft²', 2, 20, 0.05, 10000),
@@ -58,7 +58,7 @@ export default defineFormula({
   compute: ({ units, rooms, box, extra, priceEach }) => {
     const s = scale(units);
     const area = s.area(rooms.reduce((t, r) => t + r.length * r.width, 0));
-    const per = s.area(s.pick(box, 2, 20));
+    const per = s.area(box);
     const need = area * (1 + extra / 100);
     const boxes = up(need / per);
     return {

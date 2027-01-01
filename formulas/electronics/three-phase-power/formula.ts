@@ -22,13 +22,7 @@ export default defineFormula({
   caution: MAINS_CAUTION,
   inputs: {
     voltage: f.number({ label: 'Line-to-line voltage', unit: 'V', min: 1, max: 1e6 }),
-    current: given(
-      'Line current',
-      'A',
-      0.001,
-      1e6,
-      'Give current or real power, and clear the other.',
-    ),
+    current: given('Line current', 'A', 0.001, 1e6),
     power: given('Real power', 'kW', 0.001, 1e7),
     powerFactor: f.number({ label: 'Power factor', min: 0.05, max: 1, step: 0.05, default: 0.85 }),
   },
@@ -38,12 +32,16 @@ export default defineFormula({
     kva: f.number({ label: 'Apparent power', unit: 'kVA', decimals: 2 }),
     kvar: f.number({ label: 'Reactive power', unit: 'kvar', decimals: 2 }),
     phaseVoltage: f.number({ label: 'Line-to-neutral voltage', unit: 'V', decimals: 1 }),
+    solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
+  solve: { inputs: ['current', 'power'], count: 1 },
+  headline: 'solved',
   compute: ({ voltage, current, power, powerFactor: pf }) => {
     exactly(1, [current, power], 'Enter either the line current or the real power.');
     const perAmp = (Math.sqrt(3) * voltage) / 1000;
     const kva = current !== null ? perAmp * current : power! / pf;
     return {
+      solved: current === null ? 'amps' : 'kw',
       kw: power ?? kva * pf,
       amps: current ?? kva / perAmp,
       kva,
@@ -60,7 +58,7 @@ export default defineFormula({
     {
       title: 'Current for 50 kW at 480 V',
       inputs: { voltage: 480, power: 50, powerFactor: 0.9 },
-      outputs: { amps: 66.8229478 },
+      outputs: { solved: 'amps', amps: 66.8229478 },
     },
     {
       title: 'Resistive heater',

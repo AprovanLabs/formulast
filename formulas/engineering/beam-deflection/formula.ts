@@ -79,11 +79,17 @@ export default defineFormula({
     }),
     span: f.number({ label: 'Span', unit: 'm', min: 0.01, max: 500, step: 0.1 }),
     load: f.number({
-      label: 'Total load',
+      label: 'Point load',
       unit: 'kN',
       min: 0.0001,
       max: 1e6,
-      help: 'For a uniform load, the total over the span.',
+      follows: {
+        support: {
+          simpleUniform: { label: 'Total load', help: 'The total over the whole span.' },
+          cantileverUniform: { label: 'Total load', help: 'The total over the whole span.' },
+          fixedUniform: { label: 'Total load', help: 'The total over the whole span.' },
+        },
+      },
     }),
     inertia: f.number({ label: 'Second moment of area I', unit: 'cm⁴', min: 0.0001, max: 1e9 }),
     ...solidInputs,

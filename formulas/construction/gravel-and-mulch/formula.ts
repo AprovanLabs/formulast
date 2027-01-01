@@ -2,11 +2,13 @@ import { check, defineFormula, f, formatNumber } from 'formulast';
 import {
   areaOut,
   areas,
+  byUnits,
   CUFT,
   CUYD,
   cost,
   costOf,
   dim,
+  dimWhen,
   LB,
   price,
   scale,
@@ -74,33 +76,23 @@ export default defineFormula({
       default: 'rect',
       options: { rect: 'Rectangle', round: 'Circle', area: 'Known area' },
     }),
-    length: f.optional(
-      f.number({ label: 'Length or diameter', min: 0.01, max: 10000, help: 'In m or ft.' }),
-    ),
-    width: f.optional(
-      f.number({ label: 'Width', min: 0.01, max: 10000, help: 'In m or ft. Rectangles only.' }),
-    ),
-    known: f.optional(
-      f.number({
-        label: 'Known area',
-        min: 0.01,
-        max: 1e7,
-        help: 'In m² or ft². Used when the shape is Known area.',
-      }),
-    ),
+    length: dimWhen({ shape: ['rect', 'round'] }, 'Length or diameter', 'm', 'ft'),
+    width: dimWhen({ shape: 'rect' }, 'Width', 'm', 'ft'),
+    known: dimWhen({ shape: 'area' }, 'Known area', 'm²', 'ft²', 0.01, 1e7),
     depth: dim('Depth', 'cm', 'in', 0.1, 1000),
     extra: waste(10, 'Extra for settling, compaction, and uneven ground.'),
     bag: sized('Bag size', 'L', 'ft³', 25, 0.5, 0.05, 10000, true),
     density: f.optional(
       f.number({
+        ...byUnits('kg/m³', 'lb/yd³'),
         label: 'Custom density',
         min: 5,
         max: 10000,
         advanced: true,
-        help: 'In kg/m³ or lb/yd³. Replaces the typical value.',
+        help: ' Replaces the typical value.',
       }),
     ),
-    priceEach: price('Price per m³ or yd³'),
+    priceEach: price('Price per m³', 'Price per yd³'),
   },
   outputs: {
     amount: f.text({ label: 'Amount to order' }),
@@ -134,7 +126,7 @@ export default defineFormula({
     const tonnes = (m3 * used) / 1000;
     const tons = (m3 * used) / LB / 2000;
     const yd3 = m3 / CUYD;
-    const bag = s.pick(i.bag, 25, 0.5);
+    const bag = i.bag;
     const n = (x: number) => formatNumber(x, { decimals: 2 });
     return {
       amount: s.us ? `${n(yd3)} yd³, ${n(tons)} tons` : `${n(m3)} m³, ${n(tonnes)} t`,
@@ -178,6 +170,16 @@ export default defineFormula({
       title: 'Custom density',
       inputs: { units: 'imperial', shape: 'area', known: 324, depth: 12, extra: 0, density: 2500 },
       outputs: { yd3: 12, tons: 15 },
+    },
+    {
+      title: 'Known area of 20 m²',
+      inputs: { shape: 'area', known: 20, depth: 5, extra: 0 },
+      outputs: { m3: 1, bags: 40 },
+    },
+    {
+      title: 'Round bed in feet',
+      inputs: { units: 'imperial', shape: 'round', length: 6, depth: 3, extra: 0 },
+      outputs: { areaFt2: 28.2743339, ft3: 7.06858347 },
     },
   ],
   refusals: [{ inputs: { length: 5, depth: 5 }, message: 'width' }],

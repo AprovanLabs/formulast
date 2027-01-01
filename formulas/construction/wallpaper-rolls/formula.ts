@@ -1,5 +1,6 @@
 import { check, defineFormula, f } from 'formulast';
 import {
+  byUnits,
   cost,
   costOf,
   dim,
@@ -41,11 +42,12 @@ export default defineFormula({
     ),
     height: dim('Wall height', 'm', 'ft', 0.1, 100),
     repeat: f.number({
+      ...byUnits('cm', 'in'),
       label: 'Pattern repeat',
       min: 0,
       max: 1000,
       default: 0,
-      help: 'In cm or in. Use 0 for no match.',
+      help: 'Use 0 for no match.',
     }),
     rollWidth: sized('Roll width', 'cm', 'in', 53, 20.5, 1, 1000),
     rollLength: sized('Roll length', 'm', 'ft', 10.05, 33, 0.5, 1000),
@@ -63,15 +65,15 @@ export default defineFormula({
   compute: (i) => {
     const s = scale(i.units);
     const rep = s.mid(i.repeat);
-    const raw = s.long(i.height) + s.mid(s.pick(i.trim, 10, 4));
+    const raw = s.long(i.height) + s.mid(i.trim);
     const strip = rep > 0 ? up(raw / rep) * rep : raw;
-    const perRoll = down(s.long(s.pick(i.rollLength, 10.05, 33)) / strip);
+    const perRoll = down(s.long(i.rollLength) / strip);
     check(
       perRoll >= 1,
       'One strip is longer than the roll. Check the roll length and units.',
       'rollLength',
     );
-    const strips = up(s.long(i.perimeter) / s.mid(s.pick(i.rollWidth, 53, 20.5)));
+    const strips = up(s.long(i.perimeter) / s.mid(i.rollWidth));
     const rolls = up(strips / perRoll);
     return {
       rolls,
