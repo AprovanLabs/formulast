@@ -42,6 +42,8 @@ export interface FrameInputs {
   titled?: boolean;
   /** Whether the host can copy text. */
   copy?: boolean;
+  /** A short form for trying a formula in passing: a few inputs and the leading results. */
+  compact?: boolean;
   [k: string]: unknown;
 }
 

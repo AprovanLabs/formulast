@@ -114,13 +114,16 @@ export async function buildKit(src: string): Promise<Kit> {
     banner: { js: 'var require = function (n) { return window.__patchwork.modules[n]; };' },
   });
   const font = createRequire(join(src, '../package.json')).resolve(
-    '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
+    '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2',
   );
-  const face = `@font-face{font-family:'Inter Variable';font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${readFileSync(font).toString('base64')}) format('woff2')}`;
-  const css = await esbuild.transform(readFileSync(join(src, 'ui/kit.css'), 'utf8'), {
-    loader: 'css',
-    minify: true,
-  });
+  const face = `@font-face{font-family:'Bricolage Grotesque Variable';font-style:normal;font-display:swap;font-weight:200 800;src:url(data:font/woff2;base64,${readFileSync(font).toString('base64')}) format('woff2')}`;
+  const css = await esbuild.transform(
+    ['tokens.css', 'kit.css'].map((f) => readFileSync(join(src, 'ui', f), 'utf8')).join('\n'),
+    {
+      loader: 'css',
+      minify: true,
+    },
+  );
   const compiler = createFrameCompiler({
     imports: FRAME_IMPORTS,
     esbuild: { build: (o) => esbuild.build(o), stop: () => {} },

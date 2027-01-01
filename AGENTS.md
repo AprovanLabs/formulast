@@ -30,7 +30,8 @@ Node 24 and pnpm 9 (`corepack enable`).
 - Never weaken a check in `packages/kit/src/build/check.ts` to get one formula through.
 - Tests outside `e2e/` must not assume which formulas exist or how many. Use `packages/kit/fixtures`.
 - Limits live in `LIMITS`, `RUN_LIMITS`, `SIZE`, and `BUDGET`. Bound every cache, queue, and body.
-- The interface is plain: white, near-black text, hairline rules. No gradients, glows, pill shapes, or two-tone headlines, and no names of underlying libraries in the interface.
+- The interface uses the colors and type in `packages/kit/src/ui/tokens.css`. No color-fade gradients, glows, or two-tone headlines, and no names of underlying libraries in the interface.
+- Hand-picked formulas for the site live in `packages/kit/src/runtime/curation.ts`. Every category belongs to a subject in `categories.ts`.
 - Record lasting decisions in `docs/decisions/YYYY-MM-DD-<slug>.md`. To change course, add a record that supersedes the old one.
 - When vendored code changes, update `THIRD_PARTY_NOTICES.md`.
 - This repository is public. Keep secrets and private code out.
