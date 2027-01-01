@@ -1,5 +1,6 @@
 import {
-  applies,
+  computedReads,
+  holdsNull,
   isBlock,
   isScalar,
   prepare,
@@ -9,8 +10,8 @@ import {
   type Values,
 } from 'formulast';
 import { type Compared, followable, type Stopped, type WhatIf } from 'formulast/whatif';
-import { edit, FieldInput, formOf } from 'formulast/whatif/ui';
-import { type CSSProperties, useId, useState } from 'react';
+import { edit, FieldInput, formOf, reveal } from 'formulast/whatif/ui';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import {
   brief,
   Download,
@@ -30,6 +31,8 @@ const LETTERS = ['A', 'B', 'C'];
 interface Scenario {
   id: string;
   inputs: Values;
+  /** Outputs to judge conditions by until this scenario has run. */
+  outs: Partial<Values>;
 }
 type Result = { differs: string[]; scenarios: Compared[]; stopped?: Stopped };
 
@@ -39,11 +42,11 @@ const editable = (s: Spec) => isScalar(s) && !s.multiline && s.syntax === undefi
 
 export function Compare({ f, now, outs, load, active }: Props) {
   const [list, setList] = useState<Scenario[]>(() => [
-    { id: 'A', inputs: now },
-    { id: 'B', inputs: now },
+    { id: 'A', inputs: now, outs },
+    { id: 'B', inputs: now, outs },
   ]);
   const [shown, setShown] = useState<string[]>(() => {
-    const { specs, keys } = formOf(f.inputs, now);
+    const { specs, keys } = formOf(f.inputs, now, outs as Values);
     const can = keys.filter((k) => editable(specs[k]) && !specs[k].advanced);
     const filled = can.filter((k) => now[k] !== null);
     return (filled.length ? filled : can.length ? can : keys).slice(0, can.length ? 4 : 3);
@@ -53,11 +56,32 @@ export function Compare({ f, now, outs, load, active }: Props) {
   const addId = useId();
 
   const keys = Object.keys(f.inputs);
-  const differs = keys.filter((k) => list.some((s) => !same(s.inputs[k], list[0].inputs[k])));
+  const done = a.done?.result.scenarios[0]?.name === list[0].id ? a.done.result.scenarios : [];
+  const got = list.map((s) => done.find((d) => d.name === s.id));
+  const known = list.map((s, i) => (got[i]?.outputs ?? s.outs) as Values);
+  const forms = list.map((s, i) => formOf(f.inputs, s.inputs, known[i]));
+  const settled = list.map((s, i) => full(f, s.inputs, known[i]));
+  const differs = keys.filter((k) => settled.some((s) => !same(s[k], settled[0][k])));
   const rows = keys.filter((k) => shown.includes(k) || differs.includes(k));
-  const forms = list.map((s) => formOf(f.inputs, s.inputs));
   const spare = keys.filter((k) => !rows.includes(k) && forms.some((m) => m.keys.includes(k)));
-  const valid = list.every((s) => prepare(f.inputs, s.inputs).ok);
+  const valid = list.every((s, i) => prepare(f.inputs, s.inputs, known[i]).ok);
+
+  // Fill inputs that a scenario's results have just revealed, as the form does.
+  const before = useRef<Record<string, Values>>({});
+  useEffect(() => {
+    if (!a.done || !computedReads(f.inputs).length) return;
+    const was = { ...before.current };
+    for (const d of a.done.result.scenarios) if (d.outputs) before.current[d.name] = d.outputs;
+    setList((l) => {
+      const next = l.map((s) => {
+        const o = before.current[s.id];
+        if (!o) return s;
+        const inputs = reveal({ ...f, computed: o }, s.inputs, was[s.id] ?? (s.outs as Values));
+        return inputs === s.inputs ? s : { ...s, inputs };
+      });
+      return next.some((s, i) => s !== l[i]) ? next : l;
+    });
+  }, [a.done, f]);
 
   const q: WhatIf = {
     type: 'compare',
@@ -65,22 +89,22 @@ export function Compare({ f, now, outs, load, active }: Props) {
   };
   useSoon(active && valid ? JSON.stringify(q) : null, () => a.start({}, q), a.done ? 300 : 0);
 
-  const put = (i: number, inputs: Values) =>
-    setList((l) => l.map((s, j) => (j === i ? { ...s, inputs } : s)));
+  const put = (i: number, inputs: Values, from?: Partial<Values>) =>
+    setList((l) => l.map((s, j) => (j === i ? { ...s, inputs, outs: from ?? known[i] } : s)));
   const add = (inputs: Values) => {
     const id = LETTERS.find((x) => !list.some((s) => s.id === x))!;
-    setList([...list, { id, inputs }]);
+    delete before.current[id];
+    setList([...list, { id, inputs, outs }]);
   };
-
-  const done = a.done?.result.scenarios[0]?.name === list[0].id ? a.done.result.scenarios : [];
-  const got = list.map((s) => done.find((d) => d.name === s.id));
-  const specs = list.map((s) => resolved(f, s.inputs).outputs);
+  const specs = list.map((_, i) => resolved(f, settled[i], known[i]).outputs);
   const ranked = followable(f, list[0].inputs, got[0]?.outputs ?? outs);
   const order = [
     ...ranked.filter((k) => !isBlock(f.outputs[k])),
     ...ranked.filter((k) => isBlock(f.outputs[k])),
   ];
-  const present = order.filter((k) => got.some((g) => g?.outputs && g.outputs[k] !== null));
+  const present = order.filter((k) =>
+    got.some((g) => g?.outputs && (g.outputs[k] !== null || holdsNull(f.outputs[k]))),
+  );
   const moved = (k: string) => got.some((g) => g?.changed?.includes(k));
   const anyMoved = present.some(moved);
   const short = anyMoved ? present.filter((k, i) => i < 3 || moved(k)) : present.slice(0, 6);
@@ -90,7 +114,7 @@ export function Compare({ f, now, outs, load, active }: Props) {
   const cell = (i: number, k: string) => {
     const s = forms[i].specs[k];
     const v = list[i].inputs[k];
-    if (!applies(f.inputs[k], full(f, list[i].inputs))) return <span className="fx-muted">—</span>;
+    if (!forms[i].keys.includes(k)) return <span className="fx-muted">—</span>;
     if (!editable(s)) return <span>{brief(s, v)}</span>;
     const g = got[i];
     const error = wrong(s, v) ?? (g?.error && g.field === k ? g.error : undefined);
@@ -99,7 +123,7 @@ export function Compare({ f, now, outs, load, active }: Props) {
         spec={{ ...s, label: `${s.label}, scenario ${list[i].id}`, help: undefined }}
         value={v}
         error={error}
-        onChange={(x: Value) => put(i, edit(f, list[i].inputs, k, x))}
+        onChange={(x: Value) => put(i, edit({ ...f, computed: known[i] }, list[i].inputs, k, x))}
       />
     );
   };
@@ -111,9 +135,11 @@ export function Compare({ f, now, outs, load, active }: Props) {
     if (i) exportCols[`${s.id}-`] = { kind: 'text', label: `${s.id} minus ${list[0].id}` };
   });
   const exportRow = (each: Spec[], values: (Value | undefined)[], k?: string) => {
-    const heads = each.map(titled);
+    const heads = each.map((s) => titled(s, true));
     const mixed = heads.some((h) => h !== heads[0]);
-    const row: Record<string, Value | undefined> = { what: mixed ? each[0].label : heads[0] };
+    const row: Record<string, Value | undefined> = {
+      what: mixed ? each[0].label : titled(each[0]),
+    };
     list.forEach((s, i) => {
       const v = values[i];
       row[s.id] = mixed && v !== null && v !== undefined ? `${v} (${heads[i]})` : v;
@@ -125,7 +151,7 @@ export function Compare({ f, now, outs, load, active }: Props) {
     ...rows.map((k) =>
       exportRow(
         forms.map((m) => m.specs[k]),
-        list.map((s) => s.inputs[k]),
+        settled.map((s, i) => (forms[i].keys.includes(k) ? s[k] : null)),
       ),
     ),
     ...present.map((k) => {
@@ -169,7 +195,7 @@ export function Compare({ f, now, outs, load, active }: Props) {
                 )}
               </div>
               <div className="wi-colacts">
-                {same(full(f, s.inputs), now) ? (
+                {same(settled[i], now) ? (
                   <span className="fx-muted">In calculator</span>
                 ) : (
                   <>
@@ -177,8 +203,8 @@ export function Compare({ f, now, outs, load, active }: Props) {
                       type="button"
                       className="fx-link"
                       aria-label={`Load scenario ${s.id} into the calculator`}
-                      disabled={!prepare(f.inputs, s.inputs).ok}
-                      onClick={() => load(full(f, s.inputs))}
+                      disabled={!prepare(f.inputs, s.inputs, known[i]).ok}
+                      onClick={() => load(settled[i])}
                     >
                       Load
                     </button>
@@ -187,7 +213,7 @@ export function Compare({ f, now, outs, load, active }: Props) {
                       className="fx-link"
                       aria-label={`Replace scenario ${s.id} with the calculator’s inputs`}
                       title="Replace with the calculator’s inputs"
-                      onClick={() => put(i, now)}
+                      onClick={() => put(i, now, outs)}
                     >
                       Use current
                     </button>
@@ -199,7 +225,10 @@ export function Compare({ f, now, outs, load, active }: Props) {
                   className="wi-mini"
                   aria-label={`Fill scenario ${s.id} from an example`}
                   value=""
-                  onChange={(e) => put(i, full(f, f.examples[+e.target.value].inputs))}
+                  onChange={(e) => {
+                    const ex = f.examples[+e.target.value];
+                    put(i, full(f, ex.inputs, ex.outputs), ex.outputs);
+                  }}
                 >
                   <option value="" disabled>
                     Examples…

@@ -2,6 +2,8 @@ import { prepare, resolved, type Spec, type Value, type Values } from 'formulast
 import {
   adjustable,
   apart,
+  carried,
+  overlay,
   type Point,
   type Sought,
   scaleOf,
@@ -10,7 +12,7 @@ import {
 } from 'formulast/whatif';
 import { Chart, Figures, Headline } from 'formulast/whatif/ui';
 import { useState } from 'react';
-import { brief, Entry, Pick, type Props, same, Trouble, useAnalysis, wrong } from './shared';
+import { brief, Entry, full, Pick, type Props, same, Trouble, useAnalysis, wrong } from './shared';
 
 /** The current result, rounded the way it is shown. */
 function startFor(s: Spec, v: Value | undefined): Value {
@@ -22,14 +24,16 @@ function startFor(s: Spec, v: Value | undefined): Value {
 }
 
 export function Seek({ f, now, outs, load }: Props) {
-  const specs = resolved(f, now);
-  const ins = adjustable(f, now);
+  const specs = resolved(f, now, outs);
+  const ins = adjustable(f, now, outs);
   const goals = targets(f, now, outs);
   const [input, setInput] = useState(ins[0] ?? '');
   const [output, setOutput] = useState(goals[0] ?? '');
   const [target, setTarget] = useState<Value | undefined>(undefined);
   const [from, setFrom] = useState<Value>(null);
   const [to, setTo] = useState<Value>(null);
+  /** The inputs in force when the range was set. */
+  const [at, setAt] = useState<Values>(now);
   const a = useAnalysis<Sought>(f);
 
   if (!ins.length || !goals.length)
@@ -44,10 +48,14 @@ export function Seek({ f, now, outs, load }: Props) {
   const xs = specs.inputs[k];
   const ys = specs.outputs[o];
   const goal = target === undefined || o !== output ? startFor(ys, outs[o]) : target;
-  const [lo, hi] = k === input ? [from, to] : [null, null];
+  const old = resolved(f, at).inputs[k];
+  const alike = old.unit === xs.unit && old.currency === xs.currency && old.format === xs.format;
+  const keep = (v: Value): Value =>
+    k !== input || v === null ? null : (carried(f, k, v, at, now) ?? (alike ? v : null));
+  const [lo, hi] = [keep(from), keep(to)];
   const free = { ...ys, optional: false, integer: false };
   const bound = { ...xs, optional: true };
-  const ready = prepare(f.inputs, now);
+  const ready = prepare(f.inputs, now, outs);
   const backwards = lo !== null && hi !== null && scaleOf(xs)!.at(lo)! >= scaleOf(xs)!.at(hi)!;
   const ok =
     ready.ok && !wrong(free, goal, false) && !wrong(bound, lo) && !wrong(bound, hi) && !backwards;
@@ -59,6 +67,7 @@ export function Seek({ f, now, outs, load }: Props) {
     setTarget(goal);
     setFrom(lo);
     setTo(hi);
+    setAt(now);
     a.start(now, {
       type: 'seek',
       input: k,
@@ -71,8 +80,11 @@ export function Seek({ f, now, outs, load }: Props) {
 
   const d = a.done;
   const r = d?.result;
-  const use = (v: number | string) => load({ ...d!.base, [r!.input]: v });
-  const applied = !!r && r.value !== undefined && same(now, { ...d!.base, [r.input]: r.value });
+  const withValue = (v: number | string) =>
+    full(f, overlay(f, d!.base, { [r!.input]: v }), { ...d!.reads[0], ...r!.outputs });
+  const use = (v: number | string) => load(withValue(v));
+  const applied = !!r && r.value !== undefined && same(now, withValue(r.value));
+  const then = d && r ? resolved(f, d.used[0] ?? d.base, { ...d.reads[0], ...r.outputs }) : specs;
   const moved = !!d && !applied && !same(now, d.base);
 
   return (
@@ -131,6 +143,7 @@ export function Seek({ f, now, outs, load }: Props) {
                 value={i ? hi : lo}
                 onChange={(v) => {
                   setInput(k);
+                  setAt(now);
                   setFrom(i ? lo : v);
                   setTo(i ? v : lo);
                 }}
@@ -161,8 +174,8 @@ export function Seek({ f, now, outs, load }: Props) {
             {moved && (
               <p className="fx-note">The calculator’s inputs have changed since this search.</p>
             )}
-            <Answer r={r} base={d.base} specs={resolved(f, d.base)} use={use} applied={applied} />
-            <Trace r={r} trace={d.trace} home={d.base[r.input]} specs={resolved(f, d.base)} />
+            <Answer r={r} base={d.base} specs={then} use={use} applied={applied} />
+            <Trace r={r} trace={d.trace} home={d.base[r.input]} specs={then} />
           </div>
         ) : (
           !a.error && (

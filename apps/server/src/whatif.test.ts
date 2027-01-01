@@ -9,6 +9,7 @@ import { BUDGET, readConfig } from './config';
 import { createServers } from './http';
 import { toolsFor } from './mcp';
 import { openStore, type Store } from './store';
+import { unitsFor } from './whatif';
 
 const tmp = mkdtempSync(join(tmpdir(), 'formulast-whatif-'));
 let store: Store;
@@ -130,4 +131,26 @@ it('gives units per row when they differ between rows', async () => {
   );
   expect(c.structuredContent.data.scenarios[1].units.outDistance).toBe('mi');
   expect(c.structuredContent.data.scenarios[1].unlike).toContain('outDistance');
+});
+
+it('reads units that follow an output the rows leave out', async () => {
+  const f = store.get('trip')!.loaded;
+  const g = {
+    ...f,
+    outputs: {
+      ...f.outputs,
+      outHours: {
+        ...f.outputs.outHours,
+        follows: { solved: { outHours: { unit: 'min' } } },
+      },
+    },
+  } as typeof f;
+  const unitsOf = (o: typeof f.outputs) => ({ outHours: o.outHours.unit! });
+  const rows = [{ outputs: { outHours: 1 } }, { outputs: { outHours: 2 } }];
+  const reads = [{ solved: 'outDistance' }, { solved: 'outHours' }];
+  const r = { type: 'batch' as const, rows, succeeded: 2, failed: 0 };
+  expect(unitsFor(g, {}, r, [{}, {}], unitsOf, reads)).toEqual({});
+  expect(rows[1]).toMatchObject({ units: { outHours: 'min' } });
+  const seek = { type: 'seek' as const, status: 'none' as const, input: 'speed' } as any;
+  expect(unitsFor(g, {}, seek, [{}], unitsOf, [reads[1]])).toEqual({ outHours: 'min' });
 });

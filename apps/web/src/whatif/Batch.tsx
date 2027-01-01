@@ -1,4 +1,7 @@
 import {
+  changed,
+  changesOf,
+  dependsOn,
   isScalar,
   LIMITS,
   prepare,
@@ -8,8 +11,16 @@ import {
   type Value,
   type Values,
 } from 'formulast';
-import { type Cell, followable, overlay, type Stopped, shared, sweepable } from 'formulast/whatif';
-import { FieldInput, formOf } from 'formulast/whatif/ui';
+import {
+  type Cell,
+  followable,
+  inUse,
+  overlay,
+  type Stopped,
+  shared,
+  sweepable,
+} from 'formulast/whatif';
+import { edit, FieldInput, formOf } from 'formulast/whatif/ui';
 import { useId, useState } from 'react';
 import {
   brief,
@@ -29,6 +40,42 @@ type Result = { rows: Cell[]; succeeded: number; failed: number; stopped?: Stopp
 
 const MOST_COLS = 8;
 const fitsCell = (s: Spec) => isScalar(s) && !s.multiline && s.syntax === undefined;
+
+/** Whether input `k` depends on any of `cols`, directly or through other inputs. */
+function leansOn(f: Props['f'], k: string, cols: string[], seen = new Set<string>()): boolean {
+  return dependsOn(f.inputs[k]).some((d) => {
+    if (cols.includes(d)) return true;
+    if (seen.has(d) || !Object.hasOwn(f.inputs, d)) return false;
+    seen.add(d);
+    return leansOn(f, d, cols, seen);
+  });
+}
+
+/** A column of the table. One that depends on another column takes every state it can have. */
+function cellSpec(f: Props['f'], k: string, s: Spec, cols: string[]): Spec {
+  const c: Spec = { ...s, when: undefined, follows: undefined };
+  if (c.format === 'seed') c.format = undefined;
+  const base = f.inputs[k];
+  if (!leansOn(f, k, cols)) return c;
+  if (base.when) c.optional = true;
+  if (!base.follows) return c;
+  const all = [base, ...changesOf(base).map(([, , ch]) => changed(base, ch))];
+  const one = shared(base, all);
+  const out: Spec = { ...c, label: one.spec.label };
+  if (one.mixed && all.some((t) => t.unit !== all[0].unit || t.format !== all[0].format)) {
+    out.unit = out.currency = undefined;
+    out.help = 'In the unit of its own row.';
+  }
+  if (c.kind === 'number') {
+    out.min = all.some((t) => t.min === undefined)
+      ? undefined
+      : Math.min(...all.map((t) => t.min!));
+    out.max = all.some((t) => t.max === undefined)
+      ? undefined
+      : Math.max(...all.map((t) => t.max!));
+  }
+  return out;
+}
 
 /** Rows from JSON text: a list of input objects, or one object per line. */
 function readRows(text: string): { rows: Values[] } | { error: string } {
@@ -53,9 +100,14 @@ function asTable(
   can: string[],
   cols: string[],
   rows: Values[],
+  outs: Partial<Values>,
 ): { cols: string[]; rows: Row[] } | { why: string } {
   const named = new Set(rows.flatMap((r) => Object.keys(r)));
-  const odd = [...named].find((k) => !can.includes(k));
+  const odd = [...named].find(
+    (k) =>
+      !can.includes(k) &&
+      !(Object.hasOwn(f.inputs, k) && fitsCell(f.inputs[k]) && leansOn(f, k, [...named])),
+  );
   if (odd !== undefined) return { why: `A table can’t show the input “${odd.slice(0, 40)}”.` };
   if (named.size > MOST_COLS) return { why: `A table holds at most ${MOST_COLS} columns.` };
   const next = named.size ? Object.keys(f.inputs).filter((k) => named.has(k)) : cols;
@@ -63,11 +115,13 @@ function asTable(
   const specs = resolved(f, now).inputs;
   const out: Row[] = [];
   for (const [i, r] of rows.entries()) {
-    const all = full(f, overlay(f.inputs, now, r));
+    const all = full(f, overlay(f, now, r, outs));
+    const here = resolved(f, all).inputs;
     const row: Record<string, Value> = {};
     for (const k of next) {
       const v = all[k] ?? null;
-      if (wrong(specs[k], v)) return { why: `Fix ${specs[k].label} in row ${i + 1} first.` };
+      if (inUse(f, k, all) && wrong(here[k], v))
+        return { why: `Fix ${specs[k].label} in row ${i + 1} first.` };
       row[k] = v;
     }
     out.push(row as Row);
@@ -76,8 +130,8 @@ function asTable(
 }
 
 export function Batch({ f, now, outs, load }: Props) {
-  const specs = resolved(f, now);
-  const can = formOf(f.inputs, now).keys.filter((k) => fitsCell(specs.inputs[k]));
+  const specs = resolved(f, now, outs);
+  const can = formOf(f.inputs, now, outs as Values).keys.filter((k) => fitsCell(specs.inputs[k]));
   const seed = (cols: string[]): Row[] => {
     // Only examples that agree with the calculator outside these columns make sense here.
     const rest = Object.keys(f.inputs).filter((k) => !cols.includes(k));
@@ -102,7 +156,7 @@ export function Batch({ f, now, outs, load }: Props) {
       : [Object.fromEntries(cols.map((k) => [k, now[k]])) as Row];
   };
   const [cols, setCols] = useState(() => {
-    const ranked = sweepable(f, now).filter((k) => can.includes(k) && now[k] !== null);
+    const ranked = sweepable(f, now, outs).filter((k) => can.includes(k) && now[k] !== null);
     const sets = f.examples.map((e) => full(f, e.inputs));
     // Inputs the examples vary together belong in the table together.
     const varied = can.filter((k) => sets.some((s) => !same(s[k], now[k])));
@@ -126,13 +180,24 @@ export function Batch({ f, now, outs, load }: Props) {
   const a = useAnalysis<Result>(f);
   const id = useId();
 
-  const columns = Object.fromEntries(
-    cols.map((k) => {
-      const s: Spec = { ...specs.inputs[k], when: undefined, follows: undefined };
-      if (s.format === 'seed') s.format = undefined;
-      return [k, s];
-    }),
-  );
+  const columns = Object.fromEntries(cols.map((k) => [k, cellSpec(f, k, specs.inputs[k], cols)]));
+  /** Takes edited rows. Changing one cell moves the cells of its row that depend on it. */
+  const change = (next: Row[]) => {
+    if (next.length !== rows.length) return setRows(next);
+    const diff = next.flatMap((r, i) =>
+      cols.filter((k) => !same(r[k], rows[i][k])).map((k) => [i, k] as const),
+    );
+    if (diff.length !== 1) return setRows(next);
+    const [i, k] = diff[0];
+    const deps = cols.filter((c) => c !== k && leansOn(f, c, [k]));
+    const v = next[i][k];
+    if (!deps.length || (typeof v === 'number' && Number.isNaN(v))) return setRows(next);
+    const was = { ...now, ...(rows[i] as Values) };
+    const is = edit({ ...f, computed: outs as Values }, was, k, v);
+    const row = { ...next[i] };
+    for (const c of deps) if (!same(is[c], was[c])) row[c] = is[c] as Row[string];
+    setRows(next.map((r, j) => (j === i ? row : r)));
+  };
   const table: Spec = {
     kind: 'table',
     label: 'Rows',
@@ -155,22 +220,34 @@ export function Batch({ f, now, outs, load }: Props) {
   const d = a.done;
   const r = d?.result;
   const sent = (d?.q as { rows: Values[] } | undefined)?.rows ?? [];
-  const inKeys = d
-    ? Object.keys(f.inputs).filter((k) => sent.some((row) => Object.hasOwn(row, k)))
-    : [];
   const outKeys = d ? followable(f, d.base, r!.rows.find((c) => c.outputs)?.outputs ?? outs) : [];
-  const view = d ? resolved(f, d.base) : specs;
+  const view = d ? resolved(f, d.base, outs) : specs;
   const shownOuts = outKeys.filter((k) => isScalar(f.outputs[k]));
   const outCols = shownOuts.length ? shownOuts : outKeys.slice(0, 3);
   const cls = (s: Spec) => (s.kind === 'number' ? 'fx-num' : undefined);
   const each =
     d && r
-      ? r.rows.map((_, i) => {
-          const ok = prepare(f.inputs, overlay(f.inputs, d.base, sent[i]));
-          return { ok, here: ok.ok ? resolved(f, ok.inputs) : view };
+      ? r.rows.map((c, i) => {
+          const seen = { ...c.outputs, ...d.reads[i] };
+          const ok = c.outputs
+            ? { ok: true as const, inputs: d.used[i] }
+            : prepare(f.inputs, overlay(f, d.base, sent[i]));
+          return { ok, seen, here: ok.ok ? resolved(f, ok.inputs, seen) : view };
         })
       : [];
-  const inAt = (k: string) => each.map((e) => (e.ok.ok ? e.here.inputs[k] : undefined));
+  const used = (i: number, k: string) => {
+    const { ok, seen } = each[i];
+    return ok.ok && inUse(f, k, ok.inputs, seen);
+  };
+  // Inputs that moved along with the given ones are shown too.
+  const inKeys = d
+    ? Object.keys(f.inputs).filter(
+        (k) =>
+          sent.some((row) => Object.hasOwn(row, k)) ||
+          each.some((e, i) => e.ok.ok && used(i, k) && !same(e.ok.inputs[k], d.base[k])),
+      )
+    : [];
+  const inAt = (k: string) => each.map((e, i) => (used(i, k) ? e.here.inputs[k] : undefined));
   const outAt = (k: string) =>
     each.map((e, i) => (r!.rows[i].outputs ? e.here.outputs[k] : undefined));
   const head = (base: Spec, all: (Spec | undefined)[]) =>
@@ -197,7 +274,8 @@ export function Batch({ f, now, outs, load }: Props) {
       return;
     }
     if ('rows' in parsed && same(parsed.rows, rows)) return toTable();
-    const t = 'rows' in parsed ? asTable(f, now, can, cols, parsed.rows) : { why: parsed.error };
+    const t =
+      'rows' in parsed ? asTable(f, now, can, cols, parsed.rows, outs) : { why: parsed.error };
     if ('why' in t) return setStuck(t.why);
     setCols(t.cols);
     setRows(t.rows);
@@ -290,7 +368,7 @@ export function Batch({ f, now, outs, load }: Props) {
           key={shape}
           spec={table}
           value={rows}
-          onChange={(v: Value) => setRows(v as Row[])}
+          onChange={(v: Value) => change(v as Row[])}
         />
       )}
       <div className="wi-acts">
@@ -330,7 +408,7 @@ export function Batch({ f, now, outs, load }: Props) {
                 const all = ok.ok ? ok.inputs : { ...d.base, ...sent[i] };
                 return Object.assign(
                   { e: c.error ?? null },
-                  ...inCsv.map(([k, x]) => x.cell(i, all[k])),
+                  ...inCsv.map(([k, x]) => x.cell(i, ok.ok && !used(i, k) ? null : all[k])),
                   ...outCsv.map(([k, x]) => x.cell(i, c.outputs?.[k])),
                 );
               })}
@@ -369,7 +447,7 @@ export function Batch({ f, now, outs, load }: Props) {
                       {inKeys.map((k) => (
                         <td key={k} className={cls(view.inputs[k])}>
                           {ok.ok
-                            ? own(here.inputs[k], inNamed[k], ok.inputs[k])
+                            ? own(here.inputs[k], inNamed[k], used(i, k) ? ok.inputs[k] : null)
                             : Object.hasOwn(sent[i], k)
                               ? String(sent[i][k] ?? '—').slice(0, 40)
                               : brief(view.inputs[k], d.base[k])}

@@ -340,16 +340,6 @@ export function withDefaults(
   return out;
 }
 
-/** Whether a field that follows another moves to its new default when that one changes. */
-export function refollows(was: Spec, is: Spec, v: Value | undefined): boolean {
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  return (
-    is.default !== undefined &&
-    !same(was.default, is.default) &&
-    (same(v, was.default) || !!problem(is, v))
-  );
-}
-
 /** A table with the cells its rows left out. */
 export function filled(s: Spec, v: Value): Value {
   if (s.kind !== 'table' || !Array.isArray(v)) return v;

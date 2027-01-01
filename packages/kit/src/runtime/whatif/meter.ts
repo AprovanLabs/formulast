@@ -1,7 +1,7 @@
 // Runs one formula many times under a single, deterministic budget.
 import { type Executor, isSandboxError } from '@aprovan/rules-sandbox/host';
 import { prepare } from '../../core/evaluate';
-import { LIMITS, type Spec, type Values } from '../../core/fields';
+import { computedReads, LIMITS, type Spec, UNMET, type Values } from '../../core/fields';
 import { RUN_LIMITS, type RunFailure, type RunResult, runFormula } from '../run';
 
 /** Ends a whole request. */
@@ -30,7 +30,7 @@ export class Spent extends Error {
  * has sufficed so far and is charged all of it. A run that needs more is tried again with
  * the next allowance. The last is what a single run gets.
  */
-const ALLOWANCES = [10, 50, RUN_LIMITS.ticks!];
+const ALLOWANCES = [10, 50, 100, RUN_LIMITS.ticks!];
 const cost = (ticks: number) => LIMITS.repeatOverhead + ticks;
 
 export interface Meter {
@@ -68,6 +68,8 @@ export function meter(
     },
   };
   const affords = (i: number) => work + cost(ALLOWANCES[i]) <= LIMITS.repeatWork;
+  const late = computedReads(f.inputs);
+  const unmet: Values = Object.fromEntries(late.map((k) => [k, UNMET]));
 
   return {
     get runs() {
@@ -84,8 +86,11 @@ export function meter(
     async run(inputs) {
       if (signal?.aborted) throw new Stop('busy', 'Cancelled.');
       const ready = prepare(f.inputs, inputs);
-      if (!ready.ok) return { ...ready, kind: 'invalid' };
-      const key = JSON.stringify(ready.inputs);
+      // A fault in an input that may not apply once outputs are known goes to the formula.
+      if (!ready.ok && !(late.length && prepare(f.inputs, inputs, unmet).ok))
+        return { ...ready, kind: 'invalid' };
+      const given = ready.ok ? ready.inputs : inputs;
+      const key = ready.ok ? JSON.stringify(given) : `?${JSON.stringify(given)}`;
       const known = seen.get(key);
       if (known) return known;
       if (runs >= LIMITS.repeatRuns || !affords(level)) throw new Spent('work');
@@ -94,7 +99,7 @@ export function meter(
       for (;;) {
         failure = undefined;
         work += cost(ALLOWANCES[level]);
-        r = await runFormula(watched, f.program, ready.inputs as Values, {
+        r = await runFormula(watched, f.program, given, {
           ...RUN_LIMITS,
           ticks: ALLOWANCES[level],
         });

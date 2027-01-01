@@ -11,9 +11,9 @@ import {
 import {
   type Axis,
   type Cell,
+  carried,
   followable,
   inputScale,
-  overlay,
   rangeFor,
   type Stopped,
   shared,
@@ -26,9 +26,9 @@ import { useState } from 'react';
 import {
   brief,
   column,
+  type Done,
   Download,
   Entry,
-  full,
   own,
   Pick,
   type Props,
@@ -57,13 +57,13 @@ interface Draft {
   /** The calculator's value and the field's shape when this was set. */
   was: Value;
   shape: string;
-  unit?: string;
-  currency?: string;
+  /** The calculator's inputs when this was set. */
+  at: Values;
   /** Whether the person changed the range. */
   edited?: boolean;
 }
 
-const shapeOf = (s: Spec) => JSON.stringify([s.unit, s.currency, s.min, s.max, s.label]);
+const shapeOf = (s: Spec) => JSON.stringify([s.unit, s.currency, s.format, s.min, s.max, s.label]);
 
 const LINES = 4;
 
@@ -75,8 +75,7 @@ function draft(f: Props['f'], now: Values, input: string, count: number): Draft 
     count,
     was: now[input] ?? null,
     shape: shapeOf(s),
-    unit: s.unit,
-    currency: s.currency,
+    at: now,
   };
   if (sc) {
     const r = rangeFor(f, input, s, now[input], count);
@@ -98,15 +97,16 @@ function current(f: Props['f'], now: Values, d: Draft): Draft {
   const s = resolved(f, now).inputs[d.input];
   const reshaped = shapeOf(s) !== d.shape;
   if (!reshaped && (d.edited || d.values || same(d.was, now[d.input] ?? null))) return d;
-  if (
-    d.edited &&
-    !d.values &&
-    s.unit === d.unit &&
-    s.currency === d.currency &&
-    !wrong(s, d.from) &&
-    !wrong(s, d.to)
-  )
-    return d;
+  if (d.edited && !d.values) {
+    const old = resolved(f, d.at).inputs[d.input];
+    const kept = { ...d, at: now, shape: shapeOf(s), was: now[d.input] ?? null };
+    const alike = old.unit === s.unit && old.currency === s.currency && old.format === s.format;
+    // A range set by hand moves into the new unit as the calculator's own value does.
+    const [from, to] = [d.from, d.to].map((v) => carried(f, d.input, v, d.at, now));
+    if (from !== null && to !== null) {
+      if (from !== to && !wrong(s, from) && !wrong(s, to)) return { ...kept, from, to };
+    } else if (alike && !wrong(s, d.from) && !wrong(s, to)) return kept;
+  }
   return draft(f, now, d.input, d.count);
 }
 
@@ -220,8 +220,8 @@ function finer(s: Spec, values: (Scalar | null)[]): Spec {
 }
 
 export function Sweep({ f, now, outs, load, active }: Props) {
-  const specs = resolved(f, now);
-  const can = sweepable(f, now).filter((k) => {
+  const specs = resolved(f, now, outs);
+  const can = sweepable(f, now, outs).filter((k) => {
     const s = specs.inputs[k];
     return !!inputScale(s) || s.kind === 'choice' || s.kind === 'boolean';
   });
@@ -233,13 +233,13 @@ export function Sweep({ f, now, outs, load, active }: Props) {
   const [picked, setOut] = useState<string>();
   const out = picked ?? targets(f, now, outs)[0] ?? shown[0] ?? '';
   const a = useAnalysis<Result>(f);
-  const fresh = oneSet && current(f, now, oneSet);
+  const fresh = oneSet ? current(f, now, oneSet) : can[0] ? draft(f, now, can[0], 11) : null;
   // An untouched input that the calculator has emptied gives way to one in use.
   const one =
     fresh &&
     !fresh.edited &&
     now[fresh.input] === null &&
-    oneSet!.was !== null &&
+    (oneSet?.was ?? null) !== null &&
     can[0] &&
     can[0] !== twoSet?.input &&
     now[can[0]] !== null
@@ -283,7 +283,7 @@ export function Sweep({ f, now, outs, load, active }: Props) {
     );
   };
   const gone = !usable(one) || (two && !usable(two));
-  const ready = prepare(f.inputs, now);
+  const ready = prepare(f.inputs, now, outs);
   const ok = !gone && ready.ok && fits(one, two) && (!two || fits(two, one));
   const q: WhatIf = {
     type: 'sweep',
@@ -357,11 +357,9 @@ export function Sweep({ f, now, outs, load, active }: Props) {
           <div className="fx-out" data-stale={!ok || a.error ? true : undefined}>
             <Swept
               f={f}
-              r={a.done.result}
-              base={a.done.base}
+              done={a.done}
               out={(a.done.q as { outputs: string[] }).outputs[0]}
               load={keep}
-              differs={a.done.mixed}
             />
           </div>
         ) : (
@@ -376,25 +374,19 @@ export function Sweep({ f, now, outs, load, active }: Props) {
 
 function Swept({
   f,
-  r,
-  base,
+  done,
   out,
   load,
-  differs,
 }: {
   f: Props['f'];
-  r: Result;
-  base: Values;
+  done: Done<Result>;
   out: string;
   load: Props['load'];
-  differs: string[];
 }) {
+  const { result: r, base, mixed: differs, used, reads } = done;
   const specs = resolved(f, base);
   const [x, z] = r.vary;
-  const each = r.rows.map((c) => {
-    const inputs = full(f, overlay(f.inputs, base, c.inputs));
-    return resolved(f, inputs);
-  });
+  const each = r.rows.map((c, i) => resolved(f, used[i], { ...c.outputs, ...reads[i] }));
   const live = r.rows.map((c, i) => (c.outputs ? i : -1)).filter((i) => i >= 0);
   const inOf = (k: string) =>
     shared(
@@ -415,7 +407,7 @@ function Swept({
   );
   const failed = r.rows.filter((c) => c.error);
   const at = (c: Cell | undefined) => c?.outputs?.[out] ?? null;
-  const open = (c: { inputs: Values }) => load(full(f, overlay(f.inputs, base, c.inputs)));
+  const open = (i: number) => load(used[i]);
   const note = failed.length > 0 && (
     <p className="fx-note">
       {failed.length === r.rows.length
@@ -497,7 +489,7 @@ function Swept({
                         type="button"
                         className="fx-link"
                         aria-label={`Load ${xs.label} ${brief(xs, c.inputs[x.input])}`}
-                        onClick={() => open(c)}
+                        onClick={() => open(i)}
                       >
                         Load
                       </button>
@@ -545,7 +537,7 @@ function Swept({
     !mixed && typeof v === 'number' && hi > lo
       ? Math.min(4, Math.floor(((v - lo) / (hi - lo)) * 5))
       : undefined;
-  const unit = ys.format === 'duration' ? '' : ys.unit ? ` (${ys.unit})` : '';
+  const unit = ys.format === 'duration' || ys.si ? '' : ys.unit ? ` (${ys.unit})` : '';
   return (
     <>
       {numeric && unlike}
@@ -609,11 +601,11 @@ function Swept({
                             <button
                               type="button"
                               aria-label={`${cellText(i * w + j, y)} at ${brief(xs, row.x)} and ${brief(zs, v)}. Load`}
-                              onClick={() => open(c)}
+                              onClick={() => open(i * w + j)}
                             >
                               {named || mixed
                                 ? cellText(i * w + j, y)
-                                : brief({ ...ys, unit: undefined }, y)}
+                                : brief(ys.si ? ys : { ...ys, unit: undefined }, y)}
                             </button>
                           ) : (
                             '—'

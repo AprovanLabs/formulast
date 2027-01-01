@@ -1,6 +1,7 @@
 import {
   formatValue,
   type Grid,
+  holdsNull,
   isScalar,
   prepare,
   problem,
@@ -31,7 +32,8 @@ export interface Props {
 }
 
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-export const full = (f: Loaded, v: Partial<Values>) => withDefaults(f.inputs, v);
+export const full = (f: Loaded, v: Partial<Values>, outs?: Partial<Values>) =>
+  withDefaults(f.inputs, v, outs);
 
 /** The calculator's results for these inputs. */
 export function useOuts(f: Loaded, now: Values): Partial<Values> {
@@ -53,6 +55,9 @@ export interface Done<T> {
   base: Values;
   trace: Point[];
   mixed: string[];
+  /** The inputs each run used, and the outputs its fields depend on. */
+  used: Values[];
+  reads: Values[];
 }
 
 /** Runs one analysis at a time. A newer one replaces the one under way. */
@@ -70,8 +75,10 @@ export function useAnalysis<T>(f: Loaded) {
     const trace: Point[] = [];
     const r = await analyse(f, base, q, { signal: c.signal, trace });
     if (c.signal.aborted) return;
-    if (r.ok) set({ busy: false, done: { result: r.result as T, q, base, trace, mixed: r.mixed } });
-    else set((s) => ({ ...s, busy: false, error: r.error }));
+    if (r.ok) {
+      const { result, mixed, used, reads } = r;
+      set({ busy: false, done: { result: result as T, q, base, trace, mixed, used, reads } });
+    } else set((s) => ({ ...s, busy: false, error: r.error }));
   };
   const stop = () => {
     ctl.current?.abort();
@@ -177,6 +184,7 @@ export function Entry({
 
 /** A value short enough for a table cell. */
 export function brief(s: Spec, v: Value | undefined): string {
+  if (v === null && holdsNull(s)) return 'null';
   if (v === null || v === undefined) return '—';
   if (s.syntax !== undefined && typeof v === 'string' && v.trim().includes('\n'))
     return plural(v.trim().split('\n').length, 'line');
@@ -221,8 +229,11 @@ export function Trouble({ error, stopped }: { error?: string; stopped?: Stopped 
 }
 
 /** A field's label with its unit, as a CSV header writes it. */
-export const titled = (s: Spec) => {
-  const u = unitName(s);
+/** The unit of one row's field among rows measured differently. */
+const unitAmong = (s: Spec) => unitName(s) ?? (s.format === 'money' ? 'USD' : undefined);
+
+export const titled = (s: Spec, among = false) => {
+  const u = among ? unitAmong(s) : unitName(s);
   return u ? `${s.label} (${u})` : s.label;
 };
 
@@ -264,7 +275,11 @@ export function column(
       return {
         [key]: v,
         [tag]:
-          !s || v === null || v === undefined ? null : relabel ? titled(s) : (unitName(s) ?? null),
+          !s || v === null || v === undefined
+            ? null
+            : relabel
+              ? titled(s, true)
+              : (unitAmong(s) ?? null),
       };
     },
   };

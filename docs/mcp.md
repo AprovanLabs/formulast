@@ -51,13 +51,14 @@ When an input applies only in some cases, or its unit, bounds, or default depend
 
 - **Compare** measures each later scenario against the first. `change` is the difference for numbers, dates (in days), and times (in seconds), `percent` is that difference relative to the first value, and `changed` lists every output that differs. `unlike` lists outputs left without a `change` because the two scenarios measure them differently, such as miles and meters or a price per square foot and per square meter.
 - **Sweep** varies one input, or two for every combination. Without a range it picks one around the current value, with 11 values (5 each for two inputs). `step` sets the distance between values, in days for dates and seconds for times. Choices and booleans try all their values, and `values` lists exact ones. A sweep returns only the leading output of the run nearest the shared inputs unless `outputs` names more.
+- **Dependent inputs.** An input with conditions can be varied or adjusted when it applies. Conditions on outputs are judged by running the shared inputs first, which counts as a run. In a sweep of two inputs, one that applies only at some values of the other is accepted. `differs` in a comparison leaves out inputs that turn out not to apply.
 - **Batch** and the other types report a failed run in its place as `{ error, field? }` and carry on.
-- `meta.units` holds the units every run shares. When a unit differs between runs, each row or scenario carries its own `units`.
+- `meta.units` holds the units every run shares. When a unit differs between runs, including a unit that follows another output, each row or scenario carries its own `units`.
 - `meta.runs` counts the runs made. For a successful seek, `meta.url` opens the answer on the site.
 
 ### Goal seek
 
-Goal seek adjusts one number, date, or time input until an output of one of those kinds reaches `target`. `output` defaults to the leading number that has a value for these inputs. The search widens outward from the current value and returns the nearest answer, looking past jumps and resets such as the turn of a year. `from` and `to` limit it, and either may be given alone. A narrow range with both ends is sampled evenly.
+Goal seek adjusts one number, date, or time input until an output of one of those kinds reaches `target`. `output` defaults to the leading number that has a value for these inputs. The search widens outward from the current value and returns the nearest answer, looking past jumps and resets such as the turn of a year. `from` and `to` limit it, and either may be given alone. A narrow range with both ends is sampled evenly. When the output's unit or format can change, the target is read in that of the starting run, and runs measured differently are skipped.
 
 `tolerance` is how far from the target still counts, in the output's units (days for dates, seconds for times). It must be above 0 when the input and output are both continuous numbers. By default dates and times must match exactly and numbers to one part in ten million of the target. For a target of zero, a small allowance based on how much the output moves near the answer applies instead.
 

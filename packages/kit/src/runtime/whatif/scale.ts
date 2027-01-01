@@ -9,8 +9,18 @@ import {
   writeTime,
 } from '../../core/clock';
 import { dayNumber, fromDayNumber, readDay } from '../../core/dates';
-import { leadOf, pointerOf } from '../../core/evaluate';
-import { applies, isScalar, resolve, type Spec, type Value, type Values } from '../../core/fields';
+import { leadOf, pointerOf, withDefaults } from '../../core/evaluate';
+import {
+  applies,
+  computedReads,
+  dependsOn,
+  isScalar,
+  known,
+  resolve,
+  type Spec,
+  type Value,
+  type Values,
+} from '../../core/fields';
 import type { Specs } from '../../core/formula';
 
 export type Subject = Pick<Specs, 'inputs' | 'outputs' | 'examples' | 'headline' | 'solve'>;
@@ -206,7 +216,11 @@ function roundRange(f: Subject, k: string, s: Spec, now: Value | undefined, coun
     [lo, hi] = [sc.lo, sc.hi];
   } else if (x === null || x === 0) {
     const g = guessFor(f, k, s);
-    [lo, hi] = g > 0 ? [Math.max(0, sc.lo), g] : [g, Math.min(0, sc.hi)];
+    // Bounds that start well above zero, as for a year, call for a range around the guess.
+    if (x === null && sc.lo >= g / 4 && g - sc.lo > 100 * sc.grain && g > 0) {
+      const half = Math.max(gaps * sc.grain, Math.min(g - sc.lo, g / 100));
+      [lo, hi] = [g - half, g + half];
+    } else [lo, hi] = g > 0 ? [Math.max(0, sc.lo), g] : [g, Math.min(0, sc.hi)];
     if (lo === hi) [lo, hi] = [sc.lo, sc.hi];
   } else {
     // About half the value either side, centred on it.
@@ -248,10 +262,35 @@ function roundRange(f: Subject, k: string, s: Spec, now: Value | undefined, coun
   return { from, to, step };
 }
 
+/** The values conditions on inputs are judged by. Outputs not known yet leave theirs open. */
+export const judged = (f: Subject, inputs: Partial<Values>, outputs?: Partial<Values>): Values => ({
+  ...known(f.inputs, outputs),
+  ...withDefaults(f.inputs, inputs, outputs),
+});
+
+/** Whether an input applies with these inputs and, once known, their outputs. */
+export const inUse = (f: Subject, k: string, inputs: Partial<Values>, outputs?: Partial<Values>) =>
+  !f.inputs[k].when || applies(f.inputs[k], judged(f, inputs, outputs));
+
+/** Whether an input's use depends, directly or through other inputs, on an output. */
+export function awaits(f: Subject, k: string): boolean {
+  const late = computedReads(f.inputs);
+  if (!late.length) return false;
+  const seen = new Set<string>();
+  const walk = (d: string): boolean => {
+    if (late.includes(d)) return true;
+    if (seen.has(d) || !Object.hasOwn(f.inputs, d)) return false;
+    seen.add(d);
+    return dependsOn(f.inputs[d]).some(walk);
+  };
+  return walk(k);
+}
+
 /** Inputs a sweep can vary from these values, the most useful first. */
-export function sweepable(f: Subject, inputs: Values): string[] {
+export function sweepable(f: Subject, inputs: Values, outputs?: Partial<Values>): string[] {
+  const now = judged(f, inputs, outputs);
   const rank = (k: string) => {
-    const s = resolve(f.inputs[k], inputs);
+    const s = resolve(f.inputs[k], now);
     const empty = inputs[k] === null || inputs[k] === undefined;
     const kind =
       s.format === 'seed'
@@ -266,13 +305,13 @@ export function sweepable(f: Subject, inputs: Values): string[] {
     return kind + (empty ? 10 : 0) + (s.advanced ? 5 : 0);
   };
   return Object.keys(f.inputs)
-    .filter((k) => isScalar(f.inputs[k]) && applies(f.inputs[k], inputs))
+    .filter((k) => isScalar(f.inputs[k]) && applies(f.inputs[k], now))
     .sort((a, b) => rank(a) - rank(b));
 }
 
 /** Inputs goal seek can adjust from these values, the most useful first. */
-export function adjustable(f: Subject, inputs: Values): string[] {
-  return sweepable(f, inputs).filter(
+export function adjustable(f: Subject, inputs: Values, outputs?: Partial<Values>): string[] {
+  return sweepable(f, inputs, outputs).filter(
     (k) => scaleOf(f.inputs[k]) && f.inputs[k].format !== 'seed' && inputs[k] !== null,
   );
 }

@@ -1,26 +1,29 @@
 // What-if analysis: one formula run many times to compare, sweep, seek, or batch.
 import type { Executor } from '@aprovan/rules-sandbox/host';
-import { prepare, problem, refollows, withDefaults } from '../../core/evaluate';
+import { prepare, problem, resolved, settled, withDefaults } from '../../core/evaluate';
 import {
   applies,
+  computedReads,
   dependsOn,
-  inOrder,
   isScalar,
   LIMITS,
   resolve,
-  resolveAll,
   type Scalar,
   type Spec,
   type Value,
   type Values,
 } from '../../core/fields';
 import type { RunFailure, RunResult } from '../run';
+import { overlay } from './follow';
 import { measures, unlike } from './measure';
 import { invalid, type Meter, meter, Spent, Stop } from './meter';
 import {
+  awaits,
   followable,
   guessFor,
   inputScale,
+  inUse,
+  judged,
   rangeFor,
   type Scale,
   type Subject,
@@ -31,6 +34,7 @@ import {
 } from './scale';
 import { type Point, type Sought, seek } from './seek';
 
+export * from './follow';
 export * from './measure';
 export * from './scale';
 export { apart, type Point, type SeekStatus, type Sought } from './seek';
@@ -107,8 +111,10 @@ export type WhatIfOutcome =
       result: WhatIfResult;
       runs: number;
       work: number;
-      /** The full inputs of each scenario or row, in order. */
+      /** The full inputs of each scenario or row, in order, or of the run a seek settled on. */
       used: Values[];
+      /** For each of those runs, the outputs that fields depend on. */
+      reads: Values[];
       /** Outputs whose measure differs between the runs. */
       mixed: string[];
     }
@@ -147,38 +153,33 @@ function named(specs: Record<string, Spec>, k: unknown, what: 'input' | 'output'
   );
 }
 
-/**
- * `over` laid on `base`. An input that follows a changed one and that `over` leaves out
- * moves to its new default when it held the old one or no longer fits.
- */
-export function overlay(specs: Record<string, Spec>, base: Values, over: Partial<Values>): Values {
-  const out: Values = { ...base, ...(over as Values) };
-  const keys = Object.keys(specs);
-  if (!keys.some((k) => specs[k].follows)) return out;
-  const was = withDefaults(specs, base);
-  const now: Values = { ...was, ...(over as Values) };
-  for (const k of inOrder(specs)) {
-    const s = specs[k];
-    if (!s.follows || Object.hasOwn(over, k) || !Object.hasOwn(base, k)) continue;
-    if (!dependsOn(s).some((d) => !same(was[d], now[d]))) continue;
-    const is = resolve(s, now);
-    if (refollows(resolve(s, was), is, base[k])) {
-      delete out[k];
-      now[k] = is.default!;
-    }
-  }
-  return out;
-}
-
 type Lay = (over: Partial<Values>) => Values;
 
-/** Runs `inputs`, remembering them and what each output was measured in. */
-async function runKept({ f, m, used, measure, seen, mixed }: Job, inputs: Values) {
-  const full = withDefaults(f.inputs, inputs);
+/** The outputs that conditions and `follows` read. */
+function readOutputs(f: Subject): string[] {
+  const out = new Set(computedReads(f.inputs));
+  for (const k of Object.keys(f.outputs))
+    for (const d of dependsOn(f.outputs[k])) if (!Object.hasOwn(f.inputs, d)) out.add(d);
+  return [...out];
+}
+
+/** Remembers one run's inputs and the outputs its fields depend on. */
+function keep({ f, used, reads, wanted }: Job, inputs: Values, r?: RunResult): Values {
+  const outs = r?.ok ? r.outputs : undefined;
+  let full = outs && computedReads(f.inputs).length ? settled(f.inputs, inputs, outs) : {};
+  if (!Object.keys(full).length) full = withDefaults(f.inputs, inputs, outs);
   used.push(full);
+  reads.push(outs ? Object.fromEntries(wanted.map((k) => [k, outs[k] ?? null])) : {});
+  return full;
+}
+
+/** Runs `inputs`, remembering them and what each output was measured in. */
+async function runKept(job: Job, inputs: Values) {
+  const { f, m, measure, seen, mixed } = job;
   const r = await m.run(inputs);
+  const full = keep(job, inputs, r);
   if (r.ok) {
-    const specs = resolveAll(f.outputs, full);
+    const specs = resolved(f, full, r.outputs).outputs;
     for (const k of Object.keys(specs)) {
       if (!scaleOf(specs[k]) || r.outputs[k] === null || r.outputs[k] === undefined) continue;
       const is = measure(k, specs[k], full, r.outputs);
@@ -233,6 +234,8 @@ interface Job {
   base: Values;
   lay: Lay;
   used: Values[];
+  reads: Values[];
+  wanted: string[];
   measure: ReturnType<typeof measures>;
   seen: Map<string, string>;
   mixed: Set<string>;
@@ -256,26 +259,26 @@ async function compare(job: Job, q: any) {
       full: ready.ok ? ready.inputs : withDefaults(f.inputs, inputs),
     };
   });
-  const differs = Object.keys(f.inputs).filter((k) =>
-    given.some((g) => !same(g.full[k], given[0].full[k])),
-  );
+  const apart = () =>
+    Object.keys(f.inputs).filter((k) => given.some((g) => !same(g.full[k], given[0].full[k])));
+  const shown = (differs: string[], i: number) =>
+    Object.fromEntries(differs.map((k) => [k, given[i].full[k]]));
+  const early = apart();
   let first: Values | undefined;
-  const firstSpecs = resolveAll(f.outputs, given[0].full);
+  let firstSpecs: Record<string, Spec> = {};
   const { rows, stopped } = await each(m, given, async (g, i): Promise<Compared> => {
     const r = await runKept(job, g.inputs);
+    if (r.ok && computedReads(f.inputs).length) g.full = job.used[i];
     const cell = cellOf(r, pick);
-    const row: Compared = {
-      name: g.name,
-      inputs: Object.fromEntries(differs.map((k) => [k, g.full[k]])),
-      ...cell,
-    };
+    const row: Compared = { name: g.name, inputs: shown(early, i), ...cell };
     if (!cell.outputs || !r.ok) return row;
+    const specs = resolved(f, g.full, r.outputs).outputs;
     if (i === 0) {
       first = r.outputs;
+      firstSpecs = specs;
       return row;
     }
     if (!first) return row;
-    const specs = resolveAll(f.outputs, g.full);
     const change: Record<string, number> = {};
     const percent: Record<string, number> = {};
     const changed: string[] = [];
@@ -302,15 +305,21 @@ async function compare(job: Job, q: any) {
     }
     return { ...row, change, percent, changed, ...(apart.length ? { unlike: apart } : {}) };
   });
+  // Which inputs apply can depend on outputs, so settle the differences after running.
+  const differs = apart();
+  rows.forEach((row, i) => {
+    row.inputs = shown(differs, i);
+  });
   return { type: 'compare' as const, differs, scenarios: rows, ...(stopped ? { stopped } : {}) };
 }
 
 async function batch(job: Job, q: any) {
-  const { m, lay, used, pick } = job;
+  const { m, lay, pick } = job;
   const given = list(q.rows, 'rows', 1, LIMITS.repeatRuns);
   const { rows, stopped } = await each(m, given, async (over) => {
     if (isRecord(over)) return cellOf(await runKept(job, lay(over)), pick);
-    used.push({});
+    job.used.push({});
+    job.reads.push({});
     return { error: 'Each row must be an object of inputs.' } as Cell;
   });
   const succeeded = rows.filter((r) => r.outputs).length;
@@ -333,18 +342,40 @@ function position(s: Spec, sc: Scale, v: unknown, what: string, k?: string, boun
   return sc.at(v as Value)!;
 }
 
-function variable(f: Subject, base: Values, k: unknown) {
+function variable(f: Subject, base: Values, k: unknown, outputs?: Values) {
   const name = named(f.inputs, k, 'input');
   if (!isScalar(f.inputs[name]))
     invalid(`${f.inputs[name].label} (${name}) can't be varied. Use a batch of rows for it.`, name);
-  if (!applies(f.inputs[name], base))
+  if (!inUse(f, name, base, outputs))
     invalid(`${f.inputs[name].label} (${name}) doesn't apply with these inputs.`, name);
   return name;
 }
 
-function axisValues(f: Subject, base: Values, a: any, count: number): (Scalar | null)[] {
-  const k = variable(f, base, a.input);
-  const s = resolve(f.inputs[k], base);
+/** One field wide enough for every state an input takes across the other axis of a sweep. */
+function across(states: Spec[]): Spec {
+  const s = states[0];
+  if (s.kind !== 'number' || states.every((t) => t.min === s.min && t.max === s.max)) return s;
+  const lo = states.map((t) => t.min ?? -Infinity);
+  const hi = states.map((t) => t.max ?? Infinity);
+  const [min, max] = [Math.min(...lo), Math.max(...hi)];
+  return {
+    ...s,
+    min: Number.isFinite(min) ? min : undefined,
+    max: Number.isFinite(max) ? max : undefined,
+  };
+}
+
+function axisValues(
+  f: Subject,
+  base: Values,
+  a: any,
+  count: number,
+  outputs?: Values,
+  others: Spec[] = [],
+): (Scalar | null)[] {
+  const k = variable(f, base, a.input, outputs);
+  const own = resolve(f.inputs[k], judged(f, base, outputs));
+  const s = others.length ? across([own, ...others]) : own;
   if (a.values !== undefined) {
     if (['from', 'to', 'steps', 'step'].some((o) => a[o] !== undefined))
       invalid(`Give values or a range for ${k}, not both.`, k);
@@ -378,7 +409,7 @@ function axisValues(f: Subject, base: Values, a: any, count: number): (Scalar | 
   let from = a.from === undefined ? undefined : position(s, sc, a.from, 'from', k);
   let to = a.to === undefined ? undefined : position(s, sc, a.to, 'to', k);
   if (from === undefined || to === undefined) {
-    const r = rangeFor(f, k, s, base[k], n);
+    const r = rangeFor(f, k, own, base[k], n);
     if (from === undefined && to === undefined) {
       [from, to] = [r.from, r.to];
       if (a.step === undefined && a.steps === undefined) a = { ...a, step: r.step };
@@ -416,8 +447,8 @@ function ready(f: Subject, base: Values, free: string[]): Values {
   const probe = { ...base };
   const guess = withDefaults(f.inputs, base);
   for (const k of free)
-    if (probe[k] === undefined && guess[k] === null && !f.inputs[k].optional) {
-      const s = resolve(f.inputs[k], guess);
+    if ((probe[k] ?? null) === null && guess[k] === null && !f.inputs[k].optional) {
+      const s = resolve(f.inputs[k], judged(f, base));
       const sc = inputScale(s);
       probe[k] = sc
         ? sc.value(snap(sc, guessFor(f, k, s)))
@@ -447,6 +478,17 @@ async function sample(m: Meter, tries: Values[]): Promise<Values> {
   return {};
 }
 
+/** Whether input `k` depends on input `c`, directly, through others, or through an output. */
+function leans(f: Subject, k: string, c: string, seen = new Set<string>()): boolean {
+  if (awaits(f, k) && !awaits(f, c)) return true;
+  return dependsOn(f.inputs[k]).some((d) => {
+    if (d === c) return true;
+    if (seen.has(d) || !Object.hasOwn(f.inputs, d)) return false;
+    seen.add(d);
+    return leans(f, d, c, seen);
+  });
+}
+
 async function sweep(job: Job, q: any) {
   const { f, m, base, lay, pick } = job;
   const axes = list(q.vary, 'vary', 1, 2);
@@ -462,10 +504,49 @@ async function sweep(job: Job, q: any) {
     base,
     axes.map((a) => a.input),
   );
-  const vary = axes.map((a) => ({
-    input: a.input as string,
-    values: axisValues(f, full, a, axes.length === 1 ? 11 : 5),
-  }));
+  const count = axes.length === 1 ? 11 : 5;
+  const [k0, k1] = axes.map((a) => a.input as string);
+  const outs = axes.some((a) => awaits(f, a.input)) ? await sample(m, [full]) : undefined;
+  const vary: { input: string; values: (Scalar | null)[] }[] = [];
+  if (k1 !== undefined && (leans(f, k0, k1) || leans(f, k1, k0))) {
+    // Settle the input the other depends on first, so the other is judged where it applies.
+    const lead = leans(f, k1, k0) ? 0 : 1;
+    const [c, d] = [axes[lead], axes[1 - lead]];
+    const cv = axisValues(f, full, c, count, outs);
+    type State = { inputs: Values; outs?: Values };
+    const state = (v: Scalar | null, o = outs): State => ({
+      inputs: withDefaults(f.inputs, { ...full, ...lay({ [c.input]: v }) }, o),
+      outs: o,
+    });
+    const on = (t: State) => applies(f.inputs[d.input], judged(f, t.inputs, t.outs));
+    let home: State = { inputs: full, outs };
+    let states: State[] = [];
+    if (awaits(f, d.input)) {
+      // Look in a few places along the other axis for where this input applies.
+      if (!on(home))
+        for (const v of new Set([
+          cv[0],
+          cv[cv.length - 1],
+          cv[cv.length >> 1],
+          ...cv.slice(1, 4),
+        ])) {
+          const t = state(v, await sample(m, [lay({ [c.input]: v })]));
+          if (on(t)) {
+            home = t;
+            break;
+          }
+        }
+    } else {
+      states = cv.map((v) => state(v)).filter(on);
+      if (!on(home) && states.length) home = states[0];
+    }
+    const specs = states.map((t) => resolve(f.inputs[d.input], judged(f, t.inputs, t.outs)));
+    const dv = axisValues(f, home.inputs, d, count, home.outs, specs);
+    vary[lead] = { input: c.input, values: cv };
+    vary[1 - lead] = { input: d.input, values: dv };
+  } else
+    for (const a of axes)
+      vary.push({ input: a.input, values: axisValues(f, full, a, count, outs) });
   const total = vary.reduce((t, a) => t * a.values.length, 1);
   if (total > LIMITS.repeatRuns)
     invalid(
@@ -505,24 +586,31 @@ async function sweep(job: Job, q: any) {
   return { type: 'sweep' as const, vary, rows, ...(stopped ? { stopped } : {}) };
 }
 
-async function search(f: Subject, m: Meter, base: Values, q: any, trace?: Point[]) {
+async function search(job: Job, q: any, trace?: Point[]) {
+  const { f, m, base, lay, measure } = job;
   const input = named(f.inputs, q.input, 'input');
   const full = ready(f, base, [input]);
-  variable(f, full, input);
-  const inSpec = resolve(f.inputs[input], full);
+  const late = awaits(f, input) ? await sample(m, [full]) : undefined;
+  variable(f, full, input, late);
+  const inSpec = resolve(f.inputs[input], judged(f, full, late));
   const xs = inputScale(inSpec, full[input], q.from, q.to);
   if (!xs)
     return invalid(
       `Goal seek needs a number, date, or time to adjust, and ${inSpec.label} (${input}) is neither. Sweep it to try its values.`,
       input,
     );
+  let seen = late;
+  if (q.output === undefined) seen ??= await sample(m, [full]);
   const output =
     q.output === undefined
-      ? (targets(f, full, await sample(m, [full]))[0] ??
+      ? (targets(f, full, seen)[0] ??
         targets(f, full)[0] ??
         invalid('This formula has no number to aim at.'))
       : named(f.outputs, q.output, 'output');
-  const outSpec = resolve(f.outputs[output], full);
+  const shifts = !!f.outputs[output].follows;
+  if (shifts && dependsOn(f.outputs[output]).some((d) => job.wanted.includes(d)))
+    seen ??= await sample(m, [full]);
+  const outSpec = resolved(f, full, seen).outputs[output];
   const ys = scaleOf(outSpec);
   if (!ys)
     return invalid(
@@ -543,7 +631,31 @@ async function search(f: Subject, m: Meter, base: Values, q: any, trace?: Point[
     );
   const size = guessFor(f, input, inSpec);
   const start = xs.at(full[input]) ?? snap(xs, size);
-  return seek({
+  const inputsAt = (x: number) =>
+    lay({ [input]: x === start && full[input] !== null ? full[input] : xs.value(x) });
+  // The target is in the measure of the starting run. Runs measured otherwise can't meet it.
+  let want =
+    shifts && (!seen || Object.keys(seen).length)
+      ? measure(output, outSpec, full, seen ?? {})
+      : undefined;
+  const runs = new Map<number, RunResult>();
+  const run = async (x: number): Promise<RunResult> => {
+    const inputs = inputsAt(x);
+    const r = await m.run(inputs);
+    runs.set(x, r);
+    if (!shifts || !r.ok) return r;
+    const now = withDefaults(f.inputs, inputs, r.outputs);
+    const is = measure(output, resolved(f, now, r.outputs).outputs[output], now, r.outputs);
+    want ??= is;
+    return unlike(want, is)
+      ? {
+          ok: false,
+          kind: 'invalid',
+          error: `${outSpec.label} (${output}) is measured differently there.`,
+        }
+      : r;
+  };
+  const found = await seek({
     input,
     output,
     inSpec,
@@ -558,9 +670,12 @@ async function search(f: Subject, m: Meter, base: Values, q: any, trace?: Point[
     to,
     tolerance: q.tolerance,
     trace,
-    run: (x) =>
-      m.run({ ...base, [input]: x === start && full[input] !== null ? full[input] : xs.value(x) }),
+    run,
   });
+  const end = found.value ?? found.closest?.value ?? found.jump?.before.value;
+  const x = end === undefined ? start : xs.at(end)!;
+  keep(job, inputsAt(x), runs.get(x) ?? (seen ? { ok: true, outputs: seen } : undefined));
+  return found;
 }
 
 /**
@@ -593,7 +708,7 @@ export async function whatIf(
     const m = meter(exec, f, o.signal);
     const base = inputs as Values;
     const lay: Lay = o.follow
-      ? (over) => overlay(f.inputs, base, over)
+      ? (over) => overlay(f, base, over)
       : (over) => ({ ...base, ...(over as Values) });
     const job: Job = {
       f,
@@ -601,6 +716,8 @@ export async function whatIf(
       base,
       lay,
       used: [],
+      reads: [],
+      wanted: readOutputs(f),
       measure: measures(f),
       seen: new Map(),
       mixed: new Set(),
@@ -612,9 +729,22 @@ export async function whatIf(
         : type === 'sweep'
           ? await sweep(job, request)
           : type === 'seek'
-            ? await search(f, m, base, request, o.trace)
+            ? await search(job, request, o.trace)
             : await batch(job, request);
-    return { ok: true, result, runs: m.runs, work: m.work, used: job.used, mixed: [...job.mixed] };
+    // A run whose result didn't fit is left out of both.
+    if (result.type !== 'seek') {
+      const kept = (result.type === 'compare' ? result.scenarios : result.rows).length;
+      job.used.length = job.reads.length = Math.min(kept, job.used.length);
+    }
+    return {
+      ok: true,
+      result,
+      runs: m.runs,
+      work: m.work,
+      used: job.used,
+      reads: job.reads,
+      mixed: [...job.mixed],
+    };
   } catch (e) {
     if (e instanceof Stop)
       return { ok: false, kind: e.kind, error: e.message, ...(e.field ? { field: e.field } : {}) };

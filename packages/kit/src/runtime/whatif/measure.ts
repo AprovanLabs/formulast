@@ -1,5 +1,5 @@
 // Whether two results of one output measure the same thing, so that one can be taken from the other.
-import { dependsOn, type Spec, type Value, type Values } from '../../core/fields';
+import { activeChanges, dependsOn, type Spec, type Value, type Values } from '../../core/fields';
 import type { Subject } from './scale';
 
 const UNIT_KEY = /^(units?|currency|scale)$|(Units?|Currency)$/;
@@ -29,7 +29,15 @@ export function unlike(a: string, b: string): boolean {
 
 /** The unit a field declares, as files and agents read it. */
 export const unitName = (s: Spec): string | undefined =>
-  s.format === 'percent' ? '%' : s.format === 'duration' ? 's' : (s.currency ?? s.unit);
+  s.format === 'percent'
+    ? '%'
+    : s.format === 'duration'
+      ? 's'
+      : s.currency && s.unit
+        ? `${s.currency}${s.unit[0] === '/' ? '' : ' '}${s.unit}`
+        : (s.currency ?? s.unit);
+
+const formOf = (s: Spec) => s.format ?? 'plain';
 
 /**
  * Tells what an output is measured in for one run. Two runs with different answers
@@ -72,12 +80,26 @@ export function measures(
   return (k, s, inputs, outputs) => {
     const relabels = s.kind === 'number' && !!f.outputs[k].follows;
     const byUnit =
-      relabels && dependsOn(f.outputs[k]).some((d) => f.inputs[d] && names(d, f.inputs[d]));
+      relabels &&
+      dependsOn(f.outputs[k]).some((d) => {
+        const c = Object.hasOwn(f.inputs, d) ? f.inputs[d] : f.outputs[d];
+        return !!c && names(d, c);
+      });
     const parts: (Value | undefined)[] = [
       relabels && (!s.unit || byUnit) ? period(s.label) : '',
       s.unit ?? '',
       s.currency ?? '',
+      formOf(s),
     ];
+    if (relabels) {
+      // A declared factor changes what the number counts even when the unit stays.
+      let factor: unknown = '';
+      for (const c of activeChanges(f.outputs[k], { ...inputs, ...outputs }))
+        if (c.convert !== undefined && c.convert !== 'difference')
+          factor = c.convert === false ? '' : c.convert;
+        else if (c.unit !== undefined || c.format !== undefined) factor = '';
+      parts.push(JSON.stringify(factor));
+    }
     // Otherwise a declared unit settles the question.
     if (relabels && !s.unit) {
       parts.push(noted(s.label));
@@ -107,7 +129,7 @@ function common(labels: string[], base: string) {
 export function shared(base: Spec, each: Spec[]): { spec: Spec; mixed: boolean } {
   if (!each.length) return { spec: base, mixed: false };
   const first = each[0];
-  const units = each.some((s) => unitName(s) !== unitName(first));
+  const units = each.some((s) => unitName(s) !== unitName(first) || formOf(s) !== formOf(first));
   const labels = each.some((s) => s.label !== first.label);
   if (!units && !labels) return { spec: first, mixed: false };
   return {
@@ -121,6 +143,9 @@ export function shared(base: Spec, each: Spec[]): { spec: Spec; mixed: boolean }
           )
         : first.label,
       ...(units ? { unit: undefined, currency: undefined } : {}),
+      ...(each.some((s) => formOf(s) !== formOf(first))
+        ? { format: undefined, decimals: undefined }
+        : {}),
     },
   };
 }

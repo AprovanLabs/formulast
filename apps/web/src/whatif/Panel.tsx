@@ -1,4 +1,4 @@
-import type { Values } from 'formulast';
+import { computedReads, type Values } from 'formulast';
 import kit from 'formulast/kit.css?inline';
 import type { Loaded } from 'formulast/runtime';
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -48,8 +48,13 @@ export default function Panel({
   mode: Mode;
   open: boolean;
 }) {
-  const now = useMemo(() => full(f, inputs), [f, inputs]);
-  const outs = useOuts(f, now);
+  const given = useMemo(() => full(f, inputs), [f, inputs]);
+  const outs = useOuts(f, given);
+  // Inputs whose conditions read outputs settle once those are known.
+  const now = useMemo(
+    () => (computedReads(f.inputs).length ? full(f, given, outs) : given),
+    [f, given, outs],
+  );
   const [seen, setSeen] = useState<Mode[]>([mode]);
   if (!seen.includes(mode)) setSeen([...seen, mode]);
   return (

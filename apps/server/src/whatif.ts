@@ -135,12 +135,19 @@ export function unitsFor(
   r: WhatIfResult,
   used: Values[],
   unitsOf: (outputs: Record<string, Spec>) => Units,
+  reads: Values[] = [],
 ): Units {
-  const at = (inputs: Values) => unitsOf(resolved(f, withDefaults(f.inputs, inputs)).outputs);
-  if (r.type === 'seek') return at(r.status === 'found' ? { ...args, [r.input]: r.value! } : args);
+  const at = (inputs: Values, outputs?: Values) =>
+    unitsOf(resolved(f, withDefaults(f.inputs, inputs, outputs), outputs).outputs);
+  if (r.type === 'seek') {
+    const end = r.status === 'found' ? { ...args, [r.input]: r.value! } : (used[0] ?? args);
+    return at(end, r.outputs ?? reads[0]);
+  }
   if (!Object.values(f.outputs).some((s) => dependsOn(s).length)) return at(args);
   const rows: (Cell & { units?: Units })[] = r.type === 'compare' ? r.scenarios : r.rows;
-  const each = rows.map((c, i) => (c.outputs ? at(used[i] ?? args) : undefined));
+  const each = rows.map((c, i) =>
+    c.outputs ? at(used[i] ?? args, { ...c.outputs, ...reads[i] }) : undefined,
+  );
   const live = each.filter((u) => !!u);
   if (!live.length) return at(args);
   const common: Units = {};

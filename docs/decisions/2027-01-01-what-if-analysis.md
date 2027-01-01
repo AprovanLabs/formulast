@@ -10,7 +10,7 @@ Each request has one budget, counted in runs and in work granted. The sandbox do
 
 Goal seek reports `found`, `none`, `jump`, or `limit` as an ordinary result. `found` means the result is within one part in ten million of the target, or within the caller's tolerance. Only a target of zero gets an allowance, taken from the output's movement near the answer.
 
-Over MCP each run equals a single call with the merged inputs. Only the page moves inputs that follow a varied one. Results measured differently get no difference, and units that vary between runs travel with each run.
+Over MCP each run equals a single call with the merged inputs. Only the page moves inputs that depend on a varied one, in all four kinds of analysis and by the rules of the form ([Richer dependencies](2027-01-01-richer-dependencies.md)): new defaults, converted units, and revealed inputs. Values a row or sweep gives are kept as given. Conditions and units that read outputs are judged by each run's own outputs. Results measured differently get no difference, goal seek skips runs measured differently from the starting one, and units that vary between runs travel with each run.
 
 ## Why
 

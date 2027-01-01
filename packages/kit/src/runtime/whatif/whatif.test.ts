@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import growth from '../../../fixtures/formulas/finance/growth/formula';
 import half from '../../../fixtures/formulas/math/half/formula';
 import trip from '../../../fixtures/formulas/physics/trip/formula';
+import plan from '../../../fixtures/kit/housing/plan/formula';
 import {
   addDays,
   check,
@@ -11,12 +12,14 @@ import {
   evaluate,
   type Formula,
   f,
+  initialInputs,
   LIMITS,
   type Values,
+  withDefaults,
 } from '../../core';
 import { timeSeconds, writeTime } from '../../core/clock';
 import { RUN_LIMITS } from '../run';
-import { rangeFor, whatIf } from './index';
+import { adjustable, carried, rangeFor, sweepable, whatIf } from './index';
 
 /** An executor that runs a definition directly and needs `needs` ticks. */
 function fake(formula: Formula, needs: (i: Values) => number = () => 1) {
@@ -207,6 +210,17 @@ describe('sweep', () => {
       expect(r.to).toBeLessThanOrEqual(1e9);
       expect(r.to).toBeGreaterThan(r.from);
     }
+    const year = { kind: 'number' as const, label: 'Year', min: 1000, max: 9999, integer: true };
+    const y = rangeFor(
+      { ...spec, examples: [{ title: 'E', inputs: { year: 2027 }, outputs: {} }] },
+      'year',
+      year,
+      null,
+      11,
+    );
+    expect(y.from).toBeLessThan(2027);
+    expect(y.to).toBeGreaterThan(2027);
+    expect(y.to - y.from).toBeLessThan(100);
     const t = rangeFor(spec, 't', { kind: 'time', label: 'T' }, '22:00', 11);
     expect(t.to).toBeLessThan(86400);
     expect(t.to).toBeGreaterThan(t.from);
@@ -253,7 +267,7 @@ describe('budget', () => {
     const { exec, calls } = fake(id, () => 150);
     const q = { type: 'batch', rows };
     const r: any = await whatIf(exec, { ...id.spec, program: '' }, {}, q);
-    expect(calls.slice(0, 4)).toEqual([10, 50, RUN_LIMITS.ticks, RUN_LIMITS.ticks]);
+    expect(calls.slice(0, 4)).toEqual([10, 50, 100, RUN_LIMITS.ticks]);
     expect(r.work).toBeLessThanOrEqual(LIMITS.repeatWork);
     expect(r.result.stopped).toMatchObject({
       of: 100,
@@ -278,8 +292,9 @@ describe('budget', () => {
       outputs: { t: f.code({ label: 'T', maxLength: 50_000 }) },
       compute: () => ({ t: 'a'.repeat(50_000) }),
     });
-    const r = await ok(big, {}, { type: 'batch', rows: rows.slice(0, 20) });
-    expect(r.stopped.reason).toBe('size');
+    const r: any = await ask(big, {}, { type: 'batch', rows: rows.slice(0, 20) });
+    expect(r.result.stopped.reason).toBe('size');
+    expect(r.used).toHaveLength(r.result.rows.length);
   });
 
   it('fails whole when the engine is unavailable', async () => {
@@ -795,5 +810,199 @@ describe('telling units from other text', () => {
     const b = await second(g, {}, { units: 'b', to: 'b' });
     expect(b.change).toEqual({ water: 0, packets: 0, grade: 0 });
     expect(b.unlike).toBeUndefined();
+  });
+});
+
+describe('dependent fields', () => {
+  const page = async (formula: Formula, inputs: object, q: object) => {
+    const r = await whatIf(fake(formula).exec, { ...formula.spec, program: '' }, inputs, q, {
+      follow: true,
+    });
+    if (!r.ok) throw new Error(r.error);
+    return r as typeof r & { result: any };
+  };
+  const flat = initialInputs(plan.spec);
+  const house = withDefaults(plan.spec.inputs, plan.spec.examples[1].inputs);
+
+  it('converts units and fills revealed inputs as the form does', async () => {
+    const s = await page(plan, flat, { type: 'sweep', vary: [{ input: 'units' }] });
+    expect(s.used[1].area).toBeCloseTo(538.2, 0);
+
+    const b = await page(plan, flat, {
+      type: 'batch',
+      rows: [{ units: 'us' }, { units: 'us', area: 900 }, { kind: 'house' }, { units: 7 }],
+    });
+    expect(b.used[0].area).toBeCloseTo(538.2, 0);
+    expect(b.used[1].area).toBe(900);
+    expect(b.used[2]).toMatchObject({ floors: 2, power: 80 });
+    expect(b.result.succeeded).toBe(3);
+
+    const c = await page(plan, flat, {
+      type: 'compare',
+      scenarios: [{ arguments: {} }, { arguments: { units: 'us' } }],
+    });
+    expect(c.result.scenarios[1].inputs.area).toBeCloseTo(538.2, 0);
+    expect(carried(plan.spec, 'area', 100, flat, { ...flat, units: 'us' })).toBeCloseTo(1076.4, 0);
+    expect(carried(plan.spec, 'power', 100, flat, { ...flat, units: 'us' })).toBeNull();
+
+    // Without `follow`, shared inputs stay as given.
+    const raw: any = await ask(plan, flat, { type: 'batch', rows: [{ units: 'us', area: 200 }] });
+    expect(raw.used[0].area).toBe(200);
+  });
+
+  it('judges conditions on outputs in every mode', async () => {
+    expect(sweepable(plan.spec, house, { eligible: true })).toContain('grant');
+    expect(adjustable(plan.spec, house, { eligible: true })).toContain('grant');
+    expect(sweepable(plan.spec, flat, { eligible: false })).not.toContain('grant');
+
+    const sweep = { type: 'sweep', vary: [{ input: 'grant', values: [0, 1200] }] };
+    const s = await ok(plan, house, sweep);
+    expect(s.rows[0].outputs.cost - s.rows[1].outputs.cost).toBeCloseTo(100);
+    expect((await bad(plan, flat, sweep)).error).toContain("doesn't apply");
+    const two = await ok(plan, house, {
+      type: 'sweep',
+      vary: [
+        { input: 'grant', values: [0, 100] },
+        { input: 'fuel', values: ['gas', 'pump'] },
+      ],
+    });
+    expect(two.rows).toHaveLength(4);
+    const opened = await ok(
+      plan,
+      { ...house, fuel: 'gas' },
+      {
+        type: 'sweep',
+        vary: [
+          { input: 'grant', values: [0, 100] },
+          { input: 'fuel', values: ['gas', 'pump'] },
+        ],
+      },
+    );
+    expect(opened.vary[0].input).toBe('grant');
+
+    const g = await ok(plan, house, {
+      type: 'seek',
+      input: 'grant',
+      target: s.rows[1].outputs.cost,
+    });
+    expect(g.status).toBe('found');
+    expect(g.value).toBeCloseTo(1200, 0);
+    expect((await bad(plan, flat, { type: 'seek', input: 'grant', target: 5 })).error).toContain(
+      "doesn't apply",
+    );
+
+    const c = await ok(plan, flat, {
+      type: 'compare',
+      scenarios: [{ arguments: {} }, { arguments: { grant: 500 } }],
+    });
+    expect(c.differs).toEqual([]);
+    const b: any = await ask(plan, flat, { type: 'batch', rows: [{ grant: -5 }] });
+    expect(b.result.succeeded).toBe(1);
+    expect(b.used[0].grant).toBe(0);
+  });
+
+  const scaled = defineFormula({
+    ...meta,
+    inputs: {
+      x: f.number({ label: 'X', min: 0, max: 100, default: 5 }),
+      mode: f.choice({ label: 'Mode', options: { a: 'A', b: 'B' }, default: 'a' }),
+      y: f.number({ label: 'Y', min: 0, max: 10, when: { mode: 'b' } }),
+      z: f.number({
+        label: 'Z',
+        min: 0,
+        max: 10,
+        default: 1,
+        follows: [{ when: { x: { above: 10 } }, max: 50, default: 20 }],
+      }),
+    },
+    outputs: {
+      big: f.boolean({ label: 'Big' }),
+      len: f.number({
+        label: 'Length',
+        unit: 'm',
+        follows: { big: { true: { unit: 'km' } } },
+      }),
+      share: f.number({
+        label: 'Share',
+        follows: { mode: { b: { format: 'percent' } } },
+      }),
+    },
+    compute: ({ x, y, z }) => ({
+      big: x > 10,
+      len: x > 10 ? x / 10 + (y ?? 0) : x + (y ?? 0) + z * 0,
+      share: x,
+    }),
+    examples: [{ title: 'B', inputs: { mode: 'b', y: 3 }, outputs: { big: false } }],
+  });
+
+  it('follows units and formats that depend on outputs or inputs', async () => {
+    const c: any = await ask(
+      scaled,
+      {},
+      {
+        type: 'compare',
+        scenarios: [{ arguments: {} }, { arguments: { x: 20, mode: 'b', y: 1 } }],
+        outputs: ['len', 'share'],
+      },
+    );
+    expect(c.result.scenarios[1].unlike).toEqual(['len', 'share']);
+    expect(c.reads).toEqual([{ big: false }, { big: true }]);
+
+    const g: any = await ask(
+      scaled,
+      { x: 5 },
+      { type: 'seek', input: 'x', output: 'len', target: 8 },
+    );
+    expect(g.result).toMatchObject({ status: 'found', value: 8 });
+    // 3 km is no answer for a target in meters.
+    const far: any = await ask(
+      scaled,
+      { x: 20 },
+      {
+        type: 'seek',
+        input: 'x',
+        output: 'len',
+        target: 5,
+        from: 0,
+        to: 30,
+      },
+    );
+    expect(far.result.status).toBe('none');
+    expect(far.reads[0]).toEqual({ big: true });
+  });
+
+  it('moves dependents during a seek and across two axes', async () => {
+    const g = await page(scaled, withDefaults(scaled.spec.inputs, {}), {
+      type: 'seek',
+      input: 'x',
+      output: 'share',
+      target: 30,
+    });
+    expect(g.used[0].z).toBe(20);
+
+    const two = await ok(
+      scaled,
+      {},
+      {
+        type: 'sweep',
+        vary: [
+          { input: 'y', values: [1, 2] },
+          { input: 'mode', values: ['a', 'b'] },
+        ],
+      },
+    );
+    expect(two.rows).toHaveLength(4);
+    const wide = await ok(
+      scaled,
+      {},
+      {
+        type: 'sweep',
+        vary: [
+          { input: 'x', values: [20, 30] },
+          { input: 'z', values: [15, 40] },
+        ],
+      },
+    );
+    expect(wide.rows.every((r: any) => r.outputs)).toBe(true);
   });
 });

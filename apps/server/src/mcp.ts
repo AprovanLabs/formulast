@@ -255,7 +255,7 @@ export function toolsFor(store: Store, exec: Executor, origin: string): Tool[] {
           const shown: Values =
             r.type === 'seek' && r.status === 'found' ? { ...args, [r.input]: r.value! } : args;
           const q = runQuery(f, shown);
-          const units = unitsFor(f, args, r, w.used, unitsOf);
+          const units = unitsFor(f, args, r, w.used, unitsOf, w.reads);
           return {
             data: r,
             meta: {

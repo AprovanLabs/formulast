@@ -282,15 +282,15 @@ test.describe('with units that follow an input', () => {
   test('shows each row in its own unit @phone', async ({ page }) => {
     const panel = await open(page, 'rota', 'Vary inputs');
     await panel.getByLabel('Vary', { exact: true }).selectOption({ label: 'Units' });
-    await expect(panel.getByRole('row').nth(1)).toContainText('20 km');
-    await expect(panel.getByRole('row').nth(2)).toContainText('12.42 mi');
+    await expect(panel.getByRole('row').nth(1)).toContainText('30 km');
+    await expect(panel.getByRole('row').nth(2)).toContainText('18.64 mi');
     await expect(panel.getByText('aren’t charted together')).toBeVisible();
     await expect(panel.getByRole('img')).toHaveCount(0);
     expect(await fits(page)).toBe(true);
     const s = await csv(page, panel);
     expect(s[0]).toBe('Units,There and back,There and back: unit');
-    expect(s[1]).toBe('metric,20,km');
-    expect(s[2]).toMatch(/^us,12\.42.*,mi$/);
+    expect(s[1]).toBe('metric,30,km');
+    expect(s[2]).toMatch(/^us,18\.6.*,mi$/);
 
     await panel.getByLabel('Vary', { exact: true }).selectOption({ label: 'Walk' });
     await panel.getByLabel('And vary').selectOption({ label: 'Units' });
@@ -301,10 +301,12 @@ test.describe('with units that follow an input', () => {
     await panel.getByRole('button', { name: 'Edit as JSON' }).click();
     await panel.getByLabel('Rows as JSON').fill('[{"units":"us"},{}]');
     await panel.getByRole('button', { name: 'Run 2 rows' }).click();
-    await expect(panel.getByRole('table')).toContainText('12.42 mi');
+    await expect(panel.getByRole('table')).toContainText('18.64 mi');
     const b = await csv(page, panel);
-    expect(b[0]).toBe('Units,There and back,There and back: unit');
-    expect(b[2]).toBe('metric,20,km');
+    expect(b[0]).toBe(
+      'Units,Walk,Walk: unit,Detour,Detour: unit,There and back,There and back: unit',
+    );
+    expect(b[2]).toBe('metric,10,km,5,km,30,km');
   });
 
   test('resets a range that no longer fits', async ({ page }) => {
@@ -316,6 +318,69 @@ test.describe('with units that follow an input', () => {
     await expect(panel.getByRole('row').last()).toContainText('mi');
     expect(await num(to)).toBeLessThan(63);
     await expect(panel.getByText(/Must be at most/)).toHaveCount(0);
+  });
+
+  test('converts units in every mode', async ({ page }) => {
+    const panel = await open(page, 'plan', 'Vary inputs');
+    const to = panel.getByLabel('To', { exact: true });
+    await to.fill('100');
+    await widget(page).getByLabel('Units').selectOption('us');
+    await expect.poll(() => num(to)).toBeCloseTo(1076.39, 0);
+    await widget(page).getByLabel('Units').selectOption('metric');
+    await expect.poll(() => num(to)).toBeCloseTo(100, 0);
+
+    await panel.getByRole('button', { name: 'Work backward', exact: true }).click();
+    await panel.getByText('Limit the range').click();
+    await panel.getByLabel('Highest').fill('100');
+    await widget(page).getByLabel('Units').selectOption('us');
+    await expect.poll(() => num(panel.getByLabel('Highest'))).toBeCloseTo(1076.39, 0);
+    await widget(page).getByLabel('Units').selectOption('metric');
+    await expect.poll(() => num(panel.getByLabel('Highest'))).toBeCloseTo(100, 0);
+
+    await panel.getByRole('button', { name: 'Compare', exact: true }).click();
+    await panel.getByLabel('Units, scenario B').selectOption('us');
+    await expect.poll(() => num(panel.getByLabel('Floor area, scenario B'))).toBeCloseTo(538.2, 0);
+
+    await panel.getByRole('button', { name: 'Batch', exact: true }).click();
+    await panel.getByRole('button', { name: 'Edit as JSON' }).click();
+    await panel.getByLabel('Rows as JSON').fill('[{"units":"us"},{"units":"metric","area":50}]');
+    await panel.getByRole('button', { name: 'Run 2 rows' }).click();
+    await expect(panel.getByRole('table')).toContainText(/538.*ft²/);
+    await panel.getByRole('button', { name: 'Edit as a table' }).click();
+    await panel.getByLabel('Units, row 2').selectOption('us');
+    await expect.poll(() => num(panel.getByLabel('Floor area, row 2'))).toBeCloseTo(538.2, 0);
+  });
+
+  test('offers inputs that depend on a result', async ({ page }) => {
+    const panel = await open(page, 'plan', 'Vary inputs');
+    const vary = panel.getByLabel('Vary', { exact: true });
+    await expect(vary.locator('option[value="grant"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'House', exact: true }).click();
+    await vary.selectOption('grant');
+    await panel.getByLabel('To', { exact: true }).fill('600');
+    await expect(panel.getByRole('row').last()).toContainText('$600');
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+
+    await panel.getByRole('button', { name: 'Work backward', exact: true }).click();
+    await panel.getByLabel('By changing').selectOption('grant');
+    const target = panel.getByLabel('Target');
+    await target.fill(String((await num(target)) - 10));
+    await panel.getByRole('button', { name: 'Find value' }).click();
+    await expect(panel.locator('[data-status="found"]')).toContainText('$120');
+
+    await panel.getByRole('button', { name: 'Compare', exact: true }).click();
+    await panel.getByLabel('Add an input to compare').selectOption('grant');
+    await panel.getByLabel('Grant, scenario B').fill('120');
+    await expect(panel.locator('[data-out="cost"]')).toContainText('−$10.00');
+    await panel.getByLabel('Fill scenario B from an example').selectOption({ label: 'Flat' });
+    await expect(panel.getByLabel('Grant, scenario B')).toHaveCount(0);
+    await expect(panel.getByLabel('Grant, scenario A')).toBeVisible();
+
+    await panel.getByRole('button', { name: 'Batch', exact: true }).click();
+    await panel.getByLabel('Add a column').selectOption('grant');
+    await panel.getByLabel('Grant, row 1').fill('120');
+    await panel.getByRole('button', { name: /^Run/ }).click();
+    await expect(panel.locator('.fx-table:visible')).toContainText('$120');
   });
 });
 
