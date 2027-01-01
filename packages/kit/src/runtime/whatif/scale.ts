@@ -219,6 +219,11 @@ function roundRange(f: Subject, k: string, s: Spec, now: Value | undefined, coun
     // Bounds that start well above zero, as for a year, call for a range around the guess.
     if (x === null && sc.lo >= g / 4 && g - sc.lo > 100 * sc.grain && g > 0) {
       const half = Math.max(gaps * sc.grain, Math.min(g - sc.lo, g / 100));
+      // Centred on the guess itself, so that it is one of the values tried.
+      const step = stepFor(s, sc, (2 * half) / gaps);
+      const from = tidy(g - Math.floor(gaps / 2) * step, 14);
+      const to = tidy(from + gaps * step, 14);
+      if (from >= sc.lo && to <= sc.hi) return { from, to, step };
       [lo, hi] = [g - half, g + half];
     } else [lo, hi] = g > 0 ? [Math.max(0, sc.lo), g] : [g, Math.min(0, sc.hi)];
     if (lo === hi) [lo, hi] = [sc.lo, sc.hi];

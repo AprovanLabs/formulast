@@ -221,6 +221,7 @@ describe('sweep', () => {
     expect(y.from).toBeLessThan(2027);
     expect(y.to).toBeGreaterThan(2027);
     expect(y.to - y.from).toBeLessThan(100);
+    expect((2027 - y.from) % y.step).toBe(0);
     const t = rangeFor(spec, 't', { kind: 'time', label: 'T' }, '22:00', 11);
     expect(t.to).toBeLessThan(86400);
     expect(t.to).toBeGreaterThan(t.from);
@@ -295,6 +296,16 @@ describe('budget', () => {
     const r: any = await ask(big, {}, { type: 'batch', rows: rows.slice(0, 20) });
     expect(r.result.stopped.reason).toBe('size');
     expect(r.used).toHaveLength(r.result.rows.length);
+  });
+
+  it('charges the full allowance for running out of memory', async () => {
+    const exec: Executor = {
+      fold: () => Promise.reject(new Error()),
+      run: () => Promise.reject(new SandboxError('memory', 'no')),
+    };
+    const q = { type: 'batch', rows: [{ x: 1 }] };
+    const r: any = await whatIf(exec, { ...id.spec, program: '' }, {}, q);
+    expect(r.work).toBe(r.runs * (LIMITS.repeatOverhead + RUN_LIMITS.ticks!));
   });
 
   it('fails whole when the engine is unavailable', async () => {

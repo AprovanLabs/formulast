@@ -115,7 +115,10 @@ export function meter(
         throw new Stop('busy', 'These calculations could not finish. Try again.');
       // Running out of memory can cost as much as the largest allowance.
       if (failure === 'memory')
-        work = Math.min(LIMITS.repeatWork, work + cost(ALLOWANCES[2]) - cost(ALLOWANCES[level]));
+        work = Math.min(
+          LIMITS.repeatWork,
+          work + cost(ALLOWANCES[ALLOWANCES.length - 1]) - cost(ALLOWANCES[level]),
+        );
       seen.set(key, r);
       return r;
     },
