@@ -40,7 +40,8 @@ export default defineFormula({
     'when do i work',
   ],
   equation: 'average weekly hours = shifts per cycle × hours per shift × 7 ÷ days per cycle',
-  caution: 'Check rest periods, weekly hour limits, and overtime rules that apply where the shifts are worked.',
+  caution:
+    'Check rest periods, weekly hour limits, and overtime rules that apply where the shifts are worked.',
   inputs: {
     pattern: f.choice({
       label: 'Pattern',
@@ -71,7 +72,13 @@ export default defineFormula({
       when: { pattern: 'custom' },
     }),
     start: f.date({ label: 'First day of the cycle' }),
-    crew: f.integer({ label: 'Crew', help: '1 for crew A, 2 for crew B, and so on.', min: 1, max: 4, default: 1 }),
+    crew: f.integer({
+      label: 'Crew',
+      help: '1 for crew A, 2 for crew B, and so on.',
+      min: 1,
+      max: 4,
+      default: 1,
+    }),
     length: f.integer({ label: 'Days to show', unit: 'days', min: 7, max: 182, default: 28 }),
   },
   outputs: {
@@ -139,12 +146,28 @@ export default defineFormula({
       title: '2-2-3 starting on a Monday',
       inputs: { start: '2027-01-04' },
       // Week 1 ends D O O, week 2 ends O O O.
-      outputs: { weekly: 42, cycle: 14, crews: 2, shifts: 14, longestOn: 3, longestOff: 3, weekends: 2 },
+      outputs: {
+        weekly: 42,
+        cycle: 14,
+        crews: 2,
+        shifts: 14,
+        longestOn: 3,
+        longestOff: 3,
+        weekends: 2,
+      },
     },
     {
       title: 'DuPont, crew B',
       inputs: { pattern: 'dupont', start: '2027-01-04', crew: 2 },
-      outputs: { weekly: 42, cycle: 28, crews: 4, shifts: 14, nights: 7, longestOn: 4, longestOff: 7 },
+      outputs: {
+        weekly: 42,
+        cycle: 28,
+        crews: 4,
+        shifts: 14,
+        nights: 7,
+        longestOn: 4,
+        longestOff: 7,
+      },
     },
     {
       title: 'Panama over eight weeks',

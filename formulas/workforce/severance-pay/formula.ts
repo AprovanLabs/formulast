@@ -6,8 +6,7 @@ const weeks = (label: string, d: number, help?: string) =>
 
 export default defineFormula({
   title: 'Severance pay',
-  summary:
-    'Estimates a severance payout from length of service under a policy you describe.',
+  summary: 'Estimates a severance payout from length of service under a policy you describe.',
   about:
     'Many employers have no legal duty to pay severance and set their own formula, often a number of weeks of pay for each year of service. Describe that policy here: a fixed base, weeks per year, an optional richer rate after a threshold, a minimum, and a cap. Weekly pay is annual salary divided by 52. Unused vacation and employer-paid benefits can be added to see the whole package. The result is before tax. Where a statute or union contract sets severance, use its terms.',
   tags: [
@@ -32,12 +31,25 @@ export default defineFormula({
     cap: f.optional(f.number({ label: 'Maximum', unit: 'weeks', min: 0, max: 520 })),
     partial: f.choice({
       label: 'Partial years',
-      options: { prorate: 'Prorate', down: 'Completed years only', nearest: 'Round to nearest year' },
+      options: {
+        prorate: 'Prorate',
+        down: 'Completed years only',
+        nearest: 'Round to nearest year',
+      },
       default: 'prorate',
     }),
     vacation: f.number({ label: 'Unused vacation', unit: 'days', min: 0, max: 500, default: 0 }),
-    benefits: extra('Benefits per month', { max: 1e6, help: 'What the employer pays toward benefits during severance.' }),
-    benefitMonths: f.number({ label: 'Months of benefits', unit: 'months', min: 0, max: 120, default: 0 }),
+    benefits: extra('Benefits per month', {
+      max: 1e6,
+      help: 'What the employer pays toward benefits during severance.',
+    }),
+    benefitMonths: f.number({
+      label: 'Months of benefits',
+      unit: 'months',
+      min: 0,
+      max: 120,
+      default: 0,
+    }),
     threshold: f.optional(
       f.number({ label: 'Rate changes after', unit: 'years', min: 0, max: 70, advanced: true }),
     ),
@@ -64,7 +76,11 @@ export default defineFormula({
   compute: (i) => {
     check(i.cap === null || i.cap >= i.minimum, 'The maximum can’t be below the minimum.', 'cap');
     const counted =
-      i.partial === 'down' ? Math.floor(i.years) : i.partial === 'nearest' ? Math.floor(i.years + 0.5) : i.years;
+      i.partial === 'down'
+        ? Math.floor(i.years)
+        : i.partial === 'nearest'
+          ? Math.floor(i.years + 0.5)
+          : i.years;
     const early = i.threshold === null ? counted : Math.min(counted, i.threshold);
     const raw = i.base + early * i.perYear + (counted - early) * i.laterRate;
     let w = raw;
@@ -96,7 +112,15 @@ export default defineFormula({
     {
       title: 'Two weeks per year after 6.5 years',
       inputs: { salary: 78000, years: 6.5, cap: 26, vacation: 8, benefits: 700, benefitMonths: 3 },
-      outputs: { severance: 19500, weeks: 13, months: 3, weekly: 1500, vacationPay: 2400, benefitValue: 2100, total: 24000 },
+      outputs: {
+        severance: 19500,
+        weeks: 13,
+        months: 3,
+        weekly: 1500,
+        vacationPay: 2400,
+        benefitValue: 2100,
+        total: 24000,
+      },
     },
     {
       title: 'Long service hits the cap',
@@ -110,9 +134,19 @@ export default defineFormula({
     },
     {
       title: 'Tiered policy with a base',
-      inputs: { salary: 52000, years: 8.5, partial: 'nearest', base: 2, perYear: 1, threshold: 5, laterRate: 2 },
+      inputs: {
+        salary: 52000,
+        years: 8.5,
+        partial: 'nearest',
+        base: 2,
+        perYear: 1,
+        threshold: 5,
+        laterRate: 2,
+      },
       outputs: { counted: 9, weeks: 15, severance: 15000 },
     },
   ],
-  refusals: [{ inputs: { salary: 50000, years: 3, minimum: 8, cap: 4 }, message: 'below the minimum' }],
+  refusals: [
+    { inputs: { salary: 50000, years: 3, minimum: 8, cap: 4 }, message: 'below the minimum' },
+  ],
 });

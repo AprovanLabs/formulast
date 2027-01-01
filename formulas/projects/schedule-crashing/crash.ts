@@ -92,7 +92,8 @@ export function curve(tasks: Task[], order: number[]): Point[] {
         }
       }
       if (!seen[T]) break;
-      if (++paths > MAX_PATHS) refuse('This network is too intricate to solve. Combine some tasks.');
+      if (++paths > MAX_PATHS)
+        refuse('This network is too intricate to solve. Combine some tasks.');
       let push = INF;
       for (let v = T; v !== S; ) {
         const a = via[v];

@@ -154,7 +154,11 @@ export default defineFormula({
     {
       title: 'Same team in story points',
       inputs: { basis: 'points', team: TEAM, velocity: 40 },
-      outputs: { points: 32, capacity: null, people: [{ points: 10 }, { points: 8 }, { points: 5 }, { points: 9 }] },
+      outputs: {
+        points: 32,
+        capacity: null,
+        people: [{ points: 10 }, { points: 8 }, { points: 5 }, { points: 9 }],
+      },
     },
     {
       title: 'Sprint with a public holiday',

@@ -19,12 +19,19 @@ export default defineFormula({
   ],
   equation:
     'departures = opening headcount × annual attrition ÷ 12\nhires = max(0, goal − (opening headcount − departures))\nclosing headcount = opening − departures + hires',
-  caution: 'A planning estimate built on a steady attrition rate. Actual departures vary by season, team, and tenure.',
+  caution:
+    'A planning estimate built on a steady attrition rate. Actual departures vary by season, team, and tenure.',
   chart: { type: 'line', table: 'plan', x: 'month', y: ['closing', 'without'], title: 'Headcount' },
   inputs: {
     current: f.integer({ label: 'Current headcount', min: 0, max: 1e7 }),
     target: f.integer({ label: 'Target headcount', min: 0, max: 1e7 }),
-    months: f.integer({ label: 'Months to get there', unit: 'months', min: 1, max: 60, default: 12 }),
+    months: f.integer({
+      label: 'Months to get there',
+      unit: 'months',
+      min: 1,
+      max: 60,
+      default: 12,
+    }),
     attrition: f.percent({ label: 'Annual attrition rate', min: 0, max: 300, default: 12 }),
     pace: f.choice({
       label: 'Hiring pace',
@@ -88,7 +95,14 @@ export default defineFormula({
     {
       title: 'Growing from 200 to 260 in a year',
       inputs: { current: 200, target: 260, hireCost: 5000, salary: 90000 },
-      outputs: { hires: 88, perMonth: 7.275, departures: 27.3, growth: 60, recruiting: 440000, payroll: 20700000 },
+      outputs: {
+        hires: 88,
+        perMonth: 7.275,
+        departures: 27.3,
+        growth: 60,
+        recruiting: 440000,
+        payroll: 20700000,
+      },
     },
     {
       title: 'Holding steady',

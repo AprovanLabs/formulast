@@ -2,7 +2,13 @@ import { defineFormula, f, radians } from 'formulast';
 
 const RATIO = { knee: 0.241, elbow: 0.141, eye: 0.459, standElbow: 0.629, standEye: 0.934 };
 const out = (label: string, help?: string) =>
-  f.number({ label, help, unit: 'cm', decimals: 0, follows: { units: { us: { unit: 'in', decimals: 1 } } } });
+  f.number({
+    label,
+    help,
+    unit: 'cm',
+    decimals: 0,
+    follows: { units: { us: { unit: 'in', decimals: 1 } } },
+  });
 
 export default defineFormula({
   title: 'Workstation height',
@@ -22,8 +28,14 @@ export default defineFormula({
   equation:
     'seat = 0.241 × height + shoes\nseated desk = seat + 0.141 × height\nseated eye = seat + 0.459 × height\nstanding desk = 0.629 × height + shoes\nstanding eye = 0.934 × height + shoes\nscreen center = eye − viewing distance × tan 17.5°',
   sources: [
-    { title: 'Gordon et al., 2012 Anthropometric Survey of U.S. Army Personnel (ANSUR II)', url: 'https://www.openlab.psu.edu/ansur2/' },
-    { title: 'OSHA, Computer Workstations eTool', url: 'https://www.osha.gov/etools/computer-workstations' },
+    {
+      title: 'Gordon et al., 2012 Anthropometric Survey of U.S. Army Personnel (ANSUR II)',
+      url: 'https://www.openlab.psu.edu/ansur2/',
+    },
+    {
+      title: 'OSHA, Computer Workstations eTool',
+      url: 'https://www.osha.gov/etools/computer-workstations',
+    },
   ],
   caution:
     'Starting points based on averages. Pain or discomfort that persists calls for an individual ergonomic assessment or medical advice.',
@@ -37,7 +49,11 @@ export default defineFormula({
       max: 220,
       follows: { units: { us: { unit: 'in', min: 48, max: 86 } } },
     }),
-    posture: f.choice({ label: 'Posture', options: { seated: 'Seated', standing: 'Standing' }, default: 'seated' }),
+    posture: f.choice({
+      label: 'Posture',
+      options: { seated: 'Seated', standing: 'Standing' },
+      default: 'seated',
+    }),
     shoes: f.number({
       label: 'Shoe sole thickness',
       unit: 'cm',
@@ -82,7 +98,16 @@ export default defineFormula({
     if (posture === 'standing') {
       const desk = RATIO.standElbow * height + shoes;
       const top = RATIO.standEye * height + shoes;
-      return { desk: null, standDesk: desk, seat: null, top, center: top - drop, above: top - desk, footrest: null, riser: null };
+      return {
+        desk: null,
+        standDesk: desk,
+        seat: null,
+        top,
+        center: top - drop,
+        above: top - desk,
+        footrest: null,
+        riser: null,
+      };
     }
     const natural = RATIO.knee * height + shoes;
     const arm = RATIO.elbow * height;

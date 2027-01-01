@@ -74,7 +74,9 @@ export default defineFormula({
   ],
   equation:
     'EMV = probability × impact\nnet exposure = Σ EMV of threats − Σ EMV of opportunities\nσ = √Σ p(1 − p) × impact²',
-  sources: [{ title: 'Project Management Institute, A Guide to the Project Management Body of Knowledge' }],
+  sources: [
+    { title: 'Project Management Institute, A Guide to the Project Management Body of Knowledge' },
+  ],
   inputs: {
     risks: f.table({
       label: 'Risk register',
@@ -163,7 +165,12 @@ export default defineFormula({
         any: 74.8,
         share: 5.5,
         total: 633000,
-        ranked: [{ risk: 'Ground conditions', emv: 12000 }, { emv: 10000 }, { emv: 6000 }, { emv: 5000 }],
+        ranked: [
+          { risk: 'Ground conditions', emv: 12000 },
+          { emv: 10000 },
+          { emv: 6000 },
+          { emv: 5000 },
+        ],
       },
     },
     {

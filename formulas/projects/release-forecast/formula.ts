@@ -29,7 +29,10 @@ export default defineFormula({
   equation:
     'time at confidence c = smallest t with P(finish ≤ t) ≥ c\nitems at confidence c = largest n with P(delivered ≥ n) ≥ c',
   sources: [
-    { title: 'Daniel S. Vacanti, When Will It Be Done? Lean-Agile Forecasting to Answer Your Customers’ Most Important Question (2020)' },
+    {
+      title:
+        'Daniel S. Vacanti, When Will It Be Done? Lean-Agile Forecasting to Answer Your Customers’ Most Important Question (2020)',
+    },
   ],
   chart: { type: 'bar', table: 'spread', x: 'outcome', y: ['share'], title: 'Simulated outcomes' },
   headline: { goal: { howMany: 'items85' } },
@@ -91,7 +94,10 @@ export default defineFormula({
     spread: f.table({
       label: 'Distribution',
       columns: {
-        outcome: f.text({ label: 'Periods taken', follows: { goal: { howMany: { label: 'Items delivered' } } } }),
+        outcome: f.text({
+          label: 'Periods taken',
+          follows: { goal: { howMany: { label: 'Items delivered' } } },
+        }),
         share: pct('Share of simulations'),
         confidence: pct('Confidence'),
       },
@@ -122,7 +128,11 @@ export default defineFormula({
           done += history[Math.floor(rand() * n)];
           t++;
         }
-        check(done >= scope - 1e-9, 'Throughput is too erratic to forecast this far. Use longer periods.', 'history');
+        check(
+          done >= scope - 1e-9,
+          'Throughput is too erratic to forecast this far. Use longer periods.',
+          'history',
+        );
         results[i] = t;
       } else {
         for (let t = 0; t < periods; t++) done += history[Math.floor(rand() * n)];

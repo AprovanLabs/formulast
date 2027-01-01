@@ -44,7 +44,12 @@ export default defineFormula({
       },
     }),
     deadline: f.optional(time('Deadline')),
-    confidence: f.percent({ label: 'Confidence for a commitment', min: 50, max: 99.9, default: 90 }),
+    confidence: f.percent({
+      label: 'Confidence for a commitment',
+      min: 50,
+      max: 99.9,
+      default: 90,
+    }),
     scale: f.choice({
       label: 'Time unit',
       options: { days: 'Days', hours: 'Hours', weeks: 'Weeks' },

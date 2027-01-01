@@ -21,7 +21,8 @@ export default defineFormula({
   equation:
     'cost per hire = (internal costs + external costs) ÷ hires\nrecruiting cost ratio = (internal + external costs) ÷ first-year pay of hires\ntime to fill = mean days from opening to accepted offer',
   sources: [{ title: 'ANSI/SHRM 06001.2012, Cost-Per-Hire' }],
-  caution: 'An estimate for planning. Comparisons with benchmarks hold only when both count the same costs and hires.',
+  caution:
+    'An estimate for planning. Comparisons with benchmarks hold only when both count the same costs and hires.',
   inputs: {
     hires: f.integer({ label: 'Hires in the period', min: 1, max: 1e7 }),
     staff: cost('Recruiter pay and benefits'),
@@ -82,7 +83,15 @@ export default defineFormula({
         checks: 2000,
         fillDays: [32, 45, 28, 61, 39, 50, 41, 36],
       },
-      outputs: { perHire: 5000, total: 60000, internal: 35000, external: 25000, timeToFill: 41.5, medianFill: 40, slowest: 61 },
+      outputs: {
+        perHire: 5000,
+        total: 60000,
+        internal: 35000,
+        external: 25000,
+        timeToFill: 41.5,
+        medianFill: 40,
+        slowest: 61,
+      },
     },
     {
       title: 'With recruiting cost ratio',

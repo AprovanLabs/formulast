@@ -22,7 +22,13 @@ export default defineFormula({
   equation:
     'per period = yearly allowance ÷ periods per year\nor per period = hours worked per period × hours earned ÷ hours per award\nbalance = min(cap, balance + accrual) − time taken',
   caution: EMPLOYMENT,
-  chart: { type: 'line', table: 'schedule', x: 'period', y: ['balance'], title: 'Projected balance' },
+  chart: {
+    type: 'line',
+    table: 'schedule',
+    x: 'period',
+    y: ['balance'],
+    title: 'Projected balance',
+  },
   inputs: {
     method: f.choice({
       label: 'Accrual basis',
@@ -57,7 +63,12 @@ export default defineFormula({
     weekly: f.number({ label: 'Hours worked per week', unit: 'h', min: 1, max: 100, default: 40 }),
     frequency: f.choice({
       label: 'Pay frequency',
-      options: { weekly: 'Weekly', biweekly: 'Every two weeks', semimonthly: 'Twice a month', monthly: 'Monthly' },
+      options: {
+        weekly: 'Weekly',
+        biweekly: 'Every two weeks',
+        semimonthly: 'Twice a month',
+        monthly: 'Monthly',
+      },
       default: 'biweekly',
     }),
     balance: f.number({ label: 'Current balance', unit: 'h', min: 0, max: 5000, default: 0 }),
@@ -71,7 +82,14 @@ export default defineFormula({
       default: 1,
     }),
     cap: f.optional(f.number({ label: 'Balance cap', unit: 'h', min: 1, max: 5000 })),
-    dayLength: f.number({ label: 'Hours in a workday', unit: 'h', min: 1, max: 24, default: 8, advanced: true }),
+    dayLength: f.number({
+      label: 'Hours in a workday',
+      unit: 'h',
+      min: 1,
+      max: 24,
+      default: 8,
+      advanced: true,
+    }),
   },
   outputs: {
     projected: h('Projected balance'),
@@ -148,7 +166,15 @@ export default defineFormula({
     },
     {
       title: 'Hitting a cap',
-      inputs: { allowance: 120, frequency: 'monthly', balance: 100, cap: 120, ahead: 6, planned: 15, plannedAt: 4 },
+      inputs: {
+        allowance: 120,
+        frequency: 'monthly',
+        balance: 100,
+        cap: 120,
+        ahead: 6,
+        planned: 15,
+        plannedAt: 4,
+      },
       // 110, 120, 120, 105, 115, 120
       outputs: { projected: 120, accrued: 35, lost: 25 },
     },

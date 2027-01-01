@@ -22,7 +22,7 @@ export default defineFormula({
       title: 'University and College Union, Sickness absence: the Bradford Factor',
       url: 'https://www.ucu.org.uk/media/5329/Sickness-absence-the-Bradford-Factor---UCU-factsheet/pdf/ucufactsheet_sicknessabsence_theBradfordFactor_jul12.pdf',
     },
-    { title: 'CIPD, Absence measurement and management', url: 'https://www.cipd.org/uk/knowledge/factsheets/absence-factsheet/' },
+    { title: 'CIPD, Absence measurement and management' },
   ],
   caution:
     'Disability-related, pregnancy-related, and other protected leave may need to be excluded. Check local law and policy before acting on a score.',
@@ -44,7 +44,13 @@ export default defineFormula({
       max: 1e6,
       default: 0,
     }),
-    available: f.number({ label: 'Working days per person', unit: 'days', min: 1, max: 366, default: 230 }),
+    available: f.number({
+      label: 'Working days per person',
+      unit: 'days',
+      min: 1,
+      max: 366,
+      default: 230,
+    }),
     trigger: f.optional(f.number({ label: 'Bradford review trigger', min: 1, max: 1e8 })),
     dailyCost: f.optional(amount('Cost per day lost', { max: 1e6, advanced: true })),
   },

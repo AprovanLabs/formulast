@@ -31,7 +31,13 @@ export default defineFormula({
   ],
   equation:
     'load = Σ hours assigned in the week\noverload = max(0, load − capacity)\nutilization = Σ load ÷ Σ capacity',
-  chart: { type: 'bar', table: 'weekly', x: 'week', y: ['load', 'capacity'], title: 'Team load by week' },
+  chart: {
+    type: 'bar',
+    table: 'weekly',
+    x: 'week',
+    y: ['load', 'capacity'],
+    title: 'Team load by week',
+  },
   inputs: {
     assignments: f.table({
       label: 'Assignments',
@@ -41,11 +47,19 @@ export default defineFormula({
         person: name('Person'),
         task: name('Task', { default: '' }),
         from: week('First week'),
-        to: f.optional(f.integer({ label: 'Last week', min: 1, max: WEEKS, help: 'Blank means one week.' })),
+        to: f.optional(
+          f.integer({ label: 'Last week', min: 1, max: WEEKS, help: 'Blank means one week.' }),
+        ),
         hours: f.number({ label: 'Hours per week', unit: 'h', min: 0, max: 168 }),
       },
     }),
-    capacity: f.number({ label: 'Standard weekly capacity', unit: 'h', min: 0, max: 168, default: 40 }),
+    capacity: f.number({
+      label: 'Standard weekly capacity',
+      unit: 'h',
+      min: 0,
+      max: 168,
+      default: 40,
+    }),
     people: f.table({
       label: 'Individual capacity',
       max: 60,
@@ -104,18 +118,31 @@ export default defineFormula({
       const k = person.toLowerCase();
       let p = roster.get(k);
       if (!p) {
-        p = { person, cap: capacity, load: new Array(last).fill(0), tasks: new Array(last).fill('') };
+        p = {
+          person,
+          cap: capacity,
+          load: new Array(last).fill(0),
+          tasks: new Array(last).fill(''),
+        };
         roster.set(k, p);
       }
       return p;
     };
     for (const r of people) {
-      check(!roster.has(r.person.trim().toLowerCase()), `${r.person.trim()} has capacity listed twice.`, 'people');
+      check(
+        !roster.has(r.person.trim().toLowerCase()),
+        `${r.person.trim()} has capacity listed twice.`,
+        'people',
+      );
       get(r.person).cap = r.capacity;
     }
     for (const a of assignments) {
       const to = a.to ?? a.from;
-      check(to >= a.from, `${a.person.trim()}: the last week comes before the first.`, 'assignments');
+      check(
+        to >= a.from,
+        `${a.person.trim()}: the last week comes before the first.`,
+        'assignments',
+      );
       const p = get(a.person);
       const task = a.task.trim();
       for (let w = a.from - 1; w < to; w++) {
@@ -128,7 +155,13 @@ export default defineFormula({
       }
     }
     const all = [...roster.values()];
-    const conflicts: { person: string; weeks: string; load: number; over: number; tasks: string }[] = [];
+    const conflicts: {
+      person: string;
+      weeks: string;
+      load: number;
+      over: number;
+      tasks: string;
+    }[] = [];
     let overloads = 0;
     let excess = 0;
     let spare = 0;
@@ -216,6 +249,9 @@ export default defineFormula({
     },
   ],
   refusals: [
-    { inputs: { assignments: [{ person: 'Kai', from: 3, to: 2, hours: 5 }] }, message: 'before the first' },
+    {
+      inputs: { assignments: [{ person: 'Kai', from: 3, to: 2, hours: 5 }] },
+      message: 'before the first',
+    },
   ],
 });

@@ -31,7 +31,10 @@ export default defineFormula({
       title: 'OSHA, 29 CFR 1910.95 Appendix A, Noise Exposure Computation',
       url: 'https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.95AppA',
     },
-    { title: 'OSHA Technical Manual, Section III Chapter 5, Noise', url: 'https://www.osha.gov/otm/section-3-health-hazards/chapter-5' },
+    {
+      title: 'OSHA Technical Manual, Section III Chapter 5, Noise',
+      url: 'https://www.osha.gov/otm/section-3-health-hazards/chapter-5',
+    },
     {
       title: 'NIOSH, Criteria for a Recommended Standard: Occupational Noise Exposure (98-126)',
       url: 'https://www.cdc.gov/niosh/docs/98-126/pdfs/CriteriaDoc_98-126.pdf',
@@ -65,7 +68,9 @@ export default defineFormula({
     twa: f.optional(num('8-hour time-weighted average', 1, 'dBA')),
     verdict: f.text({ label: 'Assessment' }),
     duration: num('Total time covered', 2, 'h'),
-    projected: f.optional(pct('Dose projected to 8 hours', 1, 'Assumes the rest of an 8-hour shift has the same mix.')),
+    projected: f.optional(
+      pct('Dose projected to 8 hours', 1, 'Assumes the rest of an 8-hour shift has the same mix.'),
+    ),
     breakdown: f.table({
       label: 'By exposure',
       columns: {
@@ -82,18 +87,31 @@ export default defineFormula({
     check(duration <= 24 + 1e-9, 'Exposures add up to more than 24 hours.', 'exposures');
     const breakdown = exposures.map((e, i) => {
       const allowed = e.level >= r.floor ? 8 / 2 ** ((e.level - r.level) / r.exchange) : null;
-      return { task: named(e.task, i, 'Exposure'), allowed, dose: allowed === null ? 0 : (100 * e.hours) / allowed };
+      return {
+        task: named(e.task, i, 'Exposure'),
+        allowed,
+        dose: allowed === null ? 0 : (100 * e.hours) / allowed,
+      };
     });
     const dose = sum(breakdown.map((b) => b.dose));
     const twa = dose > 0 ? r.k * Math.log10(dose / 100) + r.level : null;
     const eps = 1e-9;
     let verdict: string;
     if (rule === 'oshaAction')
-      verdict = dose >= 50 - eps ? 'At or above the OSHA action level (50% dose)' : 'Below the OSHA action level (50% dose)';
+      verdict =
+        dose >= 50 - eps
+          ? 'At or above the OSHA action level (50% dose)'
+          : 'Below the OSHA action level (50% dose)';
     else if (rule === 'oshaLimit')
-      verdict = dose > 100 + eps ? 'Above the OSHA permissible exposure limit' : 'Within the OSHA permissible exposure limit';
+      verdict =
+        dose > 100 + eps
+          ? 'Above the OSHA permissible exposure limit'
+          : 'Within the OSHA permissible exposure limit';
     else if (dose >= 100 - eps)
-      verdict = twa! > 100 ? 'At or above the NIOSH limit; above 100 dBA NIOSH advises double hearing protection' : 'At or above the NIOSH recommended limit';
+      verdict =
+        twa! > 100
+          ? 'At or above the NIOSH limit; above 100 dBA NIOSH advises double hearing protection'
+          : 'At or above the NIOSH recommended limit';
     else verdict = 'Below the NIOSH recommended limit';
     if (rule !== 'niosh' && exposures.some((e) => e.level > 115 && e.hours > 0))
       verdict += '. OSHA’s table allows at most 15 minutes at 115 dBA and lists nothing louder';
@@ -130,7 +148,11 @@ export default defineFormula({
           { task: 'Breaks and paperwork', level: 75, hours: 1 },
         ],
       },
-      outputs: { dose: 106.320918, twa: 90.442137, verdict: 'Above the OSHA permissible exposure limit' },
+      outputs: {
+        dose: 106.320918,
+        twa: 90.442137,
+        verdict: 'Above the OSHA permissible exposure limit',
+      },
     },
     {
       title: 'OSHA manual example',
@@ -161,6 +183,14 @@ export default defineFormula({
     },
   ],
   refusals: [
-    { inputs: { exposures: [{ level: 90, hours: 20 }, { level: 90, hours: 10 }] }, message: 'more than 24' },
+    {
+      inputs: {
+        exposures: [
+          { level: 90, hours: 20 },
+          { level: 90, hours: 10 },
+        ],
+      },
+      message: 'more than 24',
+    },
   ],
 });

@@ -34,7 +34,13 @@ export default defineFormula({
     },
     { title: 'Project Management Institute, The Standard for Earned Value Management (2019)' },
   ],
-  chart: { type: 'bar', table: 'forecasts', x: 'basis', y: ['forecast'], title: 'Forecasts compared' },
+  chart: {
+    type: 'bar',
+    table: 'forecasts',
+    x: 'basis',
+    y: ['forecast'],
+    title: 'Forecasts compared',
+  },
   inputs: {
     bac: amount('Budget at completion (BAC)', { min: 1 }),
     pv: amount('Planned value (PV)', { min: 1 }),
@@ -110,7 +116,7 @@ export default defineFormula({
   },
   examples: [
     {
-      title: 'Ten printer drivers, week 5',
+      title: 'Software project at the halfway mark',
       inputs: { bac: 100000, pv: 50000, ev: 40000, ac: 47500 },
       outputs: {
         eac: 118750,
@@ -130,7 +136,7 @@ export default defineFormula({
       tolerance: 1e-5,
     },
     {
-      title: 'App build at day 18',
+      title: 'Small project over cost and late',
       inputs: { bac: 20000, pv: 12000, ev: 10000, ac: 11200 },
       outputs: { eac: 22400, cv: -1200, sv: -2000, tcpi: 1.136364 },
       tolerance: 1e-5,

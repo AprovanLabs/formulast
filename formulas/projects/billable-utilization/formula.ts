@@ -130,7 +130,14 @@ export default defineFormula({
         team: [{ person: 'Me', available: 160, billable: 140, rate: 100 }],
         cost: 50,
       },
-      outputs: { utilization: 87.5, realization: 100, gap: -20, gapValue: -2000, margin: 6000, marginPct: 42.857143 },
+      outputs: {
+        utilization: 87.5,
+        realization: 100,
+        gap: -20,
+        gapValue: -2000,
+        margin: 6000,
+        marginPct: 42.857143,
+      },
     },
     {
       title: 'Nothing billable yet',

@@ -4,8 +4,17 @@ import { num } from '../_shared/common';
 const FREQ = [0.2, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 /** Table 5 multipliers for V at or above 75 cm, and how many rows apply below it. */
 const FM = {
-  short: { low: 14, v: [1, 0.97, 0.94, 0.91, 0.88, 0.84, 0.8, 0.75, 0.7, 0.6, 0.52, 0.45, 0.41, 0.37, 0.34, 0.31, 0.28] },
-  moderate: { low: 12, v: [0.95, 0.92, 0.88, 0.84, 0.79, 0.72, 0.6, 0.5, 0.42, 0.35, 0.3, 0.26, 0.23, 0.21] },
+  short: {
+    low: 14,
+    v: [
+      1, 0.97, 0.94, 0.91, 0.88, 0.84, 0.8, 0.75, 0.7, 0.6, 0.52, 0.45, 0.41, 0.37, 0.34, 0.31,
+      0.28,
+    ],
+  },
+  moderate: {
+    low: 12,
+    v: [0.95, 0.92, 0.88, 0.84, 0.79, 0.72, 0.6, 0.5, 0.42, 0.35, 0.3, 0.26, 0.23, 0.21],
+  },
   long: { low: 10, v: [0.85, 0.81, 0.75, 0.65, 0.55, 0.45, 0.35, 0.27, 0.22, 0.18, 0.15, 0.13] },
 };
 const UNITS = {
@@ -32,12 +41,18 @@ const dist = (label: string, help?: string) =>
 const weight = (label: string) => f.number({ label, unit: 'kg', decimals: 1, follows: mass });
 const angle = (label: string) => ({ label, unit: '°', min: 0, max: 180, default: 0 });
 
-const NAMES = ['Horizontal reach', 'Vertical height', 'Travel distance', 'Asymmetry', 'Frequency', 'Coupling'];
+const NAMES = [
+  'Horizontal reach',
+  'Vertical height',
+  'Travel distance',
+  'Asymmetry',
+  'Frequency',
+  'Coupling',
+];
 
 export default defineFormula({
   title: 'NIOSH lifting equation',
-  summary:
-    'Estimates the recommended weight limit and lifting index for a two-handed manual lift.',
+  summary: 'Estimates the recommended weight limit and lifting index for a two-handed manual lift.',
   about:
     'The revised NIOSH equation starts from 23 kg (51 lb) under ideal conditions and reduces it for reach, hand height, travel distance, twisting, lifting rate, and grip. Measure horizontal distance from the midpoint between the ankles to the hands, and height from the floor to the hands. If the load must be placed carefully, the destination is assessed too and the lower limit governs. A lifting index above 1 signals increased risk for some workers, and above 3 for nearly all. Multipliers are computed exactly, so results can differ slightly from the manual’s rounded examples. It covers one repeated task and doesn’t apply to one-handed, seated, or kneeling lifts, unstable loads, or shifts over 8 hours.',
   tags: [
@@ -54,7 +69,8 @@ export default defineFormula({
     'RWL = LC × HM × VM × DM × AM × FM × CM\nLI = load ÷ RWL\nmetric: LC = 23 kg, HM = 25/H, VM = 1 − 0.003|V − 75|, DM = 0.82 + 4.5/D\nUS: LC = 51 lb, HM = 10/H, VM = 1 − 0.0075|V − 30|, DM = 0.82 + 1.8/D\nAM = 1 − 0.0032A; FM and CM from NIOSH tables 5 and 7',
   sources: [
     {
-      title: 'Waters, Putz-Anderson, and Garg, Applications Manual for the Revised NIOSH Lifting Equation, NIOSH 94-110 (revised 2021)',
+      title:
+        'Waters, Putz-Anderson, and Garg, Applications Manual for the Revised NIOSH Lifting Equation, NIOSH 94-110 (revised 2021)',
       url: 'https://doi.org/10.26616/NIOSHPUB94110revised092021',
     },
   ],
@@ -62,12 +78,24 @@ export default defineFormula({
     'A screening tool for healthy adult workers. It can’t predict an individual’s risk and doesn’t replace an assessment by a qualified ergonomist.',
   inputs: {
     units: f.choice({ label: 'Units', options: { metric: 'Metric', us: 'US' }, default: 'metric' }),
-    load: f.number({ label: 'Load weight', unit: 'kg', min: 0.1, max: 500, follows: { units: { us: { unit: 'lb', max: 1000 } } } }),
+    load: f.number({
+      label: 'Load weight',
+      unit: 'kg',
+      min: 0.1,
+      max: 500,
+      follows: { units: { us: { unit: 'lb', max: 1000 } } },
+    }),
     h: dist('Horizontal distance at origin', 'From the midpoint between the ankles to the hands.'),
     v: dist('Hand height at origin'),
     vEnd: dist('Hand height at destination'),
     a: f.number(angle('Asymmetry angle at origin')),
-    freq: f.number({ label: 'Lifts per minute', help: 'Averaged over 15 minutes.', min: 0, max: 30, default: 1 }),
+    freq: f.number({
+      label: 'Lifts per minute',
+      help: 'Averaged over 15 minutes.',
+      min: 0,
+      max: 30,
+      default: 1,
+    }),
     duration: f.choice({
       label: 'Lifting duration',
       options: { short: '1 hour or less', moderate: '1 to 2 hours', long: '2 to 8 hours' },
@@ -76,7 +104,14 @@ export default defineFormula({
     grip: f.choice({ label: 'Grip quality', options: GRIP, default: 'fair' }),
     control: f.boolean({ label: 'Careful placement needed at destination', default: false }),
     hEnd: f.optional(
-      f.number({ label: 'Horizontal distance at destination', unit: 'cm', min: 0, max: 300, follows: len, when: { control: true } }),
+      f.number({
+        label: 'Horizontal distance at destination',
+        unit: 'cm',
+        min: 0,
+        max: 300,
+        follows: len,
+        when: { control: true },
+      }),
     ),
     aEnd: f.number({ ...angle('Asymmetry angle at destination'), when: { control: true } }),
     gripEnd: f.choice({
@@ -93,7 +128,12 @@ export default defineFormula({
     weakest: f.optional(f.text({ label: 'Largest reduction' })),
     rwlStart: f.optional(weight('Limit at origin')),
     rwlEnd: f.optional(weight('Limit at destination')),
-    travel: f.number({ label: 'Vertical travel', unit: 'cm', decimals: 1, follows: { units: { us: { unit: 'in' } } } }),
+    travel: f.number({
+      label: 'Vertical travel',
+      unit: 'cm',
+      decimals: 1,
+      follows: { units: { us: { unit: 'in' } } },
+    }),
     multipliers: f.table({
       label: 'Multipliers',
       columns: {
@@ -154,7 +194,16 @@ export default defineFormula({
   examples: [
     {
       title: 'Boxes from a pallet over a full shift',
-      inputs: { load: 15, h: 40, v: 50, vEnd: 100, a: 30, freq: 2.4, duration: 'long', grip: 'poor' },
+      inputs: {
+        load: 15,
+        h: 40,
+        v: 50,
+        vEnd: 100,
+        a: 30,
+        freq: 2.4,
+        duration: 'long',
+        grip: 'poor',
+      },
       outputs: { rwl: 6.005259, li: 2.497811, weakest: 'Frequency', travel: 50 },
     },
     {
@@ -169,7 +218,17 @@ export default defineFormula({
     },
     {
       title: 'Redesigned dish-washing lift',
-      inputs: { units: 'us', load: 20, h: 20, v: 30, vEnd: 30, freq: 5, grip: 'good', control: true, hEnd: 20 },
+      inputs: {
+        units: 'us',
+        load: 20,
+        h: 20,
+        v: 30,
+        vEnd: 30,
+        freq: 5,
+        grip: 'good',
+        control: true,
+        hEnd: 20,
+      },
       outputs: { rwl: 20.4 },
     },
     {
@@ -183,5 +242,7 @@ export default defineFormula({
       outputs: { rwl: 0, li: null, weakest: 'Frequency' },
     },
   ],
-  refusals: [{ inputs: { load: 10, h: 30, v: 70, vEnd: 90, control: true }, message: 'at the destination' }],
+  refusals: [
+    { inputs: { load: 10, h: 30, v: 70, vEnd: 90, control: true }, message: 'at the destination' },
+  ],
 });

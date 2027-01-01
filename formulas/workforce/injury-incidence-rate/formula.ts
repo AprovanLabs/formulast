@@ -1,8 +1,7 @@
 import { check, defineFormula, f } from 'formulast';
 import { num } from '../_shared/common';
 
-const count = (label: string, help: string) =>
-  f.integer({ label, help, min: 0, max: 1e7 });
+const count = (label: string, help: string) => f.integer({ label, help, min: 0, max: 1e7 });
 const follows = { base: { million: { unit: 'per 1M h' } } };
 const rate = (label: string) => f.number({ label, unit: 'per 200k h', decimals: 2, follows });
 
@@ -26,7 +25,8 @@ export default defineFormula({
     'rate = cases × base ÷ hours worked\nTRIR uses all recordable cases, DART uses days-away, restricted, and transfer cases, LTIFR uses days-away cases\nseverity rate = days away × base ÷ hours worked',
   sources: [
     {
-      title: 'US Bureau of Labor Statistics, How To Compute Your Firm’s Incidence Rate for Safety Management',
+      title:
+        'US Bureau of Labor Statistics, How To Compute Your Firm’s Incidence Rate for Safety Management',
       url: 'https://www.bls.gov/iif/overview/compute-nonfatal-incidence-rates.htm',
     },
   ],
@@ -34,7 +34,10 @@ export default defineFormula({
     'For tracking and comparison. Which cases are recordable is set by OSHA rules or your local regulator, and these rates don’t replace required reporting.',
   inputs: {
     hours: f.number({ label: 'Total hours worked', unit: 'h', min: 1, max: 1e11 }),
-    recordable: count('Recordable cases', 'All recordable injuries and illnesses, including those below.'),
+    recordable: count(
+      'Recordable cases',
+      'All recordable injuries and illnesses, including those below.',
+    ),
     away: f.integer({ label: 'Cases with days away', min: 0, max: 1e7, default: 0 }),
     restricted: f.integer({
       label: 'Cases with restriction or transfer',
@@ -43,13 +46,17 @@ export default defineFormula({
       max: 1e7,
       default: 0,
     }),
-    daysAway: f.optional(f.number({ label: 'Total days away from work', unit: 'days', min: 0, max: 1e9 })),
+    daysAway: f.optional(
+      f.number({ label: 'Total days away from work', unit: 'days', min: 0, max: 1e9 }),
+    ),
     base: f.choice({
       label: 'Rate base',
       options: { osha: '200,000 hours', million: '1,000,000 hours' },
       default: 'osha',
     }),
-    benchmark: f.optional(f.number({ label: 'Benchmark TRIR on the same base', min: 0.01, max: 1e6, advanced: true })),
+    benchmark: f.optional(
+      f.number({ label: 'Benchmark TRIR on the same base', min: 0.01, max: 1e6, advanced: true }),
+    ),
   },
   outputs: {
     trir: rate('TRIR'),
@@ -63,7 +70,11 @@ export default defineFormula({
   },
   compute: ({ hours, recordable, away, restricted, daysAway, base, benchmark }) => {
     const dartCases = away + restricted;
-    check(dartCases <= recordable, 'Recordable cases must include the days-away and restricted cases.', 'recordable');
+    check(
+      dartCases <= recordable,
+      'Recordable cases must include the days-away and restricted cases.',
+      'recordable',
+    );
     check(!daysAway || away > 0, 'Days away need at least one case with days away.', 'daysAway');
     const k = (base === 'osha' ? 200000 : 1000000) / hours;
     return {
@@ -85,7 +96,14 @@ export default defineFormula({
     },
     {
       title: 'Per million hours',
-      inputs: { hours: 2500000, recordable: 12, away: 5, restricted: 3, daysAway: 60, base: 'million' },
+      inputs: {
+        hours: 2500000,
+        recordable: 12,
+        away: 5,
+        restricted: 3,
+        daysAway: 60,
+        base: 'million',
+      },
       outputs: { trir: 4.8, dart: 3.2, ltifr: 2, severity: 24, perCase: 12 },
     },
     {

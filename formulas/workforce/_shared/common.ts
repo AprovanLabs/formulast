@@ -3,11 +3,10 @@ import { f } from 'formulast';
 type Opts = Parameters<typeof f.number>[0];
 type Extra = Partial<Omit<Opts, 'label'>>;
 
-export const MAX = 1e12;
+const MAX = 1e12;
 
 /** A required amount of money. */
-export const amount = (label: string, o: Extra = {}) =>
-  f.money({ label, min: 0, max: MAX, ...o });
+export const amount = (label: string, o: Extra = {}) => f.money({ label, min: 0, max: MAX, ...o });
 /** An amount of money that defaults to nothing. */
 export const extra = (label: string, o: Extra = {}) => amount(label, { default: 0, ...o });
 

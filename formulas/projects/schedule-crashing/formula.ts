@@ -4,7 +4,7 @@ import { at, curve, type Point } from './crash';
 
 const days = (label: string, help?: string) =>
   f.number({ label, unit: 'days', min: 0, max: 10000, help });
-const span = (label: string) => f.number({ label, unit: 'days', decimals: 2 });
+const span = (label: string) => f.number({ label, unit: 'days' });
 const tidy = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
 
 const row = (
@@ -28,8 +28,7 @@ const BUILD = [
 
 export default defineFormula({
   title: 'Schedule crashing',
-  summary:
-    'Finds the cheapest set of tasks to shorten so a project finishes by a target duration.',
+  summary: 'Finds the cheapest set of tasks to shorten so a project finishes by a target duration.',
   about:
     'For each task, give the tasks it waits for, its normal duration and cost, and the shortest duration and cost you can reach by adding people or overtime. Cost is assumed to rise evenly between the two. The result is the true minimum over the whole network, including cases where several parallel paths must be shortened together or an earlier cut is later undone. Add an indirect cost per day, such as site overhead, and leave the target blank to get the duration with the lowest total cost. Where several plans cost the same, one of them is shown. Dependencies are finish-to-start with no lags.',
   tags: [
@@ -45,11 +44,19 @@ export default defineFormula({
     'cost slope = (crash cost − normal cost) ÷ (normal time − crash time)\nminimize Σ slope × time cut, subject to crash ≤ duration ≤ normal and finish ≤ target\ntotal cost = direct cost + indirect cost per day × duration',
   sources: [
     {
-      title: 'D. R. Fulkerson, A Network Flow Computation for Project Cost Curves, Management Science 7(2), 1961',
+      title:
+        'D. R. Fulkerson, A Network Flow Computation for Project Cost Curves, Management Science 7(2), 1961',
       url: 'https://doi.org/10.1287/mnsc.7.2.167',
     },
   ],
-  chart: { type: 'line', table: 'tradeoff', x: 'time', y: ['total'], title: 'Total cost by duration', scale: 'fit' },
+  chart: {
+    type: 'line',
+    table: 'tradeoff',
+    x: 'time',
+    y: ['total'],
+    title: 'Total cost by duration',
+    scale: 'fit',
+  },
   inputs: {
     tasks: f.table({
       label: 'Tasks',
@@ -70,7 +77,10 @@ export default defineFormula({
       },
     }),
     target: f.optional(
-      days('Target duration', 'Leave blank for the lowest total cost, or the shortest schedule when there is no indirect cost.'),
+      days(
+        'Target duration',
+        'Leave blank for the lowest total cost, or the shortest schedule when there is no indirect cost.',
+      ),
     ),
     indirect: extra('Indirect cost per day', { max: 1e9 }),
   },
@@ -123,7 +133,8 @@ export default defineFormula({
         const s = part.trim();
         if (!s) continue;
         const p = index.get(s.toLowerCase());
-        if (p === undefined) refuse(`${names[i]} waits for “${s}”, which isn’t in the list.`, 'tasks');
+        if (p === undefined)
+          refuse(`${names[i]} waits for “${s}”, which isn’t in the list.`, 'tasks');
         after.add(p);
       }
       links += after.size;

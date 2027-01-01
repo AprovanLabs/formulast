@@ -57,7 +57,11 @@ export default defineFormula({
       ratio: (pay / midpoint) * 100,
       penetration: pen * 100,
       position:
-        pay < low ? 'Below range' : pay > high ? 'Above range' : QUARTERS[Math.min(3, Math.floor(pen * 4))],
+        pay < low
+          ? 'Below range'
+          : pay > high
+            ? 'Above range'
+            : QUARTERS[Math.min(3, Math.floor(pen * 4))],
       decimal: pay / midpoint,
       midpoint,
       gap: pay - midpoint,
@@ -71,12 +75,26 @@ export default defineFormula({
     {
       title: '$75,000 in a $64,000–$96,000 range',
       inputs: { pay: 75000, low: 64000, high: 96000 },
-      outputs: { ratio: 93.75, penetration: 34.375, position: 'Second quartile', midpoint: 80000, spread: 50, toMid: 6.666667 },
+      outputs: {
+        ratio: 93.75,
+        penetration: 34.375,
+        position: 'Second quartile',
+        midpoint: 80000,
+        spread: 50,
+        toMid: 6.666667,
+      },
     },
     {
       title: 'Hourly pay with a set midpoint',
       inputs: { pay: 27, low: 20, high: 30, mid: 24, goal: 120 },
-      outputs: { ratio: 112.5, penetration: 70, position: 'Third quartile', goalPay: 28.8, goalChange: 1.8, toMid: null },
+      outputs: {
+        ratio: 112.5,
+        penetration: 70,
+        position: 'Third quartile',
+        goalPay: 28.8,
+        goalChange: 1.8,
+        toMid: null,
+      },
     },
     {
       title: 'Below the range',

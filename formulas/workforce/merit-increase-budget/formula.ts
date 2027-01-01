@@ -132,6 +132,9 @@ export default defineFormula({
     },
   ],
   refusals: [
-    { inputs: { groups: [{ group: 'A', people: 0, salary: 50000, raise: 3 }] }, message: 'at least one group' },
+    {
+      inputs: { groups: [{ group: 'A', people: 0, salary: 50000, raise: 3 }] },
+      message: 'at least one group',
+    },
   ],
 });

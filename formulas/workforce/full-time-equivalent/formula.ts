@@ -74,7 +74,15 @@ export default defineFormula({
           { who: 'Office manager', hours: 30 },
         ],
       },
-      outputs: { fte: 10.15, headcount: 14, full: 6, part: 8, weekly: 406, annual: 21112, average: 72.5 },
+      outputs: {
+        fte: 10.15,
+        headcount: 14,
+        full: 6,
+        part: 8,
+        weekly: 406,
+        annual: 21112,
+        average: 72.5,
+      },
     },
     {
       title: 'Overtime capped on a 37.5-hour week',

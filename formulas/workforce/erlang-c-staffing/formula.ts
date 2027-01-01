@@ -23,13 +23,22 @@ export default defineFormula({
   equation:
     'A = contacts × handling time ÷ interval\nB(n) = A·B(n−1) ÷ (n + A·B(n−1))\nP(wait) = n·B ÷ (n − A(1 − B))\nservice level = 1 − P(wait) × e^(−(n − A) t ÷ handling time)\naverage wait = P(wait) × handling time ÷ (n − A)\nscheduled = ceil(n ÷ (1 − shrinkage))',
   sources: [
-    { title: 'A. K. Erlang, Solution of some Problems in the Theory of Probabilities of Significance in Automatic Telephone Exchanges (1917)' },
+    {
+      title:
+        'A. K. Erlang, Solution of some Problems in the Theory of Probabilities of Significance in Automatic Telephone Exchanges (1917)',
+    },
     {
       title: 'Call Centre Helper, Erlang C formula example',
       url: 'https://www.callcentrehelper.com/erlang-c-formula-example-121281.htm',
     },
   ],
-  chart: { type: 'line', table: 'options', x: 'agents', y: ['level'], title: 'Service level by agents' },
+  chart: {
+    type: 'line',
+    table: 'options',
+    x: 'agents',
+    y: ['level'],
+    title: 'Service level by agents',
+  },
   inputs: {
     contacts: f.number({ label: 'Contacts in the interval', min: 1, max: 100000 }),
     interval: f.number({ label: 'Interval length', unit: 'min', min: 5, max: 1440, default: 30 }),
@@ -66,7 +75,11 @@ export default defineFormula({
   },
   compute: ({ contacts, interval, aht, target, within, shrinkage, maxOcc }) => {
     const a = (contacts * aht) / (interval * 60);
-    check(a <= 5000, 'That is more than 5,000 erlangs of traffic. Split the queue into smaller groups.', 'contacts');
+    check(
+      a <= 5000,
+      'That is more than 5,000 erlangs of traffic. Split the queue into smaller groups.',
+      'contacts',
+    );
     let b = 1;
     let n = 0;
     const next = () => {
@@ -119,7 +132,15 @@ export default defineFormula({
     },
     {
       title: '90% in 30 seconds, no shrinkage',
-      inputs: { contacts: 200, interval: 60, aht: 300, target: 90, within: 30, shrinkage: 0, maxOcc: 100 },
+      inputs: {
+        contacts: 200,
+        interval: 60,
+        aht: 300,
+        target: 90,
+        within: 30,
+        shrinkage: 0,
+        maxOcc: 100,
+      },
       outputs: { scheduled: 22, agents: 22, level: 90.917039, asa: 8.709108 },
     },
     {
