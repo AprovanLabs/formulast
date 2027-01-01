@@ -5,7 +5,7 @@ export default defineFormula({
   title: 'Section moment of inertia',
   summary: 'Computes area, second moment of area, and section modulus for common beam shapes.',
   about:
-    'The second moment of area, often called the area moment of inertia, measures how well a shape resists bending. Ix is about the horizontal axis through the centroid, for loads pushing down on the section as drawn. Use these values for beam deflection, bending stress, and buckling. Corners are taken as sharp, so rolled steel shapes differ slightly from catalog tables.',
+    'The second moment of area, often called the area moment of inertia, measures how well a shape resists bending. Ix is about the horizontal axis through the centroid, for loads pushing down on the section as drawn. Iy is about the vertical axis. Use these values for beam deflection and bending stress. For buckling, use the smaller of the two, which can be either one. Corners are taken as sharp, so rolled steel shapes differ slightly from catalog tables.',
   tags: [
     'moment of inertia',
     'second moment of area',
@@ -43,8 +43,9 @@ export default defineFormula({
     web: optional('Web thickness', 'mm', 0.01, 1e5, 'I-beams only.'),
   },
   outputs: {
-    ix: f.number({ label: 'Ix (strong axis)', unit: 'cm⁴' }),
-    iy: f.number({ label: 'Iy (weak axis)', unit: 'cm⁴' }),
+    ix: f.number({ label: 'Ix (about the x axis)', unit: 'cm⁴' }),
+    iy: f.number({ label: 'Iy (about the y axis)', unit: 'cm⁴' }),
+    weakAxis: f.text({ label: 'Weak axis for buckling' }),
     area: f.number({ label: 'Area', unit: 'cm²' }),
     sx: f.number({ label: 'Section modulus Sx', unit: 'cm³' }),
     sy: f.number({ label: 'Section modulus Sy', unit: 'cm³' }),
@@ -89,6 +90,12 @@ export default defineFormula({
     return {
       ix: ix / 1e4,
       iy: iy / 1e4,
+      weakAxis:
+        Math.abs(ix - iy) <= 1e-9 * ix
+          ? 'Equal about both axes'
+          : ix < iy
+            ? 'x axis (Ix)'
+            : 'y axis (Iy)',
       area: a / 100,
       sx: ix / (h / 2) / 1e3,
       sy: iy / (b / 2) / 1e3,
@@ -100,12 +107,19 @@ export default defineFormula({
     {
       title: 'Timber joist on edge',
       inputs: { width: 50, height: 200 },
-      outputs: { ix: 3333.33333, iy: 208.333333, area: 100, sx: 333.333333, rx: 57.7350269 },
+      outputs: {
+        ix: 3333.33333,
+        iy: 208.333333,
+        area: 100,
+        sx: 333.333333,
+        rx: 57.7350269,
+        weakAxis: 'y axis (Iy)',
+      },
     },
     {
       title: 'Square box 100 × 5',
       inputs: { shape: 'box', width: 100, height: 100, wall: 5 },
-      outputs: { ix: 286.583333, area: 19 },
+      outputs: { ix: 286.583333, area: 19, weakAxis: 'Equal about both axes' },
     },
     {
       title: 'Round bar',
@@ -126,6 +140,11 @@ export default defineFormula({
         ix: 2098.26667,
         iy: 166.990667,
       },
+    },
+    {
+      title: 'Joist laid flat',
+      inputs: { width: 200, height: 50 },
+      outputs: { ix: 208.333333, iy: 3333.33333, weakAxis: 'x axis (Ix)' },
     },
   ],
   refusals: [{ inputs: { shape: 'tube', width: 20, wall: 10 }, message: 'too thick' }],

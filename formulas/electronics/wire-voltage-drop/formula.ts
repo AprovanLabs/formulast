@@ -19,17 +19,17 @@ for (const n of AWG)
     family: 'awg',
   };
 
-// Ω·mm²/m at 20 °C and temperature coefficient per °C.
+// Ω·mm²/m in service (IEC 60364-5-52) and at 20 °C, and temperature coefficient per °C.
 const METAL = {
-  copper: { rho: 1 / 58, alpha: 0.00393 },
-  aluminum: { rho: 1 / (58 * 0.61), alpha: 0.00403 },
+  copper: { service: 0.0225, rho: 1 / 58, alpha: 0.00393 },
+  aluminum: { service: 0.036, rho: 1 / (58 * 0.61), alpha: 0.00403 },
 };
 
 export default defineFormula({
   title: 'Wire voltage drop',
   summary: 'Estimates voltage lost along a cable run and the smallest wire that meets your limit.',
   about:
-    'Every wire has resistance, so some voltage is lost on the way to the load. Enter the one-way length; the return path is included for DC and single-phase runs. Many codes recommend keeping drop under about 3% on a branch circuit and 5% overall. The estimate uses solid-conductor resistance and ignores AC reactance, which matters on large cables. A wire that passes on voltage drop can still be too thin for the current.',
+    'Every wire has resistance, so some voltage is lost on the way to the load. Enter the one-way length; the return path is included for DC and single-phase runs. Many codes recommend keeping drop under about 3% on a branch circuit and 5% overall. By default it uses the in-service resistivity from IEC 60364-5-52, which allows for warm cable. Enter a conductor temperature to use ideal solid-wire resistance instead; 20 °C gives a noticeably smaller drop. AC reactance is ignored, which matters on large cables. A wire that passes on voltage drop can still be too thin for the current.',
   tags: [
     'voltage drop',
     'wire gauge',
@@ -42,8 +42,13 @@ export default defineFormula({
     'what size wire do i need',
   ],
   equation:
-    'R = ρ × L ÷ A, with ρ = ρ₂₀ × (1 + α(T − 20))\nDC or single phase: drop = 2 × I × R\nthree phase: drop = √3 × I × R',
+    'R = ρ × L ÷ A\nρ in service = 0.0225 (copper) or 0.036 (aluminum) Ω·mm²/m\nρ at a given T = ρ₂₀ × (1 + α(T − 20))\nDC or single phase: drop = 2 × I × R\nthree phase: drop = √3 × I × R',
   sources: [
+    {
+      title:
+        'IEC 60364-5-52:2009 Annex G, as given in Prysmian, Electrical Information for Low Voltage Cables, section 5',
+      url: 'https://asean.prysmian.com/sites/asean.prysmian.com/files/media/documents/241218%20-%20Prysmian%20Electrical%20Information%20for%20Low%20Voltage%20Cables.pdf',
+    },
     { title: 'NBS Handbook 100, Copper Wire Tables (1966)' },
     { title: 'NBS Handbook 109, Aluminum Wire Tables (1972)' },
     { title: 'ASTM B258, Standard specification for AWG sizes' },
@@ -79,15 +84,15 @@ export default defineFormula({
       options: { copper: 'Copper', aluminum: 'Aluminum' },
     }),
     limit: f.percent({ label: 'Allowed drop', min: 0.1, max: 50, default: 3, advanced: true }),
-    temperature: f.number({
-      label: 'Conductor temperature',
-      unit: '°C',
-      min: -40,
-      max: 150,
-      default: 20,
-      advanced: true,
-      help: 'Heavily loaded building wire often runs near 75 °C.',
-    }),
+    temperature: f.optional(
+      f.number({
+        label: 'Conductor temperature',
+        unit: '°C',
+        min: -40,
+        max: 150,
+        help: 'Blank uses in-service resistivity for sizing. Enter a value for ideal wire at that temperature.',
+      }),
+    ),
   },
   outputs: {
     percent: f.percent({ label: 'Voltage drop', decimals: 2 }),
@@ -100,8 +105,8 @@ export default defineFormula({
   },
   compute: ({ voltage, current, length, lengthUnit, size, system, metal, limit, temperature }) => {
     const m = lengthUnit === 'ft' ? length * 0.3048 : length;
-    const { rho, alpha } = METAL[metal];
-    const r = rho * (1 + alpha * (temperature - 20));
+    const { service, rho, alpha } = METAL[metal];
+    const r = temperature === null ? service : rho * (1 + alpha * (temperature - 20));
     const k = system === 'three' ? Math.sqrt(3) : 2;
     const wires = system === 'three' ? 3 : 2;
     const s = SIZES[size];
@@ -131,11 +136,18 @@ export default defineFormula({
     {
       title: '16 A over 30 m of 2.5 mm²',
       inputs: { voltage: 230, current: 16, length: 30, size: 'mm2_5' },
-      outputs: { drop: 6.62068966, percent: 2.87856072, suggested: '2.5 mm²' },
+      outputs: { drop: 8.64, percent: 3.75652174, suggested: '4 mm²' },
     },
     {
-      title: '12 AWG, 100 ft at 120 V',
-      inputs: { voltage: 120, current: 15, length: 100, lengthUnit: 'ft', size: 'awg12' },
+      title: '12 AWG, 100 ft at 20 °C',
+      inputs: {
+        voltage: 120,
+        current: 15,
+        length: 100,
+        lengthUnit: 'ft',
+        size: 'awg12',
+        temperature: 20,
+      },
       outputs: { drop: 4.76, resistance: 0.1588 },
       tolerance: 0.01,
     },
@@ -151,6 +163,23 @@ export default defineFormula({
         temperature: 75,
       },
       outputs: { drop: 17.942, loss: 3107.64556 },
+    },
+    {
+      title: 'Same circuit at 20 °C',
+      inputs: { voltage: 230, current: 16, length: 30, size: 'mm2_5', temperature: 20 },
+      outputs: { drop: 6.62068966, suggested: '2.5 mm²' },
+    },
+    {
+      title: 'Three-phase aluminum in service',
+      inputs: {
+        voltage: 400,
+        current: 100,
+        length: 100,
+        size: 'mm50',
+        system: 'three',
+        metal: 'aluminum',
+      },
+      outputs: { resistance: 0.072, drop: 12.4707658 },
     },
   ],
   refusals: [

@@ -4,7 +4,7 @@ export default defineFormula({
   title: 'Solar panel output',
   summary: 'Estimates daily, yearly, and lifetime output of a solar array from peak sun hours.',
   about:
-    'Peak sun hours express a day of sunlight as hours at full strength (1,000 W/m²). Yearly averages run from about 2.5 to 3 in northern Europe to 5 or 6 in sunny deserts; use the figure for your panel tilt if you have it. Losses, inverter efficiency, and aging default to values from the PVWatts model. Panels also lose output when hotter than 25 °C, which you can add as an average cell temperature. Winter days produce far less than this average.',
+    'Peak sun hours express a day of sunlight as hours at full strength (1,000 W/m²). Yearly averages run from about 2.5 to 3 in northern Europe to 5 or 6 in sunny deserts; use the figure for your panel tilt if you have it. System losses, inverter efficiency, and aging default to values from the PVWatts model. PVWatts adds heat and reflection losses on top of those, so this estimate takes off a further 7% by default. That is a rough middle value, close to the gap in the published PVWatts example; raise it for hot climates. Winter days produce far less than this average.',
   tags: [
     'solar panels',
     'solar output',
@@ -17,11 +17,15 @@ export default defineFormula({
     'how much power will solar make',
   ],
   equation:
-    'kW = panels × watts ÷ 1000\ndaily kWh = kW × sun hours × (1 − losses) × inverter × (1 + coeff × (cell °C − 25))\nyear n = first year × (1 − degradation)^(n − 1)',
+    'kW = panels × watts ÷ 1000\ndaily kWh = kW × sun hours × (1 − losses) × inverter × (1 − heat and reflection)\nyear n = first year × (1 − degradation)^(n − 1)',
   sources: [
     {
       title: 'Dobos, PVWatts Version 5 Manual, NREL/TP-6A20-62641 (2014)',
       url: 'https://docs.nlr.gov/docs/fy14osti/62641.pdf',
+    },
+    {
+      title: 'PVWatts V6 API documentation, example response',
+      url: 'https://developer.nlr.gov/docs/solar/pvwatts/v6/',
     },
   ],
   inputs: {
@@ -59,24 +63,12 @@ export default defineFormula({
       default: 96,
       advanced: true,
     }),
-    cellTemp: f.number({
-      label: 'Average cell temperature',
-      unit: '°C',
-      min: -30,
-      max: 90,
-      default: 25,
-      advanced: true,
-      help: '25 °C applies no temperature adjustment.',
-    }),
-    coeff: f.number({
-      label: 'Temperature coefficient',
-      unit: '%/°C',
-      min: -1,
-      max: 0,
-      step: 0.01,
-      default: -0.35,
-      advanced: true,
-      help: 'PVWatts uses −0.35 for premium and −0.47 for older standard modules.',
+    moduleLoss: f.percent({
+      label: 'Heat and reflection loss',
+      min: 0,
+      max: 50,
+      default: 7,
+      help: 'Output lost to warm panels and light hitting the glass at an angle. Use more in hot climates.',
     }),
     degradation: f.percent({
       label: 'Yearly degradation',
@@ -121,8 +113,7 @@ export default defineFormula({
   },
   compute: (i) => {
     const size = (i.panels * i.watts) / 1000;
-    const ratio =
-      (1 - i.losses / 100) * (i.inverter / 100) * (1 + (i.coeff / 100) * (i.cellTemp - 25));
+    const ratio = (1 - i.losses / 100) * (i.inverter / 100) * (1 - i.moduleLoss / 100);
     const daily = size * i.sun * ratio;
     const yearly = daily * 365;
     let lifetime = 0;
@@ -150,10 +141,10 @@ export default defineFormula({
       inputs: { panels: 15, sun: 4.5, rate: 0.2 },
       outputs: {
         size: 6,
-        daily: 22.2912,
-        yearly: 8136.288,
-        savings: 1627.2576,
-        lifetime: 191658.005,
+        daily: 20.730816,
+        yearly: 7566.74784,
+        savings: 1513.34957,
+        lifetime: 178241.944,
       },
     },
     {
@@ -162,8 +153,7 @@ export default defineFormula({
         panels: 10,
         watts: 500,
         sun: 6,
-        cellTemp: 45,
-        coeff: -0.4,
+        moduleLoss: 8,
         degradation: 1,
         years: 3,
       },
@@ -171,8 +161,15 @@ export default defineFormula({
     },
     {
       title: 'One panel, no losses',
-      inputs: { panels: 1, watts: 100, sun: 5, losses: 0, inverter: 100, years: 1 },
+      inputs: { panels: 1, watts: 100, sun: 5, losses: 0, moduleLoss: 0, inverter: 100, years: 1 },
       outputs: { daily: 0.5, yearly: 182.5, lifetime: 182.5 },
+    },
+    {
+      title: 'PVWatts example near Boulder',
+      inputs: { panels: 10, sun: 5.618, losses: 10 },
+      // Published PVWatts result, matched within about 2%.
+      outputs: { yearly: 6575 },
+      tolerance: 130,
     },
   ],
 });

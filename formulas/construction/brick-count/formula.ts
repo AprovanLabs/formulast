@@ -26,10 +26,13 @@ const BRICKS = {
   engineer: ['US engineer modular', us(7.625, 3.2 - 0.375)],
   closure: ['US closure modular', us(7.625, 3.625)],
   utility: ['US utility', us(11.625, 3.625)],
-  block: ['Concrete block 440 × 215 mm', mm(440, 215, 100)],
-  cmu: ['US concrete block 8 × 16 in', us(15.625, 7.625, 7.625)],
+  block: ['Solid concrete block 440 × 215 mm', mm(440, 215, 100)],
+  cmu: ['US hollow concrete block 8 × 16 in', us(15.625, 7.625, 7.625)],
   custom: ['Custom size', []],
 } as Record<string, [string, number[]]>;
+
+// CMHA TEK 03-11: 8.5 ft³ per 100 ft² of wall including 10% waste, as net m³ per m².
+const CMU_MORTAR = (8.5 * CUFT) / 1.1 / (100 * SQFT);
 
 const custom = (label: string, min = 0.5) =>
   f.optional(
@@ -40,7 +43,7 @@ export default defineFormula({
   title: 'Brick count',
   summary: 'Counts bricks or blocks and estimates mortar for a wall.',
   about:
-    'Each brick takes up its own face plus one mortar joint in each direction. The count assumes a single layer in running bond; double it for a two-layer wall. Mortar is the volume filling the joints. The Brick Industry Association suggests adding at least 5% for bricks and 15 to 25% for mortar. Hollow concrete blocks are usually bedded only on their outer shells, so their mortar figure runs high.',
+    'Each brick takes up its own face plus one mortar joint in each direction. The count assumes running bond, and each extra layer adds the same number again. Mortar for bricks, solid blocks, and custom sizes is the volume filling the joints. US hollow concrete block uses a published estimating rate of 8.5 ft³ per 100 ft² with 10% waste, which is well above the bare joint volume. With more than one layer, the collar joint between layers is counted as filled solid at the same thickness as the other joints. The Brick Industry Association suggests adding at least 5% for bricks and 15 to 25% for mortar.',
   tags: [
     'bricks',
     'brickwork',
@@ -53,12 +56,16 @@ export default defineFormula({
     'how many bricks do i need',
   ],
   equation:
-    'bricks per area = 1 ÷ ((L + joint) × (H + joint))\nmortar per brick = ((L + joint) × (H + joint) − L × H) × depth',
+    'bricks per area = 1 ÷ ((L + joint) × (H + joint))\nmortar per brick = ((L + joint) × (H + joint) − L × H) × depth\ncollar joint mortar = area × joint × (layers − 1)',
   sources: [
     {
       title:
         'Brick Industry Association, Technical Note 10: Dimensioning and Estimating Brick Masonry',
       url: 'https://www.gobrick.com/media/file/10-dimensioning-and-estimating-brick-masonry.pdf',
+    },
+    {
+      title: 'CMHA TEK 03-11, Concrete Masonry Basement Wall Construction, mortar quantities',
+      url: 'https://www.cmha.org/resource/tek-03-11/',
     },
   ],
   inputs: {
@@ -78,7 +85,13 @@ export default defineFormula({
       help: 'Typical means UK standard or US modular.',
       options: Object.fromEntries(Object.entries(BRICKS).map(([k, v]) => [k, v[0]])),
     }),
-    layers: f.integer({ label: 'Layers thick', min: 1, max: 6, default: 1 }),
+    layers: f.integer({
+      label: 'Layers thick',
+      min: 1,
+      max: 6,
+      default: 1,
+      help: 'Mortar includes a solid collar joint between layers.',
+    }),
     extra: waste(5, 'Extra bricks for breakage and cuts.'),
     mortarExtra: f.percent({
       label: 'Mortar waste',
@@ -120,7 +133,9 @@ export default defineFormula({
     const face = (l + j) * (h + j);
     const count = (area / face) * i.layers;
     const bricks = up(count * (1 + i.extra / 100));
-    const mortar = count * (face - l * h) * d * (1 + i.mortarExtra / 100);
+    const joints = i.brick === 'cmu' ? area * i.layers * CMU_MORTAR : count * (face - l * h) * d;
+    const collar = area * j * (i.layers - 1);
+    const mortar = (joints + collar) * (1 + i.mortarExtra / 100);
     return {
       bricks,
       net: up(count),
@@ -172,6 +187,18 @@ export default defineFormula({
         extra: 0,
       },
       outputs: { bricks: 250, courses: 10 },
+    },
+    {
+      title: '100 ft² of hollow concrete block',
+      inputs: { units: 'imperial', length: 20, height: 5, brick: 'cmu', extra: 0, mortarExtra: 10 },
+      outputs: { bricks: 113, mortarFt3: 8.5 },
+    },
+    {
+      title: 'Two layers with a collar joint',
+      inputs: { units: 'imperial', length: 20, height: 5, layers: 2, extra: 0, mortarExtra: 0 },
+      // BIA Table 4 (2 × 5.5 ft³) plus Table 5 (3.13 ft³)
+      outputs: { bricks: 1350, mortarFt3: 14.1 },
+      tolerance: 0.1,
     },
   ],
   refusals: [{ inputs: { length: 2, height: 2, openings: 5 }, message: 'smaller than the wall' }],
