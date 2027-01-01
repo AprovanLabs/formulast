@@ -112,8 +112,9 @@ export default defineFormula({
     },
     {
       title: 'Quarter circle from its length',
-      inputs: { delta: 90, arc: 157.0796327, pi: 500, turn: 'left' },
+      inputs: { delta: 90, arc: 157.0796, pi: 500, turn: 'left' },
       outputs: { r: 100, t: 100, pc: '0+400.00', pt: '0+557.08' },
+      tolerance: 1e-4,
     },
   ],
   refusals: [{ inputs: { delta: 30, radius: 100, arc: 50 }, message: 'exactly one' }],

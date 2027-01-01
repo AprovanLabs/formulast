@@ -176,22 +176,24 @@ export default defineFormula({
       tolerance: 0.001,
     },
     {
-      title: 'Perfectly closed triangle',
+      title: 'Perfectly closed lot',
       inputs: {
         n0: 0,
         e0: 0,
         courses: [
           { direction: 'E', distance: 40 },
           { direction: 'N', distance: 30 },
-          { direction: '233.13010235415598', distance: 50 },
+          { direction: '270', distance: 40 },
+          { direction: 'S', distance: 30 },
         ],
       },
       outputs: {
-        area: 600,
+        area: 1200,
         precision: 'Exact closure',
         points: [
           { east: 40, north: 0 },
           { east: 40, north: 30 },
+          { east: 0, north: 30 },
           { east: 0, north: 0 },
         ],
       },

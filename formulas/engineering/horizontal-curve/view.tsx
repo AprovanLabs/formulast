@@ -2,7 +2,7 @@ import type { ViewProps } from 'formulast/ui';
 import { ACCENT, EDGE, fit, INK, Layout, line, MUTED, type Pt, Sketch } from '../_shared/sketch';
 
 export default function View({ spec, inputs, outputs: o }: ViewProps) {
-  const H = 260;
+  const H = 240;
   const d = (inputs.delta * Math.PI) / 180;
   const flip = inputs.turn === 'left' ? -1 : 1;
   // Drawn symmetric about the vertical, PI on top, in units of the radius.
@@ -10,14 +10,14 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
   const arc = Array.from({ length: 61 }, (_, i) => at(-d / 2 + (d * i) / 60));
   const pi: Pt = [0, 1 / Math.cos(d / 2)];
   const [pc, pt] = [arc[0], arc[60]];
-  const ext = 0.35 * Math.max(Math.tan(d / 2), 0.2);
+  const ext = 0.3 * Math.tan(d / 2);
   const back = (p: Pt): Pt => {
     const l = Math.hypot(p[0] - pi[0], p[1] - pi[1]);
     return [p[0] + ((p[0] - pi[0]) / l) * ext, p[1] + ((p[1] - pi[1]) / l) * ext];
   };
-  const showCenter = d > 0.6;
+  const showCenter = d > 1.3;
   const frame: Pt[] = [pi, back(pc), back(pt), ...arc, ...(showCenter ? [[0, 0] as Pt] : [])];
-  const { map } = fit(frame, H, 60, 36);
+  const { map } = fit(frame, H, 70, 40);
   const seg = (a: Pt, b: Pt, stroke: string, dash?: string) => {
     const [p, q] = [map(a), map(b)];
     return <line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={stroke} strokeDasharray={dash} />;
@@ -33,13 +33,16 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
       </g>
     );
   };
+  const gap = Math.abs(map(pc)[0] - map(pt)[0]);
   const side = (p: Pt, t: string) => {
     const [x, y] = map(p);
+    // Push the labels apart when the two ends sit close together.
+    const out = Math.sign(x - 200) * Math.max(0, 60 - gap / 2);
     return (
       <g>
         <circle cx={x} cy={y} r={4} fill={INK} />
         <text
-          x={Math.min(330, Math.max(70, x))}
+          x={Math.min(340, Math.max(60, x + out))}
           y={y + 20}
           textAnchor="middle"
           style={{ fill: INK, paintOrder: 'stroke', stroke: '#fff', strokeWidth: 4 }}

@@ -49,6 +49,11 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
     );
   };
   const tight = r * s < 50;
+  // Keep each principal stress label on the side of the axis away from X or Y.
+  const labelY = (dir: number) => {
+    const near = (X[0] - cx) * dir >= 0 ? X : Y;
+    return near[1] > cy + 1 ? cy - 8 : cy + 16;
+  };
   return (
     <Layout spec={spec} inputs={inputs} outputs={o}>
       <Sketch
@@ -71,7 +76,11 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
       >
         <line x1={8} x2={W - 8} y1={cy} y2={cy} stroke={EDGE} />
         <line x1={zx} x2={zx} y1={8} y2={H - 8} stroke={EDGE} />
-        <text x={W - 8} y={cy - 6} textAnchor="end">
+        <text
+          x={W - 8}
+          y={cy - 6 + (r > 0 && cx + r * s > W - 80 && labelY(1) < cy ? 22 : 0)}
+          textAnchor="end"
+        >
           σ
         </text>
         <text x={zx + 6} y={16}>
@@ -99,10 +108,10 @@ export default function View({ spec, inputs, outputs: o }: ViewProps) {
             {!tight && tag(Y, 'Y')}
             <circle cx={cx + r * s} cy={cy} r={3.5} fill={ACCENT} />
             <circle cx={cx - r * s} cy={cy} r={3.5} fill={ACCENT} />
-            <text x={cx + r * s + 6} y={cy + 16} style={{ fill: ACCENT }}>
+            <text x={cx + r * s + 6} y={labelY(1)} style={{ fill: ACCENT }}>
               σ₁ {brief(o.s1)}
             </text>
-            <text x={cx - r * s - 6} y={cy + 16} textAnchor="end" style={{ fill: ACCENT }}>
+            <text x={cx - r * s - 6} y={labelY(-1)} textAnchor="end" style={{ fill: ACCENT }}>
               σ₂ {brief(o.s2)}
             </text>
           </>
