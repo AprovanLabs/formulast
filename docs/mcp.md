@@ -10,7 +10,7 @@ The server exposes four tools however large the catalog grows. They follow the s
 | -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `search_tools` | `query`, `provider?`, `limit?` (default 10, at most 50)    | `[{ name, summary, effect }]`, best match first                           |
 | `tool_info`    | `tool_name`                                                | Description, `inputSchema`, `outputSchema`, examples, sources, and a link |
-| `call_tool`    | `tool_name`, `arguments`                                   | The formula's outputs                                                     |
+| `call_tool`    | `tool_name`, `arguments`, `what_if?`                       | The formula's outputs, or a what-if analysis                              |
 | `list_tools`   | `provider?`, `group_by?` (`provider`), `limit?`, `offset?` | Names, up to 5000 at a time                                               |
 
 A formula's name is `<category>.<camelCaseSlug>`, such as `finance.loanPayment`. `provider` is the category. Every formula has `effect: "observation"`.
@@ -29,6 +29,51 @@ When an input applies only in some cases, or its unit, bounds, or default depend
 - `structuredContent` holds that object, and the single text block in `content` holds the same object as JSON.
 - `meta` holds the catalog version and, for lists and searches, `total` and any `nextOffset`. For `call_tool` it holds the engine, a link that opens the same inputs on the site, and where they apply `units` (by output, or `table.column`, with `s` for durations and the ISO code for money in a named currency), `headline` (the leading output), and `caution`.
 - Failures set `isError` and carry `{ "error": { "code", "message", "status", "field"? } }`. Codes are `invalid_argument`, `not_found`, `unavailable`, and `internal`.
+
+## What-if analysis
+
+`what_if` on `call_tool` runs one formula many times in a single call. `arguments` holds the inputs every run shares, and each scenario, sweep value, or row replaces some of them. An input that follows a replaced one moves to its new default, as it does in the form.
+
+```json
+{
+  "tool_name": "finance.loanPayment",
+  "arguments": { "principal": 300000, "rate": 6, "years": 30 },
+  "what_if": { "type": "seek", "input": "principal", "output": "payment", "target": 1500 }
+}
+```
+
+| `type`    | Fields                                                                        | `data`                                                                                                        |
+| --------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `compare` | `scenarios`: 2 to 5 of `{ name?, arguments }`; `outputs?`                     | `differs` (inputs that vary) and `scenarios` with `name`, `inputs`, `outputs`, `change`, `percent`, `changed` |
+| `sweep`   | `vary`: 1 or 2 of `{ input, from?, to?, steps?, step?, values? }`; `outputs?` | `vary` with the values used, and `rows` of `{ inputs, outputs }`                                              |
+| `seek`    | `input`, `target`, `output?`, `from?`, `to?`, `tolerance?`                    | `status`, `message`, `input`, `output`, `target`, `range`, and the fields below                               |
+| `batch`   | `rows`: up to 100 objects of inputs; `outputs?`                               | `rows` in the same order, `succeeded`, `failed`                                                               |
+
+- **Compare** measures each later scenario against the first. `change` is the difference for numbers, dates (in days), and times (in seconds), `percent` is that difference relative to the first value, and `changed` lists every output that differs.
+- **Sweep** varies one input, or two for every combination. Without a range it picks one around the current value, with 11 values (5 each for two inputs). `step` sets the distance between values, in days for dates and seconds for times. Choices and booleans try all their values, and `values` lists exact ones. A sweep returns only the leading output unless `outputs` names more.
+- **Batch** and the other types report a failed run in its place as `{ error, field? }` and carry on.
+- `meta.runs` counts the runs made. For a successful seek, `meta.url` opens the answer on the site.
+
+### Goal seek
+
+Goal seek adjusts one number, date, or time input until an output of one of those kinds reaches `target`. `output` defaults to the leading number. Without `from` and `to` the search widens outward from the current value and returns the nearest answer. With a range it samples across it. `tolerance` is how far from the target still counts, in the output's units (days for dates, seconds for times). By default dates and times must match exactly and numbers to about one part in ten million.
+
+Every outcome is a successful call. Read `status`:
+
+| `status` | Meaning                                                                                             | Fields                                                                                 |
+| -------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `found`  | A value gives the target.                                                                           | `value`, `result`, `outputs`, and `others` when the target is also crossed elsewhere   |
+| `jump`   | The output steps over the target between neighbouring values, as with whole-number inputs or tiers. | `jump: { before, after }` and `closest`, each `{ value, result }`                      |
+| `none`   | No value tried gives the target.                                                                    | `reason` (`out_of_reach`, `flat`, or `no_result`), `closest`, `reached: { low, high }` |
+| `limit`  | The work limit ran out first. Try a narrower range.                                                 | `closest`, `reached`                                                                   |
+
+`message` says the same in a sentence. The search samples the range, so it can miss a narrow peak between samples.
+
+### Work limits
+
+One request makes at most 100 runs and spends at most 3,000 units of work. Each run costs 20 plus its allowance of 10, 50, or 200 ticks, so 100 light runs fit and about a dozen of the heaviest. Results are capped at 400,000 characters of JSON. Repeated inputs run once.
+
+Asking for more than 100 runs is refused. When the work or size runs out partway, compare, sweep, and batch return what they finished with `stopped: { after, of, reason, message }`, where `reason` is `work` or `size`. Limits count work, never time, so the same request always gives the same result. The server handles four what-if requests at once and answers `unavailable` beyond that or when its workers are busy.
 
 ## Limits
 

@@ -98,11 +98,11 @@ function decade(x: number) {
   return tidy(d, 1);
 }
 
-/** A round step near `x`: 1, 2, 2.5, or 5 times a power of ten. */
+/** The round step nearest `x`: 1, 2, 2.5, or 5 times a power of ten. */
 export function roundStep(x: number) {
   const d = decade(x);
-  for (const m of [1, 2, 2.5, 5]) if (m * d >= x * 0.999) return tidy(m * d);
-  return tidy(10 * d);
+  const off = (m: number) => Math.max((m * d) / x, x / (m * d));
+  return tidy([1, 2, 2.5, 5, 10].reduce((a, b) => (off(b) < off(a) ? b : a)) * d);
 }
 
 const CLOCK_STEPS = [
@@ -119,7 +119,7 @@ export function stepFor(s: Spec, sc: Scale, x: number) {
   if (s.kind === 'date')
     return [1, 2, 7, 14, 30, 91, 182, 365].find((c) => c >= x * 0.999) ?? Math.ceil(x);
   const step = roundStep(x);
-  return sc.grain ? Math.max(1, Math.ceil(step)) : step;
+  return sc.grain ? Math.max(1, Math.round(step)) : step;
 }
 
 /** A stand-in for an input left empty: what an example uses, or something inside its bounds. */
@@ -169,6 +169,22 @@ export function rangeFor(
     [lo, hi] = g > 0 ? [Math.max(0, sc.lo), g] : [g, Math.min(0, sc.hi)];
     if (lo === hi) [lo, hi] = [sc.lo, sc.hi];
   } else {
+    // About half the value either side, centred on it.
+    let step = stepFor(s, sc, Math.abs(x) / gaps);
+    if (step * gaps > sc.hi - sc.lo)
+      step = sc.grain
+        ? Math.max(1, Math.floor((sc.hi - sc.lo) / gaps))
+        : tidy((sc.hi - sc.lo) / gaps, 2);
+    const at = (n: number) => tidy(n * step);
+    let n = Math.round(x / step) - Math.floor(gaps / 2);
+    const [least, most] = [Math.ceil(sc.lo / step - 1e-9), Math.floor(sc.hi / step + 1e-9) - gaps];
+    n = Math.max(least, Math.min(most, n));
+    // Stay on the same side of zero.
+    if (x > 0 && n < 0) n = 0;
+    if (x < 0 && n + gaps > 0) n = -gaps;
+    const [from, to] = [at(n), at(n + gaps)];
+    if (from >= sc.lo && to <= sc.hi && to > from && from <= x && x <= to)
+      return { from, to, step };
     const half = Math.abs(x) / 2;
     [lo, hi] = [x - half, x + half];
     if (sc.grain && hi - lo < gaps) [lo, hi] = [x - gaps / 2, x + gaps / 2];

@@ -203,7 +203,9 @@ export function SearchBox({
   useEffect(() => {
     if (!shortcut) return;
     const key = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest('input, textarea, select');
+      const typing = ((e.composedPath()[0] ?? e.target) as HTMLElement).closest(
+        'input, textarea, select',
+      );
       if ((e.key === '/' && !typing) || (e.key === 'k' && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         own.current?.focus();

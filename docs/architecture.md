@@ -23,6 +23,14 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 - In the browser, the sandbox runs in a Web Worker, so using a calculator costs the server nothing.
 - On the server, a small pool of supervised workers answers MCP calls.
 
+## What-if analysis
+
+`whatIf` in `packages/kit/src/runtime/whatif/` (`formulast/whatif`) runs one formula many times to compare scenarios, sweep inputs, seek a goal, or run a batch. It works from the field descriptions alone, so every formula gets it without changes. Each run goes through `runFormula`.
+
+`meter.ts` holds one budget for the whole request. The sandbox doesn't report what a run used, so runs get a rising allowance and are charged all of it. That keeps where a request stops the same everywhere. `scale.ts` puts numbers, dates, and times on a number line, and `seek.ts` searches it.
+
+The formula page shows the analysis in `apps/web/src/whatif/`, below the frame and loaded on first use. It reuses the widget's inputs and chart inside a shadow root and runs on the page's worker. `apps/server/src/whatif.ts` offers the same analysis as `what_if` on `call_tool`.
+
 ## Frames
 
 Each widget is shown in an isolated frame built by `@aprovan/patchwork`. `formulaFrame` assembles frames and `FormulaFrame` mounts them. Frames come from a separate origin, have no network or storage, and may call four operations: `formula.run`, `formula.copy`, `formula.save`, and `formula.open`. `bridgeFor` answers them.
@@ -54,10 +62,10 @@ Search runs over the index in memory, in the browser and on the server. Formulas
 
 ## Limits
 
-| Where                                   | Holds                                                          |
-| --------------------------------------- | -------------------------------------------------------------- |
-| `LIMITS` in `core/fields.ts`            | Counts of fields, items, and examples, and work in expressions |
-| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run                                |
-| `SIZE` in `build/compile.ts`            | Source and data per formula                                    |
-| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host                                |
-| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates                       |
+| Where                                   | Holds                                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------------- |
+| `LIMITS` in `core/fields.ts`            | Counts of fields, items, and examples, and work in expressions and what-if requests |
+| `RUN_LIMITS` in `runtime/run.ts`        | Work, memory, and sizes per run                                                     |
+| `SIZE` in `build/compile.ts`            | Source and data per formula                                                         |
+| `BRIDGE_LIMITS` in `runtime/bridge.ts`  | Messages between frame and host                                                     |
+| `BUDGET` in `apps/server/src/config.ts` | Server caches, queues, bodies, and rates                                            |

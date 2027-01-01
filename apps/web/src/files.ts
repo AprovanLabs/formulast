@@ -67,10 +67,15 @@ export function saveFile(file: FileOut, frame: HTMLIFrameElement | undefined) {
   allowed(frame);
   const text = file.kind === 'svg' ? cleanSvg(file.text) : file.text;
   if (text === null) throw new Error('Not an SVG');
-  const url = URL.createObjectURL(new Blob([text], { type: `${file.type};charset=utf-8` }));
+  download({ ...file, text });
+}
+
+/** Hands the person a file. */
+export function download({ name, type, text }: FileOut) {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = file.name;
+  a.download = name;
   a.rel = 'noopener';
   document.body.append(a);
   a.click();

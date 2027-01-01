@@ -17,6 +17,7 @@ import { FormulaFrame } from './FormulaFrame';
 import { Icon } from './icons';
 import { Code, Copy, Failed, plural, Rows, Tile, useTitle, Waiting } from './parts';
 import { Link } from './router';
+import { WhatIfBar } from './whatif/Bar';
 
 export function FormulaPage({ site, id }: { site: Site; id: string }) {
   const got = useLoad(id, () => loadFormula(id, site.version));
@@ -118,6 +119,15 @@ function Body({ site, f }: { site: Site; f: Loaded }) {
           inputs={start.inputs}
           revision={start.revision}
           onChange={setNow}
+        />
+        <WhatIfBar
+          formula={f}
+          inputs={now}
+          load={(inputs) => {
+            open(inputs);
+            const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            stage.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+          }}
         />
       </div>
 

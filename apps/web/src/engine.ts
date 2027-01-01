@@ -1,5 +1,7 @@
 import { connectWorker, createWorker } from '@aprovan/rules-sandbox/host';
-import { runFormula } from 'formulast/runtime';
+import type { Values } from 'formulast';
+import { type Loaded, runFormula } from 'formulast/runtime';
+import type { Point, WhatIf } from 'formulast/whatif';
 
 // One worker runs every formula on the page.
 const worker = createWorker(
@@ -9,5 +11,12 @@ const worker = createWorker(
 );
 
 export const run = (program: string, inputs: unknown) => runFormula(worker, program, inputs);
+/** Runs a what-if analysis on the same worker. */
+export const analyse = async (
+  f: Loaded,
+  inputs: Values,
+  q: WhatIf,
+  o: { signal?: AbortSignal; trace?: Point[] },
+) => (await import('formulast/whatif')).whatIf(worker, f, inputs, q, o);
 /** Starts loading the engine before the first run. */
 export const warm = () => void worker.run('(x) => x', [0]).catch(() => {});

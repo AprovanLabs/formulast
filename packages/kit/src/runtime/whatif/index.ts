@@ -270,8 +270,11 @@ async function batch(f: Subject, m: Meter, base: Values, q: any, pick?: string[]
 
 /** A position on a field's line, checked against its bounds. */
 function position(s: Spec, sc: Scale, v: unknown, what: string, k?: string, bounded = true) {
-  const p = v === null || v === undefined ? 'needs a value' : problem(s, v, bounded);
-  if (p) invalid(`${what} for ${s.label} ${p}.`, k);
+  const p =
+    v === null || v === undefined
+      ? 'needs a value'
+      : problem(bounded ? s : { ...s, integer: false }, v, bounded);
+  if (p) invalid(`${s.label} (${what}) ${p}.`, k);
   return sc.at(v as Value)!;
 }
 
