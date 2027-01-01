@@ -1,0 +1,110 @@
+import { defineFormula, f } from 'formulast';
+import { amount, growth, money, pct, rate } from '../_shared/money';
+
+export default defineFormula({
+  title: 'What is my real return after inflation and fees?',
+  summary:
+    'Converts a nominal investment return into the gain in purchasing power after fees, tax, and inflation.',
+  about:
+    'A return only makes you richer to the extent it outpaces rising prices. This takes fees off the nominal return, taxes whatever gain is left each year, and then removes inflation with the Fisher relation. Simply subtracting inflation slightly overstates the result. Taxing gains every year fits interest and dividends. Gains taxed only on sale keep more.',
+  tags: [
+    'real return',
+    'real interest rate',
+    'fisher equation',
+    'inflation adjusted',
+    'after tax return',
+    'fees',
+    'investing',
+    'inflation',
+  ],
+  equation:
+    'after fees = nominal − fees\nafter tax = after fees × (1 − tax rate), when positive\nreal = (1 + after tax) ÷ (1 + inflation) − 1',
+  sources: [
+    { title: 'Fisher, The Theory of Interest, 1930' },
+    {
+      title: 'SEC Investor.gov, How Fees and Expenses Affect Your Investment Portfolio',
+      url: 'https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins/updated',
+    },
+  ],
+  caution: 'An illustration with constant rates, not investment or tax advice.',
+  inputs: {
+    nominal: rate('Nominal annual return', { min: -50, max: 100 }),
+    inflation: rate('Annual inflation', { min: -20, max: 100 }),
+    fees: rate('Annual fees', { max: 10, default: 0, step: 0.05 }),
+    tax: rate('Tax rate on gains', { default: 0, step: 1 }),
+    invested: amount('Amount invested', { default: 10000 }),
+    years: f.integer({ label: 'Years held', unit: 'years', min: 1, max: 80, default: 20 }),
+  },
+  outputs: {
+    real: pct('Real annual return'),
+    afterCosts: pct('Nominal return after fees and tax'),
+    beforeCosts: pct('Real return before fees and tax'),
+    endReal: money('Ending value in today’s money'),
+    endNominal: money('Ending value in future money'),
+    drag: money('Lost to fees and tax', 'In today’s money.'),
+    path: f.table({
+      label: 'Yearly values',
+      columns: {
+        year: f.integer({ label: 'Year' }),
+        nominalValue: money('Future money'),
+        realValue: money('Today’s money'),
+      },
+    }),
+  },
+  chart: { type: 'line', table: 'path', x: 'year', y: ['nominalValue', 'realValue'] },
+  compute: ({ nominal, inflation, fees, tax, invested, years }) => {
+    const net = (nominal - fees) / 100;
+    const kept = net > 0 ? net * (1 - tax / 100) : net;
+    const inf = inflation / 100;
+    const real = (kept - inf) / (1 + inf);
+    const path = [];
+    for (let year = 0; year <= years; year++)
+      path.push({
+        year,
+        nominalValue: invested * (1 + growth(kept, year)),
+        realValue: invested * (1 + growth(real, year)),
+      });
+    const gross = (nominal / 100 - inf) / (1 + inf);
+    const end = path[years];
+    return {
+      real: real * 100,
+      afterCosts: kept * 100,
+      beforeCosts: gross * 100,
+      endReal: end.realValue,
+      endNominal: end.nominalValue,
+      drag: Math.max(0, invested * (1 + growth(gross, years)) - end.realValue),
+      path,
+    };
+  },
+  examples: [
+    {
+      title: 'Balanced portfolio',
+      inputs: { nominal: 7, inflation: 3, fees: 0.5, tax: 15, invested: 50000, years: 20 },
+      outputs: {
+        afterCosts: 5.525,
+        real: 2.4515,
+        endReal: 81158.2599,
+        endNominal: 146580.845,
+        drag: 25969.2633,
+      },
+      tolerance: 0.001,
+    },
+    {
+      title: 'SEC fee illustration',
+      inputs: { nominal: 4, inflation: 0, fees: 1, invested: 100000, years: 20 },
+      outputs: { real: 3, endNominal: 180611.12 },
+      tolerance: 0.01,
+    },
+    {
+      title: 'Savings losing ground',
+      inputs: { nominal: 2, inflation: 4, tax: 25 },
+      outputs: { afterCosts: 1.5, real: -2.4038 },
+      tolerance: 0.001,
+    },
+    {
+      title: 'A loss is not taxed',
+      inputs: { nominal: -10, inflation: 0, tax: 30 },
+      outputs: { real: -10 },
+    },
+  ],
+});
