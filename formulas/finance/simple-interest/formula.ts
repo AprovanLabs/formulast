@@ -20,17 +20,22 @@ export default defineFormula({
   inputs: {
     principal: amount('Principal'),
     rate: rate('Annual interest rate', { max: 1000 }),
-    time: f.number({ label: 'Length of time', min: 0, max: 36500 }),
     timeUnit: f.choice({
       label: 'Time measured in',
       default: 'years',
       options: { years: 'Years', months: 'Months', days: 'Days' },
     }),
+    time: f.number({
+      label: 'Length of time',
+      unit: 'years',
+      min: 0,
+      max: 36500,
+      follows: { timeUnit: { months: { unit: 'months' }, days: { unit: 'days' } } },
+    }),
     dayCount: f.choice({
       label: 'Days in a year',
-      help: 'Used only when time is measured in days.',
       default: 'actual',
-      advanced: true,
+      when: { timeUnit: 'days' },
       options: { actual: '365 days', bankers: '360 days' },
     }),
   },

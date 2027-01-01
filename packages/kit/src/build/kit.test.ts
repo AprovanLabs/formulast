@@ -4,9 +4,19 @@ import { join, resolve } from 'node:path';
 import type { Executor } from '@aprovan/rules-sandbox/host';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { f, formatValue, initialInputs, leadOf, prepare, problem, specsOf } from '../core';
-import { bridgeFor, type FileOut, fromQuery, objectSchema, runFormula, toQuery } from '../runtime';
+import {
+  bridgeFor,
+  downloadKind,
+  type FileOut,
+  fileOf,
+  fromQuery,
+  objectSchema,
+  runFormula,
+  toQuery,
+} from '../runtime';
 import {
   cellFrom,
+  fitting,
   gridFromText,
   nowFor,
   pasted,
@@ -279,5 +289,94 @@ describe('editing', () => {
     });
     expect(pasteGrid(m, g, [['5']], 2, 0).columns).toHaveLength(3);
     expect(gridFromText(m, ',A,B\nA,1,2\nB,3,4', empty)!.labels).toEqual(['A', 'B']);
+  });
+});
+
+describe('limits and guards', () => {
+  const L = { label: 'X' };
+  const empty = { columns: [], rows: [] };
+  it('refuses inside the sandbox before the run budget ends', async () => {
+    const root = join(tmp, 'work');
+    mkdirSync(join(root, 'data', 'work'), { recursive: true });
+    writeFileSync(
+      join(root, 'data', 'work', 'formula.ts'),
+      `import { defineFormula, f } from 'formulast';
+import { csvGrid } from 'formulast/lib/csv';
+import { linear, notepad, parse } from 'formulast/lib/expr';
+export default defineFormula({
+  title: 'Work', summary: 'Works.', about: 'Works hard.', tags: ['work'],
+  inputs: { s: f.text({ label: 'S', default: 'x' }) },
+  outputs: { r: f.number({ label: 'R' }) },
+  compute: ({ s }) => {
+    if (s === 'notes') notepad(Array.from({ length: 1000 }, (_, i) => 'a' + i + '=1').join('\\n'));
+    if (s === 'full') return { r: notepad(Array.from({ length: 500 }, (_, i) => 'a' + i + '=1').join('\\n')).filter((l) => l.result).length };
+    if (s === 'csv') csvGrid(Array.from({ length: 2000 }, (_, i) => 'c' + i).join(',') + '\\n' + '1\\n'.repeat(5000));
+    if (s === 'lin') return { r: linear(parse('3x')).terms.x };
+    const e = parse(s, { units: s.includes('km') });
+    for (let i = 0; i < 1e6; i++) e.evaluate({ x: i });
+    return { r: 0 };
+  },
+  examples: [],
+});`,
+    );
+    const c = await compileFormula(discover(root).found[0], kit, exec);
+    for (const [s, want] of [
+      ['x * 3 km / 2 h', /too much work/],
+      ['fact(170)+x', /too much work/],
+      ['notes', /500 lines/],
+      ['csv', /cells/],
+    ]) {
+      const r = await runFormula(exec, c.program, { s });
+      expect(r).toMatchObject({ ok: false, kind: 'invalid', error: expect.stringMatching(want) });
+    }
+    expect(await runFormula(exec, c.program, { s: 'lin' })).toMatchObject({ ok: true });
+    expect(await runFormula(exec, c.program, { s: 'full' })).toMatchObject({ outputs: { r: 500 } });
+    const agenda = built.agenda;
+    const r = await runFormula(exec, agenda.program, initialInputs(agenda.spec));
+    expect(r.ok && r.outputs.calendar).toContain('BEGIN:VTIMEZONE');
+  });
+
+  it('says when pasted cells do not fit', () => {
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => `${i},1`).join('\n');
+    const free = f.grid(L).spec;
+    const load = (t: string, s = free) =>
+      fitting(t, (over) => gridFromText(s, t, empty, false, over));
+    expect(load(`a,b\n${rows(200)}`).error).toBeUndefined();
+    expect(load(`a,b\n${rows(300)}`).error).toBe('That needs 300 rows, and there is room for 200.');
+    expect(load(`a,b\n${rows(2)}`, f.grid({ ...L, maxColumns: 1 }).spec).error).toMatch(
+      /2 columns/,
+    );
+    expect(load('x'.repeat(100_001)).error).toMatch(/100,000 characters/);
+    const t = f.table({ ...L, max: 100, columns: { a: f.number(L), b: f.number(L) } }).spec;
+    const cells = pasted(rows(150).replace(/,/g, '\t'));
+    expect(fitting('', (over) => pasteTable(t, [], cells, 0, 0, over)).error).toMatch(/150 rows/);
+    const g = { columns: ['a'], rows: [[1]] };
+    expect(fitting('', (over) => pasteGrid(free, g, cells, 100, 0, over)).error).toMatch(
+      /250 rows/,
+    );
+    expect(fitting('', (over) => pasteGrid(free, g, cells, 0, 0, over)).error).toBeUndefined();
+  });
+
+  it('guards authored CSV and offers only downloads the host makes', () => {
+    const spec = {
+      id: 'demo',
+      inputs: {},
+      outputs: specsOf({
+        c: f.code({ ...L, syntax: 'csv' }),
+        t: f.code({ ...L, syntax: 'tsv' }),
+        hid: f.hidden(f.code({ ...L, syntax: 'csv' })),
+      }),
+    };
+    const text = (k: string, v: string) => fileOf(spec, {}, { [k]: v }, k)?.text;
+    expect(text('c', 'a,b\n"=HYPERLINK(""http://example.com"")",-2')).toBe(
+      'a,b\n"\'=HYPERLINK(""http://example.com"")",-2',
+    );
+    expect(text('c', '"a",-2\r\n')).toBe('"a",-2\r\n');
+    expect(text('c', 'a;b\n1;=2\r\n')).toBe("a;b\r\n1;'=2\r\n");
+    expect(text('c', '"open,=2')).toBe("open,'=2");
+    expect(text('t', 'a\t@x')).toBe("a\t'@x");
+    expect(downloadKind(spec, {}, { c: 'x' }, 'c')).toBe('csv');
+    expect(downloadKind(spec, {}, { hid: 'x' }, 'hid')).toBeUndefined();
+    expect(downloadKind(spec, {}, { made: 'x' }, 'made')).toBeUndefined();
   });
 });

@@ -31,7 +31,7 @@ export default defineFormula({
       max: 100,
       default: 5,
       step: 0.5,
-      help: 'Used for percentage growth.',
+      when: { model: 'compound' },
     }),
     added: f.number({
       label: 'Added each month',
@@ -39,7 +39,7 @@ export default defineFormula({
       min: 0,
       max: 1e9,
       default: 1,
-      help: 'Used for fixed growth.',
+      when: { model: 'linear' },
     }),
     months: f.integer({ label: 'Forecast horizon', unit: 'months', min: 1, max: 120, default: 24 }),
     capacity: f.optional(

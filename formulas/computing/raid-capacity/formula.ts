@@ -73,11 +73,12 @@ export default defineFormula({
       help: 'Extra idle drives beyond the active ones.',
     }),
     groups: f.integer({
-      label: 'Groups in RAID 50 or 60',
+      label: 'Groups',
       min: 2,
       max: 100,
       default: 2,
-      advanced: true,
+      when: { level: ['raid50', 'raid60'] },
+      help: 'The active drives are split evenly across these groups.',
     }),
   },
   outputs: {

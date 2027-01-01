@@ -32,7 +32,7 @@ export default defineFormula({
     cost: owed('Initial investment'),
     flows: f.list({
       label: 'Cash flow per period',
-      help: 'In order, without thousands separators: 4000, 5000, 6000.',
+      help: 'In order, such as 4000, 5000, 6000. Negative for later costs.',
       of: f.money({ label: 'Cash flow', min: -MAX, max: MAX }),
       min: 1,
       max: 120,

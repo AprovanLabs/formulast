@@ -2,6 +2,7 @@ import { check, defineFormula, f } from 'formulast';
 import {
   areaOut,
   areas,
+  byUnits,
   cost,
   costOf,
   dim,
@@ -64,11 +65,11 @@ export default defineFormula({
       >,
     }),
     openings: f.number({
+      ...byUnits('m²', 'ft²'),
       label: 'Openings to deduct',
       min: 0,
       max: 1e7,
       default: 0,
-      help: 'In m² or ft².',
     }),
     layers: f.integer({ label: 'Layers', min: 1, max: 4, default: 1, advanced: true }),
     extra: waste(10),
@@ -85,7 +86,7 @@ export default defineFormula({
   },
   compute: (i) => {
     const s = scale(i.units);
-    const [l, w, h] = [s.long(i.length), s.long(i.width), s.long(s.pick(i.height, 2.4, 8))];
+    const [l, w, h] = [s.long(i.length), s.long(i.width), s.long(i.height)];
     const area = 2 * (l + w) * h + (i.ceiling ? l * w : 0) - s.area(i.openings);
     check(area > 0, 'The openings are as large as the surface.', 'openings');
     const [sheetSize, a, b] = SHEETS[i.sheet === 'auto' ? (s.us ? 'f8' : 'm24') : i.sheet];

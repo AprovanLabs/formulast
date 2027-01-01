@@ -27,7 +27,6 @@ export default defineFormula({
     },
   ],
   inputs: {
-    values: vector('Values', { lo: -1000, hi: 1000, help: 'One average, or one value per token.' }),
     kind: f.choice({
       label: 'Values are',
       default: 'nats',
@@ -36,6 +35,18 @@ export default defineFormula({
         bits: 'Cross-entropy loss (bits)',
         probability: 'Token probabilities',
         logprob: 'Token log-probabilities (natural log)',
+      },
+    }),
+    values: vector('Cross-entropy loss in nats', {
+      lo: -1000,
+      hi: 1000,
+      help: 'One average, or one value per token.',
+      follows: {
+        kind: {
+          bits: { label: 'Cross-entropy loss in bits' },
+          probability: { label: 'Token probabilities' },
+          logprob: { label: 'Token log-probabilities' },
+        },
       },
     }),
     vocabulary: f.optional(

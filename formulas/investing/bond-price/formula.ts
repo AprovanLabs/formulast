@@ -40,6 +40,7 @@ export default defineFormula({
     x: 'marketYield',
     y: ['value'],
     title: 'How the price moves with yield',
+    scale: 'fit',
   },
   compute: (i) => {
     const t = terms(i);

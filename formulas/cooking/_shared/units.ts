@@ -13,3 +13,11 @@ export function span(minutes: number) {
   if (!h) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
+
+/** A unit that depends on the choice input `by`. The first case is the field's own. */
+export function unitBy(by: string, units: Record<string, string>) {
+  const [[, unit], ...rest] = Object.entries(units);
+  const cases: Record<string, { unit: string }> = {};
+  for (const [k, u] of rest) if (u !== unit) cases[k] = { unit: u };
+  return { unit, follows: { [by]: cases } };
+}

@@ -1,5 +1,20 @@
 import { check, defineFormula, f } from 'formulast';
-import { length, maybeLength, need, out, UNITS } from '../_shared/geo';
+import { dimension, need, out, UNITS } from '../_shared/geo';
+
+const SHAPES = {
+  cylinder: ['Radius', 'Height'],
+  box: ['Length', 'Width', 'Height'],
+  cube: ['Edge'],
+  sphere: ['Radius'],
+  hemisphere: ['Radius'],
+  cone: ['Radius', 'Height'],
+  frustum: ['Bottom radius', 'Top radius', 'Height'],
+  pyramid: ['Base length', 'Base width', 'Height'],
+  prism: ['Triangle base', 'Triangle height', 'Length'],
+  cap: ['Sphere radius', 'Cap height'],
+  torus: ['Ring radius', 'Tube radius'],
+  ellipsoid: ['First semi-axis', 'Second semi-axis', 'Third semi-axis'],
+};
 
 const PI = Math.PI;
 
@@ -7,7 +22,7 @@ export default defineFormula({
   title: 'Volume of solids',
   summary: 'Calculates the volume and surface area of common three-dimensional shapes.',
   about:
-    'Choose a solid; its label lists the measurements to fill in, in order, and unused fields are ignored. Volume comes out in cubic units and area in square units. Cones, pyramids, and frustums are right solids, and the prism has an isosceles cross-section. Surface area covers every face, including bases. The ellipsoid takes its three semi-axes, and its surface area uses Knud Thomsen’s approximation, accurate to about 1% for most shapes.',
+    'Choose a solid and fill in the measurements it asks for, all in one unit. Volume comes out in cubic units and area in square units. Cones, pyramids, and frustums are right solids, and the prism has an isosceles cross-section. Surface area covers every face, including bases. The torus ring radius runs from the center of the ring to the center of the tube. The ellipsoid’s surface area uses Knud Thomsen’s approximation, accurate to about 1% for most shapes.',
   tags: [
     'volume',
     'surface area',
@@ -33,23 +48,23 @@ export default defineFormula({
       label: 'Solid',
       default: 'cylinder',
       options: {
-        cylinder: 'Cylinder: radius, height',
-        box: 'Box: length, width, height',
-        cube: 'Cube: edge',
-        sphere: 'Sphere: radius',
-        hemisphere: 'Hemisphere: radius',
-        cone: 'Cone: radius, height',
-        frustum: 'Frustum: bottom radius, top radius, height',
-        pyramid: 'Pyramid: base length, base width, height',
-        prism: 'Triangular prism: base, triangle height, length',
-        cap: 'Spherical cap: sphere radius, cap height',
-        torus: 'Torus: ring radius, tube radius',
-        ellipsoid: 'Ellipsoid: three semi-axes',
+        cylinder: 'Cylinder',
+        box: 'Box',
+        cube: 'Cube',
+        sphere: 'Sphere',
+        hemisphere: 'Hemisphere',
+        cone: 'Cone',
+        frustum: 'Frustum',
+        pyramid: 'Pyramid',
+        prism: 'Triangular prism',
+        cap: 'Spherical cap',
+        torus: 'Torus',
+        ellipsoid: 'Ellipsoid',
       },
     }),
-    first: length('First measurement', UNITS),
-    second: maybeLength('Second measurement'),
-    third: maybeLength('Third measurement'),
+    first: dimension(SHAPES, 0, 'First measurement', UNITS),
+    second: f.optional(dimension(SHAPES, 1, 'Second measurement')),
+    third: f.optional(dimension(SHAPES, 2, 'Third measurement')),
   },
   outputs: {
     volume: out('Volume'),
@@ -126,7 +141,7 @@ export default defineFormula({
   examples: [
     {
       title: 'Cylindrical drum',
-      inputs: { shape: 'cylinder', first: 0.3, second: 0.9, third: 1 },
+      inputs: { shape: 'cylinder', first: 0.3, second: 0.9 },
       outputs: { volume: 0.2544690049, surface: 2.261946711, lateral: 1.696460033 },
     },
     {
@@ -136,12 +151,12 @@ export default defineFormula({
     },
     {
       title: 'Sphere',
-      inputs: { shape: 'sphere', first: 3, second: null, third: null },
+      inputs: { shape: 'sphere', first: 3 },
       outputs: { volume: 113.0973355, surface: 113.0973355 },
     },
     {
       title: 'Cone',
-      inputs: { shape: 'cone', first: 3, second: 4, third: null },
+      inputs: { shape: 'cone', first: 3, second: 4 },
       outputs: { volume: 37.69911184, surface: 75.39822369 },
     },
     {
@@ -156,18 +171,23 @@ export default defineFormula({
     },
     {
       title: 'Spherical cap',
-      inputs: { shape: 'cap', first: 5, second: 2, third: null },
+      inputs: { shape: 'cap', first: 5, second: 2 },
       outputs: { volume: 54.45427266, surface: 113.0973355 },
     },
     {
       title: 'Torus',
-      inputs: { shape: 'torus', first: 5, second: 1, third: null },
+      inputs: { shape: 'torus', first: 5, second: 1 },
       outputs: { volume: 98.69604401, surface: 197.392088 },
     },
     {
       title: 'Ellipsoid',
       inputs: { shape: 'ellipsoid', first: 3, second: 2, third: 1.5 },
       outputs: { volume: 37.69911184 },
+    },
+    {
+      title: 'Triangular prism',
+      inputs: { shape: 'prism', first: 6, second: 4, third: 10 },
+      outputs: { volume: 120, surface: 184, lateral: 160 },
     },
   ],
   refusals: [{ inputs: { shape: 'cap', first: 2, second: 5 }, message: 'diameter' }],

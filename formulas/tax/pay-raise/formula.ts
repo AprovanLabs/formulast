@@ -24,10 +24,9 @@ export default defineFormula({
     raise: f.optional(rate('Raise as a percentage', { min: -100, max: 1000, step: 0.5 })),
     offered: f.optional(
       f.money({
-        label: 'Or the new annual pay',
+        label: 'New annual pay',
         min: 0,
         max: 1e10,
-        help: 'Fill in one of these two. If both are set, the new pay is used.',
       }),
     ),
     inflation: rate('Inflation over the year', { min: -20, default: 0 }),
@@ -50,9 +49,20 @@ export default defineFormula({
     real: pct('Real raise after inflation'),
     keepUp: money('Pay needed to match inflation'),
     thisYear: money('Gain this year'),
+    solved: f.choice({
+      label: 'Worked out',
+      options: { newPay: 'New annual pay', percent: 'Raise' },
+    }),
   },
+  solve: { inputs: ['raise', 'offered'], count: 1 },
+  headline: 'solved',
   compute: ({ current, raise, offered, inflation, taxRate, months }) => {
     check(raise !== null || offered !== null, 'Enter a percentage or the new annual pay.', 'raise');
+    check(
+      raise === null || offered === null,
+      'Enter a percentage or the new annual pay, not both.',
+      'offered',
+    );
     const newPay = offered ?? current * (1 + (raise ?? 0) / 100);
     const increase = newPay - current;
     const g = increase / current;
@@ -66,6 +76,7 @@ export default defineFormula({
       real: ((g - inf) / (1 + inf)) * 100,
       keepUp: current * (1 + inf),
       thisYear: (increase * months) / 12,
+      solved: offered === null ? ('newPay' as const) : ('percent' as const),
     };
   },
   examples: [
@@ -73,6 +84,7 @@ export default defineFormula({
       title: 'A 5% raise',
       inputs: { current: 72000, raise: 5, inflation: 3, taxRate: 30 },
       outputs: {
+        solved: 'newPay',
         newPay: 75600,
         increase: 3600,
         perMonth: 300,
@@ -85,7 +97,7 @@ export default defineFormula({
     {
       title: 'New salary from midyear',
       inputs: { current: 60000, offered: 66000, months: 6 },
-      outputs: { percent: 10, increase: 6000, thisYear: 3000 },
+      outputs: { solved: 'percent', percent: 10, increase: 6000, thisYear: 3000 },
     },
     {
       title: 'Falling behind inflation',
@@ -94,5 +106,8 @@ export default defineFormula({
       tolerance: 0.001,
     },
   ],
-  refusals: [{ inputs: { current: 50000 }, message: 'Enter a percentage' }],
+  refusals: [
+    { inputs: { current: 50000 }, message: 'Enter a percentage' },
+    { inputs: { current: 50000, raise: 5, offered: 60000 }, message: 'not both' },
+  ],
 });

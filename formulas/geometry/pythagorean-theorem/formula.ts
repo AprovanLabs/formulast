@@ -17,6 +17,7 @@ export default defineFormula({
     'how to find the hypotenuse',
   ],
   equation: 'a² + b² = c²\na = √(c² − b²)\naltitude to c = ab ÷ c',
+  solve: { inputs: ['a', 'b', 'c'], count: 2 },
   inputs: { a: maybeLength('Leg a'), b: maybeLength('Leg b'), c: maybeLength('Hypotenuse c') },
   outputs: {
     missing: out('Missing side'),
@@ -60,12 +61,12 @@ export default defineFormula({
     },
     {
       title: 'Ladder against a wall',
-      inputs: { a: 1.5, c: 6, b: null },
+      inputs: { a: 1.5, c: 6 },
       outputs: { missing: 5.809475019, angleB: 75.52248781 },
     },
     {
       title: 'Finding leg a',
-      inputs: { b: 12, c: 13, a: null },
+      inputs: { b: 12, c: 13 },
       outputs: { missing: 5, perimeter: 30 },
     },
   ],

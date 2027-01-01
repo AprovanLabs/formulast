@@ -46,6 +46,7 @@ export default defineFormula({
       },
     }),
   },
+  headline: { people: { 1: 'tip' } },
   compute: ({ bill, tipPercent, people, roundUp, tax }) => {
     check(tax < bill, 'The tax must be less than the bill total.', 'tax');
     const base = bill - tax;

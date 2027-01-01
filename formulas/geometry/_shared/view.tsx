@@ -1,4 +1,4 @@
-import { formatValue } from 'formulast';
+import { formatValue, leadOf, type Values } from 'formulast';
 import { Figures, Headline, Section, Table, type ViewProps } from 'formulast/ui';
 import type { ReactNode } from 'react';
 
@@ -13,15 +13,20 @@ export const short = (v: number) => String(Number(v.toPrecision(4)));
 export function Layout({
   spec,
   outputs,
+  inputs = {},
   hide = [],
   note,
   children,
 }: Pick<ViewProps, 'spec' | 'outputs'> & {
+  /** Needed when `headline` depends on an input. */
+  inputs?: Values;
   hide?: string[];
   note?: ReactNode;
   children?: ReactNode;
 }) {
-  const [head, ...keys] = Object.keys(spec.outputs);
+  const all = Object.keys(spec.outputs);
+  const head = leadOf(spec, inputs, outputs) ?? all[0];
+  const keys = all.filter((k) => k !== head);
   const text = (k: string) => formatValue(spec.outputs[k], outputs[k]);
   const shown = keys.filter((k) => !hide.includes(k) && outputs[k] !== null);
   return (

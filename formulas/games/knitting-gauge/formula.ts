@@ -1,5 +1,8 @@
 import { check, defineFormula, f } from 'formulast';
 
+const size = { unit: 'in', follows: { unit: { cm: { unit: 'cm' } } } };
+const gauge = { unit: 'per 4 in', follows: { unit: { cm: { unit: 'per 10 cm' } } } };
+
 export default defineFormula({
   title: 'Knitting gauge',
   summary:
@@ -24,10 +27,10 @@ export default defineFormula({
       default: 'in',
       options: { in: 'Inches (gauge over 4 in)', cm: 'Centimeters (gauge over 10 cm)' },
     }),
-    stitches: f.number({ label: 'Stitches in your gauge', min: 1, max: 100 }),
-    rows: f.number({ label: 'Rows in your gauge', min: 1, max: 200 }),
-    width: f.number({ label: 'Finished width', min: 0.5, max: 1000 }),
-    length: f.number({ label: 'Finished length', min: 0.5, max: 2000 }),
+    stitches: f.number({ label: 'Stitches in your gauge', ...gauge, min: 1, max: 100 }),
+    rows: f.number({ label: 'Rows in your gauge', ...gauge, min: 1, max: 200 }),
+    width: f.number({ label: 'Finished width', ...size, min: 0.5, max: 1000 }),
+    length: f.number({ label: 'Finished length', ...size, min: 0.5, max: 2000 }),
     repeat: f.integer({ label: 'Stitch repeat', min: 1, max: 200, default: 1, advanced: true }),
     extra: f.integer({
       label: 'Extra stitches outside the repeat',
@@ -37,7 +40,7 @@ export default defineFormula({
       advanced: true,
     }),
     patternStitches: f.optional(
-      f.number({ label: 'Pattern stitch gauge', min: 1, max: 100, advanced: true }),
+      f.number({ label: 'Pattern stitch gauge', ...gauge, min: 1, max: 100, advanced: true }),
     ),
     patternCount: f.optional(
       f.integer({ label: 'Pattern stitch count', min: 1, max: 10000, advanced: true }),
@@ -48,13 +51,13 @@ export default defineFormula({
     rowCount: f.integer({ label: 'Rows to work' }),
     actualWidth: f.number({
       label: 'Width you will get',
+      ...size,
       decimals: 2,
-      help: 'In the unit you chose.',
     }),
     totalStitches: f.integer({ label: 'Total stitches' }),
     adjusted: f.optional(f.integer({ label: 'Adjusted pattern stitch count' })),
     unadjustedWidth: f.optional(
-      f.number({ label: 'Width if the pattern is unchanged', decimals: 2 }),
+      f.number({ label: 'Width if the pattern is unchanged', ...size, decimals: 2 }),
     ),
   },
   compute: ({

@@ -159,6 +159,8 @@ export const LIMITS = {
   gridColumns: 24,
   gridColumnsMax: 60,
   gridCells: 10_000,
+  /** Most cells `csvGrid` builds. */
+  csvCells: 50_000,
   gridName: 80,
   jsonDepth: 16,
   jsonOut: 150_000,
@@ -184,6 +186,8 @@ export const LIMITS = {
   repeatChars: 400_000,
   repeatScenarios: 5,
   repeatName: 60,
+  /** Most lines `notepad` reads. */
+  noteLines: 500,
 };
 
 const make = <T>(spec: Spec): Field<T> => {

@@ -1,5 +1,5 @@
 import { check, defineFormula, f, formatNumber, mean, median, quantile } from 'formulast';
-import { alpha, describe, out, sample } from '../_shared/common';
+import { alpha, describe, linked, out, sample } from '../_shared/common';
 import { tIsf } from '../_shared/dist';
 
 const DEFAULTS = { iqr: 1.5, modified: 3.5, z: 3 };
@@ -43,20 +43,31 @@ export default defineFormula({
     }),
     threshold: f.optional(
       f.number({
-        label: 'Custom cutoff',
-        help: 'Blank uses 1.5 for IQR, 3.5 for modified z, and 3 for z. Grubbs’ test uses α.',
+        label: 'Cutoff',
         min: 0.1,
         max: 100,
+        default: DEFAULTS.iqr,
         advanced: true,
+        when: { method: ['iqr', 'modified', 'z'] },
+        follows: {
+          method: {
+            iqr: { label: 'Cutoff (IQRs beyond the quartiles)', default: DEFAULTS.iqr },
+            modified: { label: 'Cutoff (modified z-score)', default: DEFAULTS.modified },
+            z: { label: 'Cutoff (z-score)', default: DEFAULTS.z },
+          },
+        },
       }),
     ),
-    alpha,
+    alpha: linked(alpha, { when: { method: 'grubbs' } }),
   },
   outputs: {
     count: f.integer({ label: 'Outliers found' }),
     lower: out('Lower fence'),
     upper: out('Upper fence'),
-    cutoff: out('Cutoff used', 'For Grubbs’ test, the critical G.'),
+    cutoff: f.number({
+      label: 'Cutoff used',
+      follows: { method: { grubbs: { label: 'Critical G' } } },
+    }),
     cleanedMean: out('Mean without outliers'),
     outliers: f.table({
       label: 'Outliers',
@@ -64,7 +75,17 @@ export default defineFormula({
       columns: {
         position: f.integer({ label: 'Position' }),
         value: out('Value'),
-        score: out('Score', 'IQRs beyond the nearer quartile, or the z or G score.'),
+        score: f.number({
+          label: 'Score',
+          follows: {
+            method: {
+              iqr: { label: 'IQRs beyond quartile' },
+              modified: { label: 'Modified z' },
+              z: { label: 'z-score' },
+              grubbs: { label: 'G' },
+            },
+          },
+        }),
       },
     }),
   },
@@ -160,7 +181,7 @@ export default defineFormula({
         values: [12.1, 11.8, 12.4, 12.0, 11.9, 12.3, 12.2, 18.5, 12.0, 11.7],
         method: 'modified',
       },
-      outputs: { count: 1, outliers: [{ score: 21.752625 }] },
+      outputs: { count: 1, cutoff: 3.5, outliers: [{ score: 21.752625 }] },
     },
     {
       title: 'Z-score with a cutoff of 2',

@@ -30,7 +30,7 @@ export default defineFormula({
         unit: 'mV',
         min: -1e6,
         max: 1e6,
-        help: 'Used only when Rx is blank.',
+        when: { rx: null },
       }),
     ),
   },
@@ -40,7 +40,9 @@ export default defineFormula({
     balance: f.number({ label: 'Rx that balances the bridge', unit: 'Ω' }),
     sensitivity: f.number({ label: 'Output per volt of excitation', unit: 'mV/V' }),
     current: f.number({ label: 'Supply current', unit: 'mA' }),
+    solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
+  headline: 'solved',
   compute: ({ supply, r1, r2, r3, rx, measured }) => {
     const left = r2 / (r1 + r2);
     let unknown = rx;
@@ -56,6 +58,7 @@ export default defineFormula({
     }
     const ratio = unknown / (r3 + unknown) - left;
     return {
+      solved: rx === null ? 'unknown' : 'output',
       output: ratio * supply * 1000,
       unknown,
       balance: (r3 * r2) / r1,

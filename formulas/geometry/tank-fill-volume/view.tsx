@@ -17,7 +17,13 @@ export default function View({ spec, outputs: o, inputs }: ViewProps) {
     <circle cx={W / 2} cy={H / 2} r={h / 2} />
   );
   return (
-    <Layout spec={spec} outputs={o} note={`${o.filled.toFixed(1)}% full`} hide={['filled']}>
+    <Layout
+      spec={spec}
+      outputs={o}
+      inputs={inputs}
+      note={`${o.filled.toFixed(1)}% full`}
+      hide={['filled']}
+    >
       <Figure label={`Cross-section of the tank, ${o.filled.toFixed(1)}% full`}>
         <defs>
           <clipPath id="tank">{outline}</clipPath>

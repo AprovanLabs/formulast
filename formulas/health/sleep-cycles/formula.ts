@@ -62,7 +62,12 @@ export default defineFormula({
       default: 'bedtime',
       options: { bedtime: 'A bedtime for my wake-up time', wake: 'A wake-up time for my bedtime' },
     }),
-    time: f.text({ label: 'Time you know', maxLength: 12, help: 'For example 07:00 or 10:30 pm.' }),
+    time: f.text({
+      label: 'Wake-up time',
+      maxLength: 12,
+      help: 'For example 07:00 or 7:00 am.',
+      follows: { plan: { wake: { label: 'Bedtime', help: 'For example 22:30 or 10:30 pm.' } } },
+    }),
     latency: f.integer({
       label: 'Time to fall asleep',
       unit: 'min',
@@ -80,14 +85,17 @@ export default defineFormula({
     }),
   },
   outputs: {
-    suggested: f.text({ label: 'Suggested time' }),
+    suggested: f.text({
+      label: 'Suggested bedtime',
+      follows: { plan: { wake: { label: 'Suggested wake-up time' } } },
+    }),
     meaning: f.text({ label: 'That means' }),
     options: f.table({
       label: 'Options',
       columns: {
         cycles: f.integer({ label: 'Cycles' }),
         asleep: f.text({ label: 'Sleep' }),
-        clock: f.text({ label: 'Time' }),
+        clock: f.text({ label: 'Bedtime', follows: { plan: { wake: { label: 'Wake-up' } } } }),
       },
     }),
   },

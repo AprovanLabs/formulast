@@ -23,7 +23,7 @@ export default defineFormula({
     input: f.number({ label: 'Input voltage', unit: 'V', min: 0.001, max: 1e5 }),
     r1: f.number({ label: 'Upper resistor R1', unit: 'Ω', min: 0.1, max: 1e10 }),
     r2: given('Lower resistor R2', 'Ω', 0.1, 1e10, 'Leave blank to find R2 from a target voltage.'),
-    target: given('Target output voltage', 'V', 0.0001, 1e5, 'Used only when R2 is blank.'),
+    target: given('Target output voltage', 'V', 0.0001, 1e5, undefined, { r2: null }),
     load: f.optional(
       f.number({
         label: 'Load resistance',
@@ -47,7 +47,9 @@ export default defineFormula({
       unit: 'Ω',
       help: 'Thévenin resistance seen by the load.',
     }),
+    solved: f.text({ label: 'Solved for', help: 'The output key of the solved value.' }),
   },
+  headline: 'solved',
   compute: ({ input, r1, r2, target, load }) => {
     let lower = r2;
     let exactLower: number | null = null;
@@ -65,6 +67,7 @@ export default defineFormula({
     const amps = input / (r1 + bottom);
     const output = amps * bottom;
     return {
+      solved: r2 === null ? 'lower' : 'output',
       output,
       lower,
       exactLower,

@@ -1,4 +1,4 @@
-import { check, f, formatNumber } from 'formulast';
+import { check, f, formatNumber, type When } from 'formulast';
 
 const PREFIXES: [number, string][] = [
   [1e9, 'G'],
@@ -55,8 +55,14 @@ export function nearestStandard(series: Series, value: number): number {
 }
 
 /** An optional positive input for "give any two" problems. */
-export const given = (label: string, unit: string, min: number, max: number, help?: string) =>
-  f.optional(f.number({ label, unit, min, max, help }));
+export const given = (
+  label: string,
+  unit: string,
+  min: number,
+  max: number,
+  help?: string,
+  when?: When,
+) => f.optional(f.number({ label, unit, min, max, help, when }));
 
 /** Requires exactly `count` of the named values. */
 export function exactly(count: number, values: (number | null)[], message: string) {

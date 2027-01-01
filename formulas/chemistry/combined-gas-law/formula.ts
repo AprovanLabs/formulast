@@ -18,6 +18,8 @@ export default defineFormula({
     'what if gas conditions change',
   ],
   equation: 'P₁·V₁ ÷ T₁ = P₂·V₂ ÷ T₂\nT in kelvin = °C + 273.15',
+  headline: 'solved',
+  solve: { inputs: ['pressure1', 'volume1', 'temp1', 'pressure2', 'volume2', 'temp2'], count: 5 },
   inputs: {
     pressure1: f.optional(f.number({ label: 'Initial pressure', min: 1e-9, max: 1e12 })),
     volume1: f.optional(f.number({ label: 'Initial volume', min: 1e-9, max: 1e12 })),
@@ -32,7 +34,6 @@ export default defineFormula({
         unit: '°C',
         min: -273,
         max: 20000,
-        help: 'Leave exactly one value blank.',
       }),
     ),
   },
@@ -97,7 +98,7 @@ export default defineFormula({
     },
     {
       title: 'Everything changes',
-      inputs: { pressure1: 1, volume1: 1.5, temp1: 26.85, pressure2: 2, volume2: 1, temp2: null },
+      inputs: { pressure1: 1, volume1: 1.5, temp1: 26.85, pressure2: 2, volume2: 1 },
       outputs: { t2: 126.85, law: 'Combined gas law' },
     },
   ],

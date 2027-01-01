@@ -34,20 +34,33 @@ export default defineFormula({
   ],
   caution:
     'General guidance. Follow local weather warnings and take extra care with children and older adults.',
+  headline: { units: { us: 'chillF' } },
   inputs: {
     units: f.choice({
       label: 'Units',
       default: 'metric',
       options: { metric: 'Metric (°C, km/h)', us: 'US (°F, mph)' },
     }),
-    temperature: f.number({ label: 'Air temperature', min: -130, max: 50 }),
-    wind: f.number({ label: 'Wind speed', min: 0, max: 250 }),
+    temperature: f.number({
+      label: 'Air temperature',
+      unit: '°C',
+      follows: { units: { us: { unit: '°F' } } },
+      min: -130,
+      max: 50,
+    }),
+    wind: f.number({
+      label: 'Wind speed',
+      unit: 'km/h',
+      follows: { units: { us: { unit: 'mph' } } },
+      min: 0,
+      max: 250,
+    }),
   },
   outputs: {
     chillC: f.number({ label: 'Wind chill', unit: '°C', decimals: 1 }),
-    chillF: f.number({ label: 'Wind chill (US)', unit: '°F', decimals: 1 }),
+    chillF: f.number({ label: 'Wind chill', unit: '°F', decimals: 1 }),
     dropC: f.number({ label: 'Colder than the air by', unit: '°C', decimals: 1 }),
-    dropF: f.number({ label: 'Colder than the air by (US)', unit: '°F', decimals: 1 }),
+    dropF: f.number({ label: 'Colder than the air by', unit: '°F', decimals: 1 }),
     risk: f.text({ label: 'Frostbite risk' }),
   },
   compute: ({ units, temperature, wind }) => {

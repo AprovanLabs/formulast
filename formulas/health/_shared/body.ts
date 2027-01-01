@@ -10,13 +10,16 @@ export const bodyUnits = () =>
     options: { metric: 'Metric (cm, kg)', imperial: 'Imperial (in, lb)' },
   });
 
-export const massUnits = (advanced = false) =>
+export const massUnits = (when?: Record<string, string>) =>
   f.choice({
-    label: advanced ? 'Weight unit' : 'Units',
+    label: when ? 'Weight unit' : 'Units',
     default: 'kg',
-    advanced: advanced || undefined,
+    when,
     options: { kg: 'Kilograms', lb: 'Pounds' },
   });
+
+/** Kilograms, or pounds when `units` says so. */
+export const mass = { unit: 'kg', follows: { units: { lb: { unit: 'lb' } } } };
 
 export const sexField = () =>
   f.choice({
@@ -28,10 +31,22 @@ export const sexField = () =>
 export const ageField = () => f.integer({ label: 'Age', unit: 'years', min: 18, max: 100 });
 
 export const heightField = () =>
-  f.number({ label: 'Height', min: 48, max: 250, help: 'Centimeters, or total inches.' });
+  f.number({
+    label: 'Height',
+    unit: 'cm',
+    min: 48,
+    max: 250,
+    follows: { units: { imperial: { unit: 'in', help: 'Total inches: 5 ft 10 in is 70.' } } },
+  });
 
-export const weightField = () =>
-  f.number({ label: 'Body weight', min: 30, max: 660, help: 'Kilograms, or pounds.' });
+export const weightField = (imperial = 'imperial') =>
+  f.number({
+    label: 'Body weight',
+    unit: 'kg',
+    min: 30,
+    max: 660,
+    follows: { units: { [imperial]: { unit: 'lb' } } },
+  });
 
 /** Body weight in kilograms, within adult bounds. */
 export function bodyKg(weight: number, metric: boolean, field = 'weight') {
@@ -69,14 +84,17 @@ export const harris = (kg: number, cm: number, age: number, male: boolean) =>
 /** Katch–McArdle resting energy from lean mass, kcal per day. */
 export const katch = (leanKg: number) => 370 + 21.6 * leanKg;
 
-export const bodyFatField = () =>
+export const bodyFatField = (compare = false) =>
   f.optional(
     f.percent({
       label: 'Body fat',
       min: 3,
       max: 60,
       advanced: true,
-      help: 'Needed only for the Katch–McArdle equation, which works from lean mass.',
+      when: compare ? undefined : { method: 'katch' },
+      help: compare
+        ? 'Adds a Katch–McArdle estimate, which works from lean mass.'
+        : 'Katch–McArdle works from lean mass.',
     }),
   );
 

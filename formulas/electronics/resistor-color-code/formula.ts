@@ -56,14 +56,14 @@ export default defineFormula({
     bands: f.choice({
       label: 'Number of bands',
       default: 'four',
-      options: { three: '3 bands', four: '4 bands', five: '5 bands', six: '6 bands' },
+      options: { three: '3 bands (±20%)', four: '4 bands', five: '5 bands', six: '6 bands' },
     }),
     band1: digit('First digit'),
     band2: digit('Second digit'),
     band3: f.optional(
       f.choice({
         label: 'Third digit',
-        help: 'Only for 5- and 6-band resistors.',
+        when: { bands: ['five', 'six'] },
         options: pick(DIGITS, (k) => String(MULT[k])),
       }),
     ),
@@ -74,7 +74,7 @@ export default defineFormula({
     tolerance: f.choice<string>({
       label: 'Tolerance band',
       default: 'gold',
-      help: 'Ignored for 3-band resistors, which are ±20%.',
+      when: { bands: ['four', 'five', 'six'] },
       options: {
         ...pick(
           Object.keys(TOL).filter((k) => k !== 'none'),
@@ -86,7 +86,7 @@ export default defineFormula({
     tempco: f.optional(
       f.choice({
         label: 'Temperature coefficient band',
-        help: 'Only for 6-band resistors.',
+        when: { bands: 'six' },
         options: pick(Object.keys(TCR), (k) => `${TCR[k]} ppm/K`),
       }),
     ),

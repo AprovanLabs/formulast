@@ -30,13 +30,26 @@ export default defineFormula({
         measured: 'Measured rise and run',
       },
     }),
-    value: f.number({ label: 'Pitch, angle, slope, or rise', min: 0, max: 100000, step: 0.5 }),
+    value: f.number({
+      label: 'Rise per 12 of run',
+      min: 0,
+      max: 240,
+      step: 0.5,
+      follows: {
+        given: {
+          angle: { label: 'Angle', unit: '°', max: 87.13 },
+          percent: { label: 'Slope in percent', max: 2000 },
+          measured: { label: 'Measured rise', max: 100000 },
+        },
+      },
+    }),
     run: f.optional(
       f.number({
+        when: { given: 'measured' },
         label: 'Measured run',
         min: 0.001,
         max: 100000,
-        help: 'Same unit as the rise. Only for measured rise and run.',
+        help: 'Same unit as the rise. ',
       }),
     ),
     span: f.optional(
@@ -57,12 +70,12 @@ export default defineFormula({
     rafter: f.optional(f.number({ label: 'Rafter length', decimals: 2 })),
     height: f.optional(f.number({ label: 'Ridge height', decimals: 2 })),
   },
+  headline: { given: { angle: 'pitch' } },
   compute: ({ given, value, run, span }) => {
     let slope: number;
     if (given === 'x12') slope = value / 12;
     else if (given === 'percent') slope = value / 100;
     else if (given === 'angle') {
-      check(value < 90, 'The angle must be under 90°.', 'value');
       slope = Math.tan(radians(value));
     } else {
       check(run !== null, 'Enter the measured run.', 'run');
@@ -107,5 +120,5 @@ export default defineFormula({
       outputs: { per12: 9, factor: 1.25, rafter: 10 },
     },
   ],
-  refusals: [{ inputs: { given: 'angle', value: 95 }, message: 'under 90' }],
+  refusals: [{ inputs: { given: 'angle', value: 95 }, message: 'at most 87.13' }],
 });

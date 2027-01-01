@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { optional } from '../_shared/common';
+import { only } from '../_shared/common';
 
 export default defineFormula({
   title: 'Section moment of inertia',
@@ -31,16 +31,24 @@ export default defineFormula({
         ibeam: 'I-beam',
       },
     }),
-    width: f.number({ label: 'Width or outer diameter', unit: 'mm', min: 0.1, max: 1e5 }),
-    height: optional('Height', 'mm', 0.1, 1e5, 'Not used for round shapes.'),
-    wall: optional(
-      'Wall or flange thickness',
-      'mm',
-      0.01,
-      1e5,
-      'For boxes, tubes, and I-beam flanges.',
-    ),
-    web: optional('Web thickness', 'mm', 0.01, 1e5, 'I-beams only.'),
+    width: f.number({
+      label: 'Width',
+      follows: {
+        shape: {
+          circle: { label: 'Diameter' },
+          tube: { label: 'Outer diameter' },
+          ibeam: { label: 'Flange width' },
+        },
+      },
+      unit: 'mm',
+      min: 0.1,
+      max: 1e5,
+    }),
+    height: only({ shape: ['rectangle', 'box', 'ibeam'] }, 'Height', 'mm', 0.1, 1e5),
+    wall: only({ shape: ['box', 'tube', 'ibeam'] }, 'Wall thickness', 'mm', 0.01, 1e5, {
+      follows: { shape: { ibeam: { label: 'Flange thickness' } } },
+    }),
+    web: only({ shape: 'ibeam' }, 'Web thickness', 'mm', 0.01, 1e5),
   },
   outputs: {
     ix: f.number({ label: 'Ix (about the x axis)', unit: 'cm⁴' }),

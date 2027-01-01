@@ -23,27 +23,45 @@ export default defineFormula({
       title: 'WMO, Guide to Instruments and Methods of Observation (WMO-No. 8), Vol. I, Annex 4.B',
     },
   ],
+  headline: 'solved',
+  solve: { inputs: ['humidity', 'dew'], count: 1 },
   inputs: {
     units: tempUnits(),
-    temperature: f.number({ label: 'Air temperature', min: -50, max: 140 }),
+    temperature: f.number({
+      label: 'Air temperature',
+      unit: '°C',
+      follows: { units: { us: { unit: '°F' } } },
+      min: -50,
+      max: 140,
+    }),
     humidity: f.optional(f.percent({ label: 'Relative humidity', min: 1, max: 100 })),
     dew: f.optional(
       f.number({
         label: 'Dew point',
+        unit: '°C',
+        follows: { units: { us: { unit: '°F' } } },
         min: -150,
         max: 140,
-        help: 'Fill in humidity or dew point, not both.',
       }),
     ),
   },
   outputs: {
-    dewC: f.number({ label: 'Dew point', unit: '°C', decimals: 1 }),
-    dewF: f.number({ label: 'Dew point (US)', unit: '°F', decimals: 1 }),
+    dewC: f.number({
+      label: 'Dew point',
+      unit: '°C',
+      decimals: 1,
+    }),
+    dewF: f.number({
+      label: 'Dew point',
+      unit: '°F',
+      decimals: 1,
+    }),
     rh: f.percent({ label: 'Relative humidity', decimals: 1 }),
     feel: f.text({ label: 'How it feels in warm weather' }),
     absolute: f.number({ label: 'Water vapor in the air', unit: 'g/m³', decimals: 1 }),
     vapor: f.number({ label: 'Vapor pressure', unit: 'hPa', decimals: 2 }),
     spread: f.number({ label: 'Cooling needed to reach saturation', unit: '°C', decimals: 1 }),
+    solved: f.text({ label: 'Solved for' }),
   },
   compute: ({ units, temperature, humidity, dew }) => {
     check((humidity === null) !== (dew === null), 'Fill in either relative humidity or dew point.');
@@ -76,6 +94,7 @@ export default defineFormula({
       absolute: ((e * 100) / (461.5 * (t + 273.15))) * 1000,
       vapor: e,
       spread: Math.max(0, t - d),
+      solved: dew !== null ? 'rh' : units === 'us' ? 'dewF' : 'dewC',
     };
   },
   examples: [
@@ -94,13 +113,13 @@ export default defineFormula({
     {
       title: 'Indoors in °F',
       inputs: { units: 'us', temperature: 68, humidity: 50 },
-      outputs: { dewF: 48.66 },
+      outputs: { dewF: 48.66, solved: 'dewF' },
       tolerance: 0.01,
     },
     {
       title: 'Humidity from dew point',
-      inputs: { temperature: 25, dew: 15, humidity: null },
-      outputs: { rh: 53.85 },
+      inputs: { temperature: 25, dew: 15 },
+      outputs: { rh: 53.85, solved: 'rh' },
       tolerance: 0.01,
     },
   ],

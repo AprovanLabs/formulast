@@ -208,6 +208,35 @@ export function pasted(text: string, csv = false): string[][] {
   }
 }
 
+/** Hears why pasted cells don't fit. */
+export type Over = (why: string) => void;
+
+const count = (n: number, what: string) =>
+  `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
+const overRows = (n: number, most: number) =>
+  `That needs ${count(n, 'row')}, and there is room for ${most.toLocaleString('en-US')}.`;
+const overCols = (n: number, most: number) =>
+  `That needs ${count(n, 'column')}, and there is room for ${most}.`;
+
+/** Why pasted text is too long to read, if it is. */
+export const tooLong = (text: string) =>
+  text.length > LIMITS.gridFile
+    ? `That is longer than ${LIMITS.gridFile.toLocaleString('en-US')} characters.`
+    : undefined;
+
+/** Runs a paste and returns its result, or why it doesn't fit. */
+export function fitting<T>(
+  text: string,
+  make: (over: Over) => T,
+): { value: T; error?: undefined } | { error: string } {
+  let error = tooLong(text);
+  if (error) return { error };
+  const value = make((why) => {
+    error ??= why;
+  });
+  return error ? { error } : { value };
+}
+
 /** Whether pasted text holds more than one cell. */
 export const isSpread = (text: string) => /[\t\n]/.test(text.replace(/\r?\n$/, ''));
 
@@ -217,8 +246,18 @@ const named = (t: string) =>
     .toLowerCase()
     .replace(/\s*\(.*\)$/, '');
 
-/** A table after pasting cells at row `i`, column `j`. A matching header row is skipped. */
-export function pasteTable(s: Spec, rows: Row[], cells: string[][], i: number, j: number): Row[] {
+/**
+ * A table after pasting cells at row `i`, column `j`. A matching header row is skipped.
+ * Rows past the limit are left out and `over` hears about them.
+ */
+export function pasteTable(
+  s: Spec,
+  rows: Row[],
+  cells: string[][],
+  i: number,
+  j: number,
+  over?: Over,
+): Row[] {
   const cols = Object.entries(s.columns!);
   const head =
     cells.length > 1 &&
@@ -227,6 +266,7 @@ export function pasteTable(s: Spec, rows: Row[], cells: string[][], i: number, j
       return !col || named(c) === named(col[1].label) || named(c) === col[0].toLowerCase();
     });
   const body = head ? cells.slice(1) : cells;
+  if (i + body.length > maxItems(s)) over?.(overRows(i + body.length, maxItems(s)));
   const out = rows.slice();
   const empty = Object.fromEntries(cols.map(([k, c]) => [k, blank(c)]));
   for (let r = 0; r < body.length && i + r < maxItems(s); r++) {
@@ -263,13 +303,35 @@ export function gridRoom(s: Spec) {
   };
 }
 
-/** A grid after pasting cells at row `i`, column `j`, grown to fit them. */
-export function pasteGrid(s: Spec, g: Grid, cells: string[][], i: number, j: number): Grid {
+/**
+ * A grid after pasting cells at row `i`, column `j`, grown to fit them. Cells past the
+ * limits are left out and `over` hears about them.
+ */
+export function pasteGrid(
+  s: Spec,
+  g: Grid,
+  cells: string[][],
+  i: number,
+  j: number,
+  over?: Over,
+): Grid {
   const room = gridRoom(s);
   const w = Math.max(0, ...cells.slice(0, LIMITS.itemsMax).map((r) => r.length));
   let cols = Math.min(room.cols, Math.max(g.columns.length, j + w));
   let rows = Math.min(room.rows(cols), Math.max(g.rows.length, i + cells.length));
   if (s.square) rows = cols = Math.max(rows, cols);
+  if (over) {
+    if (i + cells.length > rows) over(overRows(i + cells.length, room.rows(cols)));
+    // Spreadsheets often copy empty cells past the last column.
+    let used = 0;
+    for (const r of cells)
+      for (let b = r.length - 1; b >= used; b--)
+        if (r[b].trim()) {
+          used = b + 1;
+          break;
+        }
+    if (j + used > cols) over(overCols(j + used, room.cols));
+  }
   const out = resizeGrid(s, g, rows, cols);
   cells.forEach((r, a) => {
     if (i + a >= rows) return;
@@ -284,7 +346,13 @@ export function pasteGrid(s: Spec, g: Grid, cells: string[][], i: number, j: num
  * A whole grid from delimited text. `headed` says the text names its columns in the first
  * row and its rows in the first column. Otherwise that is guessed.
  */
-export function gridFromText(s: Spec, text: string, old: Grid, headed = false): Grid | null {
+export function gridFromText(
+  s: Spec,
+  text: string,
+  old: Grid,
+  headed = false,
+  over?: Over,
+): Grid | null {
   let cells = pasted(text, true);
   if (!cells.length) return null;
   const name = (t: string | undefined, d: string) => t?.trim().slice(0, LIMITS.gridName) || d;
@@ -306,9 +374,10 @@ export function gridFromText(s: Spec, text: string, old: Grid, headed = false): 
     rows: [],
     ...(s.labels ? { labels: [] } : {}),
   };
-  const g = pasteGrid(s, start, body, 0, 0);
+  const g = pasteGrid(s, start, body, 0, 0, over);
   if (!body.length) {
     const w = Math.min(gridRoom(s).cols, names.length);
+    if (head && names.length > w) over?.(overCols(names.length, w));
     Object.assign(g, resizeGrid(s, g, s.square ? w : 0, w));
   }
   g.columns = g.columns.map((c, j) => names[j] ?? c);

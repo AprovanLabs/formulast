@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { angle, coord, maybeLength, need, out } from '../_shared/geo';
+import { angle, coord, linked, maybeLength, need, out } from '../_shared/geo';
 
 type P = { x: number; y: number };
 const cross = (o: P, p: P, q: P) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
@@ -33,12 +33,13 @@ export default defineFormula({
       options: { regular: 'Regular polygon', points: 'From corner coordinates' },
     }),
     sides: f.optional(
-      f.integer({ label: 'Number of sides', help: 'For a regular polygon.', min: 3, max: 1000 }),
+      f.integer({ label: 'Number of sides', when: { mode: 'regular' }, min: 3, max: 1000 }),
     ),
-    side: maybeLength('Side length', 'For a regular polygon.'),
+    side: linked(maybeLength('Side length'), { when: { mode: 'regular' } }),
     vertices: f.table({
       label: 'Corners',
-      help: 'For the coordinates mode, in order around the edge.',
+      help: 'In order around the edge.',
+      when: { mode: 'points' },
       columns: { x: coord('x'), y: coord('y') },
       max: 200,
       default: [],
@@ -71,7 +72,7 @@ export default defineFormula({
       };
     }
     const n = vertices.length;
-    check(n >= 3, 'Enter at least three corners.', 'vertices');
+    check(n >= 3, 'Add at least three corners.', 'vertices');
     const o = vertices[0];
     const p = vertices.map((v) => ({ x: v.x - o.x, y: v.y - o.y }));
     let twice = 0;
@@ -113,30 +114,6 @@ export default defineFormula({
   },
   examples: [
     {
-      title: 'Regular hexagon',
-      inputs: {
-        mode: 'regular',
-        sides: 6,
-        side: 4,
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 6, y: 0 },
-          { x: 6, y: 3 },
-          { x: 3, y: 3 },
-          { x: 3, y: 5 },
-          { x: 0, y: 5 },
-        ],
-      },
-      outputs: {
-        area: 41.56921938,
-        perimeter: 24,
-        interior: 120,
-        apothem: 3.464101615,
-        circumradius: 4,
-        diagonals: 9,
-      },
-    },
-    {
       title: 'L-shaped plot',
       inputs: {
         mode: 'points',
@@ -148,10 +125,20 @@ export default defineFormula({
           { x: 3, y: 5 },
           { x: 0, y: 5 },
         ],
-        sides: null,
-        side: null,
       },
       outputs: { area: 24, perimeter: 22, centroidX: 2.625, centroidY: 2.125 },
+    },
+    {
+      title: 'Regular hexagon',
+      inputs: { mode: 'regular', sides: 6, side: 4 },
+      outputs: {
+        area: 41.56921938,
+        perimeter: 24,
+        interior: 120,
+        apothem: 3.464101615,
+        circumradius: 4,
+        diagonals: 9,
+      },
     },
     {
       title: 'Clockwise pentagon far from the origin',
@@ -164,8 +151,6 @@ export default defineFormula({
           { x: 1007, y: 2003 },
           { x: 1005, y: 2000 },
         ],
-        sides: null,
-        side: null,
       },
       outputs: {
         area: 27.5,

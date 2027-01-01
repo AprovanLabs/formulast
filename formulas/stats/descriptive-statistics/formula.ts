@@ -28,7 +28,15 @@ export default defineFormula({
   outputs: {
     average: f.number({ label: 'Mean' }),
     median: f.number({ label: 'Median' }),
-    deviation: f.number({ label: 'Standard deviation' }),
+    deviation: f.number({
+      label: 'Standard deviation',
+      follows: {
+        population: {
+          false: { label: 'Sample standard deviation' },
+          true: { label: 'Population standard deviation' },
+        },
+      },
+    }),
     count: f.integer({ label: 'Count' }),
     total: f.number({ label: 'Sum' }),
     minimum: f.number({ label: 'Minimum' }),

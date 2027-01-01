@@ -38,7 +38,10 @@ export default defineFormula({
     theta: f.money({ label: 'Theta per day', decimals: 4 }),
     vega: f.money({ label: 'Vega per volatility point', decimals: 4 }),
     rho: f.money({ label: 'Rho per rate point', decimals: 4 }),
-    price: money('Option price per share'),
+    price: f.money({
+      label: 'Call price per share',
+      follows: { type: { put: { label: 'Put price per share' } } },
+    }),
     curve: f.table({
       label: 'Delta by underlying price',
       columns: { underlying: money('Underlying'), slope: num('Delta', 3) },

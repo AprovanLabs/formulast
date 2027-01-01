@@ -20,15 +20,9 @@ export default defineFormula({
   ],
   equation:
     'part = percentage ÷ 100 × whole\npercentage = part ÷ whole × 100\nwhole = part ÷ (percentage ÷ 100)',
+  solve: { inputs: ['percent', 'whole', 'part'], count: 2 },
   inputs: {
-    percent: f.optional(
-      f.percent({
-        label: 'Percentage',
-        min: -1e9,
-        max: 1e9,
-        help: 'Fill in two of these three and leave the unknown one blank.',
-      }),
-    ),
+    percent: f.optional(f.percent({ label: 'Percentage', min: -1e9, max: 1e9 })),
     whole: f.optional(quantity('Whole', 'The total or base amount.')),
     part: f.optional(quantity('Part', 'The portion of the whole.')),
   },

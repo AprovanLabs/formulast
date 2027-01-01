@@ -42,6 +42,12 @@ const TWO: Strategy[] = [
   'ironCondor',
 ];
 
+const WINGED: Strategy[] = ['butterfly', 'ironCondor'];
+const HELD: Strategy[] = ['coveredCall', 'protectivePut'];
+
+const each = (keys: Strategy[], change: { label: string; help?: string }) =>
+  Object.fromEntries(keys.map((k) => [k, change]));
+
 interface Leg {
   kind: 'call' | 'put' | 'stock';
   n: number;
@@ -100,7 +106,7 @@ export default defineFormula({
   summary:
     'Charts the profit or loss at expiry of calls, puts, spreads, and other common strategies.',
   about:
-    'Pick a strategy and enter the net premium per share for the whole position as a positive number. Whether it is paid or received follows from the strategy. Spreads and strangles take a lower and an upper strike. A butterfly centers on the first strike with wings on either side. An iron condor sells the put at the first strike and the call at the upper strike, and buys protection one wing width beyond each. Covered calls and protective puts also need the stock purchase price. Results are at expiry, before commissions.',
+    'Pick a strategy and enter the net premium per share for the whole position as a positive number. Whether it is paid or received follows from the strategy. Spreads and strangles take a lower and an upper strike. A butterfly centers on its middle strike with wings on either side. An iron condor sells a put at the lower strike and a call at the upper strike, and buys protection one wing width beyond each. Covered calls and protective puts also need the stock purchase price. Results are at expiry, before commissions.',
   tags: [
     'options',
     'payoff diagram',
@@ -118,13 +124,34 @@ export default defineFormula({
   caution: ADVICE,
   inputs: {
     strategy: f.choice({ label: 'Strategy', default: 'longCall', options: STRATEGIES }),
-    strike: f.money({ label: 'Strike (lower, or center)', min: 0.01, max: 1e7 }),
+    strike: f.money({
+      label: 'Strike',
+      min: 0.01,
+      max: 1e7,
+      follows: {
+        strategy: {
+          ...each(['bullCall', 'bearPut'], { label: 'Lower strike (bought)' }),
+          ...each(['bearCall', 'bullPut'], { label: 'Lower strike (sold)' }),
+          ...each(['longStrangle', 'shortStrangle'], { label: 'Put strike' }),
+          butterfly: { label: 'Center strike' },
+          ironCondor: { label: 'Short put strike' },
+        },
+      },
+    }),
     upper: f.optional(
       f.money({
         label: 'Upper strike',
         min: 0.01,
         max: 1e7,
-        help: 'For spreads, strangles, and iron condors.',
+        when: { strategy: TWO },
+        follows: {
+          strategy: {
+            ...each(['bullCall', 'bearPut'], { label: 'Upper strike (sold)' }),
+            ...each(['bearCall', 'bullPut'], { label: 'Upper strike (bought)' }),
+            ...each(['longStrangle', 'shortStrangle'], { label: 'Call strike' }),
+            ironCondor: { label: 'Short call strike' },
+          },
+        },
       }),
     ),
     wing: f.optional(
@@ -132,21 +159,23 @@ export default defineFormula({
         label: 'Wing width',
         min: 0.01,
         max: 1e7,
-        help: 'For butterflies and iron condors.',
+        help: 'Distance from each inner strike out to the strike bought beyond it.',
+        when: { strategy: WINGED },
       }),
     ),
     premium: f.money({
-      label: 'Net premium per share',
+      label: 'Net premium paid per share',
       min: 0,
       max: 1e7,
-      help: 'Total paid or received for all option legs.',
+      help: 'Total for all option legs, as a positive number.',
+      follows: { strategy: each(CREDIT, { label: 'Net premium received per share' }) },
     }),
     stock: f.optional(
       f.money({
         label: 'Stock purchase price',
         min: 0.01,
         max: 1e7,
-        help: 'For covered calls and protective puts.',
+        when: { strategy: HELD },
       }),
     ),
     target: f.money({ label: 'Underlying price at expiry', min: 0, max: 1e8 }),
@@ -164,7 +193,18 @@ export default defineFormula({
     maxProfit: f.text({ label: 'Maximum profit' }),
     maxLoss: f.text({ label: 'Maximum loss' }),
     breakevens: f.text({ label: 'Breakeven prices' }),
-    netCost: money('Net cost to open', 'Negative when you receive a credit.'),
+    netCost: f.money({
+      label: 'Net cost to open',
+      follows: {
+        strategy: {
+          ...each(
+            CREDIT.filter((k) => k !== 'coveredCall'),
+            { label: 'Net cost to open', help: 'Negative when you receive a credit.' },
+          ),
+          ...each(HELD, { label: 'Net cost to open, including stock' }),
+        },
+      },
+    }),
     structure: f.text({ label: 'Legs' }),
     curve: f.table({
       label: 'Payoff table',
@@ -182,13 +222,13 @@ export default defineFormula({
     const name = STRATEGIES[strategy];
     if (TWO.includes(strategy)) {
       check(upper !== null, `${name} needs an upper strike.`, 'upper');
-      check(upper > strike, 'The upper strike must be above the first strike.', 'upper');
+      check(upper > strike, 'This strike must be above the one before it.', 'upper');
     }
-    if (strategy === 'butterfly' || strategy === 'ironCondor') {
+    if (WINGED.includes(strategy)) {
       check(wing !== null, `${name} needs a wing width.`, 'wing');
-      check(wing < strike, 'The wing width must be smaller than the first strike.', 'wing');
+      check(wing < strike, 'The wing width must be smaller than the strike entered above.', 'wing');
     }
-    const held = strategy === 'coveredCall' || strategy === 'protectivePut';
+    const held = HELD.includes(strategy);
     if (held) check(stock !== null, `${name} needs the stock purchase price.`, 'stock');
     const legs = build(strategy, strike, upper ?? 0, wing ?? 0);
     const size = contracts * multiplier;
@@ -263,7 +303,6 @@ export default defineFormula({
       inputs: {
         strategy: 'longCall',
         strike: 50,
-        upper: null,
         premium: 3,
         contracts: 2,
         target: 60,
@@ -272,12 +311,12 @@ export default defineFormula({
     },
     {
       title: 'Long put',
-      inputs: { strategy: 'longPut', strike: 40, upper: null, premium: 2.5, target: 30 },
+      inputs: { strategy: 'longPut', strike: 40, premium: 2.5, target: 30 },
       outputs: { profit: 750, maxProfit: '$3,750.00', maxLoss: '-$250.00', breakevens: '$37.50' },
     },
     {
       title: 'Long straddle',
-      inputs: { strategy: 'longStraddle', strike: 100, upper: null, premium: 9, target: 100 },
+      inputs: { strategy: 'longStraddle', strike: 100, premium: 9, target: 100 },
       outputs: { profit: -900, breakevens: '$91.00, $109.00' },
     },
     {
@@ -290,7 +329,6 @@ export default defineFormula({
       inputs: {
         strategy: 'butterfly',
         strike: 100,
-        upper: null,
         wing: 10,
         premium: 3,
         target: 100,
@@ -317,18 +355,27 @@ export default defineFormula({
       title: 'Covered call',
       inputs: {
         strategy: 'coveredCall',
-        strike: 55,
-        upper: null,
-        premium: 2,
-        stock: 50,
-        target: 60,
+        strike: 105,
+        premium: 3,
+        stock: 100,
+        target: 110,
       },
       outputs: {
-        profit: 700,
-        maxProfit: '$700.00',
-        maxLoss: '-$4,800.00',
-        breakevens: '$48.00',
-        netCost: 4800,
+        profit: 800,
+        maxProfit: '$800.00',
+        maxLoss: '-$9,700.00',
+        breakevens: '$97.00',
+        netCost: 9700,
+      },
+    },
+    {
+      title: 'Long strangle',
+      inputs: { strategy: 'longStrangle', strike: 95, upper: 105, premium: 6, target: 120 },
+      outputs: {
+        profit: 900,
+        maxProfit: 'Unlimited',
+        maxLoss: '-$600.00',
+        breakevens: '$89.00, $111.00',
       },
     },
     {
@@ -336,7 +383,6 @@ export default defineFormula({
       inputs: {
         strategy: 'shortCall',
         strike: 20,
-        upper: null,
         premium: 1,
         target: 25,
         multiplier: 10,

@@ -29,6 +29,11 @@ export default defineFormula({
     },
   ],
   inputs: {
+    layer: f.choice({
+      label: 'Layer type',
+      default: 'conv',
+      options: { conv: 'Convolution or pooling', transposed: 'Transposed convolution' },
+    }),
     height: dim('Input height (or length)'),
     width: f.optional(
       f.integer({ label: 'Input width', min: 1, max: 100000, help: 'Blank means square.' }),
@@ -40,21 +45,27 @@ export default defineFormula({
       default: 'explicit',
       options: { explicit: 'Fixed amount', same: 'Same (auto)' },
     }),
-    padding: dim('Padding per side', 0, 0, 10000),
-    layer: f.choice({
-      label: 'Layer type',
-      default: 'conv',
-      options: { conv: 'Convolution or pooling', transposed: 'Transposed convolution' },
-    }),
-    dilation: f.integer({ label: 'Dilation', min: 1, max: 1000, default: 1, advanced: true }),
-    outputPadding: f.integer({
-      label: 'Output padding (transposed)',
+    padding: f.integer({
+      label: 'Padding per side',
       min: 0,
       max: 10000,
       default: 0,
-      advanced: true,
+      when: { paddingMode: 'explicit' },
     }),
-    ceil: f.boolean({ label: 'Round up (ceil mode)', default: false, advanced: true }),
+    dilation: f.integer({ label: 'Dilation', min: 1, max: 1000, default: 1, advanced: true }),
+    outputPadding: f.integer({
+      label: 'Output padding',
+      min: 0,
+      max: 10000,
+      default: 0,
+      when: { layer: 'transposed' },
+    }),
+    ceil: f.boolean({
+      label: 'Round up (ceil mode)',
+      default: false,
+      advanced: true,
+      when: { layer: 'conv', paddingMode: 'explicit' },
+    }),
   },
   outputs: {
     shape: f.text({ label: 'Output shape' }),

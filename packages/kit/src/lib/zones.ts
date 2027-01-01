@@ -1,8 +1,9 @@
 // Time zones from the current rules of the IANA database, as POSIX TZ strings.
 import { DAY, dateTimeSeconds, HOUR, writeDateTime } from '../core/clock';
-import { dayNumber, daysInMonth, fromDayNumber, writeDay } from '../core/dates';
+import { dayNumber, daysInMonth, fromDayNumber, parseDate, weekday, writeDay } from '../core/dates';
 import { knowZones } from '../core/evaluate';
 import { refuse } from '../core/formula';
+import { zoneBlocks } from '../core/zoneblocks';
 import { TZ_CHANGES, TZ_RULES, TZ_VERSION } from './zones-data';
 
 export { TZ_VERSION };
@@ -25,6 +26,16 @@ const ALIASES: Record<string, string> = {
   'Asia/Rangoon': 'Asia/Yangon',
   'America/Godthab': 'America/Nuuk',
   'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'Africa/Asmera': 'Africa/Asmara',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'America/Coral_Harbour': 'America/Atikokan',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
   'America/Indianapolis': 'America/Indiana/Indianapolis',
   'America/Louisville': 'America/Kentucky/Louisville',
   'US/Eastern': 'America/New_York',
@@ -82,7 +93,10 @@ export function zoneName(name: string): string | null {
 export const zoneNames = () => [...zones().keys()].sort();
 
 /** Makes `f.zone` accept only known zones. The build calls this. */
-export const installZones = () => knowZones((n) => zoneName(n) !== null);
+export const installZones = () => {
+  zoneBlocks.write = vtimezone;
+  return knowZones((n) => zoneName(n) !== null);
+};
 
 const clock = (t: string) => {
   const m = /^([+-]?)(\d+)(?::(\d+))?(?::(\d+))?$/.exec(t)!;
@@ -234,4 +248,75 @@ export function offsetText(seconds: number): string {
   const m = Math.round(Math.abs(seconds) / 60);
   const p = (n: number) => String(n).padStart(2, '0');
   return `UTC${seconds < 0 ? '-' : '+'}${p(Math.floor(m / 60))}:${p(m % 60)}`;
+}
+
+const CODES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+const signed = (off: number) => (off ? offsetText(off).slice(3).replace(':', '') : '+0000');
+const stamp = (s: number) => `${writeDateTime(s).replace(/[-:]/g, '')}00`.slice(0, 15);
+
+/** A yearly recurrence that lands on every one of these days, or null. */
+function yearly(days: string[]): string | null {
+  const ds = days.map(parseDate);
+  const wd = weekday(days[0]);
+  if (ds.some((d, k) => d.month !== ds[0].month || weekday(days[k]) !== wd)) return null;
+  const head = `RRULE:FREQ=YEARLY;BYMONTH=${ds[0].month};BYDAY=`;
+  const nth = Math.ceil(ds[0].day / 7);
+  if (nth <= 4 && ds.every((d) => Math.ceil(d.day / 7) === nth)) return `${head}${nth}${CODES[wd]}`;
+  if (ds.every((d) => d.day + 7 > daysInMonth(d.year, d.month))) return `${head}-1${CODES[wd]}`;
+  return null;
+}
+
+/** The VTIMEZONE component iCalendar asks for beside a TZID. */
+function vtimezone(zone: string): string[] {
+  if (!zoneName(zone)) return [];
+  const r = ruleOf(zone);
+  const origin = LO - DAY;
+  const first = state(r, origin);
+  const all = [];
+  for (let y = TZ_YEARS[0]; y <= TZ_YEARS[1]; y++) all.push(...transitions(zone, y));
+  const part = (
+    kind: string,
+    at: string,
+    from: number,
+    to: number,
+    name: string,
+    more: string[] = [],
+  ) => [
+    `BEGIN:${kind}`,
+    `DTSTART:${at}`,
+    `TZOFFSETFROM:${signed(from)}`,
+    `TZOFFSETTO:${signed(to)}`,
+    `TZNAME:${name}`,
+    ...more,
+    `END:${kind}`,
+  ];
+  const lines = ['BEGIN:VTIMEZONE', `TZID:${zone}`];
+  const opening = all.length && all[0].after < all[0].before ? 'DAYLIGHT' : 'STANDARD';
+  lines.push(...part(opening, '19700101T000000', first.off, first.off, first.name));
+  const groups = new Map<string, typeof all>();
+  for (const c of all) {
+    const k = `${c.before}/${c.after}`;
+    groups.set(k, [...(groups.get(k) ?? []), c]);
+  }
+  const sets = [...groups.values()];
+  const rules = sets.map((g) => {
+    const local = g.map((c) => c.utc + c.before);
+    if (sets.length !== 2 || g.length !== TZ_YEARS[1] - TZ_YEARS[0] + 1) return null;
+    if (local.some((t) => (t - local[0]) % DAY !== 0)) return null;
+    return yearly(local.map((t) => fromDayNumber(Math.floor(t / DAY))));
+  });
+  const regular = rules.every(Boolean);
+  sets.forEach((g, k) => {
+    const c = g[0];
+    const at = (x: typeof c) => stamp(x.utc + x.before);
+    const more = regular
+      ? [rules[k]!]
+      : g.length > 1
+        ? [`RDATE:${g.slice(1).map(at).join(',')}`]
+        : [];
+    const kind = c.after > c.before ? 'DAYLIGHT' : 'STANDARD';
+    lines.push(...part(kind, at(c), c.before, c.after, state(r, c.utc).name, more));
+  });
+  lines.push('END:VTIMEZONE');
+  return lines;
 }

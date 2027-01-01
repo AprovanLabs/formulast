@@ -2,13 +2,12 @@ import type { ViewProps } from 'formulast/ui';
 import { Shown } from '../_shared/view';
 
 export default function View({ outputs: o, spec }: ViewProps) {
-  const { newWidth: _w, newHeight: _h, ...shown } = spec.outputs;
   const k = Math.min(240 / o.newWidth, 140 / o.newHeight);
   const w = o.newWidth * k;
   const h = o.newHeight * k;
   return (
     <>
-      <Shown spec={{ ...spec, outputs: shown }} outputs={o} />
+      <Shown spec={spec} outputs={o} hide={['newWidth', 'newHeight']} />
       <svg
         viewBox="0 0 260 160"
         role="img"

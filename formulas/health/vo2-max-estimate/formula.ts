@@ -1,5 +1,5 @@
 import { check, defineFormula, f } from 'formulast';
-import { bodyKg, KG_PER_LB, massUnits } from '../_shared/body';
+import { bodyKg, KG_PER_LB, mass, massUnits } from '../_shared/body';
 import { readTime } from '../_shared/time';
 
 function need<T>(v: T | null, what: string, field: string): T {
@@ -62,23 +62,25 @@ export default defineFormula({
         unit: 'm',
         min: 1000,
         max: 5000,
-        help: 'Cooper test only.',
+        when: { test: 'cooper' },
       }),
     ),
     time: f.optional(
       f.text({
         label: 'Finish time',
         maxLength: 12,
-        help: 'mm:ss, for the 1.5-mile run or the Rockport walk.',
+        help: 'mm:ss.',
+        when: { test: ['run', 'rockport'] },
       }),
     ),
     heartRate: f.optional(
       f.number({
-        label: 'Heart rate',
+        label: 'Heart rate at the finish',
         unit: 'bpm',
         min: 60,
         max: 230,
-        help: 'At the end of the Rockport walk, or your maximum for the ratio method.',
+        when: { test: ['rockport', 'ratio'] },
+        follows: { test: { ratio: { label: 'Maximum heart rate' } } },
       }),
     ),
     resting: f.optional(
@@ -87,7 +89,7 @@ export default defineFormula({
         unit: 'bpm',
         min: 30,
         max: 120,
-        help: 'Heart rate ratio only.',
+        when: { test: 'ratio' },
       }),
     ),
     age: f.optional(
@@ -96,25 +98,24 @@ export default defineFormula({
         unit: 'years',
         min: 18,
         max: 90,
-        advanced: true,
-        help: 'Rockport walk only.',
+        when: { test: 'rockport' },
       }),
     ),
     sex: f.optional(
       f.choice({
         label: 'Sex used by the equation',
-        advanced: true,
+        when: { test: 'rockport' },
         options: { female: 'Female', male: 'Male' },
       }),
     ),
-    units: massUnits(true),
+    units: massUnits({ test: 'rockport' }),
     weight: f.optional(
       f.number({
         label: 'Body weight',
+        ...mass,
         min: 30,
         max: 660,
-        advanced: true,
-        help: 'Rockport walk only.',
+        when: { test: 'rockport' },
       }),
     ),
   },
@@ -175,6 +176,19 @@ export default defineFormula({
     },
     {
       title: 'Rockport walk',
+      inputs: {
+        test: 'rockport',
+        time: '13:30',
+        heartRate: 145,
+        age: 30,
+        sex: 'female',
+        weight: 70,
+      },
+      outputs: { vo2max: 42.586 },
+      tolerance: 0.001,
+    },
+    {
+      title: 'Rockport walk in pounds',
       inputs: {
         test: 'rockport',
         time: '13:30',

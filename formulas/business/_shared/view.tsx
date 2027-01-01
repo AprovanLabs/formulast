@@ -47,14 +47,7 @@ export function Summary({
           .map((k) => ({
             label: spec.outputs[k].label,
             help: spec.outputs[k].help,
-            value: (
-              <span
-                data-output={k}
-                style={spec.outputs[k].kind === 'number' ? { whiteSpace: 'nowrap' } : undefined}
-              >
-                {show(view, k)}
-              </span>
-            ),
+            value: <span data-output={k}>{show(view, k)}</span>,
           }))}
       />
     </>

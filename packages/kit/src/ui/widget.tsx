@@ -3,7 +3,7 @@ import { initialInputs, leadOf, pointerOf, prepare, problem, resolved } from '..
 import { applies, type Grid, isBlock, type Spec, type Value, type Values } from '../core/fields';
 import { formatValue } from '../core/format';
 import { BRIDGE, type FrameInputs, OPEN_MS, type Shown } from '../runtime/bridge';
-import { FILE_TYPES, fileKind } from '../runtime/files';
+import { downloadKind, FILE_TYPES } from '../runtime/files';
 import type { RunResult } from '../runtime/run';
 import { edit, formOf } from './edit';
 import { Action, type Around, AroundContext, useAround } from './host';
@@ -77,8 +77,8 @@ const rawOf = (s: Spec, v: Value) => (s.kind === 'json' ? JSON.stringify(v, null
 
 /** Copy and download for one output. */
 function Tools({ name, spec, value }: { name: string; spec: Spec; value: Value }) {
-  const { copy, save } = useAround();
-  const kind = fileKind(spec);
+  const { copy, save, kindOf } = useAround();
+  const kind = kindOf?.(name);
   const text = spec.kind === 'json' || spec.syntax !== undefined;
   if (!(text && copy) && !(kind && save)) return null;
   return (
@@ -372,6 +372,7 @@ export function FormulaWidget({
     outputs: good?.outputs ?? {},
     copy: start.copy && live ? (text) => call('copy', { text }) : undefined,
     save: start.files && live ? (field) => call('save', { field }) : undefined,
+    kindOf: (field) => downloadKind(spec, good?.inputs ?? {}, good?.outputs ?? {}, field),
     open: start.files ? (field) => call('open', { field }, { callMs: OPEN_MS }) : undefined,
   };
 

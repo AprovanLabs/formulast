@@ -30,6 +30,8 @@ export default defineFormula({
         'C. G. Carvalhaes and P. Suppes, Approximations for the period of the simple pendulum based on the arithmetic-geometric mean, Am. J. Phys. 76, 1150 (2008)',
     },
   ],
+  headline: 'solved',
+  solve: { inputs: ['length', 'period'], count: 1 },
   inputs: {
     length: f.optional(f.number({ label: 'Length', unit: 'm', min: 0.001, max: 1e5 })),
     period: f.optional(
@@ -38,7 +40,6 @@ export default defineFormula({
         unit: 's',
         min: 0.01,
         max: 1e5,
-        help: 'Fill in length or period, not both.',
       }),
     ),
     amplitude: f.number({
@@ -83,7 +84,7 @@ export default defineFormula({
     },
     {
       title: 'Length for a two-second swing',
-      inputs: { period: 2, length: null },
+      inputs: { period: 2 },
       outputs: { stringLength: 0.993621 },
       tolerance: 0.000001,
     },
