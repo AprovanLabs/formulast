@@ -15,7 +15,7 @@ import {
   type Values,
 } from '../core/fields';
 import type { Solve } from '../core/formula';
-import { moved, mover } from './convert';
+import { converts, moved, mover } from './convert';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -42,10 +42,11 @@ function carry(
   v: Value,
   before: Partial<Values>,
   after: Partial<Values>,
+  convert = true,
 ): { value: Value; moved: boolean } {
   const [was, is] = [resolve(base, before), resolve(base, after)];
   const one = (b: Spec, w: Spec, i: Spec) => {
-    const m = mover(b, w, i, before, after);
+    const m = convert ? mover(b, w, i, before, after) : null;
     return m && ((x: number) => moved(x, m, i));
   };
   if (base.kind === 'number') {
@@ -103,12 +104,15 @@ function seed(form: Form, k: string, now: Values): Value | undefined {
     .filter((r) => applies(s, { ...known(form.inputs), ...r }) && !hollow(s, r[k]));
   const near = runs.find((r) => deps.every((d) => r[d] === now[d]));
   if (near) return near[k];
+  // Left blank, an optional input may mean "automatic", so only a needed one borrows further.
+  if (!isSometimes(s)) return s.follows ? undefined : runs[0]?.[k];
   for (const r of runs) {
     const was = resolve(s, r);
     if (alike(was, is)) {
       if (!problem(is, r[k])) return r[k];
       continue;
     }
+    if (!converts(form.inputs, r, now)) continue;
     const c = carry(s, r[k], r, now);
     if (c.moved && !problem(is, c.value)) return c.value;
   }
@@ -160,8 +164,8 @@ export function edit(
   k: string,
   v: Value,
   touched: string[] = [],
-  /** Takes every new default, even over a value that differed from the old one. */
-  reset = false,
+  /** For links: takes every new default and leaves revealed optional inputs blank. */
+  link = false,
 ): Values {
   const next: Values = { ...old, [k]: v };
   const group = form.solve;
@@ -186,22 +190,33 @@ export function edit(
       others.splice(others.indexOf(drop), 1);
     }
   }
-  for (const d of inOrder(form.inputs)) {
+  const order = inOrder(form.inputs).filter((d) => d !== k);
+  const before = { ...extra, ...old };
+  // Whether to convert depends on every field this edit reaches, so settle those first.
+  const reach: Values = { ...extra, ...next };
+  for (const d of order) {
+    const s = form.inputs[d];
+    if (!s.follows || (s.kind !== 'choice' && s.kind !== 'boolean')) continue;
+    const [was, is] = [resolve(s, before), resolve(s, reach)];
+    if (is.default === undefined || same(was.default, is.default)) continue;
+    if (link || same(reach[d], was.default) || problem(is, reach[d])) reach[d] = is.default;
+  }
+  const convert = converts(form.inputs, before, reach);
+  for (const d of order) {
     const s: Spec = form.inputs[d];
-    if (d === k || !dependsOn(s).some((c) => !same(old[c], next[c]))) continue;
-    const [before, after] = [
-      { ...extra, ...old },
-      { ...extra, ...next },
-    ];
+    if (!dependsOn(s).some((c) => !same(old[c], next[c]))) continue;
+    const after = { ...extra, ...next };
     const [was, is] = [resolve(s, before), resolve(s, after)];
     const fresh = is.default !== undefined && !same(was.default, is.default);
-    if (fresh && (reset || same(next[d], was.default))) next[d] = is.default!;
+    if (fresh && (link || same(next[d], was.default))) next[d] = is.default!;
     else {
-      next[d] = carry(s, next[d], before, after).value;
+      next[d] = carry(s, next[d], before, after, convert).value;
       if (fresh && problem(is, next[d])) next[d] = is.default!;
     }
     if (s.when && !applies(s, before) && applies(s, after) && hollow(s, next[d])) {
       if (group?.inputs.includes(d)) continue;
+      // Older links leave out blank inputs, so a link fills only what can't stay blank.
+      if (link && !isSometimes(s)) continue;
       const v0 = seed(form, d, after);
       if (v0 !== undefined) next[d] = v0;
       else if (s.kind === 'boolean' && isSometimes(s)) next[d] = false;

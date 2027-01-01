@@ -52,29 +52,29 @@ Code shared within a category goes in `formulas/<category>/_shared/`. A formula 
 
 Names are camelCase. An output can't reuse an input's name, and `id`, `of`, `class`, `key`, `ref`, and `children`, `constructor`, and `prototype` are reserved.
 
-| Field               | Value                        | Notes                                                                                                           |
-| ------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `f.number`          | number                       | `unit`, `min`, `max`, `step`, `decimals`, `grouping`, `si`, `convert`                                           |
-| `f.integer`         | number                       | Whole numbers.                                                                                                  |
-| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount. |
-| `f.percent`         | number                       | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                            |
-| `f.text`            | string                       | `maxLength` (default 2000, at most 10,000), `multiline`                                                         |
-| `f.bulk`            | string                       | Long text, up to 50,000 characters, that can be opened from a file. `syntax`, `maxLength`                       |
-| `f.code`            | string                       | Data or code with copy and download. `syntax`, `maxLength` (default 10,000, at most 50,000)                     |
-| `f.boolean`         | boolean                      |
-| `f.choice`          | string                       | 2 to 200 `options`, such as `{ metric: 'Metric', imperial: 'Imperial' }`                                        |
-| `f.date`            | string                       | `YYYY-MM-DD`                                                                                                    |
-| `f.time`            | string                       | `HH:MM` or `HH:MM:SS`                                                                                           |
-| `f.datetime`        | string                       | `YYYY-MM-DDTHH:MM`, without an offset                                                                           |
-| `f.duration`        | number                       | **In seconds.** `min`, `max`, and `unit` for bare typed numbers.                                                |
-| `f.seed`            | number                       | Input only. Defaults to 1 and has a Reroll button.                                                              |
-| `f.zone`            | string                       | An IANA time zone such as `Europe/Paris`                                                                        |
-| `f.list`            | array                        | `of` is a number or string field, such as number, text, date, or time. `min`/`max` bound the length.            |
-| `f.table`           | array of records             | `columns` holds up to 12 single-value fields. Three or more columns in an input table get the full width.       |
-| `f.grid`            | `{ columns, rows, labels? }` | Columns from the data, or a matrix. `of`, `min`, `max`, `minColumns`, `maxColumns`, `labels`, `square`          |
-| `f.json`            | any JSON                     | Nested data. `shape: 'object' \| 'array'`, `maxLength`                                                          |
-| `f.optional(field)` | value or `null`              | For single values that may be absent.                                                                           |
-| `f.hidden(field)`   | same                         | An output for agents and charts that the widget doesn't list.                                                   |
+| Field               | Value                        | Notes                                                                                                                  |
+| ------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `f.number`          | number                       | `unit`, `min`, `max`, `step`, `decimals`, `grouping`, `si`, `convert`                                                  |
+| `f.integer`         | number                       | Whole numbers.                                                                                                         |
+| `f.money`           | number                       | Dollars with two decimals, or another ISO `currency` such as `EUR`. A `unit` such as `/kWh` follows the amount.        |
+| `f.percent`         | number                       | **In points: 6 means 6%.** Passing 0.06 means 0.06%.                                                                   |
+| `f.text`            | string                       | `maxLength` (default 2000, at most 10,000), `multiline`                                                                |
+| `f.bulk`            | string                       | Long text, up to 50,000 characters, that can be opened from a file. `syntax`, `maxLength`                              |
+| `f.code`            | string                       | Data or code with copy and download. `syntax`, `maxLength` (default 10,000, at most 50,000)                            |
+| `f.boolean`         | boolean                      | `convert` when other fields' units follow it                                                                           |
+| `f.choice`          | string                       | 2 to 200 `options`, such as `{ metric: 'Metric', imperial: 'Imperial' }`. `convert` when other fields' units follow it |
+| `f.date`            | string                       | `YYYY-MM-DD`                                                                                                           |
+| `f.time`            | string                       | `HH:MM` or `HH:MM:SS`                                                                                                  |
+| `f.datetime`        | string                       | `YYYY-MM-DDTHH:MM`, without an offset                                                                                  |
+| `f.duration`        | number                       | **In seconds.** `min`, `max`, and `unit` for bare typed numbers.                                                       |
+| `f.seed`            | number                       | Input only. Defaults to 1 and has a Reroll button.                                                                     |
+| `f.zone`            | string                       | An IANA time zone such as `Europe/Paris`                                                                               |
+| `f.list`            | array                        | `of` is a number or string field, such as number, text, date, or time. `min`/`max` bound the length.                   |
+| `f.table`           | array of records             | `columns` holds up to 12 single-value fields. Three or more columns in an input table get the full width.              |
+| `f.grid`            | `{ columns, rows, labels? }` | Columns from the data, or a matrix. `of`, `min`, `max`, `minColumns`, `maxColumns`, `labels`, `square`                 |
+| `f.json`            | any JSON                     | Nested data. `shape: 'object' \| 'array'`, `maxLength`                                                                 |
+| `f.optional(field)` | value or `null`              | For single values that may be absent.                                                                                  |
+| `f.hidden(field)`   | same                         | An output for agents and charts that the widget doesn't list.                                                          |
 
 Every field takes `label` (up to 48 characters) and `help` (up to 200). Inputs and their table columns take `default`. Inputs and their table columns also take `when`, and top-level inputs take `advanced`. Help on a table column is listed under the table.
 
@@ -247,8 +247,8 @@ headline: { tolls: { true: 'cost' } },
 - A test compares: `{ above: 0, atMost: 10 }`. `above`, `atLeast`, `below`, and `atMost` work on numbers, dates, and times. `{ not: 'none' }` excludes a value or a list, and `{ not: null }` means given.
 - A list of condition sets holds when any one does: `when: [{ kind: 'house' }, { area: { above: 150 } }]`.
 - Whenever the condition fails, `compute` receives the default, or `null` for an optional input, whatever the caller sent.
-- **Without a default, the input is required while it applies.** Otherwise `compute` receives `null`, or `[]` for a list or table. The type stays non-null, so read the value only inside the branch where it applies. Grids and JSON need a default. When the form reveals such an input, it fills it from an example that uses it, so give one.
-- A condition may name an output, as in `when: { eligible: true }`. The input then needs a default or `f.optional`. The formula runs once with the given value and, if the condition fails, again with the default. Keep the output independent of that input.
+- **Without a default, the input is required while it applies.** Otherwise `compute` receives `null`, or `[]` for a list or table. The type stays non-null, so read the value only inside the branch where it applies. Grids and JSON need a default. When the form reveals such an input, it fills it from an example that uses it, so give one. Links do the same for required inputs and leave optional ones blank.
+- A condition may name an output, as in `when: { eligible: true }`. The input then needs a default or `f.optional`. The formula runs once with the given value and, if the condition fails, again with the default. When that first run refuses, it is retried with the default, and the retry counts if the condition then fails. Keep the output independent of that input.
 
 ### Following other fields
 
@@ -262,10 +262,16 @@ headline: { tolls: { true: 'cost' } },
 
 When `follows` switches between two known units of the same quantity, the form converts the number already entered, in lists and tables too. `compute` and agents are unaffected.
 
-- Conversion is skipped when the label changes with the unit, since that usually means a different quantity.
-- `convert: false` on the field, or in one case, keeps the number.
-- `convert` in a case gives your own factor, or `[factor, offset]`, from the field's own unit: `convert: 12` turns 2 into 24.
-- Temperatures convert with the offset between scales. `convert: 'difference'` on the field converts them as differences. Labels such as "Temperature rise" are treated that way already.
+**Either every field converts or none does.** If one field that follows the same input changes its unit, label, or format and can't convert, all the numbers stay as entered. That covers unknown units, changed labels, money and percent fields whose label changes, text, grid, and JSON fields whose label changes, and `f.integer` fields. Declare a `unit` on every input that depends on the choice, and settle the rest with `convert`.
+
+The build also tries each switch on your examples. If a result moves by more than about 5%, or no number result can be compared, the form keeps the numbers for that input. This catches inputs that depend on the unit without declaring it.
+
+- `convert: true` on the choice or boolean input that switches skips the trial, for formulas whose results legitimately differ between systems, such as ones that round to stock sizes. `convert: false` there keeps every number.
+- `convert: false` on a field, or in one case, keeps that number and lets the others convert.
+- `convert` in a case gives your own factor, or `[factor, offset]`, from the field's own unit: `convert: 12` turns 2 into 24. Use it for prices per unit and for units the kit doesn't know. A declared factor on any field that follows an input also skips the trial for that input.
+- A converted value more than 1% outside the new bounds stays outside them, and the form shows the error.
+- Temperatures convert with the offset between scales. `convert: 'difference'` on the field converts them as differences. Unmistakable labels such as "Temperature rise" or "Temperature difference" are treated that way already; declare it for any other wording. On an output, put it in the case.
+- Gauge pressure (`psig`, `barg`) and apparent power (`VA`, `kVA`) convert only within their own kind.
 
 ### Headline and solving
 
@@ -374,6 +380,8 @@ compute: ({ units, height }) => ({
   drop: fromMetric(toMetric(height, units, 'm', 'ft') / 2, units, 'm', 'ft'),
 }),
 ```
+
+For a difference between temperatures, pass `{ convert: 'difference' }` to `measure` and as a fifth argument to `toMetric` and `fromMetric`. Labels such as "Temperature rise" imply it in `measure`, but `toMetric` and `fromMetric` always need it. `systemInput('metric', { convert: true })` and `systemInput('metric', { convert: false })` decide conversion as described under "Converting units".
 
 ### Time zones
 

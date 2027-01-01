@@ -179,7 +179,10 @@ function fieldProblems(
   }
   if (s.convert !== undefined) {
     if (!input) bad('convert applies to inputs only');
-    else if (s.convert !== false && s.convert !== 'difference')
+    else if (s.kind === 'choice' || s.kind === 'boolean') {
+      if (typeof s.convert !== 'boolean' || nested)
+        bad('convert on a top-level choice or boolean is true or false');
+    } else if (s.convert !== false && s.convert !== 'difference')
       bad("convert is false or 'difference'");
   }
   if (s.kind === 'choice') {
@@ -246,7 +249,8 @@ function fieldProblems(
         bad(`${at}: format switches a number between plain, money, and percent`);
       if (c.convert !== undefined) {
         const n = [c.convert].flat();
-        if (!input || s.kind !== 'number') bad(`${at}: convert applies to number inputs`);
+        if (s.kind !== 'number' || (!input && c.convert !== 'difference'))
+          bad(`${at}: convert applies to number inputs, or as 'difference' to number outputs`);
         else if (
           c.convert !== false &&
           c.convert !== 'difference' &&

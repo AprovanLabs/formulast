@@ -83,7 +83,7 @@ export type Change<T = Value> = {
   default?: T;
   /**
    * How the form converts an entered number when it switches into this case. Known units
-   * convert by themselves; `false` keeps the number.
+   * convert by themselves; `false` keeps the number without stopping the others.
    */
   convert?: Conversion | 'difference';
 };
@@ -147,8 +147,11 @@ export interface Spec {
   /** The input applies only while these hold. Otherwise it reads as its default or `null`. */
   when?: Conditions;
   follows?: Following;
-  /** `false` keeps entered numbers when the unit switches; `difference` treats temperatures as differences. */
-  convert?: Conversion | 'difference';
+  /**
+   * `false` keeps entered numbers when the unit switches; `difference` treats temperatures as
+   * differences. On an input that switches units, it decides for every field that follows it.
+   */
+  convert?: Conversion | 'difference' | true;
   /** Shows the value with an SI prefix, such as 4.7 kΩ for 4700 Ω. */
   si?: boolean;
   /** Set on a resolved table column whose conditions fail. */
@@ -180,6 +183,14 @@ interface Common<T> {
   when?: Conditions;
   /** Changes the label, unit, bounds, or default with the values of other inputs. */
   follows?: Following<T>;
+}
+interface Switching {
+  /**
+   * Whether the form converts the numbers whose units follow this input. Left out, it does
+   * when every one of them converts and trying it on the examples keeps the results.
+   * `true` skips that trial and `false` keeps every number.
+   */
+  convert?: boolean;
 }
 interface NumberOptions extends Common<number> {
   unit?: string;
@@ -222,6 +233,8 @@ export const LIMITS = {
   examples: 10,
   checks: 10,
   probes: 10,
+  /** Runs the build spends trying whether one input's unit conversions hold. */
+  trials: 24,
   lines: 6,
   charts: 4,
   handles: 12,
@@ -287,10 +300,11 @@ export const f = {
    */
   code: (o: Common<string> & { maxLength?: number; syntax?: Syntax }) =>
     make<string>({ kind: 'text', syntax: 'text', ...o, multiline: true }),
-  boolean: (o: Common<boolean>) => make<boolean>({ kind: 'boolean', ...o }),
+  boolean: (o: Common<boolean> & Switching) => make<boolean>({ kind: 'boolean', ...o }),
   /** One of a fixed set. `options` maps each value to its label. */
-  choice: <const K extends string>(o: Common<NoInfer<K>> & { options: Record<K, string> }) =>
-    make<K>({ kind: 'choice', ...o }),
+  choice: <const K extends string>(
+    o: Common<NoInfer<K>> & Switching & { options: Record<K, string> },
+  ) => make<K>({ kind: 'choice', ...o }),
   /** A calendar date written `YYYY-MM-DD`. */
   date: (o: Common<string>) => make<string>({ kind: 'date', ...o }),
   /** A time of day written `HH:MM` or `HH:MM:SS`. */
@@ -401,12 +415,16 @@ function holds(want: When[string], v: any): boolean {
 /** Stands for an output not computed yet. Any condition on it holds. */
 export const UNKNOWN = Symbol('unknown') as any;
 
+/** Stands for an output whose conditions all fail. */
+export const UNMET = Symbol('unmet') as any;
+
 /** Whether conditions hold. */
 export function meets(w: Conditions | undefined, values: Partial<Values>): boolean {
   if (!w) return true;
   const all = (set: When) => {
     for (const k of Object.keys(set)) {
       const v = values[k];
+      if (v === UNMET) return false;
       if (v !== UNKNOWN && !holds(set[k], v ?? null)) return false;
     }
     return true;

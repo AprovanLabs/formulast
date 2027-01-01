@@ -1,8 +1,9 @@
 // Moves an entered number from one unit to another when the form switches units.
-import { activeChanges, type Conversion, type Spec, type Values } from '../core/fields';
+import { activeChanges, type Conversion, resolve, type Spec, type Values } from '../core/fields';
+import { namesGap } from '../core/gaps';
 import { INCH, MILE, parseUnit, sameDims, UK_GALLON, type Unit, US_GALLON } from '../lib/units';
 
-type Move = (x: number) => number;
+export type Move = (x: number) => number;
 
 const like = (k: number, of: string): Unit => {
   const u = parseUnit(of)!;
@@ -81,7 +82,16 @@ interface Read extends Unit {
   words: string;
   /** Whether the unit is an angle, which shares its dimensions with plain ratios. */
   angle: boolean;
+  /** A family that shares dimensions with others but doesn't convert to them. */
+  family: string;
 }
+
+const familyOf = (t: string) =>
+  /(^|[\s/(])(psig|barg)($|[\s/^)])/.test(t)
+    ? 'gauge'
+    : /(^|[\s/(])[kM]?VA($|[\s/^)])/.test(t)
+      ? 'apparent'
+      : '';
 
 function term(text: string): Read | null {
   let t = text.trim();
@@ -113,7 +123,7 @@ function term(text: string): Read | null {
     factor *= u.factor;
     dims = dims.map((d, i) => d + u.dims[i]);
   }
-  return { factor, dims, words: words.join(' '), angle };
+  return { factor, dims, words: words.join(' '), angle, family: familyOf(t) };
 }
 
 /** A unit as written beside a field. */
@@ -122,7 +132,7 @@ function read(text: string): Read | null {
   const whole = parseUnit(t);
   if (whole) {
     const angle = /(^|[\s/(])(°|deg|degrees?|rads?|radians?|rev|turns?|rpm)($|[\s/^)])/.test(t);
-    return { ...whole, words: '', angle };
+    return { ...whole, words: '', angle, family: '' };
   }
   if (/[()]/.test(t)) return null;
   const [head, ...rest] = t.split('/');
@@ -135,13 +145,11 @@ function read(text: string): Read | null {
     out.dims = out.dims.map((d, i) => d - u.dims[i]);
     out.words += `/${u.words}`;
     out.angle ||= u.angle;
+    out.family ||= u.family;
   }
   if (!/[^/]/.test(out.words)) out.words = '';
   return out;
 }
-
-const DIFFERENCE =
-  /\b(differen\w*|delta|ΔT?|rise|drop|swing|spread|change|increase|decrease|minus|approach|range|depression|superheat|subcool\w*|margin|tolerance|deadband|hysteresis|gradient|gain|loss|offset|error|friction)\b|Δ/i;
 
 const POWER: Record<string, number> = { dBm: 1e-3, dBW: 1 };
 
@@ -161,7 +169,7 @@ export function between(from: Spec, to: Spec): Move | null {
     return null;
   }
   const [u, v] = [read(a), read(b)];
-  if (!u || !v || u.words !== v.words || u.angle !== v.angle) return null;
+  if (!u || !v || u.words !== v.words || u.angle !== v.angle || u.family !== v.family) return null;
   if (!sameDims(u.dims, v.dims)) {
     // Fuel economy: distance per volume against volume per distance.
     const flip =
@@ -177,16 +185,8 @@ export function between(from: Spec, to: Spec): Move | null {
   const ratio: Move = (x) => (x * u.factor) / v.factor;
   if (!u.offset && !v.offset) return ratio;
   const shifted: Move = (x) => (x * u.factor + (u.offset ?? 0) - (v.offset ?? 0)) / v.factor;
-  if (from.convert === 'difference' || to.convert === 'difference' || DIFFERENCE.test(from.label))
+  if (from.convert === 'difference' || to.convert === 'difference' || namesGap(from.label))
     return ratio;
-  // Bounds or defaults that scale without the offset give a difference away.
-  for (const k of ['default', 'max'] as const) {
-    const [p, q] = [from[k], to[k]];
-    if (typeof p !== 'number' || typeof q !== 'number' || p === q || !p || !q) continue;
-    const off = (m: Move) => Math.abs(m(p) - q);
-    if (off(ratio) <= 0.1 * Math.abs(q) && off(shifted) > 4 * off(ratio) + 2) return ratio;
-    break;
-  }
   return shifted;
 }
 
@@ -205,6 +205,8 @@ function explicit(s: Spec, values: Partial<Values>): Conversion | undefined {
 const pair = (c: Conversion | undefined): [number, number] =>
   c === undefined || c === false ? [1, 0] : typeof c === 'number' ? [c, 0] : c;
 
+const declared = (c: Conversion | undefined) => c !== undefined && c !== false;
+
 /** How a number moves between two states of one field, or null when it stays. */
 export function mover(
   base: Spec,
@@ -216,15 +218,73 @@ export function mover(
   if (base.kind !== 'number' || base.convert === false) return null;
   const [c0, c1] = [explicit(base, before), explicit(base, after)];
   if (c0 === false || c1 === false) return null;
-  if (c0 !== undefined || c1 !== undefined) {
+  if (declared(c0) || declared(c1)) {
     const [[k0, o0], [k1, o1]] = [pair(c0), pair(c1)];
     if (k0 === k1 && o0 === o1) return null;
     return (x) => ((x - o0) / k0) * k1 + o1;
   }
   if (!was.unit || !is.unit || was.unit === is.unit || !plain(was) || !plain(is)) return null;
-  // A new label usually means a different quantity.
-  if (was.label !== is.label) return null;
+  // A new label usually means a different quantity, and a whole number is usually a count.
+  if (was.label !== is.label || base.integer) return null;
   return between(was, is);
+}
+
+/** Whether the author settled how this field moves. */
+const settledBy = (base: Spec, before: Partial<Values>, after: Partial<Values>) =>
+  base.convert === false ||
+  explicit(base, before) !== undefined ||
+  explicit(base, after) !== undefined;
+
+/** Whether a field that stays put means something else after the switch. */
+function stranded(base: Spec, before: Partial<Values>, after: Partial<Values>): boolean {
+  if (!base.follows || settledBy(base, before, after)) return false;
+  const [was, is] = [resolve(base, before), resolve(base, after)];
+  if (was === is) return false;
+  if (base.kind === 'number') {
+    if (mover(base, was, is, before, after)) return false;
+    return (
+      was.unit !== is.unit ||
+      was.label !== is.label ||
+      (was.format ?? 'plain') !== (is.format ?? 'plain')
+    );
+  }
+  // "Pace per km" turning into "Pace per mile" is a quantity too.
+  return (
+    (base.kind === 'text' || base.kind === 'grid' || base.kind === 'json') && was.label !== is.label
+  );
+}
+
+/** Every part of the inputs that follows something, with the input that holds it. */
+export function followers(
+  inputs: Record<string, Spec>,
+): { key: string; part?: string; spec: Spec }[] {
+  const out: { key: string; part?: string; spec: Spec }[] = [];
+  for (const key of Object.keys(inputs)) {
+    const s = inputs[key];
+    if (s.follows) out.push({ key, spec: s });
+    if (s.of?.follows) out.push({ key, part: '', spec: s.of });
+    for (const part of Object.keys(s.columns ?? {}))
+      if (s.columns![part].follows) out.push({ key, part, spec: s.columns![part] });
+  }
+  return out;
+}
+
+/**
+ * Whether entered numbers convert when the inputs go from `before` to `after`. Either every
+ * field whose unit or label changes converts, or none does.
+ */
+export function converts(
+  inputs: Record<string, Spec>,
+  before: Partial<Values>,
+  after: Partial<Values>,
+): boolean {
+  const all = followers(inputs);
+  if (!all.length) return false;
+  const moved = Object.keys(inputs).filter(
+    (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]),
+  );
+  if (moved.some((k) => inputs[k].convert === false && inputs[k].kind !== 'number')) return false;
+  return !all.some((f) => stranded(f.spec, before, after));
 }
 
 /** A converted number, rounded for reading and kept inside bounds it only just misses. */
@@ -233,9 +293,9 @@ export function moved(x: number, move: Move, is: Spec): number {
   if (!Number.isFinite(y)) return x;
   let r = is.integer ? Math.round(y) : Number(y.toPrecision(6));
   if (r === 0) r = 0;
-  const span = (is.max ?? 0) - (is.min ?? 0);
-  const slack = Math.max(Math.abs(r) * 0.05, span > 0 && span < 1e12 ? span * 0.05 : 0);
-  if (is.max !== undefined && r > is.max && r - is.max <= slack) return is.max;
-  if (is.min !== undefined && r < is.min && is.min - r <= slack) return is.min;
+  // Bounds are often rounded by hand, so a near miss is forgiven. A far one shows as an error.
+  const slack = (b: number) => Math.max(Math.abs(b) * 0.01, is.integer ? 0.5 : 0);
+  if (is.max !== undefined && r > is.max && r - is.max <= slack(is.max)) return is.max;
+  if (is.min !== undefined && r < is.min && is.min - r <= slack(is.min)) return is.min;
   return r;
 }

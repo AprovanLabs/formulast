@@ -15,6 +15,7 @@ import {
   resolve,
   resolveAll,
   type Spec,
+  UNMET,
   type Value,
   type Values,
 } from './fields';
@@ -249,13 +250,27 @@ export function evaluate(formula: Formula, raw: unknown, debug = false): Outcome
   if (depth === 0) calls = 0;
   const specs = formula.spec.inputs;
   const ready = prepare(specs, raw);
-  if (!ready.ok) return ready;
-  let r = run(formula, ready.inputs, debug);
-  if (!r.ok || !Object.keys(known(specs)).length) return r;
-  // Inputs whose computed conditions failed go back to their defaults, and the run repeats.
-  let used = ready.inputs;
+  const first: Outcome = ready.ok ? run(formula, ready.inputs, debug) : ready;
+  const late = Object.keys(known(specs));
+  if (!late.length) return first;
+  if (first.ok && ready.ok) return settle(formula, raw, ready.inputs, first, debug);
+  // The failure may come from an input that doesn't apply. Learn the outputs without such
+  // inputs, and keep that answer only when none of the given ones applies after all.
+  const unmet: Values = {};
+  for (const k of late) unmet[k] = UNMET;
+  const bare = prepare(specs, raw, unmet);
+  if (!bare.ok || (ready.ok && JSON.stringify(bare.inputs) === JSON.stringify(ready.inputs)))
+    return first;
+  const r = run(formula, bare.inputs, debug);
+  if (!r.ok) return first;
+  const again = prepare(specs, raw, r.outputs);
+  return again.ok && JSON.stringify(again.inputs) === JSON.stringify(bare.inputs) ? r : first;
+}
+
+/** Inputs whose computed conditions failed go back to their defaults, and the run repeats. */
+function settle(formula: Formula, raw: unknown, used: Values, r: Outcome, debug: boolean): Outcome {
   for (let i = 0; i < 3 && r.ok; i++) {
-    const again = prepare(specs, raw, r.outputs);
+    const again = prepare(formula.spec.inputs, raw, r.outputs);
     if (!again.ok) return again;
     if (JSON.stringify(again.inputs) === JSON.stringify(used)) break;
     used = again.inputs;

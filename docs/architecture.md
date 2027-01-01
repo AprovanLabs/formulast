@@ -23,7 +23,7 @@ A formula is a typed `defineFormula({...})` call in `formulas/<category>/<slug>/
 - In the browser, the sandbox runs in a Web Worker, so using a calculator costs the server nothing.
 - On the server, a small pool of supervised workers answers MCP calls.
 
-`runtime/follow.ts` decides how dependent inputs move when one they depend on changes, including unit conversion in `runtime/convert.ts`. The form and links (`linkInputs` in `runtime/query.ts`) share it. `compute` and MCP calls take inputs as given.
+`runtime/follow.ts` decides how dependent inputs move when one they depend on changes, including unit conversion in `runtime/convert.ts`, which converts every field a switch touches or none. `build/trials.ts` tries those conversions on the examples and marks inputs whose results would change. The form and links (`linkInputs` in `runtime/query.ts`) share it. `compute` and MCP calls take inputs as given.
 
 ## Frames
 

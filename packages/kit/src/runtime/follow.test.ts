@@ -4,11 +4,13 @@ import trip from '../../fixtures/formulas/physics/trip/formula';
 import plan from '../../fixtures/kit/housing/plan/formula';
 import curves from '../../fixtures/kit/stats/curves/formula';
 import { specProblems } from '../build/check';
+import { trusted } from '../build/trials';
 import {
   borrow,
   borrowOutput,
   type Change,
   chartsOf,
+  check,
   compose,
   countOf,
   defineFormula,
@@ -26,7 +28,8 @@ import {
   specsOf,
   withDefaults,
 } from '../core';
-import { between } from './convert';
+import { fromMetric, measure, toMetric } from '../lib/units';
+import { between, moved } from './convert';
 import { edit, type Form, formOf, reveal } from './follow';
 import { changedQuery, linkInputs, runQuery } from './query';
 import { conditionText, objectSchema } from './schema';
@@ -203,6 +206,168 @@ describe('unit conversion', () => {
   });
 });
 
+describe('converting all or nothing', () => {
+  const u = (unit: string): Spec => ({ kind: 'number', label: 'X', unit });
+  const sw = (more: object = {}) =>
+    f.choice({ label: 'U', options: { a: 'A', b: 'B' }, default: 'a', ...more });
+  const len = f.number({ ...L, unit: 'km', follows: { u: { b: { unit: 'mi' } } } });
+  const after = (other: any, v: any = 5) => {
+    const inputs = specsOf({ u: sw(), x: len, y: other });
+    return edit({ inputs, examples: [] }, { u: 'a', x: 10, y: v }, 'u', 'b');
+  };
+  const price = (change: Change<number>) => f.money({ ...L, follows: { u: { b: change } } });
+
+  it('keeps every number when one of them cannot convert', () => {
+    expect(after(price({ label: 'Per mile' }))).toEqual({ u: 'b', x: 10, y: 5 });
+    expect(after(f.number({ ...L, unit: 'RSI', follows: { u: { b: { unit: 'R' } } } })).x).toBe(10);
+    expect(
+      after(f.text({ label: 'Pace', follows: { u: { b: { label: 'Pace/mi' } } } }), '5:00').x,
+    ).toBe(10);
+    const t = f.table({ label: 'T', columns: { p: price({ label: 'Per mile' }) } });
+    expect(after(t, [{ p: 5 }]).x).toBe(10);
+  });
+  it('converts once the author settles the odd one out', () => {
+    expect(after(price({ label: 'Per mile', convert: 1.6 }))).toEqual({ u: 'b', x: 6.21371, y: 8 });
+    expect(after(price({ label: 'Per mile', convert: false }))).toEqual({
+      u: 'b',
+      x: 6.21371,
+      y: 5,
+    });
+    expect(after(price({ help: 'Other help' })).x).toBe(6.21371);
+  });
+  it('obeys the input that switches', () => {
+    const inputs = specsOf({ u: sw({ convert: false }), x: len });
+    expect(edit({ inputs, examples: [] }, { u: 'a', x: 10 }, 'u', 'b').x).toBe(10);
+  });
+  it('turns conversion off when results would change', async () => {
+    const make = (hidden: boolean, more: object = {}) =>
+      defineFormula({
+        ...meta,
+        inputs: {
+          u: sw(more),
+          x: len,
+          rate: f.optional(f.money({ label: 'Rate per unit', min: 0, max: 100 })),
+        },
+        outputs: {
+          cost: f.money({ label: 'Cost' }),
+          far: f.number({ label: 'Far', unit: 'km', follows: { u: { b: { unit: 'mi' } } } }),
+        },
+        compute: ({ u, x, rate }) => {
+          const km = u === 'b' ? x * 1.609344 : x;
+          return { cost: (hidden ? x : km) * (rate ?? 0), far: x };
+        },
+        examples: [{ title: 'One', inputs: { x: 10 }, outputs: {} }],
+      });
+    const judge = (c: ReturnType<typeof make>) =>
+      trusted(c.spec, async (v) => {
+        const r = evaluate(c, v);
+        return r.ok ? r.outputs : null;
+      });
+    expect((await judge(make(false))).u.convert).toBeUndefined();
+    expect((await judge(make(true))).u.convert).toBe(false);
+    expect((await judge(make(true, { convert: true }))).u.convert).toBe(true);
+    expect(
+      (await trusted(spec, async (v) => (evaluate(plan, v) as any).outputs ?? null)).units.convert,
+    ).toBeUndefined();
+  });
+  it('converts rpm as an angular speed', () => {
+    expect(switched('rpm', 'rad/s', 600)[0]).toBeCloseTo(62.8319, 3);
+    expect(switched('rpm', 'rev/s', 600)[0]).toBe(10);
+  });
+  it('leaves a far miss outside the bounds', () => {
+    const b: Spec = { kind: 'number', label: 'X', min: 0.001, max: 1e9 };
+    expect(moved(50, (x) => x / 1e6, b)).toBe(0.00005);
+    expect(moved(0.00096, (x) => x, b)).toBe(0.00096);
+    expect(moved(110.5, (x) => x, { ...b, max: 110 })).toBe(110);
+    expect(moved(9.95, (x) => x, { ...b, min: 10 })).toBe(10);
+  });
+  it('keeps whole-number counts', () => {
+    expect(switched('weeks', 'days', 2, { integer: true })).toEqual([2, 2]);
+  });
+  it('guesses temperature differences only from clear labels', () => {
+    expect(switched('°C', '°F', 20, { label: 'Temperature at the top of the range' })[0]).toBe(68);
+    expect(switched('°C', '°F', 20, { label: 'Temperature after heat loss' })[0]).toBe(68);
+    expect(switched('°C', '°F', 50, { max: 100 }, { max: 180 })[0]).toBe(122);
+    expect(switched('°C', '°F', 10, { label: 'Leaf minus air temperature' })[0]).toBe(18);
+  });
+  it('measures temperature differences consistently', () => {
+    const gap = { convert: 'difference' } as const;
+    for (const m of [
+      measure('Temperature rise', '°C', '°F', { min: 0, max: 50, default: 10 }),
+      measure('Warming', '°C', '°F', { min: 0, max: 50, default: 10, ...gap }),
+    ]) {
+      expect(resolve(m.spec, { units: 'us' })).toMatchObject({ min: 0, max: 90, default: 18 });
+      const inputs = specsOf({
+        units: f.choice({ label: 'U', options: { metric: 'M', us: 'U' }, default: 'metric' }),
+        x: m,
+      });
+      expect(edit({ inputs, examples: [] }, { units: 'metric', x: 20 }, 'units', 'us').x).toBe(36);
+    }
+    expect(fromMetric(10, 'us', '°C', '°F', gap)).toBeCloseTo(18);
+    expect(toMetric(18, 'us', '°C', '°F', gap)).toBeCloseTo(10);
+  });
+  it('keeps gauge pressure and apparent power apart', () => {
+    expect(between(u('psig'), u('psia'))).toBeNull();
+    expect(between(u('kVA'), u('kW'))).toBeNull();
+    expect(between(u('bar g'), u('psig'))!(1)).toBeCloseTo(14.5038, 3);
+    expect(between(u('kVA'), u('VA'))!(2)).toBe(2000);
+    expect(between(u('bar'), u('psia'))!(1)).toBeCloseTo(14.5038, 3);
+  });
+});
+
+describe('revealed inputs', () => {
+  const form = (field: any): Form => ({
+    inputs: specsOf({
+      u: f.choice({ label: 'U', options: { a: 'A', b: 'B' }, default: 'a' }),
+      on: f.boolean({ label: 'On', default: false }),
+      x: field,
+    }),
+    examples: [{ inputs: {} }, { inputs: { u: 'b', on: true, x: 100 } }],
+  });
+  const o = { ...L, unit: 'm', when: { on: true }, follows: { u: { b: { unit: 'cm' } } } };
+  const maybe = form(f.optional(f.number(o)));
+  const must = form(f.number(o));
+  it('borrows from another unit only for a required input', () => {
+    expect(edit(maybe, initialInputs(maybe), 'on', true).x).toBeNull();
+    expect(edit(must, initialInputs(must), 'on', true).x).toBe(1);
+  });
+  it('leaves optional inputs blank in links', () => {
+    expect(linkInputs(maybe, 'u=b&on=true')).toEqual({ u: 'b', on: true });
+    expect(linkInputs(must, 'u=b&on=true')).toEqual({ u: 'b', on: true, x: 100 });
+    const now = { u: 'b', on: true, x: null };
+    expect({ ...initialInputs(maybe), ...linkInputs(maybe, changedQuery(maybe, now)) }).toEqual(
+      now,
+    );
+  });
+  it('retries without an input that does not apply', () => {
+    const c = defineFormula({
+      ...meta,
+      inputs: {
+        lim: f.number({ label: 'Limit', min: 0, max: 1000, default: 50 }),
+        late: f.number({ label: 'Late', min: 0, max: 1000, default: 5, when: { big: true } }),
+      },
+      outputs: { big: f.boolean({ label: 'Big' }), late: f.number({ label: 'Late' }) },
+      compute: ({ lim, late }) => {
+        check(lim <= 40 || late <= lim, 'Late must be at most Limit.', 'late');
+        check(lim > 40 || late === 5, 'Late must be at most Limit.', 'late');
+        return { big: lim > 40, late };
+      },
+      examples: [],
+    });
+    expect(evaluate(c, { lim: 30, late: 45 })).toEqual({
+      ok: true,
+      outputs: { big: false, late: 5 },
+    });
+    expect(evaluate(c, { lim: 3, late: 45 })).toEqual({
+      ok: true,
+      outputs: { big: false, late: 5 },
+    });
+    expect(evaluate(c, { lim: 50, late: 60 })).toMatchObject({ ok: false, field: 'late' });
+    expect(evaluate(c, { lim: 50, late: 2000 })).toMatchObject({ ok: false, field: 'late' });
+    expect(evaluate(c, { lim: 50, late: 45 })).toMatchObject({ outputs: { late: 45 } });
+  });
+});
+
 describe('links', () => {
   const inputs = specsOf({
     lye: f.choice({ label: 'Lye', options: { naoh: 'NaOH', koh: 'KOH' }, default: 'naoh' }),
@@ -312,6 +477,9 @@ describe('checks', () => {
     expect(input('area', { follows: [{ when: { kind: 'house' }, convert: 0 }] })).toContain(
       'convert is',
     );
+    expect(input('units', { convert: true })).toBe('');
+    expect(input('units', { convert: 'difference' })).toContain('true or false');
+    expect(input('area', { convert: true })).toContain('convert is');
     expect(bad({ steps: [spec.steps![0]] })).toContain('steps');
     expect(bad({ steps: [spec.steps![0], spec.steps![0]] })).toContain('in two steps');
     expect(bad({ layout: 'wide' })).toContain('layout');

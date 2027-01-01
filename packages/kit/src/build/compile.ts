@@ -11,8 +11,10 @@ import { SHARED_FRAME, shownOf } from '../runtime/bridge';
 import { toolName } from '../runtime/catalog';
 import { categoryOf } from '../runtime/categories';
 import { FRAME_IMPORTS, type FrameKit, formulaFrame } from '../runtime/frame';
+import { runFormula } from '../runtime/run';
 import { widgetSource } from './export';
 import { lean, sourceProblems } from './source';
+import { trusted } from './trials';
 
 export const SIZE = {
   /** Source in one formula's folder, tests aside. */
@@ -316,6 +318,15 @@ export async function compileFormula(f: Found, kit: Kit, exec: Executor): Promis
     program = sized(main.body);
   }
   const checked = spec.checks?.length ? sized((await wrap('checked')).body) : undefined;
+
+  // A malformed definition is left for the checks to explain.
+  if (Array.isArray(spec.examples) && JSON.stringify(spec.inputs).includes('"follows"'))
+    try {
+      spec.inputs = await trusted(spec, async (v) => {
+        const r = await runFormula(exec, program, v);
+        return r.ok ? r.outputs : null;
+      });
+    } catch {}
 
   const widget = widgetSource(spec, (await wrap('exported')).body);
   if (widget.length > SIZE.programChars)

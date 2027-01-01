@@ -364,6 +364,58 @@ test('edits inputs on a custom canvas', async ({ page }) => {
   await expect(out(page, 'painted')).toHaveText('6');
 });
 
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 700 } });
+
+  /** Drags with one finger and returns how far the handle moved. */
+  async function swipe(page: Page, from: Locator, dx: number, dy: number) {
+    await from.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const middle = async () => {
+      const b = (await from.boundingBox())!;
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    };
+    const [x, y] = await middle();
+    const scrolled = await page.evaluate(() => scrollY);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', k?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: k === undefined ? [] : [{ x: x + dx * k, y: y + dy * k }],
+      });
+    await touch('touchStart', 0);
+    for (let i = 1; i <= 12; i++) await touch('touchMove', i / 12);
+    await touch('touchEnd');
+    await cdp.detach();
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+    return async () => {
+      const [a, b] = await middle();
+      return [a - x, b - y];
+    };
+  }
+
+  test('drags handles without scrolling the page', async ({ page }) => {
+    const w = widget(page);
+    await page.goto('/formulas/curve');
+    const first = w.getByRole('slider', { name: 'First control point' }).locator('.fx-knob');
+    await expect(out(page, 'css')).toHaveText('cubic-bezier(0.25, 0.1, 0.25, 1)');
+    const moved = await swipe(page, first, 40, -100);
+    await expect.poll(async () => (await moved())[1]).toBeLessThan(-85);
+    expect((await moved())[0]).toBeGreaterThan(30);
+
+    const mark = w.getByRole('slider', { name: 'Move Mark, row 1' }).locator('.fx-knob');
+    const slid = await swipe(page, mark, -60, 0);
+    await expect.poll(async () => (await slid())[0]).toBeLessThan(-45);
+
+    await page.goto('/formulas/room');
+    await expect(out(page, 'free')).toHaveText('19.7 m²');
+    await swipe(page, w.getByRole('slider', { name: 'Move Sofa' }), 0, 80);
+    await expect
+      .poll(async () => Number(await w.getByLabel('Top, row 1').inputValue()))
+      .toBeGreaterThan(1);
+  });
+});
+
 test('walks through steps @phone', async ({ page }) => {
   const w = widget(page);
   await page.goto('/formulas/plan');

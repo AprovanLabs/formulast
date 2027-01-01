@@ -1173,7 +1173,8 @@ button.fx-day {
 }
 .fx-handle {
   cursor: grab;
-  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   outline: none;
   user-select: none;
 }

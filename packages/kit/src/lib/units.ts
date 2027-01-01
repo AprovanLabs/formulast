@@ -1,6 +1,7 @@
 // Units of measure and switching between metric and US units.
 import { type Change, type Field, type Follows, f } from '../core/fields';
 import { refuse } from '../core/formula';
+import { namesGap } from '../core/gaps';
 
 export const INCH = 0.0254;
 export const FOOT = 0.3048;
@@ -274,19 +275,29 @@ export const spinFactor = (a?: Spin, b?: Spin) =>
 
 /** Converts between units written as text: `convert(5, 'mi', 'km')`. Refuses mismatches. */
 export function convert(x: number, from: string, to: string, field?: string): number {
+  return shift(x, from, to, field, false);
+}
+
+function shift(x: number, from: string, to: string, field: string | undefined, gap: boolean) {
   const a = parseUnit(from) ?? refuse(`Unknown unit "${from.slice(0, 30)}".`, field);
   const b = parseUnit(to) ?? refuse(`Unknown unit "${to.slice(0, 30)}".`, field);
   if (!sameDims(a.dims, b.dims))
     refuse(`Can't convert ${from.slice(0, 30)} to ${to.slice(0, 30)}.`, field);
   const turn = spinFactor(spinOf(from), spinOf(to));
-  return (x * a.factor * turn + (a.offset ?? 0) - (b.offset ?? 0)) / b.factor;
+  const off = gap ? 0 : (a.offset ?? 0) - (b.offset ?? 0);
+  return (x * a.factor * turn + off) / b.factor;
 }
 
 export type System = 'metric' | 'us';
 
 /** A choice between metric and US units. Name the input `units`. */
-export const systemInput = (start: System = 'metric') =>
-  f.choice({ label: 'Units', options: { metric: 'Metric', us: 'US' }, default: start });
+export const systemInput = (start: System = 'metric', o: { convert?: boolean } = {}) =>
+  f.choice({
+    label: 'Units',
+    options: { metric: 'Metric', us: 'US' },
+    default: start,
+    convert: o.convert,
+  });
 
 /**
  * A number field in `metric` units that switches to `us` units with the `units` input.
@@ -304,12 +315,19 @@ export function measure(
     step?: number;
     help?: string;
     advanced?: boolean;
+    /** `'difference'` for a difference between temperatures. Labels such as "Temperature rise" imply it. */
+    convert?: 'difference';
     us?: Change<number>;
   } = {},
 ): Field<number> {
-  const { us: given = {}, ...rest } = o;
+  const { us: given = {}, convert: how, ...rest } = o;
   const c: Change<number> = { unit: us };
-  const move = (x: number, how: (y: number) => number) => how(convert(x, metric, us));
+  const [a, b] = [parseUnit(metric), parseUnit(us)];
+  const gap = !!a && !!b && !!(a.offset || b.offset) && (how === 'difference' || namesGap(label));
+  // Kept in the case, which outputs accept too.
+  if (gap) c.convert = 'difference';
+  const move = (x: number, round: (y: number) => number) =>
+    round(shift(x, metric, us, undefined, gap));
   if (rest.min !== undefined) c.min = move(rest.min, (y) => Number(y.toPrecision(6)));
   if (rest.max !== undefined) c.max = move(rest.max, (y) => Number(y.toPrecision(6)));
   if (rest.default !== undefined)
@@ -324,9 +342,12 @@ export function measure(
   return f.number({ label, unit: metric, ...rest, follows });
 }
 
+/** Pass `{ convert: 'difference' }` for a difference between temperatures. */
+type Gap = { convert?: 'difference' };
+
 /** The value in metric units, whichever system it was entered in. */
-export const toMetric = (x: number, system: System, metric: string, us: string) =>
-  system === 'us' ? convert(x, us, metric) : x;
+export const toMetric = (x: number, system: System, metric: string, us: string, o: Gap = {}) =>
+  system === 'us' ? shift(x, us, metric, undefined, o.convert === 'difference') : x;
 /** A metric value in the chosen system. */
-export const fromMetric = (x: number, system: System, metric: string, us: string) =>
-  system === 'us' ? convert(x, metric, us) : x;
+export const fromMetric = (x: number, system: System, metric: string, us: string, o: Gap = {}) =>
+  system === 'us' ? shift(x, metric, us, undefined, o.convert === 'difference') : x;

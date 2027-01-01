@@ -246,6 +246,21 @@ export function Handle({
   const around = useAround();
   const drag = useRef<{ dx: number; dy: number; id: number } | null>(null);
   const [on, setOn] = useState(false);
+  const grip = useRef<SVGGElement>(null);
+  // Browsers ignore `touch-action` inside an SVG, so a touch that starts here is held by hand.
+  useLayoutEffect(() => {
+    const el = grip.current;
+    if (!el) return;
+    const hold = (e: TouchEvent) => {
+      if (e.cancelable && e.touches.length === 1) e.preventDefault();
+    };
+    el.addEventListener('touchstart', hold, { passive: false });
+    el.addEventListener('touchmove', hold, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', hold);
+      el.removeEventListener('touchmove', hold);
+    };
+  }, []);
   const live = around.live ?? around.inputs;
   const spec = (k?: string): Spec | undefined => (k ? around.form?.[k] : undefined);
   const [sx, sy] = [spec(bind?.x), spec(bind?.y)];
@@ -317,6 +332,7 @@ export function Handle({
   const flip = px > f.width - 90;
   return (
     <g
+      ref={grip}
       className="fx-handle"
       data-axis={way}
       data-on={on || undefined}
