@@ -90,6 +90,44 @@ describe('calendar file', () => {
     expect(o.notes[0]).toContain('does not exist');
   });
 
+  it('keeps the default length across a fall-back clock change', () => {
+    const late = (start: string, length = 3600, zone = 'America/Chicago', more = {}) =>
+      run(formula, { zone, length, events: [{ title: 'Late show', start }], ...more });
+    // 01:30 CDT is 06:30 UTC; an hour later the clocks read 01:30 CST.
+    const o = late('2027-11-07T01:30');
+    expect(prop(o.file, 'DURATION')).toEqual(['PT1H']);
+    expect(prop(o.file, 'DTEND')).toEqual([]);
+    expect(o.details[0]).toMatchObject({ end: '2027-11-07T01:30', length: 3600 });
+    expect(o.listing[0].ends).toContain('01:30 CST');
+    expect(o.notes.at(-1)).toContain('after clocks go back');
+
+    const two = late('2027-11-07T00:30', 7200);
+    expect(prop(two.file, 'DURATION')).toEqual(['PT2H']);
+    expect(two.details[0]).toMatchObject({ end: '2027-11-07T01:30', length: 7200 });
+    expect(prop(late('2027-11-07T01:45', 2730).file, 'DURATION')).toEqual(['PT45M30S']);
+    expect(prop(late('2027-11-06T02:30', 86400).file, 'DURATION')).toEqual(['PT24H']);
+    expect(prop(late('2027-04-04T01:45', 1800, 'Australia/Lord_Howe').file, 'DURATION')).toEqual([
+      'PT30M',
+    ]);
+    expect(
+      prop(late('2027-11-07T01:30', 3600, 'America/Chicago', { repeat: 'daily' }).file, 'DURATION'),
+    ).toEqual(['PT1H']);
+
+    // Where the clock time is unambiguous, or means its first pass, DTEND stays.
+    expect(prop(late('2027-11-07T00:30').file, 'DTEND')).toEqual(['20271107T013000']);
+    expect(prop(late('2027-11-07T01:30', 7200).file, 'DTEND')).toEqual(['20271107T023000']);
+    expect(prop(late('2027-03-14T01:30').file, 'DTEND')).toEqual(['20270314T033000']);
+  });
+
+  it('lets the default length run past the last supported year', () => {
+    const o = run(formula, {
+      zone: 'Asia/Tokyo',
+      events: [{ title: 'Countdown', start: '2035-12-31T23:30' }],
+    });
+    expect(prop(o.file, 'DURATION')).toEqual(['PT1H']);
+    expect(o.details[0].end).toBe('2036-01-01T00:30');
+  });
+
   it('refuses bad input', () => {
     const no = (x: any) => refusal(formula, x);
     expect(no({ events: [{ ...ev, end: ev.start }] })).toContain('end after');

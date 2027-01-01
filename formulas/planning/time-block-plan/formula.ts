@@ -9,6 +9,7 @@ import {
   MINUTE,
   timeSeconds,
   writeDateTime,
+  writeDuration,
 } from 'formulast';
 import { ics, type Span, subtractSpans } from 'formulast/lib/clock';
 import { daysOffInput, nameIndex, weekInput, worksOn } from '../_shared/w2-schedules-network';
@@ -294,24 +295,41 @@ export default defineFormula({
       else span.set(p.i, { start: p.start, end: p.end });
     }
     const show = (t: number) => writeDateTime(t, 'start');
-    const widest = Math.max(...wins.map((w) => w.end - w.start));
+    /** The longest unbroken stretch of free time before `limit`. */
+    const widest = (limit: number) => {
+      let m = 0;
+      for (const w of wins) {
+        if (w.start >= limit) break;
+        m = Math.max(m, Math.min(w.end, limit) - w.start);
+      }
+      return m;
+    };
+    const widestEver = widest(Infinity);
+    const crowded = 'Other tasks took the free time it needed.';
+    const explain = (i: number, placed: boolean) => {
+      const before = due[i] === Infinity ? cap : toAxis(due[i]);
+      const tooLong = !split && len[i] > widestEver;
+      let why: string;
+      if (due[i] <= from) why = 'The deadline has already passed.';
+      else if (len[i] > cap) return 'Longer than all the free time in this period.';
+      else if (tooLong) return 'Longer than any unbroken stretch of free time.';
+      else if (len[i] > before) why = 'Not enough free time before the deadline.';
+      else if (!split && len[i] > widest(due[i]))
+        why = `No unbroken ${writeDuration(len[i])} stretch of free time before the deadline.`;
+      else return crowded;
+      // Late work was allowed, so say what kept the task out of the plan altogether.
+      if (placed || !lateOk) return why;
+      if (len[i] > cap) return `${why} It is also longer than all the free time in this period.`;
+      if (tooLong) return `${why} It is also longer than any unbroken stretch of free time.`;
+      return `${why} Other tasks took the time for doing it late.`;
+    };
     const problems: { task: string; status: Status; lateBy: number | null; reason: string }[] = [];
     const outcome = tasks.map((t, i) => {
       const s = span.get(i);
       const lateBy = s ? Math.max(0, s.end - due[i]) : 0;
       const status: Status = !s ? 'unscheduled' : lateBy > 0 ? 'late' : 'onTime';
       if (status !== 'onTime') {
-        const before = due[i] === Infinity ? cap : toAxis(due[i]);
-        const reason =
-          due[i] <= from
-            ? 'The deadline has already passed.'
-            : len[i] > cap
-              ? 'Longer than all the free time in this period.'
-              : !split && len[i] > widest
-                ? 'Longer than any unbroken stretch of free time.'
-                : len[i] > before
-                  ? 'Not enough free time before the deadline.'
-                  : 'Other tasks took the free time it needed.';
+        const reason = explain(i, !!s);
         problems.push({ task: names[i], status, lateBy: s ? lateBy : null, reason });
       }
       return {

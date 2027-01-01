@@ -1,6 +1,6 @@
 import { seeded } from 'formulast';
 import { refusal, run } from 'formulast/test';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import formula from './formula';
 
 const at = (m: number) =>
@@ -128,4 +128,67 @@ it('reads a date-only deadline as the end of that workday', () => {
   expect(refusal(formula, { ...day, tasks: [{ ...t('A', 30), dueTime: '10:00' }] })).toContain(
     'due date',
   );
+});
+
+describe('reasons for missed tasks', () => {
+  const reported = {
+    start: '2027-03-08T09:00',
+    days: 1,
+    split: false,
+    busy: [{ date: '2027-03-08', from: '10:00', to: '11:00' }],
+    tasks: [{ task: 'Report', length: 7200, due: '2027-03-08', dueTime: '12:00' }],
+  };
+  const why = (x: any) => run(formula, x).problems.map((p: any) => p.reason);
+
+  it('looks for an unbroken stretch before the deadline', () => {
+    const want = ['No unbroken 2 h stretch of free time before the deadline.'];
+    expect(why(reported)).toEqual(want);
+    expect(why({ ...reported, lateWork: 'skip' })).toEqual(want);
+    // The stretch after the busy time is cut short by the deadline.
+    expect(why({ ...reported, tasks: [{ ...reported.tasks[0], dueTime: '12:59' }] })).toEqual(want);
+    expect(why({ ...reported, tasks: [{ ...reported.tasks[0], dueTime: '13:00' }] })).toEqual([]);
+  });
+
+  it('blames other tasks only when the task fits alone', () => {
+    const first = {
+      task: 'First',
+      length: 7200,
+      priority: 'high',
+      due: '2027-03-08',
+      dueTime: '13:00',
+    };
+    const tasks = [first, { ...reported.tasks[0], dueTime: '13:00' }];
+    expect(why({ ...reported, tasks })).toEqual(['Other tasks took the free time it needed.']);
+    const all = { task: 'First', length: 7 * 3600, priority: 'high' };
+    expect(
+      why({ ...reported, split: true, tasks: [all, { ...tasks[1], dueTime: '10:00' }] }),
+    ).toEqual([
+      'Not enough free time before the deadline. Other tasks took the time for doing it late.',
+    ]);
+    const old = { task: 'Old', length: 8 * 3600, due: '2027-03-01' };
+    expect(why({ ...reported, tasks: [old] })[0]).toContain('longer than all the free time');
+    expect(why({ ...reported, tasks: [{ ...old, length: 6.5 * 3600 }] })[0]).toContain(
+      'longer than any unbroken',
+    );
+  });
+
+  it('never blames other tasks when there is only one', () => {
+    const rnd = seeded(32);
+    const int = (n: number) => Math.floor(rnd() * n);
+    for (let c = 0; c < 150; c++) {
+      const cut = 30 * int(16);
+      const job = t('Solo', 30 * (1 + int(24)), 'medium', c % 5 ? 30 * (1 + int(20)) : null);
+      for (const split of [true, false])
+        for (const lateWork of ['after', 'skip']) {
+          const r = run(formula, {
+            ...day,
+            split,
+            lateWork,
+            busy: [{ date: '2027-03-08', from: at(cut).slice(11), to: at(cut + 60).slice(11) }],
+            tasks: [job],
+          });
+          for (const p of r.problems) expect(p.reason).not.toContain('Other tasks');
+        }
+    }
+  });
 });

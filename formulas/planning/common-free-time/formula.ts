@@ -64,6 +64,13 @@ function readDays(text: string): number[] {
   return [...days];
 }
 
+/** "A", "A and B", "A, B, and 3 others". */
+function andList(list: string[], join = 'and'): string {
+  const shown = list.length > 4 ? [...list.slice(0, 3), `${list.length - 3} others`] : list;
+  if (shown.length < 3) return shown.join(` ${join} `);
+  return `${shown.slice(0, -1).join(', ')}, ${join} ${shown[shown.length - 1]}`;
+}
+
 const total = (spans: Span[]) => spans.reduce((t, s) => t + s.end - s.start, 0);
 const names = (label: string) => f.text({ label, maxLength: 40 });
 
@@ -151,7 +158,7 @@ export default defineFormula({
     }),
     required: f.list({
       label: 'Must attend',
-      help: 'One name per line. With a quorum, these people have to be free in every slot.',
+      help: 'One name per line. With a quorum, these people have to be free in every slot. If they outnumber the quorum, all of them are still needed.',
       of: names('Name'),
       max: MOST_PEOPLE,
       default: [],
@@ -277,10 +284,10 @@ export default defineFormula({
       taken[p].push({ start: start - pad, end: end + pad });
     });
     check(who.length, 'Add at least one person or busy time.', 'busy');
-    const need = i.quorum ?? who.length;
+    const asked = i.quorum ?? who.length;
     check(
-      need <= who.length,
-      `The quorum is ${need} but the group has only ${plural(who.length, 'person', 'people')}.`,
+      asked <= who.length,
+      `The quorum is ${asked} but the group has only ${plural(who.length, 'person', 'people')}.`,
       'quorum',
     );
     const must = who.map(() => false);
@@ -289,6 +296,9 @@ export default defineFormula({
       check(p !== undefined, `${tidy(raw)} is not in the group.`, 'required');
       must[p] = true;
     }
+    const required = who.map((_, p) => p).filter((p) => must[p]);
+    // Everyone who must attend counts, even past the quorum.
+    const need = Math.max(asked, required.length);
 
     const work = new Set(i.days === 'custom' ? readDays(i.customDays) : WEEKS[i.days]);
     const a = timeSeconds(i.dayStart);
@@ -331,10 +341,27 @@ export default defineFormula({
     if (!open.length) note = 'No working hours fall inside the search window.';
     else if (!found.length) {
       const most = Math.max(...open.map(size));
-      note =
-        most < length
-          ? `The longest stretch of working hours here is ${writeDuration(most)}.`
-          : `No ${writeDuration(length)} stretch has ${need === who.length ? 'everyone' : `${need} of ${who.length} people`} free.`;
+      const none = `No ${writeDuration(length)} stretch has`;
+      const called = (ids: number[], join?: string) =>
+        andList(
+          ids.map((p) => who[p]),
+          join,
+        );
+      if (most < length)
+        note = `The longest stretch of working hours here is ${writeDuration(most)}.`;
+      else if (who.length === 1) note = `${none} ${who[0]} free.`;
+      else if (need === who.length) note = `${none} everyone free.`;
+      else if (!required.length) note = `${none} ${need} of ${who.length} people free.`;
+      else {
+        const fits = (spans: Span[]) => spans.some((s) => size(s) >= length);
+        const stuck = required.filter((p) => !fits(free[p]));
+        const group = called(required);
+        if (stuck.length)
+          note = `${none} ${called(stuck, 'or')} free. ${stuck.length > 1 ? 'They' : who[stuck[0]]} must attend.`;
+        else if (!fits(required.reduce((both, p) => intersectSpans(both, free[p]), open)))
+          note = `${none} ${group} free together. They must all attend.`;
+        else note = `${none} ${need} of ${who.length} people free, including ${group}.`;
+      }
     } else if (found.length > SHOWN) note = `Showing the first ${SHOWN} of ${found.length} slots.`;
 
     const timeline: { lane: string; what: string; start: string; end: string; kind: string }[] = [];

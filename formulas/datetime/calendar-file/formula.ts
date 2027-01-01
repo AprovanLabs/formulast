@@ -10,11 +10,12 @@ import {
   MINUTE,
   refuse,
   writeDateTime,
+  writeDuration,
   writeTime,
 } from 'formulast';
 import { weekdayOf } from 'formulast/lib/clock';
 import { offsetAt, TZ_SOURCE, TZ_YEARS, toUtc, zoneName } from 'formulast/lib/zones';
-import { dayLabel, resolveLocal, tidy } from '../_shared/w2-calendars-zones';
+import { dayLabel, resolveLocal, tidy, zoneTag } from '../_shared/w2-calendars-zones';
 import { clean, digest, type Entry, stamp, writeCalendar } from './ical';
 import {
   expand,
@@ -185,6 +186,7 @@ export default defineFormula({
           allDay: f.boolean({ label: 'All day' }),
           start: f.text({ label: 'Start' }),
           end: f.text({ label: 'End (exclusive)' }),
+          length: f.optional(f.duration({ label: 'Elapsed length' })),
           zone: f.optional(f.text({ label: 'Time zone' })),
           rrule: f.optional(f.text({ label: 'RRULE' })),
           location: f.optional(f.text({ label: 'Location' })),
@@ -324,24 +326,45 @@ export default defineFormula({
       const day = Math.floor(e.start / DAY);
       const write = (s: number) => (e.allDay ? fromDayNumber(s / DAY) : writeDateTime(s));
       const start = write(e.start);
-      if (zone && e.open) {
-        // The default length is elapsed time.
-        const u = toUtc(start, zone, e.field).utc + (e.end - e.start);
-        e.end = u + offsetAt(zone, u, e.field);
-      }
-      const end = write(e.end);
-
+      let length: number | undefined;
+      let elapsed: number | null = e.allDay ? null : e.end - e.start;
+      let endTag = '';
       if (zone) {
         const a = resolveLocal(start, zone, false, e.field);
-        const b = resolveLocal(end, zone, false, e.field);
         if (a.note) notes.push(`${e.title}: ${a.note}`);
-        if (b.note) notes.push(`${e.title}: ${b.note}`);
+        let stop: number;
+        if (e.open) {
+          // The default length is elapsed time.
+          const len = e.end - e.start;
+          stop = a.utc + len;
+          e.end = stop + offsetAt(zone, stop, e.field);
+          const wall = write(e.end);
+          const b =
+            +wall.slice(0, 4) <= TZ_YEARS[1] ? resolveLocal(wall, zone, false, e.field) : null;
+          if (b?.utc === stop) {
+            if (b.note) notes.push(`${e.title}: ${b.note}`);
+          } else {
+            // A clock time would be read as another instant, or lies past the supported years.
+            length = len;
+            if (b) {
+              endTag = ` ${zoneTag(zone, stop)}`;
+              notes.push(
+                `${e.title}: ends at ${writeTime(e.end)}${endTag}, after clocks go back. The file gives its length, ${writeDuration(len)}, so that calendars read it correctly.`,
+              );
+            }
+          }
+        } else {
+          const b = resolveLocal(write(e.end), zone, false, e.field);
+          if (b.note) notes.push(`${e.title}: ${b.note}`);
+          stop = b.utc;
+        }
         check(
-          b.utc > a.utc,
+          stop > a.utc,
           `"${e.title}" ends before it starts once the clock change is applied.`,
           e.field,
         );
-        if (rule && offsetAt(zone, a.utc) !== offsetAt(zone, b.utc))
+        elapsed = stop - a.utc;
+        if (rule && offsetAt(zone, a.utc) !== offsetAt(zone, stop))
           notes.push(
             `${e.title}: the first occurrence spans a clock change, so calendars may keep its elapsed length for later ones.`,
           );
@@ -349,6 +372,7 @@ export default defineFormula({
         check(zones.size <= 10, 'Use at most 10 time zones in one file.', 'perEvent');
       }
 
+      const end = write(e.end);
       const span = e.allDay ? Math.min(31, each, (e.end - e.start) / DAY) : 1;
       const room = Math.floor(each / span);
       let rrule: string | undefined;
@@ -407,7 +431,16 @@ export default defineFormula({
           });
 
       const base = digest(
-        JSON.stringify([e.title, start, end, zone, e.location, e.description, rrule ?? '']),
+        JSON.stringify([
+          e.title,
+          start,
+          end,
+          zone,
+          e.location,
+          e.description,
+          rrule ?? '',
+          ...(length ? [length] : []),
+        ]),
       );
       const n = (used.get(base) ?? 0) + 1;
       used.set(base, n);
@@ -421,11 +454,12 @@ export default defineFormula({
         rrule,
         zone: zone ?? undefined,
         uid,
+        length,
       });
       listing.push({
         title: e.title,
         starts: when(e.start, e.allDay),
-        ends: when(e.allDay ? e.end - DAY : e.end, e.allDay),
+        ends: when(e.allDay ? e.end - DAY : e.end, e.allDay) + endTag,
         zone: e.allDay ? null : (zone ?? 'Floating'),
         repeats: rule ? ruleWords(rule, day) : null,
       });
@@ -435,6 +469,7 @@ export default defineFormula({
         allDay: e.allDay,
         start,
         end,
+        length: elapsed,
         zone,
         rrule: rrule ?? null,
         location: e.location || null,

@@ -130,6 +130,52 @@ describe('common free time', () => {
     expect(o.note).toContain('No working hours');
   });
 
+  it('names must-attend people when no slot works', () => {
+    const reported = {
+      people: ['A', 'B', 'C'],
+      required: ['A'],
+      quorum: 2,
+      busy: [{ person: 'A', start: '2027-04-12T09:00', end: '2027-04-12T17:00' }],
+      from: '2027-04-12T09:00',
+      to: '2027-04-12T17:00',
+    };
+    expect(run(formula, reported).note).toBe('No 30 min stretch has A free. A must attend.');
+
+    const off = (person: string, a: number, b: number) => ({
+      person,
+      start: at(a * 60),
+      end: at(b * 60),
+    });
+    const note = (required: string[], busy: any[], quorum = 3) =>
+      run(formula, { ...day, people: ['A', 'B', 'C', 'D'], required, busy, quorum }).note;
+    expect(note(['A', 'B'], [off('A', 9, 17), off('B', 9, 17)])).toBe(
+      'No 30 min stretch has A or B free. They must attend.',
+    );
+    expect(note(['A', 'B'], [off('A', 9, 13), off('B', 13, 17)])).toBe(
+      'No 30 min stretch has A and B free together. They must all attend.',
+    );
+    expect(note(['A'], [off('A', 9, 13), off('C', 13, 17), off('D', 13, 17)])).toBe(
+      'No 30 min stretch has 3 of 4 people free, including A.',
+    );
+    expect(note([], [off('A', 9, 17), off('B', 9, 17)])).toBe(
+      'No 30 min stretch has 3 of 4 people free.',
+    );
+    expect(run(formula, { ...day, busy: [off('A', 9, 17)] }).note).toBe(
+      'No 30 min stretch has A free.',
+    );
+  });
+
+  it('counts must-attend people who outnumber the quorum', () => {
+    const o = run(formula, {
+      ...day,
+      people: ['A', 'B', 'C'],
+      required: ['A', 'B'],
+      quorum: 1,
+    });
+    expect(o.needed).toBe(2);
+    expect(o.attendance).toBe('2 of 3 people');
+  });
+
   it('refuses bad input', () => {
     expect(refusal(formula, day)).toContain('at least one person');
     expect(refusal(formula, { ...day, people: ['A', ' a '] })).toContain('twice');

@@ -105,6 +105,18 @@ export function vtimezone(zone: string): string[] {
 export interface Entry extends CalendarEvent {
   zone?: string;
   uid: string;
+  /** Elapsed seconds, written as DURATION in place of DTEND. */
+  length?: number;
+}
+
+/** "PT1H30M". Hours, minutes, and seconds are exact lengths in RFC 5545. */
+export function exactLength(s: number): string {
+  const parts = [
+    [Math.floor(s / 3600), 'H'],
+    [Math.floor((s % 3600) / 60), 'M'],
+    [s % 60, 'S'],
+  ] as const;
+  return `PT${parts.map(([n, u]) => (n ? `${n}${u}` : '')).join('')}`;
 }
 
 /** Writes events with the kit's writer, each in its own zone and with its own UID. */
@@ -115,7 +127,12 @@ export function writeCalendar(entries: Entry[], name: string): string {
   for (const z of zones) parts.push(`${vtimezone(z).join('\r\n')}\r\n`);
   for (const e of entries) {
     const one = ics([e], e.zone === 'UTC' ? { utc: true } : { zone: e.zone });
-    const body = one.slice(one.indexOf('BEGIN:VEVENT'), one.lastIndexOf('END:VCALENDAR'));
+    let body = one.slice(one.indexOf('BEGIN:VEVENT'), one.lastIndexOf('END:VCALENDAR'));
+    if (e.length)
+      body = body.replace(
+        /\r\nDTEND[^\r]*\r\n(?: [^\r]*\r\n)*/,
+        `\r\nDURATION:${exactLength(e.length)}\r\n`,
+      );
     parts.push(body.replace(/\r\nUID:[^\r]*\r\n/, `\r\nUID:${e.uid}\r\n`));
   }
   parts.push('END:VCALENDAR\r\n');
